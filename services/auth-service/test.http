@@ -1,0 +1,64 @@
+@BASE_URL = http://127.0.0.1:8000
+@EMAIL = superadmin@example.com
+@PASSWORD = SuperAdmin!1
+@REFRESH_TOKEN = 
+@ACCESS_TOKEN = 
+@ADMIN_TOKEN =
+
+### Register new user
+POST {{BASE_URL}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{EMAIL}}",
+  "password": "{{PASSWORD}}",
+  "display_name": "Sample User"
+}
+
+### Login and capture tokens
+POST {{BASE_URL}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{EMAIL}}",
+  "password": "{{PASSWORD}}"
+}
+###
+
+> {% client.global.set("access_token", response.body.access_token); %}
+> {% client.global.set("refresh_token", response.body.refresh_token); %}
+
+### Refresh tokens
+POST {{BASE_URL}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{REFRESH_TOKEN}}"
+}
+
+### Get current user profile
+GET {{BASE_URL}}/users/me
+Authorization: Bearer {{ACCESS_TOKEN}}
+
+### Update current user profile
+PATCH {{BASE_URL}}/users/me
+Authorization: Bearer {{ACCESS_TOKEN}}
+Content-Type: application/json
+
+{
+  "display_name": "Updated Name",
+  "password": "Sup3rS3cret!2"
+}
+
+### Admin – list users (requires org_admin or super_admin access token)
+GET {{BASE_URL}}/admin/users
+Authorization: Bearer {{ADMIN_TOKEN}}
+
+### Admin – update user role
+PATCH {{BASE_URL}}/admin/users/49613806-d9fc-40cb-882b-ae38a70ea255/role
+Authorization: Bearer {{ADMIN_TOKEN}}
+Content-Type: application/json
+
+{
+  "role": "org_admin"
+}

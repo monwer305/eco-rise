@@ -1,0 +1,123 @@
+import os
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+pytest.importorskip("httpx", reason="httpx is required by FastAPI's TestClient")
+
+if "yaml" not in sys.modules:
+    yaml_stub = types.ModuleType("yaml")
+
+    def _safe_load(stream):
+        import json
+
+        return json.load(stream)
+
+    yaml_stub.safe_load = _safe_load
+    sys.modules["yaml"] = yaml_stub
+
+from app.config_utils import ConfigMapper, Settings
+from app.db import DatabasePool, _CONNECTION_POOL
+from app.models import Base
+
+
+TEST_PRIVATE_KEY = """-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCDza3HoyodTFSN\nVNL6O5xTzZ6CuDjOmYMohrWfMLT2ddj0PmwiU1MMeeC8+E/ZCQ60SanQoV+/joxk\ncDCFewtyzcjgGKIbkNJYhgCeSSPAXjqB2KCpKl0Nho+qxdzlp8zoO1uBzAFrPd23\nVFVxxIE3XgeAvRfXsgCLpVbIH5LZ6mUYE6efC2gSp9dwoj2rQwEfNF7xZAHBW1L1\neeiDhHQYePTPamsNIITJiJ2eYqc7wf5SuySTfDJcJ4NpP/y5++fHC2R7shyJWsLn\nxC0P0terNln1Y2aeEF9bideIvpGlrFgnAyLsxAVUt3d2We5xvhIzyKJfdxaNfBct\ngmf+UUnBAgMBAAECgf9o4QxHWi6eNv7mTM5qZW91FUlB+2rjUIRthcPqyHc3Js9c\niyTAq6KKFZwfbU0cXCNh6BFDUns+PSVknAwAKx5mXBmxOJNwxpdFRFwkQqQ65BWU\n/SvaxeWwaELUll264QDMSsSl+WT8+7L8ZBRu/aP/dXMYSLTljgmhFWUuGZxhNF6i\n3oPJrSgc3dezlZj3cBant0dz085XKW1Y8ASMteWX1hE5Jw5yN7E+HR/WnriHRPUj\n7+NPfPRF5gfQgRrYksD5t3MJicvdbcJ3VMwMNYUUPMTq7vS+VVo47KFGoritU0cp\nU0sNUhZEywBY0YiY49vce8cBkZFEZxs0QcN6m4ECgYEAubUSSlIzX8W5Fo7FbNN3\nh6ugBRTrllQwwf2sUC5OKus622WLYtBLiLSvetijI5jlGa9j3X2zo7ikvcdo8TZy\nhcMvjQukRjbbem6PlfBFllIrzVCzgY3Qk36UOEjI0+pzT/g4txSHMn8bkaAHpRq2\nqqT8mqmiywJioBuV1CTbQ6ECgYEAtbFagUkK/5yL8wMm86cAPSuQqd5uWvuvVdbT\n5BCk/rPIcuDt0D4py3ycxaChVNjcYxogayp3HXguxIbUXwK17DDSqvomPN1kycih\nOc71Ub3h2FJUABHSqD0rAgP8PMngwMbuS1MYDCnoAe/kKUua6ZJzd9TP20Zv+EVb\n42fkUiECgYEAiX+0BytNtn+jRzx2mNkKC33bgWe39xpm73tvdf6TCdwZPBC3X3Zy\nNsnxk7eLMvQlzRq7imdj9rjj4VAgN1jk+n1GW9xeyU4cu03ZKl84ZtB4dhBmmGn0\nIQD7paDecWmJ75AODiA46f6K3wvqHSjmTvrRvYIUctNVSs6h5O1VG4ECgYEAsf9J\ntxaj2761rCEOa+zTYxnm40OxwRiIsQOBGhDkU1I1sbWBxVzg/STbQREYfFLntX7G\n+7Xic9BloMqmC15Qc09xU2c1RrNuJfCTYlrKIoZvVslw2ZCcW41xMMxOtA7iTHmW\nwdxp1qDHVf55+6rB3MlIrcCi0SK0Vvk8CBCjsYECgYEApjCTV6gu5z0CvorE0maD\n9Nx4pbIiq4VynK2CNk0lACsX9J7ZLs48SyOGchBVXstBx0cKVBLreLLj4L2PoLj0\n90pZZ7f6cKO4egrIMDKIQAt9ozr1W6Xux470CTZsOkz054q30zYyJZcfz9aLJkxR\nRkG1lUSshIxaoOqge74g+rc=\n-----END PRIVATE KEY-----\n"""
+
+TEST_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAg82tx6MqHUxUjVTS+juc\nU82egrg4zpmDKIa1nzC09nXY9D5sIlNTDHngvPhP2QkOtEmp0KFfv46MZHAwhXsL\ncs3I4BiiG5DSWIYAnkkjwF46gdigqSpdDYaPqsXc5afM6DtbgcwBaz3dt1RVccSB\nN14HgL0X17IAi6VWyB+S2eplGBOnnwtoEqfXcKI9q0MBHzRe8WQBwVtS9Xnog4R0\nGHj0z2prDSCEyYidnmKnO8H+Urskk3wyXCeDaT/8ufvnxwtke7IciVrC58QtD9LX\nqzZZ9WNmnhBfW4nXiL6RpaxYJwMi7MQFVLd3dlnucb4SM8iiX3cWjXwXLYJn/lFJ\nwQIDAQAB\n-----END PUBLIC KEY-----\n"""
+
+
+@pytest.fixture(scope="session")
+def test_settings(tmp_path_factory):
+    base_dir = tmp_path_factory.mktemp("auth_service")
+
+    db_path = base_dir / "test.db"
+    database_url = f"sqlite:///{db_path}"
+
+    key_dir = base_dir / "keys"
+    key_dir.mkdir(parents=True, exist_ok=True)
+
+    private_path = key_dir / "private.pem"
+    public_path = key_dir / "public.pem"
+    private_path.write_text(TEST_PRIVATE_KEY)
+    public_path.write_text(TEST_PUBLIC_KEY)
+
+    config_data = {
+        "POSTGRES_USER": "user",
+        "POSTGRES_PASSWORD": "pass",
+        "POSTGRES_HOST": "localhost",
+        "POSTGRES_PORT": 5432,
+        "POSTGRES_DB": "test_db",
+        "ACCESS_TOKEN_EXPIRES_MIN": 15,
+        "REFRESH_TOKEN_EXPIRES_DAYS": 7,
+        "JWT_PRIVATE_KEY_PATH": str(private_path),
+        "JWT_PUBLIC_KEY_PATH": str(public_path),
+        "JWT_KEY_ID": "test-key",
+        "JWT_ISSUER": "test-suite",
+        "APP_HOST": "0.0.0.0",
+        "APP_PORT": 8000,
+        "SMTP_HOST": "smtp.example.com",
+        "SMTP_PORT": 587,
+        "SMTP_USER": "noreply@example.com",
+        "SMTP_PASSWORD": "password",
+        "SMTP_FROM": "noreply@example.com",
+        "SUPER_ADMIN_EMAIL": "admin@example.com",
+        "SUPER_ADMIN_PASSWORD": "AdminPass!1",
+    }
+
+    ConfigMapper._instance = None
+    _CONNECTION_POOL.clear()
+
+    class SQLiteSettings(Settings):
+        @property
+        def database_uri(self) -> str:  # type: ignore[override]
+            return database_url
+
+    test_settings_obj = SQLiteSettings(**config_data)
+
+    mapper_instance = object.__new__(ConfigMapper)
+    mapper_instance._settings = test_settings_obj  # type: ignore[attr-defined]
+    ConfigMapper._instance = mapper_instance
+
+    DatabasePool(test_settings_obj.database_uri)
+    engine = _CONNECTION_POOL[test_settings_obj.database_uri].engine
+    Base.metadata.create_all(bind=engine)
+
+    yield test_settings_obj
+
+    Base.metadata.drop_all(bind=engine)
+    _CONNECTION_POOL.clear()
+    ConfigMapper._instance = None
+    os.environ.pop("CONFIG_FILE", None)
+
+
+@pytest.fixture(autouse=True)
+def clean_database(test_settings):
+    engine = _CONNECTION_POOL[test_settings.database_uri].engine
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
+    yield
+
+
+@pytest.fixture()
+def db_session(test_settings):
+    SessionLocal = _CONNECTION_POOL[test_settings.database_uri].SessionLocal
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture()
+def client(test_settings):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    return TestClient(app)

@@ -1,3 +1,3 @@
 # api-gateway
 
-Service for Green Planet.
+Service for EcoRise.

@@ -1,6 +1,6 @@
-# 🌍 Green Planet — Monorepo
+# 🌍 EcoRise — Monorepo
 
-Monorepo for Green Planet distributed system.
+Monorepo for EcoRise distributed system.
 
 ## Structure
 - services/

@@ -1,3 +1,3 @@
 # frontend
 
-Service for Green Planet.
+Service for EcoRise.

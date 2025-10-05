@@ -1,3 +1,3 @@
 # activity-service
 
-Service for Green Planet.
+Service for EcoRise.

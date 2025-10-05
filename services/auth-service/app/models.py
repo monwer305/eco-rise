@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum as SAEnum,
     ForeignKey,
+    JSON,
     String,
     UniqueConstraint,
 )
@@ -88,3 +89,24 @@ class RefreshToken(Base):
 
     user = relationship("User", back_populates="refresh_tokens")
     __table_args__ = (UniqueConstraint("jti", name="uq_refresh_jti"),)
+
+
+class AuditEvent(Base):
+    """Immutable audit trail for security-sensitive flows."""
+
+    __tablename__ = "audit_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_type = Column(String(64), nullable=False)
+    principal_id = Column(UUID(as_uuid=True), nullable=True)
+    principal_email = Column(String(255), nullable=True, index=True)
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    success = Column(Boolean, nullable=False, default=False)
+    details = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging helper
+        return (
+            "<AuditEvent event_type={0} principal_email={1} success={2} created_at={3}>"
+        ).format(self.event_type, self.principal_email, self.success, self.created_at)

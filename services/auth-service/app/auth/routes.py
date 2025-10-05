@@ -1,13 +1,13 @@
 from typing import Tuple
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.config_utils import ConfigMapper
 from app.db import get_db
 from app.logging_config import get_logger
-from app.enums import UserRole
+from app.enums import AuditEventType, UserRole
 from app.models import RefreshToken, User
 from app.schemas import (
     AuthLoginRequest,
@@ -26,6 +26,8 @@ from app.utils.jwt import (
     decode_token,
 )
 from app.utils.notify import send_email
+from app.utils.audit import record_audit_event
+from app.utils.rate_limiter import check_rate_limit
 from app.utils.security import (
     enforce_password_policy,
     hash_password,
@@ -159,7 +161,7 @@ def register(payload: AuthRegisterRequest) -> UserOut:
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: AuthLoginRequest) -> TokenResponse:
+def login(payload: AuthLoginRequest, request: Request) -> TokenResponse:
     """Authenticate a user via email/password and issue tokens.
 
     Args:
@@ -170,12 +172,38 @@ def login(payload: AuthLoginRequest) -> TokenResponse:
     """
 
     settings = ConfigMapper.get()
+    client_host = request.client.host if request.client else "unknown"
+    identifier = f"{client_host}:{payload.email.lower()}"
+    ttl = check_rate_limit(
+        bucket="login",
+        identifier=identifier,
+        limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
+        window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+    )
+    if ttl is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please try again later.",
+            headers={"Retry-After": str(ttl)},
+        )
+    user_agent = request.headers.get("user-agent")
+    canonical_email = payload.email.lower()
+
     with get_db(settings.database_uri) as db:
-        user = db.query(User).filter(User.email == payload.email).first()
+        user = db.query(User).filter(User.email == canonical_email).first()
         if not user or not verify_password(payload.password, user.password_hash):
             log.warning(
                 "Login failed",
                 extra={"email": payload.email, "reason": "invalid_credentials"},
+            )
+            record_audit_event(
+                AuditEventType.AUTH_LOGIN_FAILURE,
+                principal_id=user.id if user else None,
+                principal_email=canonical_email,
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"reason": "invalid_credentials"},
             )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
@@ -184,6 +212,15 @@ def login(payload: AuthLoginRequest) -> TokenResponse:
             log.warning(
                 "Login blocked for inactive account",
                 extra={"user_id": str(user.id), "email": user.email},
+            )
+            record_audit_event(
+                AuditEventType.AUTH_LOGIN_FAILURE,
+                principal_id=user.id,
+                principal_email=canonical_email,
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"reason": "account_disabled"},
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled"
@@ -283,7 +320,7 @@ def refresh(payload: RefreshRequest) -> TokenResponse:
 
 
 @router.post("/forgot-password", response_model=MessageResponse)
-def forgot_password(payload: ForgotPasswordRequest) -> MessageResponse:
+def forgot_password(payload: ForgotPasswordRequest, request: Request) -> MessageResponse:
     """Initiate a password reset email without revealing account existence.
 
     Args:
@@ -294,12 +331,39 @@ def forgot_password(payload: ForgotPasswordRequest) -> MessageResponse:
     """
 
     settings = ConfigMapper.get()
+    client_host = request.client.host if request.client else "unknown"
+    identifier = f"{client_host}:{payload.email.lower()}"
+    ttl = check_rate_limit(
+        bucket="forgot-password",
+        identifier=identifier,
+        limit=settings.RATE_LIMIT_FORGOT_PASSWORD_REQUESTS,
+        window_seconds=settings.RATE_LIMIT_FORGOT_PASSWORD_WINDOW_SECONDS,
+    )
+    if ttl is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password reset requests. Please try again later.",
+            headers={"Retry-After": str(ttl)},
+        )
+    user_agent = request.headers.get("user-agent")
+    canonical_email = payload.email.lower()
+
+    audit_user_id = None
+
     with get_db(settings.database_uri) as db:
-        user = db.query(User).filter(User.email == payload.email).first()
+        user = db.query(User).filter(User.email == canonical_email).first()
         if not user:
             log.debug(
                 "Password reset requested for unknown account",
                 extra={"email": payload.email},
+            )
+            record_audit_event(
+                AuditEventType.AUTH_PASSWORD_RESET_REQUEST,
+                principal_email=canonical_email,
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"user_exists": False},
             )
             return MessageResponse(message="Reset link sent if email exists")
 
@@ -313,13 +377,23 @@ def forgot_password(payload: ForgotPasswordRequest) -> MessageResponse:
             "<p>This link will expire in 30 minutes.</p>"
         )
         send_email(user.email, subject, body)
+        audit_user_id = user.id
 
-    log.info("Password reset email queued", extra={"user_id": str(user.id)})
+    record_audit_event(
+        AuditEventType.AUTH_PASSWORD_RESET_REQUEST,
+        principal_id=audit_user_id,
+        principal_email=canonical_email,
+        ip_address=client_host,
+        user_agent=user_agent,
+        success=True,
+        details={"user_exists": True},
+    )
+    log.info("Password reset email queued", extra={"user_id": str(audit_user_id)})
     return MessageResponse(message="Reset link sent if email exists")
 
 
 @router.post("/reset-password", response_model=MessageResponse)
-def reset_password(payload: ResetPasswordRequest) -> MessageResponse:
+def reset_password(payload: ResetPasswordRequest, request: Request) -> MessageResponse:
     """Reset password using a previously issued reset token.
 
     Args:
@@ -334,17 +408,37 @@ def reset_password(payload: ResetPasswordRequest) -> MessageResponse:
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     settings = ConfigMapper.get()
+    client_host = request.client.host if request.client else "unknown"
+    user_agent = request.headers.get("user-agent")
+
+    reset_principal_email = None
 
     with get_db(settings.database_uri) as db:
         try:
             token_payload = decode_token(payload.token)
         except Exception:
+            record_audit_event(
+                AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+                principal_email="unknown",
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"reason": "invalid_or_expired_token"},
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired reset token",
             )
 
         if token_payload.get("type") != "reset":
+            record_audit_event(
+                AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+                principal_email=token_payload.get("email", "unknown"),
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"reason": "invalid_token_type"},
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid token type",
@@ -353,13 +447,31 @@ def reset_password(payload: ResetPasswordRequest) -> MessageResponse:
         try:
             user_id = UUID(token_payload.get("sub"))
         except (TypeError, ValueError):
+            record_audit_event(
+                AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+                principal_email=token_payload.get("email", "unknown"),
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"reason": "invalid_token_subject"},
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid token subject",
             )
 
+        token_email = token_payload.get("email")
+
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
+            record_audit_event(
+                AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+                principal_email=token_email or "unknown",
+                ip_address=client_host,
+                user_agent=user_agent,
+                success=False,
+                details={"reason": "user_not_found"},
+            )
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
             )
@@ -368,5 +480,16 @@ def reset_password(payload: ResetPasswordRequest) -> MessageResponse:
         db.add(user)
         db.commit()
 
+        reset_principal_email = user.email
+
+    record_audit_event(
+        AuditEventType.AUTH_PASSWORD_RESET_SUCCESS,
+        principal_id=user_id,
+        principal_email=reset_principal_email,
+        ip_address=client_host,
+        user_agent=user_agent,
+        success=True,
+        details=None,
+    )
     log.info("Password reset completed", extra={"user_id": str(user_id)})
     return MessageResponse(message="Password updated")

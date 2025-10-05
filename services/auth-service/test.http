@@ -1,9 +1,9 @@
 @BASE_URL = http://127.0.0.1:8000
-@EMAIL = superadmin@example.com
-@PASSWORD = SuperAdmin!1
+@EMAIL = 
+@PASSWORD = 
 @REFRESH_TOKEN = 
 @ACCESS_TOKEN = 
-@ADMIN_TOKEN =
+@ADMIN_TOKEN = 
 
 ### Register new user
 POST {{BASE_URL}}/auth/register

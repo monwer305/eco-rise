@@ -1,9 +1,13 @@
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
 from sqlalchemy.exc import IntegrityError
 
 from app.config_utils import ConfigMapper
 from app.db import get_db
 from app.logging_config import get_logger
-from app.models import Base, User
+from app.models import User
 from app.utils.security import hash_password
 from app.enums import UserRole
 
@@ -12,11 +16,7 @@ log = get_logger(__name__)
 
 
 def create_tables():
-    """Create all database tables defined in the SQLAlchemy models.
-
-    Returns:
-        None: This function is executed for its side effects only.
-    """
+    """Apply all Alembic migrations to ensure the schema is current."""
     settings = ConfigMapper.get()
 
     from app.db import DatabasePool, _CONNECTION_POOL
@@ -30,10 +30,14 @@ def create_tables():
             pool_timeout=settings.DB_POOL_TIMEOUT,
         )
 
-    engine = _CONNECTION_POOL[settings.database_uri].engine
-    Base.metadata.create_all(bind=engine)
+    alembic_cfg = Config(
+        str(Path(__file__).resolve().parents[1] / "alembic.ini")
+    )
+    alembic_cfg.set_main_option("sqlalchemy.url", settings.database_uri)
+
+    command.upgrade(alembic_cfg, "head")
     log.info(
-        "Database tables created",
+        "Database schema migrated",
         extra={"database_url": settings.database_uri},
     )
 

@@ -202,7 +202,7 @@ jobs:
 
       - name: Build image
         if: steps.meta.outputs.should_build == 'true'
-        run: docker build --pull --tag "${{ steps.meta.outputs.sha_tag }}" services/${{ matrix.service }}
+        run: docker build --pull --tag "${{ steps.meta.outputs.sha_tag }}" -f services/${{ matrix.service }}/Dockerfile .
 
       - name: Tag image as latest
         if: steps.meta.outputs.should_build == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -14,17 +14,19 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml poetry.lock README.md /app/
-COPY common /app/common
+COPY services/leaderboard-service/pyproject.toml /app/pyproject.toml
+COPY services/leaderboard-service/poetry.lock /app/poetry.lock
+COPY services/leaderboard-service/README.md /app/README.md
+COPY services/common /app/common
 
 RUN ln -s /app/common/eco_common /app/eco_common \
     && poetry install --only main --no-ansi --no-root
 
-COPY app /app/app
-COPY alembic /app/alembic
-COPY alembic.ini /app/alembic.ini
-COPY config.yml /app/config.yml
-COPY keys /app/keys
+COPY services/leaderboard-service/app /app/app
+COPY services/leaderboard-service/alembic /app/alembic
+COPY services/leaderboard-service/alembic.ini /app/alembic.ini
+COPY services/leaderboard-service/config.yml /app/config.yml
+COPY services/leaderboard-service/keys /app/keys
 
 ENV CONFIG_FILE=/app/config.yml \
     PYTHONPATH=/app

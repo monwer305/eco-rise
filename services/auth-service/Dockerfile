@@ -14,19 +14,21 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml poetry.lock README.md /app/
-COPY common /app/common
+COPY services/auth-service/pyproject.toml /app/pyproject.toml
+COPY services/auth-service/poetry.lock /app/poetry.lock
+COPY services/auth-service/README.md /app/README.md
+COPY services/common /app/common
 
 RUN ln -s /app/common/eco_common /app/eco_common \
     && poetry install --only main --no-ansi --no-root
 
-COPY app /app/app
-COPY alembic /app/alembic
-COPY alembic.ini /app/alembic.ini
-COPY config.yml /app/config.yml
+COPY services/auth-service/app /app/app
+COPY services/auth-service/alembic /app/alembic
+COPY services/auth-service/alembic.ini /app/alembic.ini
+COPY services/auth-service/config.yml /app/config.yml
 
 # Provide placeholder keys; replace with mounted secrets in production.
-COPY keys /app/keys
+COPY services/auth-service/keys /app/keys
 
 ENV CONFIG_FILE=/app/config.yml \
     PYTHONPATH=/app

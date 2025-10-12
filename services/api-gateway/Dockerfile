@@ -14,14 +14,16 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml poetry.lock README.md /app/
-COPY common /app/common
+COPY services/api-gateway/pyproject.toml /app/pyproject.toml
+COPY services/api-gateway/poetry.lock /app/poetry.lock
+COPY services/api-gateway/README.md /app/README.md
+COPY services/common /app/common
 
 RUN ln -s /app/common/eco_common /app/eco_common \
     && poetry install --only main --no-ansi --no-root
 
-COPY app /app/app
-COPY config.yml /app/config.yml
+COPY services/api-gateway/app /app/app
+COPY services/api-gateway/config.yml /app/config.yml
 
 ENV CONFIG_FILE=/app/config.yml \
     PYTHONPATH=/app

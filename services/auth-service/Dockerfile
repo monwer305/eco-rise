@@ -27,7 +27,6 @@ RUN apt-get purge -y --auto-remove build-essential \
 COPY services/auth-service/app /app/app
 COPY services/auth-service/alembic /app/alembic
 COPY services/auth-service/alembic.ini /app/alembic.ini
-COPY services/auth-service/config.yml /app/config.yml
 
 # Provide placeholder keys; replace with mounted secrets in production.
 COPY services/auth-service/keys /app/keys

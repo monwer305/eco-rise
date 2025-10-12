@@ -25,7 +25,6 @@ RUN apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 COPY services/api-gateway/app /app/app
-COPY services/api-gateway/config.yml /app/config.yml
 
 ENV CONFIG_FILE=/app/config.yml \
     PYTHONPATH=/app

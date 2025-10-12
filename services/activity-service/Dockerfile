@@ -25,7 +25,6 @@ RUN apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 COPY services/activity-service/app /app/app
-COPY services/activity-service/config.yml /app/config.yml
 
 ENV CONFIG_FILE=/app/config.yml
 EXPOSE 8000

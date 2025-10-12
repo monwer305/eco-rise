@@ -27,7 +27,6 @@ RUN apt-get purge -y --auto-remove build-essential \
 COPY services/leaderboard-service/app /app/app
 COPY services/leaderboard-service/alembic /app/alembic
 COPY services/leaderboard-service/alembic.ini /app/alembic.ini
-COPY services/leaderboard-service/config.yml /app/config.yml
 COPY services/leaderboard-service/keys /app/keys
 
 ENV CONFIG_FILE=/app/config.yml \

@@ -37,8 +37,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: poetry
-          cache-dependency-path: services/${{ matrix.service }}/poetry.lock
+          cache: pip
 
       - name: Install Poetry
         run: |
@@ -134,8 +133,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: poetry
-          cache-dependency-path: services/${{ matrix.service }}/poetry.lock
+          cache: pip
 
       - name: Install Poetry
         run: |

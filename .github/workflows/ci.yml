@@ -1,0 +1,217 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+env:
+  PYTHON_VERSION: "3.13"
+  POETRY_VERSION: "1.8.3"
+  IMAGE_PREFIX: eco-rise
+  IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE }}
+  IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+
+jobs:
+  quality:
+    name: Quality checks (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - activity-service
+          - auth-service
+          - leaderboard-service
+          - api-gateway
+    defaults:
+      run:
+        shell: bash
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: poetry
+          cache-dependency-path: services/${{ matrix.service }}/poetry.lock
+
+      - name: Install Poetry
+        run: |
+          python -m pip install --upgrade pip
+          pip install poetry=="${POETRY_VERSION}"
+
+      - name: Install dependencies
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root --with dev
+
+      - name: Run Ruff
+        run: poetry run ruff check app
+
+      - name: Run Pylint
+        run: poetry run pylint app
+
+      - name: Run tests with coverage
+        run: |
+          poetry run pytest --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: services/${{ matrix.service }}/coverage.xml
+          if-no-files-found: error
+
+  migrations:
+    name: Migration smoke test (${{ matrix.service }})
+    needs: quality
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: activity-service
+            db_name: activity_service_db
+            config_file: config.ci.yml
+          - service: auth-service
+            db_name: auth_service_db
+            config_file: config.ci.yml
+          - service: leaderboard-service
+            db_name: leaderboard_service_db
+            config_file: config.ci.yml
+    services:
+      postgres:
+        image: postgres:15
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    defaults:
+      run:
+        shell: bash
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Postgres client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Wait for Postgres
+        run: |
+          for i in {1..20}; do
+            if pg_isready -h localhost -p 5432 -U postgres; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+        env:
+          PGPASSWORD: postgres
+
+      - name: Create database
+        run: |
+          psql -h localhost -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='${{ matrix.db_name }}'" | grep -q 1 \
+            || psql -h localhost -U postgres -c "CREATE DATABASE ${{ matrix.db_name }};"
+        env:
+          PGPASSWORD: postgres
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: poetry
+          cache-dependency-path: services/${{ matrix.service }}/poetry.lock
+
+      - name: Install Poetry
+        run: |
+          python -m pip install --upgrade pip
+          pip install poetry=="${POETRY_VERSION}"
+
+      - name: Install dependencies
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root
+
+      - name: Run Alembic migrations
+        env:
+          CONFIG_FILE: ${{ matrix.config_file }}
+        run: poetry run alembic upgrade head
+
+  build-images:
+    name: Build service images (${{ matrix.service }})
+    needs: migrations
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - activity-service
+          - auth-service
+          - leaderboard-service
+          - api-gateway
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare image metadata
+        id: meta
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          SERVICE_DIR="services/${SERVICE}"
+          if [ ! -f "${SERVICE_DIR}/Dockerfile" ]; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping image build because ${SERVICE_DIR}/Dockerfile is missing."
+            exit 0
+          fi
+
+          REGISTRY="${IMAGE_REGISTRY:-ghcr.io}"
+          NAMESPACE="${IMAGE_NAMESPACE:-$GITHUB_REPOSITORY_OWNER}"
+          PREFIX="${IMAGE_PREFIX:-eco-rise}"
+          IMAGE="${REGISTRY}/${NAMESPACE}/${PREFIX}-${SERVICE}"
+          SHA_TAG="${IMAGE}:${GITHUB_SHA::12}"
+          LATEST_TAG="${IMAGE}:latest"
+
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+          echo "registry=$REGISTRY" >> "$GITHUB_OUTPUT"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=$SHA_TAG" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        if: steps.meta.outputs.should_build == 'true'
+        run: docker build --pull --tag "${{ steps.meta.outputs.sha_tag }}" services/${{ matrix.service }}
+
+      - name: Tag image as latest
+        if: steps.meta.outputs.should_build == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker tag "${{ steps.meta.outputs.sha_tag }}" "${{ steps.meta.outputs.latest_tag }}"
+
+      - name: Log in to container registry
+        if: steps.meta.outputs.should_build == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.meta.outputs.registry }}
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Push image (sha tag)
+        if: steps.meta.outputs.should_build == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker push "${{ steps.meta.outputs.sha_tag }}"
+
+      - name: Push image (latest tag)
+        if: steps.meta.outputs.should_build == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker push "${{ steps.meta.outputs.latest_tag }}"

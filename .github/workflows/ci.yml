@@ -150,7 +150,13 @@ jobs:
 
       - name: Run Alembic migrations
         env:
-          CONFIG_FILE: ${{ matrix.config_file }}
+          CONFIG_FILE: ./${{ matrix.config_file }}
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: 5432
+          POSTGRES_DB: ${{ matrix.db_name }}
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/${{ matrix.db_name }}
         run: poetry run alembic upgrade head
 
   build-images:

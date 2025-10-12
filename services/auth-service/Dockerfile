@@ -11,7 +11,6 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
     && pip install --no-cache-dir "poetry==${POETRY_VERSION}" \
-    && apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 COPY services/auth-service/pyproject.toml /app/pyproject.toml
@@ -21,6 +20,9 @@ COPY services/common /app/common
 
 RUN ln -s /app/common /common \
     && poetry install --only main --no-ansi --no-root
+
+RUN apt-get purge -y --auto-remove build-essential \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY services/auth-service/app /app/app
 COPY services/auth-service/alembic /app/alembic

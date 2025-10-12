@@ -19,7 +19,7 @@ COPY services/activity-service/poetry.lock /app/poetry.lock
 COPY services/activity-service/README.md /app/README.md
 COPY services/common /app/common
 
-RUN ln -s /app/common/eco_common /app/eco_common \
+RUN ln -s /app/common /common \
     && poetry install --only main --no-ansi --no-root
 
 COPY services/activity-service/app /app/app

@@ -19,7 +19,7 @@ COPY services/api-gateway/poetry.lock /app/poetry.lock
 COPY services/api-gateway/README.md /app/README.md
 COPY services/common /app/common
 
-RUN ln -s /app/common/eco_common /app/eco_common \
+RUN ln -s /app/common /common \
     && poetry install --only main --no-ansi --no-root
 
 COPY services/api-gateway/app /app/app

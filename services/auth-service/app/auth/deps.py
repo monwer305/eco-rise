@@ -124,7 +124,11 @@ def get_current_user(
 
     user = (
         db.query(User)
-        .filter(User.id == user_id, User.is_active == True, User.disabled == False)
+        .filter(
+            User.id == user_id,
+            User.is_active.is_(True),
+            User.disabled.is_(False),
+        )
         .first()
     )
     if not user:

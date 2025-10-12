@@ -15,9 +15,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml poetry.lock README.md /app/
-COPY ../common /app/common
+COPY common /app/common
 
-RUN poetry install --only main --no-ansi --no-root
+RUN ln -s /app/common/eco_common /app/eco_common \
+    && poetry install --only main --no-ansi --no-root
 
 COPY app /app/app
 COPY config.yml /app/config.yml

@@ -1,0 +1,161 @@
+"""Privileged endpoints for managing activities and submissions."""
+
+from __future__ import annotations
+
+from typing import Sequence
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_session
+from app.core.security import AuthenticatedUser, get_current_user, require_role
+from eco_common.enums import UserRole
+from app.logging_config import get_logger
+from app.models.activity import Activity
+from app.models.user_activity import UserActivity
+from app.schemas.activity import ActivityCreate, ActivityOut, ActivityUpdate
+from app.schemas.submission import UserActivityOut
+
+log = get_logger(__name__)
+router = APIRouter(
+    tags=["activities"],
+    dependencies=[Depends(require_role(UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN))],
+)
+
+def _parse_admin_uuid(current_user: AuthenticatedUser) -> UUID:
+    try:
+        return UUID(current_user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid admin id") from exc
+
+
+@router.post("/", response_model=ActivityOut, status_code=status.HTTP_201_CREATED)
+async def create_activity(
+    activity: ActivityCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ActivityOut:
+    creator_id = _parse_admin_uuid(current_user)
+
+    record = Activity(
+        **activity.model_dump(mode="json"),
+        created_by=creator_id,
+        updated_by=creator_id,
+    )
+    session.add(record)
+    await session.flush()
+    await session.refresh(record)
+    log.info(
+        "Activity created",
+        extra={"activity_id": str(record.id), "created_by": str(creator_id)},
+    )
+    return ActivityOut.model_validate(record, from_attributes=True)
+
+
+@router.put("/{activity_id}", response_model=ActivityOut)
+async def update_activity(
+    activity_id: UUID,
+    payload: ActivityUpdate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ActivityOut:
+    updater_id = _parse_admin_uuid(current_user)
+
+    record = await session.get(Activity, activity_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
+
+    for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
+        setattr(record, field, value)
+
+    record.updated_by = updater_id
+    await session.flush()
+    await session.refresh(record)
+    log.info(
+        "Activity updated",
+        extra={"activity_id": str(record.id), "updated_by": str(updater_id)},
+    )
+    return ActivityOut.model_validate(record, from_attributes=True)
+
+
+@router.patch("/{activity_id}/activate", response_model=ActivityOut)
+async def toggle_activity(
+    activity_id: UUID,
+    *,
+    is_active: bool,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ActivityOut:
+    updater_id = _parse_admin_uuid(current_user)
+
+    record = await session.get(Activity, activity_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
+
+    record.is_active = is_active
+    record.updated_by = updater_id
+    await session.flush()
+    await session.refresh(record)
+    log.info(
+        "Activity activation toggled",
+        extra={
+            "activity_id": str(record.id),
+            "is_active": record.is_active,
+            "updated_by": str(updater_id),
+        },
+    )
+    return ActivityOut.model_validate(record, from_attributes=True)
+
+
+@router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def delete_activity(
+    activity_id: UUID,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    admin_id = _parse_admin_uuid(current_user)
+
+    record = await session.get(Activity, activity_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
+
+    session.delete(record)
+    await session.flush()
+    log.info(
+        "Activity deleted",
+        extra={"activity_id": str(activity_id), "deleted_by": str(admin_id)},
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/submissions", response_model=list[UserActivityOut])
+async def list_submissions(
+    response: Response,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user_id: UUID | None = None,
+    activity_id: UUID | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> list[UserActivityOut]:
+    filters = []
+    if user_id:
+        filters.append(UserActivity.user_id == user_id)
+    if activity_id:
+        filters.append(UserActivity.activity_id == activity_id)
+
+    total_stmt = select(func.count()).select_from(UserActivity)
+    for condition in filters:
+        total_stmt = total_stmt.where(condition)
+    total = await session.scalar(total_stmt)
+
+    query = select(UserActivity).order_by(UserActivity.created_at.desc())
+    for condition in filters:
+        query = query.where(condition)
+    query = query.limit(limit).offset(offset)
+
+    result = await session.execute(query)
+    submissions: Sequence[UserActivity] = result.scalars().all()
+    response.headers["X-Total-Count"] = str(total or 0)
+    return [UserActivityOut.model_validate(s, from_attributes=True) for s in submissions]

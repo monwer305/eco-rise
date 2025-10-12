@@ -44,7 +44,7 @@ def upgrade() -> None:
             sa.Column("password_hash", sa.String(length=255), nullable=False),
             sa.Column("display_name", sa.String(length=255), nullable=True),
             sa.Column(
-                "role",
+                "roles",
                 postgresql.ENUM(
                     "user",
                     "org_admin",

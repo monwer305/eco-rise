@@ -26,12 +26,12 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 
 3. **Apply database migrations**
    ```bash
-   poetry run alembic upgrade head
+   CONFIG_FILE=config.yml poetry run alembic upgrade head
    ```
 
 4. **Bootstrap database schema and super admin**
    ```bash
-   poetry run python -c "from app.bootstrap import bootstrap; bootstrap()"
+   CONFIG_FILE=config.yml poetry run python -c "from app.bootstrap import bootstrap; bootstrap()"
    ```
 
 5. **Generate RSA key pair** (paths must match `config.yml` / `CONFIG_FILE` values)
@@ -49,7 +49,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 
 7. **Run the service**
    ```bash
-   uvicorn app.main:app --reload
+   CONFIG_FILE=config.yml uvicorn app.main:app --reload
    ```
 
 ## API Overview

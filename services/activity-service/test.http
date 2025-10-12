@@ -1,0 +1,59 @@
+# Activity Service sample requests
+# Run the auth-service requests first to populate {{access_token}} and {{ADMIN_TOKEN}} globals.
+
+@BASE_URL = http://127.0.0.1:8004
+@ADMIN_TOKEN = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyMzI2NTAsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzYwMjMzNTUwfQ.JC5IYbwvGHOZdZqPxAOEHz4TGcc4GnFPnED2w0p2DX7tVHrx-YueuXCNfDfwyp_y_whnBLu5xCdN5U6gSzTir3PpUhxtgjanIuAmmUuZNznZ6TKop-U3yHWGnRhBpArCJde10uVeLDb8NpKojQFL78GUjP6sN5vOgD2434PApgfTfgLQN4O8A_mDsOPe8GupzuGhbPa9D4id3Hc4EwQ_hxPUWshyw_i4XmCweJMtwBdgeUeNwoP3x3Z0K4tkzul3Y9NqRKyQXtAZO5Av9Ltgn3ex7hzq7ltUGALCuEnGjUvB96-bOTQ14tRkFD9nzUp9RBDDldZm22weg8-a_Jh2Ufb7oEp-cIWwJB2yPGR7uigFg5Xpb3t_SqWYeXYbc8P5zFceb5TksEr_a5aC4E08OGH7G6KUDzfIBNcjIE1SefZ2SuLwjWnKIKczgyj8bG2VsI-pQUeS4m7-sW2q_k84bMy1odHV6-JAul5XpT-rRU7ptNYUIJ8qmoYhTgdbeONClFsIOjiiuvaSHa4vFb9tdLWubnh0dUYNmN9Vhmdw-o2JWVDakfxk_dJYpIWnssAmJcFPe7Z9S1hP7REWO532V_IVk5CaEGVrgI5gt1dZ3HFGMztwYLsiCfSHz5tMn_zO4Ska_qQGioi74LzUvJjmAMCAHLwCakWFnRNXKDG20Mw
+@USER_TOKEN = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyMzI2NTAsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzYwMjMzNTUwfQ.JC5IYbwvGHOZdZqPxAOEHz4TGcc4GnFPnED2w0p2DX7tVHrx-YueuXCNfDfwyp_y_whnBLu5xCdN5U6gSzTir3PpUhxtgjanIuAmmUuZNznZ6TKop-U3yHWGnRhBpArCJde10uVeLDb8NpKojQFL78GUjP6sN5vOgD2434PApgfTfgLQN4O8A_mDsOPe8GupzuGhbPa9D4id3Hc4EwQ_hxPUWshyw_i4XmCweJMtwBdgeUeNwoP3x3Z0K4tkzul3Y9NqRKyQXtAZO5Av9Ltgn3ex7hzq7ltUGALCuEnGjUvB96-bOTQ14tRkFD9nzUp9RBDDldZm22weg8-a_Jh2Ufb7oEp-cIWwJB2yPGR7uigFg5Xpb3t_SqWYeXYbc8P5zFceb5TksEr_a5aC4E08OGH7G6KUDzfIBNcjIE1SefZ2SuLwjWnKIKczgyj8bG2VsI-pQUeS4m7-sW2q_k84bMy1odHV6-JAul5XpT-rRU7ptNYUIJ8qmoYhTgdbeONClFsIOjiiuvaSHa4vFb9tdLWubnh0dUYNmN9Vhmdw-o2JWVDakfxk_dJYpIWnssAmJcFPe7Z9S1hP7REWO532V_IVk5CaEGVrgI5gt1dZ3HFGMztwYLsiCfSHz5tMn_zO4Ska_qQGioi74LzUvJjmAMCAHLwCakWFnRNXKDG20Mw
+@ACTIVITY_ID = 9aeb6254-96d3-4bb1-ab23-dc936bcb1063
+@USER_ID = {{user_id}}
+
+### Health check
+GET {{BASE_URL}}/health
+
+### List public activities
+GET {{BASE_URL}}/activities/
+
+### Create an activity (admin)
+POST {{BASE_URL}}/activities/
+Authorization: Bearer {{ADMIN_TOKEN}}
+Content-Type: application/json
+
+{
+  "title": "use cycle",
+  "description": "Plant a tree in your community",
+  "category": "CLEANUP",
+  "points": 50,
+  "image_url": "https://example.com/tree.jpg"
+}
+
+###
+
+> {% client.global.set("activity_id", response.body.id); %}
+
+### Get activity details
+GET {{BASE_URL}}/activities/{{ACTIVITY_ID}}
+
+### Log activity completion
+POST {{BASE_URL}}/activities/log
+Authorization: Bearer {{USER_TOKEN}}
+Content-Type: application/json
+
+{
+  "activity_id": "{{ACTIVITY_ID}}",
+  "proof_url": "https://example1.com/proof.jpg",
+  "notes": "Planted maple"
+}
+###
+> {% client.global.set("user_id", response.body.user_id); %}
+
+### List my activity logs
+GET {{BASE_URL}}/activities/my
+Authorization: Bearer {{USER_TOKEN}}
+
+### My activity stats (returns total_points & total_logs)
+GET {{BASE_URL}}/activities/my/stats
+Authorization: Bearer {{USER_TOKEN}}
+
+### Admin: review logs with pagination and filters
+GET {{BASE_URL}}/activities/submissions?limit=20&offset=0&user_id={{user_id}}&activity_id={{activity_id}}
+Authorization: Bearer {{ADMIN_TOKEN}}

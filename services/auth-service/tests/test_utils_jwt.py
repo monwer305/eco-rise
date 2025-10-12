@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from app.enums import UserRole
 from app.utils.jwt import (
     build_jwks,
     create_access_token,
@@ -11,17 +12,21 @@ from app.utils.jwt import (
 
 def test_create_access_token_contains_claims():
     user_id = str(uuid4())
-    token = create_access_token(subject=user_id, email="user@example.com", role="user")
+    token = create_access_token(
+        subject=user_id, email="user@example.com", roles=[UserRole.USER]
+    )
     payload = decode_token(token)
     assert payload["sub"] == user_id
     assert payload["email"] == "user@example.com"
-    assert payload["role"] == "user"
+    assert payload["roles"] == ["user"]
     assert payload["type"] == "access"
 
 
 def test_create_refresh_token_returns_metadata():
     user_id = str(uuid4())
-    info = create_refresh_token(subject=user_id, email="user@example.com", role="user")
+    info = create_refresh_token(
+        subject=user_id, email="user@example.com", roles=[UserRole.USER]
+    )
     payload = decode_token(info["token"])
     assert payload["type"] == "refresh"
     assert payload["jti"] == info["jti"]

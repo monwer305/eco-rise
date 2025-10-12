@@ -1,14 +1,9 @@
 from __future__ import annotations
 
-import os
-import threading
-from typing import Dict
-
-import yaml
 from pydantic import BaseModel, Field
 
+from eco_common.config import SettingsManager
 from app.logging_config import get_logger
-
 
 log = get_logger(__name__)
 
@@ -59,209 +54,67 @@ class Settings(BaseModel):
 
     @property
     def database_uri(self) -> str:
-        """Build the SQLAlchemy-compatible database URI.
-
-        Returns:
-            str: A fully qualified SQLAlchemy connection string for PostgreSQL.
-        """
         return (
             f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
             f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
         )
 
 
-def _build_overrides(raw_values: Dict[str, str]) -> dict[str, object]:
-    overrides: dict[str, object] = {}
-    for field_name, field_info in Settings.model_fields.items():
-        if field_name not in raw_values:
-            continue
-        raw_value = raw_values[field_name]
-        if raw_value is None:
-            continue
-        if field_info.annotation in (list[str], list[str | None]):
-            overrides[field_name] = [
-                item.strip() for item in raw_value.split(",") if item.strip()
-            ]
-        else:
-            overrides[field_name] = raw_value
-    return overrides
-
-
-def _gather_environment_values() -> dict[str, str]:
-    env_values: dict[str, str] = {}
-    for field_name in Settings.model_fields:
-        env_val = os.getenv(field_name)
-        if env_val is not None:
-            env_values[field_name] = env_val
-    return env_values
-
-
-def _gather_ssm_values() -> dict[str, str]:
-    ssm_path = os.getenv("CONFIG_SSM_PARAMETER_PATH")
-    if not ssm_path:
-        return {}
-
-    try:
-        import boto3
-        from botocore.exceptions import BotoCoreError, ClientError
-    except ImportError:  # pragma: no cover - optional dependency during local dev.
-        log.warning(
-            "boto3 not installed; skipping SSM configuration overrides",
-            extra={"path": ssm_path},
-        )
-        return {}
-
-    region = (
-        os.getenv("CONFIG_SSM_REGION")
-        or os.getenv("AWS_REGION")
-        or os.getenv("AWS_DEFAULT_REGION")
-    )
-
-    client_kwargs: dict[str, str] = {}
-    if region:
-        client_kwargs["region_name"] = region
-
-    try:
-        client = boto3.client("ssm", **client_kwargs)
-        paginator = client.get_paginator("get_parameters_by_path")
-        parameters: dict[str, str] = {}
-        for page in paginator.paginate(
-            Path=ssm_path, Recursive=True, WithDecryption=True
-        ):
-            for param in page.get("Parameters", []):
-                name = param.get("Name", "")
-                key = name.rsplit("/", 1)[-1].strip()
-                if not key:
-                    continue
-                parameters[key.upper()] = param.get("Value", "")
-        if parameters:
-            log.info(
-                "Configuration overrides loaded from AWS SSM",
-                extra={"path": ssm_path, "keys": list(parameters.keys())},
-            )
-        else:
-            log.warning(
-                "No parameters found at AWS SSM path",
-                extra={"path": ssm_path},
-            )
-        return parameters
-    except (BotoCoreError, ClientError) as exc:
-        log.warning(
-            "Failed to load configuration overrides from AWS SSM",
-            extra={"path": ssm_path, "error": str(exc)},
-        )
-        return {}
-
-
-def get_settings(config_path: str) -> Settings:
-    """Load settings from a YAML configuration file.
-
-    Args:
-        config_path (str): Absolute or relative path to the configuration file.
-
-    Returns:
-        Settings: Parsed application settings derived from the file content.
-
-    Raises:
-        RuntimeError: If the YAML file cannot be read or parsed.
-        ValueError: If the file extension is not `.yml` or `.yaml`.
-    """
-    if config_path.endswith(".yml") or config_path.endswith(".yaml"):
-        try:
-            log.info("Loading configuration", extra={"config_path": config_path})
-            with open(config_path, "r") as f:
-                config_data = yaml.safe_load(f)
-                settings = Settings(**config_data)
-                secret_values = _gather_ssm_values()
-                if secret_values:
-                    secret_overrides = _build_overrides(secret_values)
-                    if secret_overrides:
-                        settings = Settings(**settings.model_dump(), **secret_overrides)
-                        log.info(
-                            "Configuration overridden from AWS SSM",
-                            extra={"keys": list(secret_overrides.keys())},
-                        )
-                    else:
-                        log.warning(
-                            "AWS SSM parameters loaded but none matched known settings",
-                            extra={"path": os.getenv("CONFIG_SSM_PARAMETER_PATH")},
-                        )
-
-                env_values = _gather_environment_values()
-                if env_values:
-                    env_overrides = _build_overrides(env_values)
-                    if env_overrides:
-                        settings = Settings(
-                            **settings.model_dump(),
-                            **env_overrides,
-                        )
-                        log.info(
-                            "Configuration overridden from environment",
-                            extra={"keys": list(env_overrides.keys())},
-                        )
-                log.debug("Configuration loaded successfully", extra={"config_keys": list(settings.model_dump().keys())})
-                return settings
-        except Exception as e:
-            raise RuntimeError(f"Error loading config file: {e}")
-    else:
-        raise ValueError("Unsupported config file format. Use .yml or .yaml")
+_settings_manager = SettingsManager(Settings)
 
 
 class ConfigMapper:
-    """Singleton config manager.
-
-    Loads and stores app settings once. Supports reloading safely.
-    Thread-safe initialization.
-    """
+    """Wrapper around SettingsManager with optional override hook for tests."""
 
     _instance: "ConfigMapper" | None = None
-    _lock = threading.Lock()
 
-    def __new__(cls):
-        """Create or return the singleton configuration mapper.
+    def __init__(self) -> None:
+        self._settings: Settings | None = None
 
-        Returns:
-            ConfigMapper: The shared configuration mapper instance.
-        """
+    @classmethod
+    def _ensure_instance(cls) -> "ConfigMapper":
         if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    config_path = os.getenv("CONFIG_FILE", "config.yml")
-                    settings_obj = get_settings(config_path)
-                    cls._instance = super().__new__(cls)
-                    cls._instance._settings = settings_obj
+            cls._instance = cls()
         return cls._instance
 
     @classmethod
-    def get(cls) -> Settings:
-        """Access the cached settings instance.
-
-        Returns:
-            Settings: The application-wide settings object.
-
-        Raises:
-            RuntimeError: If the mapper was not initialised prior to access.
-        """
-        if cls._instance is None:
-            raise RuntimeError("ConfigMapper not initialized.")
-        return cls._instance._settings
+    def _get_override(cls) -> Settings | None:
+        instance = cls._instance
+        if instance is None:
+            return None
+        override = getattr(instance, "_settings", None)
+        return override
 
     @classmethod
     def set(cls, config_path: str | None = None) -> None:
-        """Reload settings from disk and update the singleton.
+        override = cls._get_override()
+        if override is not None and config_path is None:
+            _settings_manager._settings = override  # type: ignore[attr-defined]
+            log.info(
+                "Configuration reloaded from override",
+                extra={"config_path": "override"},
+            )
+            return
 
-        Args:
-            config_path (str | None): Explicit path to the configuration file.
-                When omitted, the method falls back to the ``CONFIG_FILE``
-                environment variable or ``config.yml`` in the project root.
-        """
-        if not config_path:
-            config_path = os.getenv("CONFIG_FILE", "config.yml")
+        settings = _settings_manager.set(config_path)
+        cls._ensure_instance()._settings = settings
+        log.info(
+            "Configuration reloaded",
+            extra={"config_path": config_path or "config.yml"},
+        )
 
-        settings_obj = get_settings(config_path)
+    @classmethod
+    def get(cls) -> Settings:
+        override = cls._get_override()
+        if override is not None:
+            return override
 
-        with cls._lock:
-            if cls._instance is None:
-                cls._instance = super().__new__(cls)
-            cls._instance._settings = settings_obj
-        log.info("Configuration reloaded", extra={"config_path": config_path})
+        settings = _settings_manager.get()
+        cls._ensure_instance()._settings = settings
+        return settings
+
+
+def get_settings() -> Settings:
+    """FastAPI dependency hook for retrieving current settings."""
+
+    return ConfigMapper.get()

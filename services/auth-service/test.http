@@ -1,64 +1,88 @@
 @BASE_URL = http://127.0.0.1:8000
-@EMAIL = 
-@PASSWORD = 
-@REFRESH_TOKEN = 
-@ACCESS_TOKEN = 
-@ADMIN_TOKEN = 
+@REGISTER_EMAIL = superadmin2@example.com
+@REGISTER_PASSWORD = SuperAdmin!1
+@ADMIN_TOKEN = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyMzI2NTAsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzYwMjMzNTUwfQ.JC5IYbwvGHOZdZqPxAOEHz4TGcc4GnFPnED2w0p2DX7tVHrx-YueuXCNfDfwyp_y_whnBLu5xCdN5U6gSzTir3PpUhxtgjanIuAmmUuZNznZ6TKop-U3yHWGnRhBpArCJde10uVeLDb8NpKojQFL78GUjP6sN5vOgD2434PApgfTfgLQN4O8A_mDsOPe8GupzuGhbPa9D4id3Hc4EwQ_hxPUWshyw_i4XmCweJMtwBdgeUeNwoP3x3Z0K4tkzul3Y9NqRKyQXtAZO5Av9Ltgn3ex7hzq7ltUGALCuEnGjUvB96-bOTQ14tRkFD9nzUp9RBDDldZm22weg8-a_Jh2Ufb7oEp-cIWwJB2yPGR7uigFg5Xpb3t_SqWYeXYbc8P5zFceb5TksEr_a5aC4E08OGH7G6KUDzfIBNcjIE1SefZ2SuLwjWnKIKczgyj8bG2VsI-pQUeS4m7-sW2q_k84bMy1odHV6-JAul5XpT-rRU7ptNYUIJ8qmoYhTgdbeONClFsIOjiiuvaSHa4vFb9tdLWubnh0dUYNmN9Vhmdw-o2JWVDakfxk_dJYpIWnssAmJcFPe7Z9S1hP7REWO532V_IVk5CaEGVrgI5gt1dZ3HFGMztwYLsiCfSHz5tMn_zO4Ska_qQGioi74LzUvJjmAMCAHLwCakWFnRNXKDG20Mw
+@TARGET_USER_ID = 21801226-5d37-4820-b28d-b041c54750b3
+@RESET_TOKEN = {{RESET_TOKEN_FROM_EMAIL}}
 
-### Register new user
+### Register (idempotent – 409 if account already exists)
 POST {{BASE_URL}}/auth/register
 Content-Type: application/json
 
 {
-  "email": "{{EMAIL}}",
-  "password": "{{PASSWORD}}",
+  "email": "{{REGISTER_EMAIL}}",
+  "password": "{{REGISTER_PASSWORD}}",
   "display_name": "Sample User"
 }
 
-### Login and capture tokens
+### Login (stores tokens for later requests)
 POST {{BASE_URL}}/auth/login
 Content-Type: application/json
 
 {
-  "email": "{{EMAIL}}",
-  "password": "{{PASSWORD}}"
+  "email": "{{REGISTER_EMAIL}}",
+  "password": "{{REGISTER_PASSWORD}}"
 }
 ###
 
 > {% client.global.set("access_token", response.body.access_token); %}
 > {% client.global.set("refresh_token", response.body.refresh_token); %}
 
-### Refresh tokens
+### Verify access token
+GET {{BASE_URL}}/auth/verify
+Authorization: Bearer {{ADMIN_TOKEN}}
+
+### Refresh tokens (produces fresh access/refresh pair)
 POST {{BASE_URL}}/auth/refresh
 Content-Type: application/json
 
 {
-  "refresh_token": "{{REFRESH_TOKEN}}"
+  "refresh_token": "{{refresh_token}}"
 }
 
-### Get current user profile
+> {% client.global.set("access_token", response.body.access_token); %}
+> {% client.global.set("refresh_token", response.body.refresh_token); %}
+
+### Current user profile
 GET {{BASE_URL}}/users/me
-Authorization: Bearer {{ACCESS_TOKEN}}
+Authorization: Bearer {{ADMIN_TOKEN}}
 
-### Update current user profile
+### Update profile (change display name and password)
 PATCH {{BASE_URL}}/users/me
-Authorization: Bearer {{ACCESS_TOKEN}}
+Authorization: Bearer {{ADMIN_TOKEN}}
 Content-Type: application/json
 
 {
-  "display_name": "Updated Name",
-  "password": "Sup3rS3cret!2"
+  "display_name": "Updated Sample",
+  "password": "Sup3rS3cret!1"
 }
 
-### Admin – list users (requires org_admin or super_admin access token)
-GET {{BASE_URL}}/admin/users
+### Admin – list users (supports pagination query params)
+GET {{BASE_URL}}/admin/users?limit=2&offset=0
 Authorization: Bearer {{ADMIN_TOKEN}}
 
-### Admin – update user role
-PATCH {{BASE_URL}}/admin/users/49613806-d9fc-40cb-882b-ae38a70ea255/role
+### Admin – replace user roles
+PATCH {{BASE_URL}}/admin/users/{{TARGET_USER_ID}}/roles
 Authorization: Bearer {{ADMIN_TOKEN}}
 Content-Type: application/json
 
 {
-  "role": "org_admin"
+  "roles": ["user"]
+}
+
+### Forgot password (always returns generic success)
+POST {{BASE_URL}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "{{REGISTER_EMAIL}}"
+}
+
+### Reset password (provide token received via email)
+POST {{BASE_URL}}/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{RESET_TOKEN}}",
+  "new_password": "Sup3rS3cret!2"
 }

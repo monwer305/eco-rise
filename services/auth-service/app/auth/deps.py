@@ -1,11 +1,12 @@
-import logging
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.config_utils import ConfigMapper
-from app.db import get_db
+from sqlalchemy.orm import Session
+
+from app.config_utils import Settings, get_settings
+from app.db import get_db_session
 from app.enums import UserRole
 from app.logging_config import get_logger
 from app.models import User
@@ -13,6 +14,46 @@ from app.utils.jwt import decode_token
 
 log = get_logger(__name__)
 bearer_scheme = HTTPBearer()
+
+GENERIC_AUTH_ERROR = "Authentication failed"
+GENERIC_FORBIDDEN_ERROR = "Access denied"
+
+
+def _user_role_set(user: User) -> set[UserRole]:
+    """Normalise roles stored on the user into a comparable set."""
+
+    roles: set[UserRole] = set()
+    for role in getattr(user, "roles", []) or []:
+        if role is None:
+            continue
+        if isinstance(role, UserRole):
+            roles.add(role)
+        else:
+            try:
+                roles.add(UserRole(role))
+            except ValueError:
+                log.warning(
+                    "Unknown role on user",
+                    extra={"role": role, "user_id": str(getattr(user, "id", "unknown"))},
+                )
+    if not roles:
+        base_role = getattr(user, "role", None)
+        if base_role is None:
+            return roles
+        if isinstance(base_role, UserRole):
+            roles.add(base_role)
+        else:
+            try:
+                roles.add(UserRole(base_role))
+            except ValueError:
+                log.warning(
+                    "Unknown primary role on user",
+                    extra={
+                        "role": base_role,
+                        "user_id": str(getattr(user, "id", "unknown")),
+                    },
+                )
+    return roles
 
 
 def require_role(*roles: UserRole):
@@ -26,13 +67,13 @@ def require_role(*roles: UserRole):
         Callable: FastAPI dependency that validates the caller's role.
     """
 
-    role_values = {role for role in roles}
+    allowed_roles = {role for role in roles}
 
     def wrapper(user: User = Depends(get_current_user)):
-        if role_values and user.role not in role_values:
+        if allowed_roles and _user_role_set(user).isdisjoint(allowed_roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
+                detail=GENERIC_FORBIDDEN_ERROR,
             )
         return user
 
@@ -41,6 +82,8 @@ def require_role(*roles: UserRole):
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db_session),
 ):
     """Resolve the currently authenticated user from a bearer token.
 
@@ -55,44 +98,49 @@ def get_current_user(
         HTTPException: If the token is invalid, expired, mismatched, or the
             user cannot be found.
     """
-    settings = ConfigMapper.get()
     token = credentials.credentials
     try:
         payload = decode_token(token)
     except Exception as exc:
         log.debug("Token decode failed: %s", exc)
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_AUTH_ERROR,
         )
 
     if payload.get("type") != "access":
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect token type"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_AUTH_ERROR,
         )
 
     try:
         user_id = UUID(str(payload.get("sub")))
     except (TypeError, ValueError):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_AUTH_ERROR,
         )
 
-    with get_db(settings.database_uri) as db:
-        user = (
-            db.query(User)
-            .filter(User.id == user_id, User.is_active == True, User.disabled == False)
-            .first()
-        )
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
-            )
-
-    token_role = payload.get("role")
-    if token_role and token_role != user.role:
+    user = (
+        db.query(User)
+        .filter(User.id == user_id, User.is_active == True, User.disabled == False)
+        .first()
+    )
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Role mismatch. Please re-authenticate",
+            detail=GENERIC_AUTH_ERROR,
         )
+
+    token_roles = payload.get("roles") or []
+
+    if token_roles:
+        user_role_values = {role.value for role in _user_role_set(user)}
+        if not user_role_values.intersection(token_roles):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=GENERIC_AUTH_ERROR,
+            )
 
     return user

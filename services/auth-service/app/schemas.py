@@ -1,8 +1,7 @@
 from datetime import datetime
-from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.enums import UserRole
 
@@ -21,7 +20,7 @@ class TokenPayload(BaseModel):
     sub: UUID
     email: EmailStr
     type: str
-    role: Optional[UserRole] = None
+    roles: list[UserRole]|None = None
     jti: str | None = None
     iat: int | None = None
     exp: int | None = None
@@ -57,24 +56,23 @@ class UserProfileUpdate(BaseModel):
 
 
 class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     email: EmailStr
     display_name: str | None = None
-    role: UserRole
+    roles: list[UserRole] = Field(default_factory=list)
     is_active: bool
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        orm_mode = True
 
 
 class AdminCreateUserRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
-    role: UserRole = UserRole.USER
+    roles: list[UserRole] = [UserRole.USER]
     display_name: str | None = None
 
 
 class AdminRoleUpdateRequest(BaseModel):
-    role: UserRole
+    roles: list[UserRole] = Field(min_length=1)

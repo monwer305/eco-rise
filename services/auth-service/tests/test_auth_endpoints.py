@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.enums import UserRole
+from app.auth.routes import GENERIC_AUTH_ERROR, GENERIC_REQUEST_ERROR
 from app.models import User
 from app.utils.jwt import create_reset_token, decode_token
 from app.utils.security import hash_password
@@ -46,7 +47,7 @@ def test_register_endpoint_creates_user(client: TestClient):
     assert response.status_code == 201
     data = response.json()
     assert data["email"] == email
-    assert data["role"] == "user"
+    assert data["roles"] == ["user"]
     assert data["display_name"] == "Tester"
     # Ensure UUID format
     uuid.UUID(data["id"])
@@ -59,14 +60,14 @@ def test_register_duplicate_email_conflict(client: TestClient, register_user):
 
     dup_resp = register_user(email)
     assert dup_resp.status_code == 409
-    assert dup_resp.json()["detail"] == "User already exists"
+    assert dup_resp.json()["detail"] == GENERIC_REQUEST_ERROR
 
 
 def test_register_password_policy_enforced(client: TestClient, register_user):
     email = _unique_email()
     resp = register_user(email, password="weakpass")
     assert resp.status_code == 400
-    assert "Password" in resp.json()["detail"]
+    assert resp.json()["detail"] == GENERIC_REQUEST_ERROR
 
 
 def test_login_and_refresh_flow(client: TestClient):
@@ -113,7 +114,8 @@ def test_refresh_with_revoked_token_fails(client: TestClient):
     assert rotate_resp.status_code == 200
 
     reuse_resp = client.post("/auth/refresh", json={"refresh_token": refresh_token})
-    assert reuse_resp.status_code == 403
+    assert reuse_resp.status_code == 401
+    assert reuse_resp.json()["detail"] == GENERIC_AUTH_ERROR
 
 
 def test_protected_endpoint_requires_auth(client: TestClient):
@@ -160,8 +162,8 @@ def test_admin_role_management_flow(client: TestClient, db_session: Session):
     assert any(user["email"] == target_email for user in list_resp.json())
 
     update_resp = client.patch(
-        f"/admin/users/{target_id}/role",
-        json={"role": "org_admin"},
+        f"/admin/users/{target_id}/roles",
+        json={"roles": ["org_admin"]},
         headers={"Authorization": f"Bearer {admin_access_token}"},
     )
     assert update_resp.status_code == 200
@@ -169,7 +171,7 @@ def test_admin_role_management_flow(client: TestClient, db_session: Session):
 
     db_session.expire_all()
     updated_user = db_session.get(User, uuid.UUID(target_id))
-    assert updated_user.role == "org_admin"
+    assert updated_user.roles == ["org_admin"]
 
 
 def test_user_cannot_access_admin_routes(client: TestClient):
@@ -202,8 +204,8 @@ def test_disabled_user_cannot_login(client: TestClient, db_session: Session):
     db_session.commit()
 
     resp = client.post("/auth/login", json={"email": email, "password": password})
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Account disabled"
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == GENERIC_AUTH_ERROR
 
 
 def test_forgot_password_triggers_email(client: TestClient, monkeypatch):

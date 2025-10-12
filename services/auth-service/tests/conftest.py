@@ -9,6 +9,10 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+COMMON_DIR = ROOT_DIR.parent / "common"
+if str(COMMON_DIR) not in sys.path:
+    sys.path.insert(0, str(COMMON_DIR))
+
 pytest.importorskip("httpx", reason="httpx is required by FastAPI's TestClient")
 
 if "yaml" not in sys.modules:
@@ -22,10 +26,10 @@ if "yaml" not in sys.modules:
     yaml_stub.safe_load = _safe_load
     sys.modules["yaml"] = yaml_stub
 
-from app.config_utils import ConfigMapper, Settings
-from app.db import DatabasePool, _CONNECTION_POOL
-from app.models import Base
+from eco_common.db import _sync_pools, get_sync_session
 
+from app.config_utils import ConfigMapper, Settings
+from app.models import Base
 
 TEST_PRIVATE_KEY = """-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCDza3HoyodTFSN\nVNL6O5xTzZ6CuDjOmYMohrWfMLT2ddj0PmwiU1MMeeC8+E/ZCQ60SanQoV+/joxk\ncDCFewtyzcjgGKIbkNJYhgCeSSPAXjqB2KCpKl0Nho+qxdzlp8zoO1uBzAFrPd23\nVFVxxIE3XgeAvRfXsgCLpVbIH5LZ6mUYE6efC2gSp9dwoj2rQwEfNF7xZAHBW1L1\neeiDhHQYePTPamsNIITJiJ2eYqc7wf5SuySTfDJcJ4NpP/y5++fHC2R7shyJWsLn\nxC0P0terNln1Y2aeEF9bideIvpGlrFgnAyLsxAVUt3d2We5xvhIzyKJfdxaNfBct\ngmf+UUnBAgMBAAECgf9o4QxHWi6eNv7mTM5qZW91FUlB+2rjUIRthcPqyHc3Js9c\niyTAq6KKFZwfbU0cXCNh6BFDUns+PSVknAwAKx5mXBmxOJNwxpdFRFwkQqQ65BWU\n/SvaxeWwaELUll264QDMSsSl+WT8+7L8ZBRu/aP/dXMYSLTljgmhFWUuGZxhNF6i\n3oPJrSgc3dezlZj3cBant0dz085XKW1Y8ASMteWX1hE5Jw5yN7E+HR/WnriHRPUj\n7+NPfPRF5gfQgRrYksD5t3MJicvdbcJ3VMwMNYUUPMTq7vS+VVo47KFGoritU0cp\nU0sNUhZEywBY0YiY49vce8cBkZFEZxs0QcN6m4ECgYEAubUSSlIzX8W5Fo7FbNN3\nh6ugBRTrllQwwf2sUC5OKus622WLYtBLiLSvetijI5jlGa9j3X2zo7ikvcdo8TZy\nhcMvjQukRjbbem6PlfBFllIrzVCzgY3Qk36UOEjI0+pzT/g4txSHMn8bkaAHpRq2\nqqT8mqmiywJioBuV1CTbQ6ECgYEAtbFagUkK/5yL8wMm86cAPSuQqd5uWvuvVdbT\n5BCk/rPIcuDt0D4py3ycxaChVNjcYxogayp3HXguxIbUXwK17DDSqvomPN1kycih\nOc71Ub3h2FJUABHSqD0rAgP8PMngwMbuS1MYDCnoAe/kKUua6ZJzd9TP20Zv+EVb\n42fkUiECgYEAiX+0BytNtn+jRzx2mNkKC33bgWe39xpm73tvdf6TCdwZPBC3X3Zy\nNsnxk7eLMvQlzRq7imdj9rjj4VAgN1jk+n1GW9xeyU4cu03ZKl84ZtB4dhBmmGn0\nIQD7paDecWmJ75AODiA46f6K3wvqHSjmTvrRvYIUctNVSs6h5O1VG4ECgYEAsf9J\ntxaj2761rCEOa+zTYxnm40OxwRiIsQOBGhDkU1I1sbWBxVzg/STbQREYfFLntX7G\n+7Xic9BloMqmC15Qc09xU2c1RrNuJfCTYlrKIoZvVslw2ZCcW41xMMxOtA7iTHmW\nwdxp1qDHVf55+6rB3MlIrcCi0SK0Vvk8CBCjsYECgYEApjCTV6gu5z0CvorE0maD\n9Nx4pbIiq4VynK2CNk0lACsX9J7ZLs48SyOGchBVXstBx0cKVBLreLLj4L2PoLj0\n90pZZ7f6cKO4egrIMDKIQAt9ozr1W6Xux470CTZsOkz054q30zYyJZcfz9aLJkxR\nRkG1lUSshIxaoOqge74g+rc=\n-----END PRIVATE KEY-----\n"""
 
@@ -71,7 +75,7 @@ def test_settings(tmp_path_factory):
     }
 
     ConfigMapper._instance = None
-    _CONNECTION_POOL.clear()
+    _sync_pools.clear()
 
     class SQLiteSettings(Settings):
         @property
@@ -84,21 +88,29 @@ def test_settings(tmp_path_factory):
     mapper_instance._settings = test_settings_obj  # type: ignore[attr-defined]
     ConfigMapper._instance = mapper_instance
 
-    DatabasePool(test_settings_obj.database_uri)
-    engine = _CONNECTION_POOL[test_settings_obj.database_uri].engine
+    # Prime the sync pool so that the engine is available for direct access below.
+    with get_sync_session(
+        test_settings_obj.database_uri,
+        pool_size=test_settings_obj.DB_POOL_SIZE,
+        max_overflow=test_settings_obj.DB_MAX_OVERFLOW,
+        pool_timeout=test_settings_obj.DB_POOL_TIMEOUT,
+        pool_recycle=test_settings_obj.DB_POOL_RECYCLE,
+    ):
+        pass
+    engine = _sync_pools[test_settings_obj.database_uri].engine
     Base.metadata.create_all(bind=engine)
 
     yield test_settings_obj
 
     Base.metadata.drop_all(bind=engine)
-    _CONNECTION_POOL.clear()
+    _sync_pools.clear()
     ConfigMapper._instance = None
     os.environ.pop("CONFIG_FILE", None)
 
 
 @pytest.fixture(autouse=True)
 def clean_database(test_settings):
-    engine = _CONNECTION_POOL[test_settings.database_uri].engine
+    engine = _sync_pools[test_settings.database_uri].engine
     with engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
@@ -107,7 +119,7 @@ def clean_database(test_settings):
 
 @pytest.fixture()
 def db_session(test_settings):
-    SessionLocal = _CONNECTION_POOL[test_settings.database_uri].SessionLocal
+    SessionLocal = _sync_pools[test_settings.database_uri].SessionLocal
     session = SessionLocal()
     try:
         yield session
@@ -118,6 +130,7 @@ def db_session(test_settings):
 @pytest.fixture()
 def client(test_settings):
     from fastapi.testclient import TestClient
+
     from app.main import app
 
     return TestClient(app)

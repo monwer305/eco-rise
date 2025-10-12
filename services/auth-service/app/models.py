@@ -1,16 +1,9 @@
 import datetime
 import uuid
 
-from sqlalchemy import (
-    Boolean,
-    Column,
-    DateTime,
-    Enum as SAEnum,
-    ForeignKey,
-    JSON,
-    String,
-    UniqueConstraint,
-)
+from sqlalchemy import JSON, Boolean, Column, DateTime, Index
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -55,10 +48,40 @@ class User(Base):
         onupdate=datetime.datetime.utcnow,
         nullable=False,
     )
+    created_by = Column(UUID(as_uuid=True), nullable=True)
+    updated_by = Column(UUID(as_uuid=True), nullable=True)
 
     refresh_tokens = relationship(
         "RefreshToken", back_populates="user", cascade="all, delete-orphan"
     )
+
+    __table_args__ = (
+        Index("ix_users_created_by", "created_by"),
+        Index("ix_users_updated_by", "updated_by"),
+    )
+
+    @property
+    def roles(self) -> list[UserRole]:
+        """Expose the single stored role as a list for downstream logic."""
+
+        if self.role is None:
+            return []
+        if isinstance(self.role, UserRole):
+            return [self.role]
+        # Persisted values should already be enum instances, but guard anyway.
+        return [UserRole(self.role)]
+
+    @roles.setter
+    def roles(self, values: list[UserRole] | list[str]) -> None:
+        """Update the user's primary role from a collection."""
+
+        if not values:
+            return
+        first = values[0]
+        if isinstance(first, UserRole):
+            self.role = first
+        else:
+            self.role = UserRole(first)
 
 
 class RefreshToken(Base):

@@ -4,13 +4,14 @@ import uuid
 from datetime import timezone
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Sequence
 
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.config_utils import ConfigMapper
+from app.enums import UserRole
 from app.logging_config import get_logger
 
 ALGORITHM = "RS256"
@@ -124,7 +125,10 @@ def create_reset_token(subject: str, email: str, expires_minutes: int = 30) -> s
 
 
 def create_access_token(
-    subject: str, email: str, role: str, expires_minutes: int | None = None
+    subject: str,
+    email: str,
+    roles: Sequence[UserRole],
+    expires_minutes: int | None = None,
 ) -> str:
     """Generate an access token for authenticated API calls.
 
@@ -146,7 +150,7 @@ def create_access_token(
     payload.update(
         {
             "email": email,
-            "role": role,
+            "roles": [role.value for role in roles],
             "type": "access",
             "exp": int(exp.timestamp()),
         }
@@ -155,7 +159,10 @@ def create_access_token(
 
 
 def create_refresh_token(
-    subject: str, email: str, role: str, expires_days: int | None = None
+    subject: str,
+    email: str,
+    roles: Sequence[UserRole],
+    expires_days: int | None = None,
 ) -> Dict[str, Any]:
     """Create a refresh token along with metadata required for persistence.
 
@@ -179,7 +186,7 @@ def create_refresh_token(
     payload.update(
         {
             "email": email,
-            "role": role,
+            "roles": [role.value for role in roles],
             "type": "refresh",
             "exp": int(exp.timestamp()),
             "jti": jti,

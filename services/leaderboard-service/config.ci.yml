@@ -1,0 +1,15 @@
+ENVIRONMENT: "ci"
+DEBUG: false
+
+DATABASE_URL: "postgresql+psycopg://postgres:postgres@localhost:5432/leaderboard_service_db"
+REDIS_URL: null
+AUTH_PUBLIC_KEY_PATH: "./keys/public.pem"
+INTERNAL_SECRET: "ci-secret"
+CACHE_TTL_SECONDS: 60
+LEADERBOARD_PAGE_SIZE: 50
+RABBITMQ_URL: null
+RABBITMQ_EXCHANGE: "eco.events"
+RABBITMQ_QUEUE: "leaderboard_queue"
+RABBITMQ_ROUTING_KEY: "activity.completed"
+
+REQUEST_TIMEOUT_SECONDS: 10.0

@@ -1,0 +1,28 @@
+services:
+  redis:
+    image: redis:7
+    container_name: gp_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: gp_rabbit
+    ports:
+      - "5672:5672"   # broker
+      - "15672:15672" # management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+
+  smtp:
+    image: mailhog/mailhog:latest
+    container_name: gp_mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  redis_data:

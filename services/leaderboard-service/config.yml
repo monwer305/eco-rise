@@ -1,0 +1,16 @@
+ENVIRONMENT: "local"
+DEBUG: true
+
+DATABASE_URL: "postgresql+psycopg://leaderboard_user:leaderboard_pass@localhost:5432/leaderboard"
+REDIS_URL: "redis://localhost:6379/1"
+AUTH_PUBLIC_KEY_PATH: "./keys/public.pem"
+INTERNAL_SECRET: "change-me"
+CACHE_TTL_SECONDS: 60
+LEADERBOARD_PAGE_SIZE: 50
+RABBITMQ_URL: "amqp://admin:admin@localhost:5672/"
+RABBITMQ_EXCHANGE: "eco.events"
+RABBITMQ_QUEUE: "leaderboard_queue"
+RABBITMQ_ROUTING_KEY: "activity.completed"
+
+# Optional settings
+REQUEST_TIMEOUT_SECONDS: 10.0

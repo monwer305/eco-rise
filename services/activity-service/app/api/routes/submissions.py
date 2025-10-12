@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.core.security import AuthenticatedUser, get_current_user
+from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
@@ -18,6 +19,7 @@ from app.schemas.submission import UserActivityCreate, UserActivityOut, UserStat
 from app.utils.rate_limit import submission_rate_limiter
 from app.utils.s3 import validate_proof_url
 from app.services.leaderboard_client import get_leaderboard_client
+from app.services.message_bus import publish_activity_completed
 
 router = APIRouter(tags=["submissions"])
 log = get_logger(__name__)
@@ -50,15 +52,6 @@ async def log_activity(
     if payload.proof_url:
         validate_proof_url(str(payload.proof_url))
 
-    result = await session.execute(
-        select(UserActivity).where(
-            UserActivity.user_id == user_uuid,
-            UserActivity.activity_id == payload.activity_id,
-        )
-    )
-    if result.scalars().first():
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Already submitted")
-
     submission = UserActivity(
         user_id=user_uuid,
         activity_id=payload.activity_id,
@@ -80,12 +73,23 @@ async def log_activity(
         },
     )
 
-    background_tasks.add_task(
-        _award_points_async,
-        str(submission.id),
-        str(user_uuid),
-        submission.earned_points or 0,
-    )
+    settings = ConfigMapper.get()
+    if settings.RABBITMQ_URL:
+        timestamp = submission.created_at.isoformat()
+        background_tasks.add_task(
+            publish_activity_completed,
+            user_id=str(user_uuid),
+            activity_id=str(payload.activity_id),
+            points=submission.earned_points or 0,
+            timestamp=timestamp,
+        )
+    else:
+        background_tasks.add_task(
+            _award_points_async,
+            str(submission.id),
+            str(user_uuid),
+            submission.earned_points or 0,
+        )
 
     return UserActivityOut.model_validate(submission, from_attributes=True)
 

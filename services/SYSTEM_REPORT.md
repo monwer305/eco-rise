@@ -5,6 +5,7 @@
 - **Services in scope**:
   - `auth-service`: Identity provider issuing RS256-signed JWTs, managing user lifecycle, and enforcing role-based access.
   - `activity-service`: Catalogues environmental activities, lets users log completions, and pushes point awards toward the leaderboard domain.
+  - `leaderboard-service`: Aggregates point totals, ranks users, caches top results, and exposes leaderboard views.
 - **Shared library**: `common/eco_common` bundles logging, configuration, database pooling, enums, and rate-limiting primitives for reuse.
 
 ## 2. Tech Stack
@@ -96,8 +97,38 @@
 
 **Integration Points**
 - Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
-- Notifies leaderboard service via HTTP client (`LEADERBOARD_SERVICE_URL`).
+- Notifies leaderboard service via HTTP client (`LEADERBOARD_SERVICE_URL`) or publishes `activity.completed` events to RabbitMQ when `RABBITMQ_URL` is set.
 - Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
+
+### 3.3 Leaderboard Service (`services/leaderboard-service`)
+**Purpose**: Aggregate global and monthly point totals, expose leaderboard endpoints, and accept point increments from the Activity Service.
+
+**Key Features**
+- Tracks cumulative + monthly scores per user in PostgreSQL.
+- Provides global/monthly leaderboard APIs with pagination.
+- Exposes `/leaderboard/me` for per-user rank lookup.
+- Internal service endpoint increments scores and triggers async cache refresh.
+- Optional Redis cache holding top-N results; snapshots persisted for auditing.
+
+**Major Endpoints**
+| Method | Path | Purpose | Auth |
+| --- | --- | --- | --- |
+| GET | `/health` | Liveness probe | Public |
+| GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
+| GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
+| GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
+| POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
+| POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
+
+**Persistence**
+- `user_scores` (UUID PK, total/monthly points, timestamps).
+- `leaderboard_snapshots` (JSON snapshots of top-N data with period metadata).
+- Alembic migrations in `leaderboard-service/alembic/versions/`.
+
+**Integration Points**
+- Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
+- Consumes score updates from Activity service via shared secret header or RabbitMQ (`RABBITMQ_URL`).
+- Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly` for fast reads.
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).

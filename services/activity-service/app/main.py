@@ -9,6 +9,7 @@ from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
 from app.logging_config import get_logger, setup_logging
 from app.utils.rate_limit import configure_submission_rate_limiter
+from app.services.message_bus import close_connection as close_message_bus
 
 def create_app() -> FastAPI:
     ConfigMapper.set()
@@ -25,8 +26,8 @@ def create_app() -> FastAPI:
 
     prefix = settings.API_V1_PREFIX.rstrip("/")
     app.include_router(submissions.router, prefix=prefix)
-    app.include_router(activities.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
+    app.include_router(activities.router, prefix=prefix)
 
     @app.get("/health", tags=["health"])
     async def healthcheck() -> dict[str, str]:
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
+        await close_message_bus()
         await dispose_all_pools()
         logger.info("Shutdown complete: database pools disposed")
 

@@ -1,0 +1,30 @@
+@BASE_URL = http://127.0.0.1:8005
+@ACCESS_TOKEN = {{access_token}}
+@INTERNAL_SECRET = change-me
+
+### Health
+GET {{BASE_URL}}/health
+
+### Global leaderboard
+GET {{BASE_URL}}/leaderboard/global?limit=20&offset=0
+
+### Monthly leaderboard
+GET {{BASE_URL}}/leaderboard/monthly?limit=20
+
+### My rank (requires access token from auth service)
+GET {{BASE_URL}}/leaderboard/me
+Authorization: Bearer {{ACCESS_TOKEN}}
+
+### Internal score update (Activity Service -> Leaderboard)
+POST {{BASE_URL}}/internal/leaderboard/update
+X-Internal-Secret: {{INTERNAL_SECRET}}
+Content-Type: application/json
+
+{
+  "user_id": "00000000-0000-0000-0000-000000000000",
+  "points": 50
+}
+
+### Admin rebuild (requires super_admin access token)
+POST {{BASE_URL}}/admin/leaderboard/recalculate
+Authorization: Bearer {{ADMIN_TOKEN}}

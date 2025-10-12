@@ -1,0 +1,492 @@
+import uuid
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import get_current_user, AuthenticatedUser, GENERIC_AUTH_REQUIRED
+from app.api.routes import submissions
+from app.models.activity import Activity
+from app.models.user_activity import UserActivity
+from app.api.deps import get_session as get_session_dep
+
+from tests.conftest import make_admin_user, make_regular_user
+
+
+def _get_app(client: AsyncClient):
+    transport = client._transport  # type: ignore[attr-defined]
+    return getattr(transport, "app", None)
+
+
+def _session_override(session_factory):
+    async def override():
+        session = session_factory()
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
+
+    return override
+
+
+@pytest.mark.asyncio
+async def test_admin_can_create_activity(client: AsyncClient, db_session: AsyncSession, session_factory):
+    app = _get_app(client)
+
+    admin_user = make_admin_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return admin_user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {
+        "title": "Beach Cleanup",
+        "description": "Organise a community cleanup",
+        "category": "CLEANUP",
+        "points": 100,
+        "image_url": "https://example.com/cleanup.jpg",
+    }
+
+    response = await client.post("/activities/", json=payload)
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["title"] == payload["title"]
+    assert data["points"] == payload["points"]
+
+    result = await db_session.execute(select(Activity))
+    activities = result.scalars().all()
+    assert len(activities) == 1
+    record = activities[0]
+    assert record.title == payload["title"]
+    assert record.created_by == uuid.UUID(admin_user.id)
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_create_duplicate_titles(client: AsyncClient, db_session: AsyncSession, session_factory):
+    app = _get_app(client)
+    admin_user = make_admin_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return admin_user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {
+        "title": "Community Cleanup",
+        "description": "Morning cleanup",
+        "category": "CLEANUP",
+        "points": 20,
+    }
+
+    first = await client.post("/activities/", json=payload)
+    assert first.status_code == 201
+
+    duplicate = await client.post("/activities/", json={**payload, "points": 30})
+    app.dependency_overrides.clear()
+    assert duplicate.status_code == 409
+    assert duplicate.json()["detail"] == "Activity title already exists"
+
+
+@pytest.mark.asyncio
+async def test_user_log_activity_and_stats(client: AsyncClient, db_session: AsyncSession, session_factory, monkeypatch):
+    activity = Activity(
+        title="Tree Planting",
+        description="Plant trees",
+        category="OTHER",
+        points=50,
+        image_url="https://example.com/tree.jpg",
+        created_by=uuid.uuid4(),
+        updated_by=uuid.uuid4(),
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    class StubLeaderboard:
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def award_points(self, user_id: str, points: int) -> None:
+            self.calls.append((user_id, points))
+
+    stub = StubLeaderboard()
+    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
+
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    log_payload = {
+        "activity_id": str(activity.id),
+        "proof_url": "https://example.com/proof.jpg",
+        "notes": "Saturday morning",
+    }
+
+    response = await client.post("/activities/log", json=log_payload)
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["activity_id"] == str(activity.id)
+    assert data["earned_points"] == 50
+
+    assert stub.calls == [(user.id, 50)]
+
+    submissions_resp = await client.get("/activities/my")
+    stats_resp = await client.get("/activities/my/stats")
+    app.dependency_overrides.clear()
+
+    assert submissions_resp.status_code == 200
+    assert len(submissions_resp.json()) == 1
+    assert stats_resp.json()["total_points"] == 50
+
+    result = await db_session.execute(select(UserActivity))
+    records = result.scalars().all()
+    assert len(records) == 1
+
+
+@pytest.mark.asyncio
+async def test_user_can_log_activity_multiple_times(client: AsyncClient, db_session: AsyncSession, session_factory, monkeypatch):
+    activity = Activity(
+        title="Recycling Drive",
+        category="RECYCLING",
+        points=25,
+        created_by=uuid.uuid4(),
+        updated_by=uuid.uuid4(),
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    class Stub:
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def award_points(self, *args, **kwargs) -> None:
+            self.calls.append(args)
+
+    stub = Stub()
+    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
+
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {"activity_id": str(activity.id)}
+    first = await client.post("/activities/log", json=payload)
+    assert first.status_code == 201
+
+    second = await client.post("/activities/log", json=payload)
+    app.dependency_overrides.clear()
+    assert second.status_code == 201
+
+    result = await db_session.execute(select(UserActivity))
+    records = result.scalars().all()
+    assert len(records) == 2
+    assert len(stub.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_admin_can_filter_submissions(client: AsyncClient, db_session: AsyncSession, session_factory):
+    user_uuid = uuid.uuid4()
+    activity_uuid = uuid.uuid4()
+
+    activity = Activity(
+        id=activity_uuid,
+        title="Campus Cleanup",
+        category="CLEANUP",
+        points=10,
+        created_by=user_uuid,
+        updated_by=user_uuid,
+    )
+    db_session.add(activity)
+    db_session.add(
+        UserActivity(
+            user_id=user_uuid,
+            activity_id=activity_uuid,
+            earned_points=10,
+        )
+    )
+    await db_session.commit()
+
+    app = _get_app(client)
+    admin_user = make_admin_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return admin_user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    response = await client.get(
+        f"/activities/submissions?user_id={user_uuid}&activity_id={activity_uuid}"
+    )
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200, response.text
+    assert response.headers.get("X-Total-Count") == "1"
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["activity_id"] == str(activity_uuid)
+
+
+@pytest.mark.asyncio
+async def test_requires_auth_for_protected_routes(client: AsyncClient):
+    response = await client.post("/activities/log", json={"activity_id": str(uuid.uuid4())})
+    assert response.status_code == 401
+    assert response.json()["detail"] == GENERIC_AUTH_REQUIRED
+
+
+@pytest.mark.asyncio
+async def test_public_activity_list_only_returns_active(client: AsyncClient, db_session: AsyncSession):
+    owner = uuid.uuid4()
+    active = Activity(
+        title="Community Garden",
+        category="OTHER",
+        points=30,
+        is_active=True,
+        created_by=owner,
+        updated_by=owner,
+    )
+    inactive = Activity(
+        title="Archived Campaign",
+        category="OTHER",
+        points=20,
+        is_active=False,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add_all([active, inactive])
+    await db_session.commit()
+
+    response = await client.get("/activities/")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["title"] == "Community Garden"
+
+
+@pytest.mark.asyncio
+async def test_get_activity_returns_404_when_inactive(client: AsyncClient, db_session: AsyncSession):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Dorm Recycling",
+        category="RECYCLING",
+        points=15,
+        is_active=False,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+
+    resp_active = await client.get("/activities/")
+    assert resp_active.status_code == 200
+
+    response = await client.get(f"/activities/{activity.id}")
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_admin_can_update_activity(client: AsyncClient, db_session: AsyncSession, session_factory):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Bike to Work",
+        category="OTHER",
+        points=25,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    app = _get_app(client)
+    admin_user = make_admin_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return admin_user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {"title": "Bike to Campus", "points": 40}
+    response = await client.put(f"/activities/{activity.id}", json=payload)
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == "Bike to Campus"
+    assert data["points"] == 40
+
+    result = await db_session.get(Activity, activity.id)
+    await db_session.refresh(result)
+    assert result.updated_by == uuid.UUID(admin_user.id)
+
+
+@pytest.mark.asyncio
+async def test_admin_toggle_activity(client: AsyncClient, db_session: AsyncSession, session_factory):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Paperless Office",
+        category="EDUCATION",
+        points=10,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    app = _get_app(client)
+    admin_user = make_admin_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return admin_user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    response = await client.patch(f"/activities/{activity.id}/activate?is_active=false")
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["is_active"] is False
+
+    await db_session.refresh(activity)
+    assert activity.is_active is False
+
+
+@pytest.mark.asyncio
+async def test_admin_can_delete_activity(client: AsyncClient, db_session: AsyncSession, session_factory):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Solar Workshop",
+        category="EDUCATION",
+        points=60,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    app = _get_app(client)
+    admin_user = make_admin_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return admin_user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    response = await client.delete(f"/activities/{activity.id}")
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 204
+    async with session_factory() as verify_session:
+        assert await verify_session.get(Activity, activity.id) is None
+
+
+@pytest.mark.asyncio
+async def test_log_activity_rejects_bad_proof_url(client: AsyncClient, db_session: AsyncSession, session_factory):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Battery Recycling",
+        category="RECYCLING",
+        points=5,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {
+        "activity_id": str(activity.id),
+        "proof_url": "ftp://example.com/proof",
+    }
+    response = await client.post("/activities/log", json=payload)
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, list)
+    assert detail[0]["msg"] == "URL scheme should be 'http' or 'https'"
+
+
+@pytest.mark.asyncio
+async def test_log_activity_invalid_user_id(client: AsyncClient, db_session: AsyncSession, session_factory):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="LED Upgrade",
+        category="ENERGY",
+        points=35,
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    app = _get_app(client)
+    user = make_regular_user()
+    user.id = "not-a-uuid"
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {"activity_id": str(activity.id)}
+    response = await client.post("/activities/log", json=payload)
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid user id"
+
+
+@pytest.mark.asyncio
+async def test_log_activity_returns_404_for_missing_activity(client: AsyncClient, session_factory):
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {"activity_id": str(uuid.uuid4())}
+    response = await client.post("/activities/log", json=payload)
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Activity not found"

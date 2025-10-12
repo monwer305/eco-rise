@@ -19,8 +19,11 @@ def send_email(to_email: str, subject: str, body: str) -> None:
         body (str): HTML body content to deliver.
     """
     settings = ConfigMapper.get()
+    settings = ConfigMapper.get()
+    sender = settings.SMTP_FROM or settings.SMTP_USER
+
     msg = MIMEMultipart()
-    msg["From"] = settings.SMTP_USER
+    msg["From"] = sender
     msg["To"] = to_email
     msg["Subject"] = subject
 
@@ -29,9 +32,11 @@ def send_email(to_email: str, subject: str, body: str) -> None:
     context = ssl.create_default_context()
     try:
         with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
-            server.starttls(context=context)
-            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-            server.sendmail(settings.SMTP_USER, to_email, msg.as_string())
+            if settings.SMTP_USE_TLS:
+                server.starttls(context=context)
+            if settings.SMTP_USE_AUTH and settings.SMTP_USER:
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.sendmail(sender, to_email, msg.as_string())
             log.info("SMTP email sent", extra={"to": to_email})
     except Exception as exc:
         log.exception("Failed to send email", extra={"to": to_email, "subject": subject})

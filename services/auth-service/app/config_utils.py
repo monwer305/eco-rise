@@ -35,6 +35,8 @@ class Settings(BaseModel):
     SMTP_USER: str
     SMTP_PASSWORD: str
     SMTP_FROM: str
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_AUTH: bool = True
 
     SUPER_ADMIN_EMAIL: str
     SUPER_ADMIN_PASSWORD: str

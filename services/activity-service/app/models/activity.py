@@ -6,7 +6,7 @@ import datetime as dt
 import uuid
 from enum import Enum
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.models.base import Base
@@ -22,11 +22,6 @@ class ActivityCategory(str, Enum):
 
 class Activity(Base):
     __tablename__ = "activities"
-    __table_args__ = (
-        Index("ix_activities_category", "category"),
-        Index("ix_activities_created_by", "created_by"),
-        Index("ix_activities_updated_by", "updated_by"),
-    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title = Column(String(255), nullable=False)
@@ -43,4 +38,11 @@ class Activity(Base):
         default=dt.datetime.utcnow,
         onupdate=dt.datetime.utcnow,
         nullable=False,
+    )
+
+    __table_args__ = (
+        Index("ix_activities_category", "category"),
+        Index("ix_activities_created_by", "created_by"),
+        Index("ix_activities_updated_by", "updated_by"),
+        Index("uq_activities_title_lower", func.lower(title), unique=True),
     )

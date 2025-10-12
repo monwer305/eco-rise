@@ -26,6 +26,9 @@ class Settings(BaseModel):
     RATE_LIMIT_SUBMISSION_PER_MINUTE: int = 1
     RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: int = 60
     RATE_LIMIT_REDIS_URL: str | None = None
+    RABBITMQ_URL: str | None = None
+    RABBITMQ_EXCHANGE: str = "eco.events"
+    RABBITMQ_ROUTING_KEY: str = "activity.completed"
     REQUEST_TIMEOUT_SECONDS: float = 10.0
 
     class Config:

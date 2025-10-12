@@ -1,0 +1,23 @@
+ENVIRONMENT: "ci"
+DEBUG: false
+
+APP_NAME: "Activity Service"
+API_V1_PREFIX: "/activities"
+
+DATABASE_URL: "postgresql+psycopg://postgres:postgres@localhost:5432/activity_service_db"
+DB_POOL_SIZE: 5
+DB_MAX_OVERFLOW: 10
+DB_POOL_TIMEOUT: 30
+DB_POOL_RECYCLE: 3600
+
+AUTH_SERVICE_URL: "http://auth-service"
+LEADERBOARD_SERVICE_URL: "http://leaderboard-service"
+
+RATE_LIMIT_SUBMISSION_PER_MINUTE: 5
+RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: 60
+RATE_LIMIT_REDIS_URL: null
+RABBITMQ_URL: null
+RABBITMQ_EXCHANGE: "eco.events"
+RABBITMQ_ROUTING_KEY: "activity.completed"
+
+REQUEST_TIMEOUT_SECONDS: 10.0

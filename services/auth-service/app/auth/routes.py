@@ -136,6 +136,8 @@ def register(
         UserOut: Newly created user serialised for the API response.
     """
 
+    canonical_email = payload.email.strip().lower()
+
     try:
         enforce_password_policy(payload.password)
     except ValueError as exc:
@@ -144,7 +146,7 @@ def register(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_REQUEST_ERROR,
         )
-    existing = db.query(User).filter(User.email == payload.email).first()
+    existing = db.query(User).filter(User.email == canonical_email).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -165,7 +167,7 @@ def register(
             )
 
     user = User(
-        email=payload.email,
+        email=canonical_email,
         password_hash=hash_password(payload.password),
         display_name=payload.display_name,
         role=UserRole.USER,
@@ -211,7 +213,7 @@ def login(
             headers={"Retry-After": str(ttl)},
         )
     user_agent = request.headers.get("user-agent")
-    canonical_email = payload.email.lower()
+    canonical_email = payload.email.strip().lower()
 
     user = db.query(User).filter(User.email == canonical_email).first()
     if not user or not verify_password(payload.password, user.password_hash):

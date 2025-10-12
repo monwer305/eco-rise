@@ -32,17 +32,19 @@ def create_superadmin() -> None:
     """Seed a super administrator account when missing."""
 
     settings = ConfigMapper.get()
+    email = settings.SUPER_ADMIN_EMAIL.strip().lower()
+
     with get_db(settings.database_uri) as db:
-        existing = db.query(User).filter(User.email == settings.SUPER_ADMIN_EMAIL).first()
+        existing = db.query(User).filter(User.email == email).first()
         if existing:
             log.info(
                 "Super admin already exists",
-                extra={"email": settings.SUPER_ADMIN_EMAIL},
+                extra={"email": email},
             )
             return
 
         superadmin = User(
-            email=settings.SUPER_ADMIN_EMAIL,
+            email=email,
             password_hash=hash_password(settings.SUPER_ADMIN_PASSWORD),
             role=UserRole.SUPER_ADMIN,
             is_active=True,
@@ -56,13 +58,13 @@ def create_superadmin() -> None:
             db.commit()
             log.info(
                 "Super admin created",
-                extra={"email": settings.SUPER_ADMIN_EMAIL},
+                extra={"email": email},
             )
         except IntegrityError:
             db.rollback()
             log.exception(
                 "Failed to create super admin",
-                extra={"email": settings.SUPER_ADMIN_EMAIL},
+                extra={"email": email},
             )
 
 

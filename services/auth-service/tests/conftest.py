@@ -70,6 +70,8 @@ def test_settings(tmp_path_factory):
         "SMTP_USER": "noreply@example.com",
         "SMTP_PASSWORD": "password",
         "SMTP_FROM": "noreply@example.com",
+        "SMTP_USE_TLS": True,
+        "SMTP_USE_AUTH": True,
         "SUPER_ADMIN_EMAIL": "admin@example.com",
         "SUPER_ADMIN_PASSWORD": "AdminPass!1",
     }

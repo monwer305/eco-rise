@@ -39,6 +39,12 @@ async def create_activity(
 ) -> ActivityOut:
     creator_id = _parse_admin_uuid(current_user)
 
+    existing_stmt = select(Activity.id).where(
+        func.lower(Activity.title) == activity.title.lower()
+    )
+    if (await session.execute(existing_stmt)).scalar() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Activity title already exists")
+
     record = Activity(
         **activity.model_dump(mode="json"),
         created_by=creator_id,
@@ -121,7 +127,7 @@ async def delete_activity(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
 
-    session.delete(record)
+    await session.delete(record)
     await session.flush()
     log.info(
         "Activity deleted",

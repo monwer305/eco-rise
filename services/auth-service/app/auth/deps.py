@@ -67,7 +67,7 @@ def require_role(*roles: UserRole):
         Callable: FastAPI dependency that validates the caller's role.
     """
 
-    allowed_roles = {role for role in roles}
+    allowed_roles = set(roles)
 
     def wrapper(user: User = Depends(get_current_user)):
         if allowed_roles and _user_role_set(user).isdisjoint(allowed_roles):
@@ -82,7 +82,7 @@ def require_role(*roles: UserRole):
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    settings: Settings = Depends(get_settings),
+    _settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db_session),
 ):
     """Resolve the currently authenticated user from a bearer token.
@@ -106,7 +106,7 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_AUTH_ERROR,
-        )
+        ) from exc
 
     if payload.get("type") != "access":
         raise HTTPException(
@@ -116,11 +116,11 @@ def get_current_user(
 
     try:
         user_id = UUID(str(payload.get("sub")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_AUTH_ERROR,
-        )
+        ) from exc
 
     user = (
         db.query(User)

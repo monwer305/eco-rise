@@ -1,0 +1,23 @@
+[MASTER]
+ignore-paths=
+    alembic
+
+[FORMAT]
+max-line-length = 120
+
+[MESSAGES CONTROL]
+disable =
+    missing-module-docstring,
+    missing-class-docstring,
+    missing-function-docstring,
+    too-few-public-methods,
+    too-many-arguments,
+    too-many-positional-arguments,
+    line-too-long,
+    broad-exception-caught,
+    global-statement,
+    eval-used,
+    wrong-import-order,
+    ungrouped-imports,
+    too-many-branches,
+    too-many-locals

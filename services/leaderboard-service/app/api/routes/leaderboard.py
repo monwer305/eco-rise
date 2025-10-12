@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# pylint: disable=not-callable
+
 from app.config_utils import ConfigMapper
 from app.core.security import GENERIC_AUTH_ERROR, get_token_payload
 from app.db import get_session
@@ -52,16 +54,20 @@ async def my_leaderboard_position(
 ) -> UserLeaderboardSummary:
     try:
         user_id = uuid.UUID(str(payload.get("sub")))
-    except (ValueError, TypeError):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR) from exc
 
     ranking_subquery = (
         select(
             UserScore.user_id.label("user_id"),
             UserScore.total_points.label("total_points"),
             UserScore.monthly_points.label("monthly_points"),
-            func.rank().over(order_by=desc(UserScore.total_points)).label("rank_global"),
-            func.rank().over(order_by=desc(UserScore.monthly_points)).label("rank_monthly"),
+            func.rank().over(order_by=desc(UserScore.total_points)).label(
+                "rank_global"
+            ),  # type: ignore[attr-defined]  # pylint: disable=not-callable
+            func.rank().over(order_by=desc(UserScore.monthly_points)).label(
+                "rank_monthly"
+            ),  # type: ignore[attr-defined]  # pylint: disable=not-callable
         )
     ).subquery()
 
@@ -86,7 +92,7 @@ async def my_leaderboard_position(
             monthly_points=0,
         )
 
-    data = row._mapping
+    data = row._mapping  # type: ignore[attr-defined]  # pylint: disable=protected-access
     return UserLeaderboardSummary(
         user_id=user_id,
         rank_global=data["rank_global"],

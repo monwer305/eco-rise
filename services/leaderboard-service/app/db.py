@@ -24,7 +24,6 @@ def get_engine() -> AsyncEngine:
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
-    global _session_factory
     if _session_factory is None:
         get_engine()
         assert _session_factory is not None
@@ -45,7 +44,6 @@ async def dispose_engine() -> None:
 
 
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
-    global _session_factory
     if _session_factory is None:
         get_engine()
         assert _session_factory is not None

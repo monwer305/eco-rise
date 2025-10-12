@@ -131,5 +131,7 @@ class AuditEvent(Base):
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return (
-            "<AuditEvent event_type={0} principal_email={1} success={2} created_at={3}>"
-        ).format(self.event_type, self.principal_email, self.success, self.created_at)
+            f"<AuditEvent event_type={self.event_type} "
+            f"principal_email={self.principal_email} "
+            f"success={self.success} created_at={self.created_at}>"
+        )

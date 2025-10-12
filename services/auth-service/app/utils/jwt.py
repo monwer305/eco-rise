@@ -31,7 +31,7 @@ def _private_key_str() -> str:
     """
     settings = ConfigMapper.get()
     try:
-        key = Path(settings.JWT_PRIVATE_KEY_PATH).read_text()
+        key = Path(settings.JWT_PRIVATE_KEY_PATH).read_text(encoding="utf-8")
         log.info("JWT private key loaded", extra={"path": settings.JWT_PRIVATE_KEY_PATH})
         return key
     except Exception as exc:
@@ -50,7 +50,7 @@ def _public_key_str() -> str:
     """
     settings = ConfigMapper.get()
     try:
-        key = Path(settings.JWT_PUBLIC_KEY_PATH).read_text()
+        key = Path(settings.JWT_PUBLIC_KEY_PATH).read_text(encoding="utf-8")
         log.info("JWT public key loaded", extra={"path": settings.JWT_PUBLIC_KEY_PATH})
         return key
     except Exception as exc:

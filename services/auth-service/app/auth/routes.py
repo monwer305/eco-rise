@@ -145,7 +145,7 @@ def register(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_REQUEST_ERROR,
-        )
+        ) from exc
     existing = db.query(User).filter(User.email == canonical_email).first()
     if existing:
         raise HTTPException(
@@ -302,7 +302,7 @@ def refresh(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_AUTH_ERROR,
-        )
+        ) from exc
 
     if token_payload.get("type") != "refresh":
         raise HTTPException(
@@ -312,11 +312,11 @@ def refresh(
 
     try:
         user_id = UUID(token_payload.get("sub"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_AUTH_ERROR,
-        )
+        ) from exc
 
     jti = token_payload.get("jti")
     email = token_payload.get("email")
@@ -457,7 +457,7 @@ def reset_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_REQUEST_ERROR,
-        )
+        ) from exc
     client_host = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent")
 
@@ -478,7 +478,7 @@ def reset_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_AUTH_ERROR,
-        )
+        ) from exc
 
     if token_payload.get("type") != "reset":
         record_audit_event(
@@ -496,7 +496,7 @@ def reset_password(
 
     try:
         user_id = UUID(token_payload.get("sub"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
         record_audit_event(
             AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
             principal_email=token_payload.get("email", "unknown"),
@@ -508,7 +508,7 @@ def reset_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_AUTH_ERROR,
-        )
+        ) from exc
 
     token_email = token_payload.get("email")
 

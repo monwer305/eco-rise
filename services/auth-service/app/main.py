@@ -17,35 +17,35 @@ def create_app() -> FastAPI:
     ConfigMapper.get()
     logger = get_logger(__name__)
 
-    app = FastAPI(title="Auth Service", version="1.0.0")
+    application = FastAPI(title="Auth Service", version="1.0.0")
 
-    app.add_middleware(
+    application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost", "http://localhost:3000"],
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    app.include_router(auth_routes.router)
-    app.include_router(user_routes.router)
-    app.include_router(user_routes.admin_router)
+    application.include_router(auth_routes.router)
+    application.include_router(user_routes.router)
+    application.include_router(user_routes.admin_router)
 
     logger.info("FastAPI application configured")
 
-    @app.on_event("shutdown")
+    @application.on_event("shutdown")
     def shutdown_event() -> None:
         dispose_all_pools()
         logger.info("Shutdown complete: database pools disposed")
 
-    @app.get("/status", status_code=status.HTTP_200_OK)
+    @application.get("/status", status_code=status.HTTP_200_OK)
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.get("/.well-known/jwks.json", include_in_schema=False)
+    @application.get("/.well-known/jwks.json", include_in_schema=False)
     def jwks() -> dict[str, object]:
         return build_jwks()
 
-    return app
+    return application
 
 
 app = create_app()

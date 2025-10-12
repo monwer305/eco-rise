@@ -93,7 +93,7 @@ class ConfigMapper:
     def set(cls, config_path: str | None = None) -> None:
         override = cls._get_override()
         if override is not None and config_path is None:
-            _settings_manager._settings = override  # type: ignore[attr-defined]
+            _settings_manager._settings = override  # type: ignore[attr-defined]  # pylint: disable=protected-access
             log.info(
                 "Configuration reloaded from override",
                 extra={"config_path": "override"},
@@ -102,7 +102,7 @@ class ConfigMapper:
 
         path = config_path or os.getenv("CONFIG_FILE")
         settings = _settings_manager.set(path)
-        cls._ensure_instance()._settings = settings
+        cls._ensure_instance()._settings = settings  # pylint: disable=protected-access
         log.info(
             "Configuration reloaded",
             extra={"config_path": path or "config.yml"},
@@ -115,7 +115,7 @@ class ConfigMapper:
             return override
 
         settings = _settings_manager.get()
-        cls._ensure_instance()._settings = settings
+        cls._ensure_instance()._settings = settings  # pylint: disable=protected-access
         return settings
 
 

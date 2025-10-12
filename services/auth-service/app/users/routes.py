@@ -68,7 +68,7 @@ def update_me(
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-            )
+            ) from exc
         user.password_hash = hash_password(payload.password)
 
     user.updated_by = current_user.id

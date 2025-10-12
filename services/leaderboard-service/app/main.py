@@ -15,21 +15,21 @@ def create_app() -> FastAPI:
     settings = ConfigMapper.get()
     logger = get_logger(__name__)
 
-    app = FastAPI(title="Leaderboard Service", version="0.1.0", debug=settings.DEBUG)
-    app.include_router(router)
+    application = FastAPI(title="Leaderboard Service", version="0.1.0", debug=settings.DEBUG)
+    application.include_router(router)
 
-    @app.on_event("startup")
+    @application.on_event("startup")
     async def on_startup() -> None:
         await start_consumer()
 
-    @app.on_event("shutdown")
+    @application.on_event("shutdown")
     async def on_shutdown() -> None:
         await dispose_engine()
         await stop_consumer()
         logger.info("Shutdown complete: database engine disposed")
 
     logger.info("Leaderboard service configured")
-    return app
+    return application
 
 
 app = create_app()

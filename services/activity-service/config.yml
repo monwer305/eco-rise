@@ -1,0 +1,16 @@
+APP_NAME: "Activity Service"
+API_V1_PREFIX: "/activities"
+
+DATABASE_URL: "postgresql+psycopg://activity_user:activity_pass@localhost:5432/activity_service_db"
+DB_POOL_SIZE: 5
+DB_MAX_OVERFLOW: 10
+DB_POOL_TIMEOUT: 30
+DB_POOL_RECYCLE: 3600
+AUTH_SERVICE_URL: "http://localhost:8000"
+LEADERBOARD_SERVICE_URL: "http://localhost:8003"
+
+RATE_LIMIT_SUBMISSION_PER_MINUTE: 1000
+RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: 6000
+RATE_LIMIT_REDIS_URL: "redis://localhost:6379/0"
+RABBITMQ_URL: "amqp://admin:admin@localhost:5672/"
+REQUEST_TIMEOUT_SECONDS: 10.0

@@ -1,0 +1,54 @@
+version: "3.9"
+services:
+  db-auth:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: auth_user
+      POSTGRES_PASSWORD: auth_pass
+      POSTGRES_DB: auth_db
+    ports: ["5433:5432"]
+    volumes: [ "pgdata_auth:/var/lib/postgresql/data" ]
+
+  auth-service:
+    build: ./services/auth-service
+    env_file: ./services/auth-service/.env
+    depends_on: [db-auth]
+    ports: ["8001:8000"]
+
+  db-activity:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: act_user
+      POSTGRES_PASSWORD: act_pass
+      POSTGRES_DB: activity_db
+    ports: ["5434:5432"]
+    volumes: [ "pgdata_activity:/var/lib/postgresql/data" ]
+
+  activity-service:
+    build: ./services/activity-service
+    environment:
+      DATABASE_URL: postgresql+psycopg2://act_user:act_pass@db-activity:5432/activity_db
+      JWT_JWKS_URL: http://auth-service:8000/.well-known/jwks.json
+    depends_on: [db-activity, auth-service]
+    ports: ["8002:8000"]
+
+  leaderboard-service:
+    build: ./services/leaderboard-service
+    environment:
+      ACTIVITY_DATABASE_URL: postgresql+psycopg2://act_user:act_pass@db-activity:5432/activity_db
+      JWT_JWKS_URL: http://auth-service:8000/.well-known/jwks.json
+    depends_on: [db-activity, auth-service]
+    ports: ["8003:8000"]
+
+  api-gateway:
+    build: ./services/api-gateway
+    environment:
+      AUTH_BASE: http://auth-service:8000
+      ACTIVITY_BASE: http://activity-service:8000
+      LEADERBOARD_BASE: http://leaderboard-service:8000
+    depends_on: [auth-service, activity-service, leaderboard-service]
+    ports: ["8000:8000"]
+
+volumes:
+  pgdata_auth: {}
+  pgdata_activity: {}

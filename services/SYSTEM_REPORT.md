@@ -1,0 +1,185 @@
+# EcoRise Services – Functional & Technical Overview
+
+## 1. Platform Summary
+- **Architecture**: Distributed microservices built with FastAPI 0.110, Python 3.13, and shared `eco_common` utilities. Services communicate via HTTP and share conventions for configuration, logging, and database access.
+- **Services in scope**:
+  - `auth-service`: Identity provider issuing RS256-signed JWTs, managing user lifecycle, and enforcing role-based access.
+  - `activity-service`: Catalogues environmental activities, lets users log completions, and pushes point awards toward the leaderboard domain.
+  - `leaderboard-service`: Aggregates point totals, ranks users, caches top results, and exposes leaderboard views.
+- **Shared library**: `common/eco_common` bundles logging, configuration, database pooling, enums, and rate-limiting primitives for reuse.
+
+## 2. Tech Stack
+| Layer | Details |
+| --- | --- |
+| Language | Python 3.13 |
+| Framework | FastAPI (web), Pydantic v2 (schemas), Starlette (ASGI) |
+| Web Server | Uvicorn (`uvicorn[standard]`) |
+| Database | PostgreSQL (SQLAlchemy ORM + Alembic migrations); SQLite used in tests |
+| ORM / Migrations | SQLAlchemy 2.x with asynchronous and synchronous helpers, Alembic for schema evolution |
+| Auth / Security | RS256 JWT (private/public key pair), bcrypt password hashing, JWT key rotation via JWKS |
+| HTTP Clients | `httpx` (sync/async) for inter-service calls |
+| Rate Limiting | Sliding-window limiter with optional Redis backend (`redis>=5`). In-memory fallback for local/dev |
+| Configuration | YAML driven via `eco_common.config.SettingsManager`; overrides through env vars or AWS SSM Parameter Store |
+| Logging | Structured logging with console/JSON formatters, sensitive field redaction, consistent logger acquisition via `eco_common.logging` |
+| Testing | `pytest`, `pytest-asyncio`, FastAPI `TestClient` |
+| Packaging | Poetry for dependency management (`pyproject.toml` per service) |
+
+## 3. Service Capabilities
+### 3.1 Auth Service (`services/auth-service`)
+**Purpose**: Central identity provider issuing access/refresh tokens, enforcing password policy, tracking audit events, and exposing JWKS for downstream verification.
+
+**Key Features**
+- Registration, login, refresh, forgot-password, reset-password flows with generic error messaging.
+- Role management (`user`, `org_admin`, `super_admin`), including admin endpoints for listing and updating users.
+- RS256 JWT signing, JWKS endpoint at `/.well-known/jwks.json`.
+- Redis-backed rate limiting for login and forgot-password; falls back gracefully if Redis absent.
+- Password policy enforcement, bcrypt hashing, configurable token lifetimes.
+- Audit trail (`audit_events`) for failed logins and reset attempts.
+- Internal provenance tracking via `created_by` / `updated_by` columns on `users`.
+
+**Major Endpoints**
+| Method | Path | Purpose | Auth |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | Create standard user | Public |
+| POST | `/auth/login` | Issue access + refresh tokens | Public |
+| POST | `/auth/refresh` | Rotate refresh token | Public (refresh token) |
+| POST | `/auth/forgot-password` | Initiate reset email (generic success) | Public |
+| POST | `/auth/reset-password` | Set new password via token | Public |
+| GET | `/auth/verify` | Resolve current user from access token | Bearer |
+| GET | `/users/me` | Fetch profile | Bearer |
+| PATCH | `/users/me` | Update display name/password | Bearer |
+| GET | `/admin/users` | List users (pagination/filter) | `org_admin` + |
+| PATCH | `/admin/users/{id}/roles` | Replace user roles | `super_admin` |
+| GET | `/.well-known/jwks.json` | JWKS for downstream verifiers | Public |
+
+**Persistence**
+- `users` table (UUID PK, hashed credentials, role enum, audit fields).
+- `refresh_tokens` (hashed token storage with rotation support).
+- `audit_events` (immutable audit log).
+- Alembic migrations located in `auth-service/alembic/versions/`.
+
+**Integration Points**
+- Optional Redis (`REDIS_URL`) for distributed limiter.
+- Optional AWS SSM Parameter Store for secure configuration overrides.
+- SMTP credentials required externally for real password reset emails.
+
+### 3.2 Activity Service (`services/activity-service`)
+**Purpose**: Activity catalogue and logging API. Admins curate activities; end users log completions to earn points. Awards reported to leaderboard client asynchronously.
+
+**Key Features**
+- Activity CRUD operations with admin role checks (uses Auth Service tokens).
+- User activity logging with duplicate prevention, optional proof URLs, auto-approved submissions.
+- Background task to call leaderboard service upon log creation (gracefully handles remote failures).
+- Pagination/filtering for admin review endpoint (`/activities/submissions`).
+- Submission stats (`total_points`, `total_logs`) per user.
+- Redis-enabled rate limiter (configurable, default in-process).
+- Provenance tracking on activities (`created_by`, `updated_by`).
+
+**Major Endpoints**
+| Method | Path | Purpose | Auth |
+| --- | --- | --- | --- |
+| GET | `/activities/` | List active catalogue entries | Public |
+| GET | `/activities/{id}` | Activity detail | Public |
+| POST | `/activities/` | Create activity | Admin |
+| PUT | `/activities/{id}` | Update activity | Admin |
+| PATCH | `/activities/{id}/activate` | Toggle active flag | Admin |
+| DELETE | `/activities/{id}` | Remove activity | Admin |
+| POST | `/activities/log` | Log activity completion | User JWT |
+| GET | `/activities/my` | User’s activity logs | User JWT |
+| GET | `/activities/my/stats` | Aggregate stats (points/logs) | User JWT |
+| GET | `/activities/submissions` | Admin review (limit/offset/user/activity filters) | Admin |
+| GET | `/health` | Liveness check | Public |
+
+**Persistence**
+- `activities` (UUID PK, metadata, created/updated by).
+- `user_activities` (UUID PK, earned points, proof/notes, unique `(user_id, activity_id)`, indexes for review).
+- Alembic migrations under `activity-service/alembic/versions/`.
+
+**Integration Points**
+- Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
+- Notifies leaderboard service via HTTP client (`LEADERBOARD_SERVICE_URL`) or publishes `activity.completed` events to RabbitMQ when `RABBITMQ_URL` is set.
+- Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
+
+### 3.3 Leaderboard Service (`services/leaderboard-service`)
+**Purpose**: Aggregate global and monthly point totals, expose leaderboard endpoints, and accept point increments from the Activity Service.
+
+**Key Features**
+- Tracks cumulative + monthly scores per user in PostgreSQL.
+- Provides global/monthly leaderboard APIs with pagination.
+- Exposes `/leaderboard/me` for per-user rank lookup.
+- Internal service endpoint increments scores and triggers async cache refresh.
+- Optional Redis cache holding top-N results; snapshots persisted for auditing.
+
+**Major Endpoints**
+| Method | Path | Purpose | Auth |
+| --- | --- | --- | --- |
+| GET | `/health` | Liveness probe | Public |
+| GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
+| GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
+| GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
+| POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
+| POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
+
+**Persistence**
+- `user_scores` (UUID PK, total/monthly points, timestamps).
+- `leaderboard_snapshots` (JSON snapshots of top-N data with period metadata).
+- Alembic migrations in `leaderboard-service/alembic/versions/`.
+
+**Integration Points**
+- Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
+- Consumes score updates from Activity service via shared secret header or RabbitMQ (`RABBITMQ_URL`).
+- Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly` for fast reads.
+
+## 4. Shared Components (`common/eco_common`)
+- **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).
+- **Database**: Thread-safe sync/async session pools with connection reuse, disposal helpers.
+- **Logging**: Console and JSON formatters with sensitive field redaction.
+- **Rate Limiting**: 
+  - In-memory `SlidingWindowRateLimiter` for single-node dev/tests.
+  - `RedisSlidingWindowRateLimiter` for distributed environments, exposed via shared API.
+- **Enums**: Common role definitions (`UserRole`) and audit event taxonomy.
+
+## 5. Testing & Quality
+- Unit/integration tests with `pytest` (e.g., `auth-service/tests/test_auth_endpoints.py` verifies all flows).
+- SQLite used in tests via session fixtures for isolation.
+- Rate limiting and background tasks covered implicitly through FastAPI `TestClient`.
+- Lints/formatters available via Poetry dev dependencies (`ruff`, `black`).
+
+## 6. Observability & Logging
+- Consistent logger usage (`get_logger(__name__)`) across services.
+- Extra metadata sanitized (`email`, `token`, `password` etc. replaced with `[redacted]`).
+- Uvicorn loggers propagate to root handler after `setup_logging()`; environment variables (`LOG_LEVEL`, `LOG_FORMAT`) customizable.
+- HTTP client operations make use of `httpx` logging integration automatically.
+
+## 7. Configuration & Deployment Notes
+- Each service expects a `config.yml`; `CONFIG_FILE` env var can point to env-specific files.
+- Auth service config highlights:
+  - Database credentials (`POSTGRES_*`), JWT key paths (`JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`), Redis URL, SMTP settings, AWS SSM path overrides.
+- Activity service config highlights:
+  - `DATABASE_URL`, Auth/Leaderboard service URLs, rate-limiter window & Redis URL, request timeout.
+- Both services provide Alembic upgrade commands (`CONFIG_FILE=config.yml poetry run alembic upgrade head`).
+- Default dev setup leverages Poetry virtual environments and `uvicorn --reload` for local runs.
+
+## 8. Security Posture
+- Generic error messages for authentication/authorization failures prevent data leakage.
+- Passwords hashed using bcrypt; enforced policy ensures entropy.
+- Access tokens restricted to 15 minutes (configurable), refresh tokens 7 days; hashed and rotated to deter replay.
+- Activity logs require valid JWTs; admin endpoints require `org_admin`/`super_admin` roles enforced via dependencies.
+- Logging sanitization limits exposure of PII/secrets in logs.
+
+## 9. Recent Enhancements
+- Introduced Redis-backed sliding window limiter + graceful fallback logic.
+- Added `created_by` / `updated_by` provenance to both activity and auth user models (with Alembic migrations).
+- Adjusted API responses to generic phrasing; tests updated accordingly.
+- Activity logging auto-approves submissions, queues leaderboard updates via FastAPI background tasks, and adds paginated admin review filters.
+- Updated `.http` request collections to match new endpoints and token capture flows.
+
+## 10. Next Steps & Considerations
+- Deploy Redis in non-dev environments to enforce distributed rate limits.
+- Transition FastAPI lifecycle hooks from deprecated `@app.on_event` to Lifespan handlers.
+- Expand automated test coverage for new admin filters/background job outcomes.
+- Implement durable outbox or message queue for leaderboard integration to guarantee delivery at scale.
+- Consider centralised observability stack (metrics, traces) as services grow.
+
+---
+Prepared to provide a consolidated snapshot of the EcoRise Auth and Activity services’ functionality, APIs, and underlying technology stack. Update this document alongside architectural or feature changes to keep stakeholders aligned.

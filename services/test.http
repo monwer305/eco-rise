@@ -1,0 +1,229 @@
+### EcoRise Service Journey
+# Full-stack integration checks across Auth, Activity, and Leaderboard services.
+# -----------------------------------------------------------
+# Prerequisites:
+#   1. Start Postgres, Redis, RabbitMQ, and all three FastAPI apps.
+#   2. Seed Auth DB with the configured super admin (see auth-service/config.yml).
+#   3. Run this in VS Code REST Client (supports @vars, captures, and substitutions).
+# -----------------------------------------------------------
+
+@RUN_ID = 123
+@AUTH_BASE_URL = http://127.0.0.1:8000
+@ACTIVITY_BASE_URL = http://127.0.0.1:8004
+@LEADERBOARD_BASE_URL = http://127.0.0.1:8005
+
+@ADMIN_EMAIL = superadmin2@example.com
+@ADMIN_PASSWORD = Sup3rS3cret!2
+
+@USER_EMAIL = eco.user{{RUN_ID}}@example.com
+@USER_PASSWORD = UserPass!{{RUN_ID}}a
+
+@ACTIVITY_TITLE = Campus Cleanup {{RUN_ID}}
+@ACTIVITY_DESCRIPTION = Organized campus cleanup run {{RUN_ID}}
+
+
+### 1️⃣ Auth service healthcheck
+GET {{AUTH_BASE_URL}}/status
+Accept: application/json
+
+
+### 2️⃣ Admin login
+POST {{AUTH_BASE_URL}}/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{ADMIN_EMAIL}}",
+  "password": "{{ADMIN_PASSWORD}}"
+}
+
+###
+@admin_access_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyODIxODQsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzYwMjgzMDg0fQ.LidYRPJnWQRylgoKmp_q1jF3Wr_hh9pIq2Z6G5NAhaaWfkjcFG0g355rXlvIpQkVYtiptN75siOoBK_qA8S3RgZLzWMVaveLqKBPrVbHkCuaAAEjl5TdO0ZzLUSelDi72OHxXKR6Y8V09AJgfi2if6GFMXarHoO921JaSZcxiOfiRja2rFGKINFo9GElytMyhCIqNss3zNdQgyvDTRtX5WY622yXYyJjIFXP9QEh8xVNQyFDmuOpXwOezFRG-mZv-7ZGJsx402wfhAe8q-WBd5aaByOBOnAyt2UtLNkHSWUrsSqDksx3whJD3AwC9QZZuq5VVC6yQvOzz5C7IRUNPhoEXuIY2p8tjSN8zU90iE_0K203exYrawwS_XIF6UcPZaskqz5WAHoCAfZ7cEYLAJ3JtUDJFlp8FCGXqHUoW1jkDanVczOp6dJKPUKi2Y0f_KoAGlM94mBy8cZjWCD997nXCOlE5R8niGY7Gn5jueiNpdVJDPhTyL3dqNthen6K3G_hyyxMvg7-cPb9sJOVJZTenxJg27q1rGxzVMPMmiCMiQAeuY0i6V374vvsxtXE63aoGGaAAcqkfwy7dgPfO-N_2DGJFgpqbO4lq1LXfN5cyZOickbzzRw5YvFjieV_HIfFfMc9UAhZweBRH2ZQURMKi1EDO6nb4Nv9GleS2pA
+@admin_refresh_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyNDY0NjQsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoicmVmcmVzaCIsImV4cCI6MTc2MDg1MTI2NCwianRpIjoiNTM2MTU0YmMtNjA1OC00NTUyLWIwODktNWU4MjEzZDZhYWU1In0.PwJ_6_rhcu2Y2MwxEMrfUosdnkuke7gAlCPirNNNSE-LvbbvS0CxWdMp6mjrU1PpfZMc07kevEOizXhMJ1AYChlq9AzZHJQuGJwNUgeO6eYFG_CiWvCg4Fw2XtjEcFXY4odJWbPQGTkO359e-u6zGY1ttbqEjY8tyIFQqsBlaJXhM0jKKzmcto9GBRqn1thx1XGPDg8hUnXjcn-Om0mXz7ES3vZpox7N3kLgiugGeNGGAcSEtbtbna_Q9CR-oU_fxVBGCvB8sEuA3pXNW0xnXkVrKUXpxa-Y0Lg_7gEZn3Y2sSAGL8HzaBHpAQqcmYKjI1CQs8Zg9vl9FzhAhkOkQpzHZAYtg9pPlFZUAG_c5lMVuqQCNYE1u7HxH1h0zM-Do9S-nMIx5dgmS6416_oxdDnHyn24kk3wdYjgIBeVZGzAp9gjkw6XEpMrIYHWkND56GPaczfc_r4Gj2Drw_BosNZnyN6GnVTc2vHD7fTARjcDIK8CixgEifky491UlieOXwmWMxRN86VaKjxIzwu98Puy-v1mNR2j9PAEWqYFXvBRmb-d_I-YfmGIYOSWQMrGnAWMveABsDAzCXKOcLQq1pFRWk2JXYcgOUyypvTmNZjK6t_n6ZMYXJlbBq5gQXs4Vll7y9TqdGSa-rDaPApGI56O6cwmX_qN27CpPyE7zCc
+
+
+### 3️⃣ Register a new end user (unique per run)
+POST {{AUTH_BASE_URL}}/auth/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{USER_EMAIL}}",
+  "password": "{{USER_PASSWORD}}",
+  "display_name": "Eco Test {{RUN_ID}}"
+}
+###
+
+@user_id = d595a4d2-2d52-4969-9c42-314b15569b7b
+
+
+### 4️⃣ User login
+POST {{AUTH_BASE_URL}}/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{USER_EMAIL}}",
+  "password": "{{USER_PASSWORD}}"
+}
+
+###
+@user_access_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJkNTk1YTRkMi0yZDUyLTQ5NjktOWM0Mi0zMTRiMTU1NjliN2IiLCJpYXQiOjE3NjAyODIyMTIsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoiZWNvLnVzZXIxMjNAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJ1c2VyIl0sInR5cGUiOiJhY2Nlc3MiLCJleHAiOjE3NjAyODMxMTJ9.KZq8rssd51j08ezwsFqLAQt29jtVXj0gMwFPUazyckSJfNPH3Vi07hVDM5wEjuGb1aQz9geF5cNcgWAEtbuFaDGroviKtrI1mrNIOSv9wJTHvy49sQxHXgGwJUVVdDedIz3REVlQ0kR1wbvlCkNnxG7sjhs705CIo4cG4JY54XLwH8hX51r1GA-pMSUTowxkOqt7qv56-ihhCV39QPguRHdTsMKk9ZuN0xpur8QCknkNmNS5-AmJGR26K_gW6iypg-i74L0GuaKSLkVLrfGvlAYNmbWBhNUTKaxpEBAhNdJgWhYCnoslgOVvD3AR6kHD9RiuRjT6rtQRxS_M_sGhn2Lxo3G_rTWAiHmmUR0PIEEjG6Mu9wxTOUdzsF9R7IU0nxqkHEwGHUhQKT-y-3EhrCWJbXaY2iumARexivNnTlrt5E3UD65QNwRz9YNr0UHH4VMW1_IejCEx9sNAQjy_fc2jZnaOIl3E15Nj-dNzY6u2l7E0VNn7AObxFHjTh1NU7IhKfvu89QqUmNvchWn3JTUiTh-ZoKsm0mqNYrodF4H98qdfRsvG3A6GTab1AzcROpFT4x2_OYwl7me30TxfHBgBnrYDVAQ-lEB2VskISlzoK3SYPyWF_LfiWyt8viVju4jCZtJqM8YgJKuzJlzQrJqgEgeXZtoYiRJlWy_phOI
+@user_refresh_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJkNTk1YTRkMi0yZDUyLTQ5NjktOWM0Mi0zMTRiMTU1NjliN2IiLCJpYXQiOjE3NjAyNDY1NDYsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoiZWNvLnVzZXIxMjNAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJ1c2VyIl0sInR5cGUiOiJyZWZyZXNoIiwiZXhwIjoxNzYwODUxMzQ2LCJqdGkiOiI1MDQzNGRhZC1hMjIwLTRlMzctOGVlMi01MjE1YjYxOTFmZWQifQ.F2DeCdN9JROYI79OipoeMxgJhmRq2mHoNe5X1FkfH1JapNcvwiv48XR7aA6lrGi6Er-yfhPxW1AuTBqRydRVNOINZty4eJYrELQ3MSVqdaLz7rwynDOUZPj35hSWsjCaJ1_l2hONSNpISI3ukNXLynEsMxD6PPQNUrZtTaeOtokgcXIscbqVj7I1DIeO7Cqd81GnUxOzfg4rfTNnegqwMSvmimVZNd610mhWUd1es42-w2drf1vlukYmUvIJVm6OqoCEoW6KH2fVRZVhiURWWUMHG2s3Gh3bI4nP5zWZ6NcxlSxCsfug1VjxiTKZ1JRjTcuf0JB0Ngdo5_FE3FKdD2DCqrpmQzLhGrvFx9KGPQwtJNLyhEkqe7-mzAWflfx--12f4_p0Ud5YNCLIxBgS1042uQasjn4-bAE8qNc9QOgvjk6if5N150EOr-PgGfLFOP-71czP4IAaAi-LCbT9HUnrUQQpq7DtL2kSDW-xqjDOxpOMR1lCxlB1E7dNDOdKjP-Tm6tboMWgbRmezH8d_AYlWgxHZumcr3iI4nhLYGIVkIl1QCjRI1kug3Aiit-dKMPCCbDoSNaF6DmVtI8WoI2Ui90qdkARgOupTTq38l47rYfnDccNLjxU_GmimAAwa2zrsB7DszLGLddUzt9_tZyVD0Rg8IgeioofILV82ho
+
+
+### 5️⃣ Fetch current user profile
+GET {{AUTH_BASE_URL}}/users/me
+Authorization: Bearer {{user_access_token}}
+Accept: application/json
+
+
+### 6️⃣ Activity service healthcheck
+GET {{ACTIVITY_BASE_URL}}/health
+Accept: application/json
+
+
+### 7️⃣ Create a new activity (admin)
+POST {{ACTIVITY_BASE_URL}}/activities/
+Authorization: Bearer {{admin_access_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "{{ACTIVITY_TITLE}}",
+  "description": "{{ACTIVITY_DESCRIPTION}}",
+  "category": "CLEANUP",
+  "points": 75,
+  "image_url": "https://example.com/cleanup-{{RUN_ID}}.jpg"
+}
+
+###
+@activity_id = c90912e5-917f-420d-9b7d-f16c1d328db5
+
+
+### 8️⃣ Publish catalogue (for reference)
+GET {{ACTIVITY_BASE_URL}}/activities/
+Accept: application/json
+
+
+### 9️⃣ User logs the activity they completed
+POST {{ACTIVITY_BASE_URL}}/activities/log
+Authorization: Bearer {{user_access_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "activity_id": "{{activity_id}}",
+  "proof_url": "https://example.com/{{RUN_ID}}.jpg",
+  "notes": "Cleanup {{RUN_ID}}"
+}
+
+###
+@submission_id = b0b78a61-09b3-4f71-a941-7f64b2c0faee
+
+
+### 🔟 User views their submissions
+GET {{ACTIVITY_BASE_URL}}/activities/my
+Authorization: Bearer {{user_access_token}}
+Accept: application/json
+
+
+### 11️⃣ User stats (should reflect earned points)
+GET {{ACTIVITY_BASE_URL}}/activities/my/stats
+Authorization: Bearer {{user_access_token}}
+Accept: application/json
+
+
+### Admin: review logs with pagination and filters
+GET {{ACTIVITY_BASE_URL}}/activities/submissions?user_id={{user_id}}&activity_id={{activity_id}}
+Authorization: Bearer {{admin_access_token}}
+Accept: application/json
+
+
+
+### 13️⃣ Leaderboard service healthcheck
+GET {{LEADERBOARD_BASE_URL}}/health
+Accept: application/json
+
+
+### 14️⃣ Global leaderboard snapshot
+GET {{LEADERBOARD_BASE_URL}}/leaderboard/global
+Accept: application/json
+
+
+### 15️⃣ Authenticated leaderboa
+
+### 16️⃣ API Gateway healthcheck
+GET http://127.0.0.1:8080/health
+Accept: application/json
+
+
+### 17️⃣ Gateway summary (profile + activity + leaderboard)
+GET http://127.0.0.1:8080/me/summary
+Authorization: Bearer {{user_access_token}}
+Accept: application/json
+
+### 14️⃣ Global leaderboard snapshot
+GET http://127.0.0.1:8080/activities
+Accept: application/json
+
+### Create a JSONata-scored activity (admin token required)
+POST http://localhost:8004/activities/
+Authorization: Bearer {{admin_access_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Community Compost Workshop",
+  "description": "Teach neighbours how to compost kitchen scraps.",
+  "category": "EDUCATION",
+  "points": 50,
+  "image_url": "https://example.com/compost.jpg",
+  "metadata_schema": {
+    "type": "object",
+    "properties": {
+      "attendees": { "type": "integer", "minimum": 1 },
+      "hours": { "type": "number", "minimum": 0.5 }
+    },
+    "required": ["attendees"]
+  },
+  "scoring_rule": {
+    "type": "jsonata",
+    "expression": "default_points + (attendees * 5) + (hours * 2)",
+    "default": 50
+  }
+}
+
+###
+# Copy the returned activity id into the placeholder below.
+###
+
+### Log the activity as a user and trigger JSONata scoring
+POST http://localhost:8004/activities/log
+Authorization: Bearer {{user_access_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "activity_id": "6d0fb89b-10be-4b8d-988b-768bf2762c12",
+  "proof_url": "https://example.com/proof.jpg",
+  "notes": "Weekend workshop",
+  "attributes": {
+    "attendees": 3,
+    "hours": 1.5
+  }
+}
+
+###
+# Expected response:
+# {
+#   "earned_points": 63,
+#   ...
+# }
+# Calculation: 50 base + (3 * 5) + (1.5 * 2) = 63
+###
+
+### Fetch your submissions to confirm the stored score
+GET http://localhost:8004/activities/my
+Authorization: Bearer {{USER_ACCESS_TOKEN}}
+Accept: application/json

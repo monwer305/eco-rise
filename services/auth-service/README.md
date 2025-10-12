@@ -1,0 +1,84 @@
+# FastAPI Auth Service
+
+Identity provider microservice that issues RS256-signed JWTs, manages user lifecycle, and exposes a minimal JWKS for downstream validation.
+
+## Features
+- User registration, login, refresh, forgot/reset password flows.
+- Role-aware access control (`user`, `org_admin`, `super_admin`).
+- PostgreSQL persistence with UUID primary keys and hashed refresh tokens.
+- RS256 JWT signing with published `/.well-known/jwks.json` for other services.
+- Bcrypt password hashing with enforced entropy policy.
+- Redis-backed rate limiting for `/auth/login` and `/auth/forgot-password`.
+- Optional AWS SSM Parameter Store integration for secret overrides.
+- Audit trail for failed logins and password reset workflows.
+
+## Setup
+1. **Install dependencies**
+   ```bash
+   poetry install
+   ```
+   > Offline environments require updating `poetry.lock` once network access is available.
+
+2. **Provision PostgreSQL**
+   ```sql
+   psql -f init.sql
+   ```
+
+3. **Apply database migrations**
+   ```bash
+   CONFIG_FILE=config.yml poetry run alembic upgrade head
+   ```
+
+4. **Bootstrap database schema and super admin**
+   ```bash
+   CONFIG_FILE=config.yml poetry run python -c "from app.bootstrap import bootstrap; bootstrap()"
+   ```
+
+5. **Generate RSA key pair** (paths must match `config.yml` / `CONFIG_FILE` values)
+   ```bash
+   mkdir -p keys
+   openssl genrsa -out keys/private.pem 4096
+   openssl rsa -in keys/private.pem -pubout -out keys/public.pem
+   ```
+
+6. **Configure settings**
+   - Update `config.yml` or point `CONFIG_FILE` env var to a deployment-specific file.
+   - Set `REDIS_URL` to your Redis instance to keep rate limiting enforced.
+   - Ensure SMTP credentials are populated if password reset emails are required.
+   - For production, set `CONFIG_SSM_PARAMETER_PATH` (and optionally `CONFIG_SSM_REGION`) so secrets are pulled from AWS Systems Manager Parameter Store. Keys should follow `/<path>/<SETTING_NAME>` naming (e.g. `/eco-rise/auth-service/POSTGRES_PASSWORD`).
+
+7. **Run the service**
+   ```bash
+   CONFIG_FILE=config.yml uvicorn app.main:app --reload
+   ```
+
+## API Overview
+| Method | Path | Description | Auth |
+| ------ | ---- | ----------- | ---- |
+| POST | `/auth/register` | Create a new user (`user` role) | Public |
+| POST | `/auth/login` | Issue access & refresh tokens | Public |
+| POST | `/auth/refresh` | Rotate refresh token & mint new access token | Public (refresh token) |
+| POST | `/auth/forgot-password` | Send reset email (generic response) | Public |
+| POST | `/auth/reset-password` | Reset password with valid reset token | Public |
+| GET | `/users/me` | Fetch current user profile | Bearer access token |
+| PATCH | `/users/me` | Update display name/password | Bearer access token |
+| GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
+| PATCH | `/admin/users/{user_id}/role` | Change a user's role | `super_admin` |
+| GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
+
+## Security Defaults
+- Access tokens: 15 minutes (configurable).
+- Refresh tokens: 7 days (configurable) with hashed storage & rotation.
+- Password policy: minimum length 8, requires mixed case, digit, and symbol.
+- Tokens signed via RS256; `JWT_KEY_ID` advertised via JWKS for downstream caches.
+- CORS allows localhost origins only—tighten for production deployments.
+
+## To Complete
+- Store secrets in a secret manager instead of static config for production.
+- Extend auditing/monitoring to capture failed auth attempts and password resets.
+
+## AWS SSM Secret Overrides
+- Populate your secrets under a single SSM path (e.g. `/eco-rise/auth-service/POSTGRES_PASSWORD`).
+- Export `CONFIG_SSM_PARAMETER_PATH=/eco-rise/auth-service` before launching the service; `CONFIG_SSM_REGION` falls back to `AWS_REGION`/`AWS_DEFAULT_REGION` if omitted.
+- Parameters are decrypted automatically (`WithDecryption=True`) so secure strings remain encrypted at rest.
+- Environment variables still win over both file-based config and SSM, enabling emergency overrides without redeploying.

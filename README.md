@@ -1,2 +1,19 @@
-# eco-rise
-🌱 EcoRise — A gamified sustainability platform that empowers individuals and organizations to take measurable eco-actions. Built with FastAPI, React, PostgreSQL, and Kubernetes for scalable environmental impact tracking.
+# 🌍 EcoRise — Monorepo
+
+Monorepo for EcoRise distributed system.
+
+## Structure
+- services/
+  - auth-service (RS256/JWKS enabled)
+  - activity-service
+  - leaderboard-service
+  - api-gateway
+  - frontend
+- infra/ (k8s, terraform, ci-cd)
+- monitoring/ (prometheus, grafana)
+- docker-compose.yml
+
+## Run (dev)
+```bash
+docker-compose up --build
+```

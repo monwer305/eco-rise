@@ -1,0 +1,58 @@
+### Activity Service Sample Requests
+
+@BASE_URL = http://127.0.0.1:8004
+@TOKEN = {{access_token}}
+
+### Health
+GET {{BASE_URL}}/health
+
+### Create Activity (requires admin token)
+POST {{BASE_URL}}/activities/
+Authorization: Bearer {{ADMIN_TOKEN}}
+Content-Type: application/json
+
+{
+  "title": "Community Tree Planting",
+  "description": "Plant trees across the neighbourhood",
+  "category": "OTHER",
+  "points": 10,
+  "metadata_schema": {
+    "type": "object",
+    "properties": {
+      "trees_planted": {"type": "integer", "minimum": 1},
+      "location": {
+        "type": "object",
+        "properties": {
+          "lat": {"type": "number"},
+          "lng": {"type": "number"}
+        },
+        "required": ["lat", "lng"]
+      }
+    },
+    "required": ["trees_planted", "location"]
+  },
+  "scoring_rule": {
+    "type": "linear",
+    "field": "trees_planted",
+    "multiplier": 20,
+    "min_points": 10
+  }
+}
+
+### Log Activity (requires user token)
+POST {{BASE_URL}}/activities/log
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "activity_id": "{{activity_id}}",
+  "attributes": {
+    "trees_planted": 3,
+    "location": {"lat": 40.71, "lng": -74.00}
+  },
+  "notes": "Weekend planting"
+}
+
+### My Submissions
+GET {{BASE_URL}}/activities/my
+Authorization: Bearer {{TOKEN}}

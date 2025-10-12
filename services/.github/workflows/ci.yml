@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+env:
+  PYTHON_VERSION: "3.13"
+  POETRY_VERSION: "1.8.3"
+
+jobs:
+  tests:
+    name: Unit tests (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - activity-service
+          - auth-service
+          - leaderboard-service
+          - api-gateway
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install Poetry
+        run: |
+          python -m pip install --upgrade pip
+          pip install poetry==$POETRY_VERSION
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.service }}
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root
+
+      - name: Run pytest
+        working-directory: ${{ matrix.service }}
+        run: poetry run pytest
+
+  migrations:
+    name: Migration smoke test
+    needs: tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Postgres client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Wait for Postgres
+        run: |
+          for i in {1..20}; do
+            if pg_isready -h localhost -p 5432 -U postgres; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+        env:
+          PGPASSWORD: postgres
+
+      - name: Create databases
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE auth_service_db;"
+          psql -h localhost -U postgres -c "CREATE DATABASE activity_service_db;"
+          psql -h localhost -U postgres -c "CREATE DATABASE leaderboard_service_db;"
+        env:
+          PGPASSWORD: postgres
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install Poetry
+        run: |
+          python -m pip install --upgrade pip
+          pip install poetry==$POETRY_VERSION
+
+      - name: Install Activity Service deps
+        working-directory: activity-service
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root
+
+      - name: Run Activity migrations
+        working-directory: activity-service
+        env:
+          CONFIG_FILE: config.ci.yml
+        run: poetry run alembic upgrade head
+
+      - name: Install Auth Service deps
+        working-directory: auth-service
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root
+
+      - name: Run Auth migrations
+        working-directory: auth-service
+        env:
+          CONFIG_FILE: config.ci.yml
+        run: poetry run alembic upgrade head
+
+      - name: Install Leaderboard Service deps
+        working-directory: leaderboard-service
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root
+
+      - name: Run Leaderboard migrations
+        working-directory: leaderboard-service
+        env:
+          CONFIG_FILE: config.ci.yml
+        run: poetry run alembic upgrade head

@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+import os
+
+from pydantic import BaseModel, Field
+
+from eco_common.config import SettingsManager
+from app.logging_config import get_logger
+
+log = get_logger(__name__)
+
+
+class Settings(BaseModel):
+    POSTGRES_USER: str
+    POSTGRES_PASSWORD: str
+    POSTGRES_HOST: str
+    POSTGRES_PORT: int
+    POSTGRES_DB: str
+
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT: int = 30
+    DB_POOL_RECYCLE: int = 3600
+
+    JWT_PRIVATE_KEY_PATH: str
+    JWT_PUBLIC_KEY_PATH: str
+    JWT_KEY_ID: str
+    JWT_ISSUER: str | None = None
+    ACCESS_TOKEN_EXPIRES_MIN: int
+    REFRESH_TOKEN_EXPIRES_DAYS: int
+
+    APP_HOST: str
+    APP_PORT: int
+
+    SMTP_HOST: str
+    SMTP_PORT: int
+    SMTP_USER: str
+    SMTP_PASSWORD: str
+    SMTP_FROM: str
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_AUTH: bool = True
+
+    SUPER_ADMIN_EMAIL: str
+    SUPER_ADMIN_PASSWORD: str
+
+    PASSWORD_MIN_LENGTH: int = 8
+    PASSWORD_REQUIRE_UPPER: bool = True
+    PASSWORD_REQUIRE_LOWER: bool = True
+    PASSWORD_REQUIRE_NUMBER: bool = True
+    PASSWORD_REQUIRE_SYMBOL: bool = True
+    ALLOWED_EMAIL_DOMAINS: list[str] = Field(default_factory=list)
+
+    REDIS_URL: str | None = None
+    RATE_LIMIT_LOGIN_REQUESTS: int = 5
+    RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_FORGOT_PASSWORD_REQUESTS: int = 3
+    RATE_LIMIT_FORGOT_PASSWORD_WINDOW_SECONDS: int = 900
+
+    @property
+    def database_uri(self) -> str:
+        return (
+            f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        )
+
+
+_settings_manager = SettingsManager(Settings)
+
+
+class ConfigMapper:
+    """Wrapper around SettingsManager with optional override hook for tests."""
+
+    _instance: "ConfigMapper" | None = None
+
+    def __init__(self) -> None:
+        self._settings: Settings | None = None
+
+    @classmethod
+    def _ensure_instance(cls) -> "ConfigMapper":
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    @classmethod
+    def _get_override(cls) -> Settings | None:
+        instance = cls._instance
+        if instance is None:
+            return None
+        override = getattr(instance, "_settings", None)
+        return override
+
+    @classmethod
+    def set(cls, config_path: str | None = None) -> None:
+        override = cls._get_override()
+        if override is not None and config_path is None:
+            _settings_manager._settings = override  # type: ignore[attr-defined]
+            log.info(
+                "Configuration reloaded from override",
+                extra={"config_path": "override"},
+            )
+            return
+
+        path = config_path or os.getenv("CONFIG_FILE")
+        settings = _settings_manager.set(path)
+        cls._ensure_instance()._settings = settings
+        log.info(
+            "Configuration reloaded",
+            extra={"config_path": path or "config.yml"},
+        )
+
+    @classmethod
+    def get(cls) -> Settings:
+        override = cls._get_override()
+        if override is not None:
+            return override
+
+        settings = _settings_manager.get()
+        cls._ensure_instance()._settings = settings
+        return settings
+
+
+def get_settings() -> Settings:
+    """FastAPI dependency hook for retrieving current settings."""
+
+    return ConfigMapper.get()

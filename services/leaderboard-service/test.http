@@ -1,0 +1,18 @@
+### Leaderboard Service Sample Requests
+
+@BASE_URL = http://127.0.0.1:8005
+@TOKEN = {{access_token}}
+
+### Health
+GET {{BASE_URL}}/health
+
+### Global leaderboard
+GET {{BASE_URL}}/leaderboard/global
+
+### Monthly leaderboard
+GET {{BASE_URL}}/leaderboard/monthly
+
+### My leaderboard position (requires user token)
+GET {{BASE_URL}}/leaderboard/me
+Authorization: Bearer {{TOKEN}}
+

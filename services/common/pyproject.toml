@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "eco-common"
+version = "0.1.0"
+description = "Shared utilities for EcoRise services"
+authors = ["Md Monwer Hussain <mdmonwer305@gmail.com>"]
+packages = [{ include = "eco_common" }]
+
+[tool.poetry.dependencies]
+python = ">=3.13,<3.14"
+pydantic = "^2.7.0"
+pyyaml = "^6.0.0"
+redis = "^5.0.4"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.2.0"
+
+[build-system]
+requires = ["poetry-core>=1.9.0"]
+build-backend = "poetry.core.masonry.api"

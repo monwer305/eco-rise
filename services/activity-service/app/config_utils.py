@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+import os
+
+from pydantic import BaseModel
+
+from eco_common.config import SettingsManager
+from app.logging_config import get_logger
+
+log = get_logger(__name__)
+
+
+class Settings(BaseModel):
+    ENVIRONMENT: str = "local"
+    DEBUG: bool = False
+
+    APP_NAME: str = "Activity Service"
+    API_V1_PREFIX: str = "/activities"
+
+    DATABASE_URL: str
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT: int = 30
+    DB_POOL_RECYCLE: int = 3600
+    AUTH_SERVICE_URL: str
+    LEADERBOARD_SERVICE_URL: str
+
+    RATE_LIMIT_SUBMISSION_PER_MINUTE: int = 1
+    RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_REDIS_URL: str | None = None
+    RABBITMQ_URL: str | None = None
+    RABBITMQ_EXCHANGE: str = "eco.events"
+    RABBITMQ_ROUTING_KEY: str = "activity.completed"
+    REQUEST_TIMEOUT_SECONDS: float = 10.0
+
+    class Config:
+        extra = "ignore"
+
+
+_settings_manager = SettingsManager(Settings)
+
+
+class ConfigMapper:
+    @classmethod
+    def set(cls, config_path: str | None = None) -> None:
+        path = config_path or os.getenv("CONFIG_FILE")
+        _settings_manager.set(path)
+        log.info(
+            "Configuration reloaded",
+            extra={"config_path": path or "config.yml"},
+        )
+
+    @classmethod
+    def get(cls) -> Settings:
+        return _settings_manager.get()

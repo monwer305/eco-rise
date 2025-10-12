@@ -4,8 +4,8 @@ FastAPI microservice responsible for cataloguing positive environmental activiti
 
 ## Features
 - JWT-protected APIs backed by the Auth Service
-- Activity catalogue CRUD for admins
-- User submissions with optional proof URLs and duplicate protection
+- Activity catalogue CRUD for admins, including configurable submission schemas
+- User submissions with optional proof URLs and dynamic, rule-based scoring
 - Audit log of review decisions and leaderboard point awards
 - Async SQLAlchemy + Alembic migrations targeting PostgreSQL
 - Basic in-process rate limiting for spam protection
@@ -21,8 +21,6 @@ poetry install
 ### 2. Provide configuration
 Copy `config.yml` (or point `CONFIG_FILE` env var at an alternate YAML). Example:
 ```yaml
-ENVIRONMENT: "local"
-DEBUG: true
 DATABASE_URL: "postgresql+psycopg://activity_user:activity_pass@db:5432/activity_service_db"
 AUTH_SERVICE_URL: "http://auth-service:8000"
 LEADERBOARD_SERVICE_URL: "http://leaderboard-service:8000"
@@ -45,6 +43,18 @@ CONFIG_FILE=config.yml poetry run alembic upgrade head
 CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 8004 --reload
 ```
 The service exposes a health endpoint at `GET /health` and the activity API under `/activities`. Obtain access tokens from the Auth Service (`/auth/login`) and reuse them here for user/admin calls.
+
+### Dynamic activity templates
+
+- When creating or updating an activity, admins can provide:
+  - `metadata_schema`: a JSON schema describing the custom attributes each submission must include (for example, number of trees planted, a geo location, etc.).
+  - `scoring_rule`: a rule that determines how `earned_points` are calculated. Supported rule types:
+    - `{"type": "fixed", "points": 25}` — override the static `points` value.
+    - `{"type": "linear", "field": "distance_km", "multiplier": 5, "offset": 0}` — multiply a numeric attribute and optionally cap with `min_points` / `max_points`.
+    - `{"type": "formula", "expression": "trees_planted * 20"}` — evaluate a safe expression against submission attributes.
+    - `{"type": "jsonata", "expression": "default_points + (attendees * 5)", "default": 50}` — run a [JSONata](https://jsonata.org/) expression against the submission metadata. Every metadata field is addressable directly (e.g. `attendees`) and also under `metadata`, while `default_points` exposes the activity's base score. If the expression yields `null`, the optional `default` (or the activity's base points) is used.
+- Submissions must include an `attributes` object that satisfies the activity schema. Validation errors are returned with `422` responses.
+- Calculated points are persisted per submission and forwarded to the leaderboard service.
 
 ## Project Structure
 ```

@@ -38,7 +38,7 @@ Accept: application/json
 }
 
 ###
-@admin_access_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyNTM4NjcsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzYwMjU0NzY3fQ.B_qlpBKY8UDK_hSiGUjM5m1zVNo7L88IPfM4b4s4cBnM6aiakACxC2VFyMXUIdzmIa0R294hoLMm2qaoXurAL4s7WaFt_zQHeQWFLTMW9jgtPZYdrzLpmPWlY6y1bFzk6SMGk9w-zE90aT7eEIM-NqgvXtj-1T5MLMQTQ30ftFHrRI_Mw3RTnkVXOOyl2L44TE6UmoR3qSc9LE6TxFWd1foKm1pWeFG5LNjaU248mqxcnXc-mpva7OTm_IO7rtyojNZTDOn0YP0Y7gPubwFvDjhcMmwOnXXbd_hsnV5htAow_S6gdZhPN-6me0PiKksEfz5Sse4u_0vPerOXUMHdE1lH7_aLsFcSmzET2iC4Q1baZe31lND3RqgpErgsf98PsDdGG2PWPJX4omniJP8wXNgySRgdlYqdBtJf51Dwx3YLoiTtdeCSwuahRkKmt_KvoMjzgF285mhECt8GqoThnj5i6-sjxDADLMy_QDeEBeWV9UHAW_zK9Ib0mWRXK1woX3PO4uoCXBmLkP5FzKDhgl8rWEwaBHwVEdr_nJKE_7Fo3EF5IiRAzLfo6L4yFKYjMRwpJYEFxVcL-Lbz9JdjOb7fDH31q1OdaYcpMGe0bAbCWBmExbFOBaKkzTJlsdD3nqZIH4bntGOxM03-8Ij4cDGiVT_hSw5pPYpBzlQwgU4
+@admin_access_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyODIxODQsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzYwMjgzMDg0fQ.LidYRPJnWQRylgoKmp_q1jF3Wr_hh9pIq2Z6G5NAhaaWfkjcFG0g355rXlvIpQkVYtiptN75siOoBK_qA8S3RgZLzWMVaveLqKBPrVbHkCuaAAEjl5TdO0ZzLUSelDi72OHxXKR6Y8V09AJgfi2if6GFMXarHoO921JaSZcxiOfiRja2rFGKINFo9GElytMyhCIqNss3zNdQgyvDTRtX5WY622yXYyJjIFXP9QEh8xVNQyFDmuOpXwOezFRG-mZv-7ZGJsx402wfhAe8q-WBd5aaByOBOnAyt2UtLNkHSWUrsSqDksx3whJD3AwC9QZZuq5VVC6yQvOzz5C7IRUNPhoEXuIY2p8tjSN8zU90iE_0K203exYrawwS_XIF6UcPZaskqz5WAHoCAfZ7cEYLAJ3JtUDJFlp8FCGXqHUoW1jkDanVczOp6dJKPUKi2Y0f_KoAGlM94mBy8cZjWCD997nXCOlE5R8niGY7Gn5jueiNpdVJDPhTyL3dqNthen6K3G_hyyxMvg7-cPb9sJOVJZTenxJg27q1rGxzVMPMmiCMiQAeuY0i6V374vvsxtXE63aoGGaAAcqkfwy7dgPfO-N_2DGJFgpqbO4lq1LXfN5cyZOickbzzRw5YvFjieV_HIfFfMc9UAhZweBRH2ZQURMKi1EDO6nb4Nv9GleS2pA
 @admin_refresh_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiI1Njc4Zjg5My0xMWUzLTQ5NGQtOTljZi00YWFkODM2NmQ5YjMiLCJpYXQiOjE3NjAyNDY0NjQsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoic3VwZXJhZG1pbjJAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJzdXBlcl9hZG1pbiJdLCJ0eXBlIjoicmVmcmVzaCIsImV4cCI6MTc2MDg1MTI2NCwianRpIjoiNTM2MTU0YmMtNjA1OC00NTUyLWIwODktNWU4MjEzZDZhYWU1In0.PwJ_6_rhcu2Y2MwxEMrfUosdnkuke7gAlCPirNNNSE-LvbbvS0CxWdMp6mjrU1PpfZMc07kevEOizXhMJ1AYChlq9AzZHJQuGJwNUgeO6eYFG_CiWvCg4Fw2XtjEcFXY4odJWbPQGTkO359e-u6zGY1ttbqEjY8tyIFQqsBlaJXhM0jKKzmcto9GBRqn1thx1XGPDg8hUnXjcn-Om0mXz7ES3vZpox7N3kLgiugGeNGGAcSEtbtbna_Q9CR-oU_fxVBGCvB8sEuA3pXNW0xnXkVrKUXpxa-Y0Lg_7gEZn3Y2sSAGL8HzaBHpAQqcmYKjI1CQs8Zg9vl9FzhAhkOkQpzHZAYtg9pPlFZUAG_c5lMVuqQCNYE1u7HxH1h0zM-Do9S-nMIx5dgmS6416_oxdDnHyn24kk3wdYjgIBeVZGzAp9gjkw6XEpMrIYHWkND56GPaczfc_r4Gj2Drw_BosNZnyN6GnVTc2vHD7fTARjcDIK8CixgEifky491UlieOXwmWMxRN86VaKjxIzwu98Puy-v1mNR2j9PAEWqYFXvBRmb-d_I-YfmGIYOSWQMrGnAWMveABsDAzCXKOcLQq1pFRWk2JXYcgOUyypvTmNZjK6t_n6ZMYXJlbBq5gQXs4Vll7y9TqdGSa-rDaPApGI56O6cwmX_qN27CpPyE7zCc
 
 
@@ -68,7 +68,7 @@ Accept: application/json
 }
 
 ###
-@user_access_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJkNTk1YTRkMi0yZDUyLTQ5NjktOWM0Mi0zMTRiMTU1NjliN2IiLCJpYXQiOjE3NjAyNTQ5MjEsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoiZWNvLnVzZXIxMjNAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJ1c2VyIl0sInR5cGUiOiJhY2Nlc3MiLCJleHAiOjE3NjAyNTU4MjF9.phFrlkTQX09bVaT3CG6uP4blz7HlFV9Ai8DGoFPs3meOnX1gOOX_N5d5H3LoLuzge3SiDgeh9DKwEGrv_ZsUlRHXG7-l8m4Ti_XMGfEkjOr56imMlAu4eRX2pS59ZGF0hQx97wa_LUeXRYabb6NA22Mybq_ZhIigsLv6JIS7oYe0KBv6hiq0_S-2D6IRv6JqjnVFIKQ7-zvoP_CV2-mA9ehwJ2ZNO9-j_p7H-j78Ao15YH8TF1O27Zafhk3aw9b-3y-5erRCJ0UC_S0sfssPVH_S915-SNWcb4173k_7LRkVATgmm_JWSIQ37xqFOZAqTXwWlI9PxH6g8p_DkHiwMaV2E5BhG3jjXyn71QT-NIgsD8s8eqvROx9E0cHeiHELlbPj1e088OTjKA31OXBeLzyYJZ92W1yk3Yn-mLJlwZNE7GLNr2_m5rdEKjhdc7IIZTZ2O60pVXXvyj7lNW37WUC-yxCpX4B91Bx2R5AXw2Orz1qCD0Gf6o9FofHFsin-euBv7QPYkvpKvt0g_zxRO0mL23t2Z4CeH8I6jkJgWpngpr_wznahq5vSackD8YMZn7FgTBsgu2aULZ-Q4GwuJtpJTYwwV3ImDZ01povpabRLXcdU1Bm34G3Od0Xvifp0Xkj-SVeupUpYkLQRltN8WFrKTF5TLqEyXFDyKE4bXJI
+@user_access_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJkNTk1YTRkMi0yZDUyLTQ5NjktOWM0Mi0zMTRiMTU1NjliN2IiLCJpYXQiOjE3NjAyODIyMTIsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoiZWNvLnVzZXIxMjNAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJ1c2VyIl0sInR5cGUiOiJhY2Nlc3MiLCJleHAiOjE3NjAyODMxMTJ9.KZq8rssd51j08ezwsFqLAQt29jtVXj0gMwFPUazyckSJfNPH3Vi07hVDM5wEjuGb1aQz9geF5cNcgWAEtbuFaDGroviKtrI1mrNIOSv9wJTHvy49sQxHXgGwJUVVdDedIz3REVlQ0kR1wbvlCkNnxG7sjhs705CIo4cG4JY54XLwH8hX51r1GA-pMSUTowxkOqt7qv56-ihhCV39QPguRHdTsMKk9ZuN0xpur8QCknkNmNS5-AmJGR26K_gW6iypg-i74L0GuaKSLkVLrfGvlAYNmbWBhNUTKaxpEBAhNdJgWhYCnoslgOVvD3AR6kHD9RiuRjT6rtQRxS_M_sGhn2Lxo3G_rTWAiHmmUR0PIEEjG6Mu9wxTOUdzsF9R7IU0nxqkHEwGHUhQKT-y-3EhrCWJbXaY2iumARexivNnTlrt5E3UD65QNwRz9YNr0UHH4VMW1_IejCEx9sNAQjy_fc2jZnaOIl3E15Nj-dNzY6u2l7E0VNn7AObxFHjTh1NU7IhKfvu89QqUmNvchWn3JTUiTh-ZoKsm0mqNYrodF4H98qdfRsvG3A6GTab1AzcROpFT4x2_OYwl7me30TxfHBgBnrYDVAQ-lEB2VskISlzoK3SYPyWF_LfiWyt8viVju4jCZtJqM8YgJKuzJlzQrJqgEgeXZtoYiRJlWy_phOI
 @user_refresh_token = eyJhbGciOiJSUzI1NiIsImtpZCI6ImF1dGgtc2VydmljZS1rZXkiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJkNTk1YTRkMi0yZDUyLTQ5NjktOWM0Mi0zMTRiMTU1NjliN2IiLCJpYXQiOjE3NjAyNDY1NDYsImlzcyI6ImF1dGgtc2VydmljZSIsImVtYWlsIjoiZWNvLnVzZXIxMjNAZXhhbXBsZS5jb20iLCJyb2xlcyI6WyJ1c2VyIl0sInR5cGUiOiJyZWZyZXNoIiwiZXhwIjoxNzYwODUxMzQ2LCJqdGkiOiI1MDQzNGRhZC1hMjIwLTRlMzctOGVlMi01MjE1YjYxOTFmZWQifQ.F2DeCdN9JROYI79OipoeMxgJhmRq2mHoNe5X1FkfH1JapNcvwiv48XR7aA6lrGi6Er-yfhPxW1AuTBqRydRVNOINZty4eJYrELQ3MSVqdaLz7rwynDOUZPj35hSWsjCaJ1_l2hONSNpISI3ukNXLynEsMxD6PPQNUrZtTaeOtokgcXIscbqVj7I1DIeO7Cqd81GnUxOzfg4rfTNnegqwMSvmimVZNd610mhWUd1es42-w2drf1vlukYmUvIJVm6OqoCEoW6KH2fVRZVhiURWWUMHG2s3Gh3bI4nP5zWZ6NcxlSxCsfug1VjxiTKZ1JRjTcuf0JB0Ngdo5_FE3FKdD2DCqrpmQzLhGrvFx9KGPQwtJNLyhEkqe7-mzAWflfx--12f4_p0Ud5YNCLIxBgS1042uQasjn4-bAE8qNc9QOgvjk6if5N150EOr-PgGfLFOP-71czP4IAaAi-LCbT9HUnrUQQpq7DtL2kSDW-xqjDOxpOMR1lCxlB1E7dNDOdKjP-Tm6tboMWgbRmezH8d_AYlWgxHZumcr3iI4nhLYGIVkIl1QCjRI1kug3Aiit-dKMPCCbDoSNaF6DmVtI8WoI2Ui90qdkARgOupTTq38l47rYfnDccNLjxU_GmimAAwa2zrsB7DszLGLddUzt9_tZyVD0Rg8IgeioofILV82ho
 
 
@@ -98,7 +98,7 @@ Accept: application/json
 }
 
 ###
-@activity_id = 556a14a8-d989-4f32-ada5-2ed1b05d0a51
+@activity_id = c90912e5-917f-420d-9b7d-f16c1d328db5
 
 
 ### 8️⃣ Publish catalogue (for reference)
@@ -152,3 +152,78 @@ Accept: application/json
 
 
 ### 15️⃣ Authenticated leaderboa
+
+### 16️⃣ API Gateway healthcheck
+GET http://127.0.0.1:8080/health
+Accept: application/json
+
+
+### 17️⃣ Gateway summary (profile + activity + leaderboard)
+GET http://127.0.0.1:8080/me/summary
+Authorization: Bearer {{user_access_token}}
+Accept: application/json
+
+### 14️⃣ Global leaderboard snapshot
+GET http://127.0.0.1:8080/activities
+Accept: application/json
+
+### Create a JSONata-scored activity (admin token required)
+POST http://localhost:8004/activities/
+Authorization: Bearer {{admin_access_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Community Compost Workshop",
+  "description": "Teach neighbours how to compost kitchen scraps.",
+  "category": "EDUCATION",
+  "points": 50,
+  "image_url": "https://example.com/compost.jpg",
+  "metadata_schema": {
+    "type": "object",
+    "properties": {
+      "attendees": { "type": "integer", "minimum": 1 },
+      "hours": { "type": "number", "minimum": 0.5 }
+    },
+    "required": ["attendees"]
+  },
+  "scoring_rule": {
+    "type": "jsonata",
+    "expression": "default_points + (attendees * 5) + (hours * 2)",
+    "default": 50
+  }
+}
+
+###
+# Copy the returned activity id into the placeholder below.
+###
+
+### Log the activity as a user and trigger JSONata scoring
+POST http://localhost:8004/activities/log
+Authorization: Bearer {{user_access_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "activity_id": "6d0fb89b-10be-4b8d-988b-768bf2762c12",
+  "proof_url": "https://example.com/proof.jpg",
+  "notes": "Weekend workshop",
+  "attributes": {
+    "attendees": 3,
+    "hours": 1.5
+  }
+}
+
+###
+# Expected response:
+# {
+#   "earned_points": 63,
+#   ...
+# }
+# Calculation: 50 base + (3 * 5) + (1.5 * 2) = 63
+###
+
+### Fetch your submissions to confirm the stored score
+GET http://localhost:8004/activities/my
+Authorization: Bearer {{USER_ACCESS_TOKEN}}
+Accept: application/json

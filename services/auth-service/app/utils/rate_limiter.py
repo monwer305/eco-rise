@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import threading
-from typing import Optional
 
 from redis import Redis
 from redis.exceptions import RedisError
@@ -11,11 +10,11 @@ from app.logging_config import get_logger
 
 log = get_logger(__name__)
 
-_client: Optional[Redis] = None
+_client: Redis | None = None
 _client_lock = threading.Lock()
 
 
-def _get_client() -> Optional[Redis]:
+def _get_client() -> Redis | None:
     """Provide a cached Redis client for rate limiting."""
 
     settings = ConfigMapper.get()
@@ -37,7 +36,7 @@ def check_rate_limit(
     identifier: str,
     limit: int,
     window_seconds: int,
-) -> Optional[int]:
+) -> int | None:
     """Track an action and return TTL when the rate limit is exceeded.
 
     Args:

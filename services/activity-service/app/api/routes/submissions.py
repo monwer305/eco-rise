@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -20,6 +20,7 @@ from app.utils.rate_limit import submission_rate_limiter
 from app.utils.s3 import validate_proof_url
 from app.services.leaderboard_client import get_leaderboard_client
 from app.services.message_bus import publish_activity_completed
+from app.services.scoring import score_submission
 
 router = APIRouter(tags=["submissions"])
 log = get_logger(__name__)
@@ -30,6 +31,67 @@ def _parse_user_uuid(current_user: AuthenticatedUser) -> UUID:
         return UUID(current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid user id") from exc
+
+
+def _validate_schema_fragment(schema: dict[str, Any], value: Any, path: str = "") -> None:
+    schema_type = schema.get("type")
+    if schema_type:
+        checker = {
+            "string": lambda v: isinstance(v, str),
+            "number": lambda v: isinstance(v, (int, float)),
+            "integer": lambda v: isinstance(v, int),
+            "object": lambda v: isinstance(v, dict),
+            "boolean": lambda v: isinstance(v, bool),
+        }.get(schema_type)
+        if checker and not checker(value):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Metadata field '{path or '<root>'}' must be of type {schema_type}",
+            )
+    if schema_type in {"number", "integer"}:
+        minimum = schema.get("minimum")
+        maximum = schema.get("maximum")
+        if minimum is not None and value < minimum:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Metadata field '{path}' must be >= {minimum}",
+            )
+        if maximum is not None and value > maximum:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Metadata field '{path}' must be <= {maximum}",
+            )
+    if schema_type == "string" and "enum" in schema:
+        if value not in schema["enum"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Metadata field '{path}' must be one of {schema['enum']}",
+            )
+    if schema_type == "object":
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        for key in required:
+            if key not in value:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Metadata field '{key}' is required",
+                )
+        for key, subschema in properties.items():
+            if key in value:
+                child_path = f"{path}.{key}" if path else key
+                _validate_schema_fragment(subschema, value[key], child_path)
+
+
+def _validate_metadata(schema: dict[str, Any] | None, metadata: dict[str, Any] | None) -> dict[str, Any]:
+    metadata = metadata or {}
+    if schema:
+        if schema.get("type") == "object" and not isinstance(metadata, dict):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Metadata must be an object",
+            )
+        _validate_schema_fragment(schema, metadata)
+    return metadata
 
 
 @router.post("/log", response_model=UserActivityOut, status_code=status.HTTP_201_CREATED)
@@ -52,12 +114,21 @@ async def log_activity(
     if payload.proof_url:
         validate_proof_url(str(payload.proof_url))
 
+    attributes = _validate_metadata(activity.metadata_schema, payload.attributes)
+
+    earned_points = score_submission(
+        default_points=activity.points,
+        scoring_rule=activity.scoring_rule,
+        metadata=attributes,
+    )
+
     submission = UserActivity(
         user_id=user_uuid,
         activity_id=payload.activity_id,
         proof_url=str(payload.proof_url) if payload.proof_url else None,
         notes=payload.notes,
-        earned_points=activity.points,
+        attributes=attributes,
+        earned_points=earned_points,
     )
     session.add(submission)
     await session.flush()
@@ -70,6 +141,7 @@ async def log_activity(
             "user_id": str(user_uuid),
             "client_host": client_host,
             "earned_points": submission.earned_points,
+            "attributes": attributes,
         },
     )
 

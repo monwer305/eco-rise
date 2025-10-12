@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+import os
+
+from pydantic import BaseModel, HttpUrl
+
+from eco_common.config import SettingsManager
+from eco_common.logging import get_logger
+
+log = get_logger(__name__)
+
+
+class Settings(BaseModel):
+    APP_NAME: str = "EcoRise API Gateway"
+    DEBUG: bool = False
+
+    AUTH_SERVICE_URL: HttpUrl
+    ACTIVITY_SERVICE_URL: HttpUrl
+    LEADERBOARD_SERVICE_URL: HttpUrl
+
+    REQUEST_TIMEOUT_SECONDS: float = 10.0
+
+    class Config:
+        extra = "ignore"
+
+
+_settings_manager = SettingsManager(Settings)
+
+
+class ConfigMapper:
+    @classmethod
+    def set(cls, config_path: str | None = None) -> None:
+        path = config_path or os.getenv("CONFIG_FILE")
+        settings = _settings_manager.set(path)
+        log.info(
+            "Configuration loaded",
+            extra={"config_path": path or "config.yml"},
+        )
+        return settings
+
+    @classmethod
+    def get(cls) -> Settings:
+        return _settings_manager.get()

@@ -6,7 +6,7 @@ import asyncio
 import time
 import uuid
 from collections import defaultdict, deque
-from typing import Deque, Dict, Optional
+from typing import Deque, Dict
 
 from fastapi import HTTPException, status
 from redis.asyncio import Redis
@@ -49,7 +49,7 @@ class RedisSlidingWindowRateLimiter:
         limit: int,
         window_seconds: float,
         namespace: str = "rate_limit",
-        redis_client: Optional[Redis] = None,
+        redis_client: Redis | None = None,
     ) -> None:
         self.limit = max(limit, 1)
         self.window_seconds = window_seconds

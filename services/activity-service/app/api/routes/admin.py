@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -16,6 +16,7 @@ from app.logging_config import get_logger
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.schemas.activity import ActivityCreate, ActivityOut, ActivityUpdate
+from app.services.scoring import validate_scoring_rule
 from app.schemas.submission import UserActivityOut
 
 log = get_logger(__name__)
@@ -31,6 +32,16 @@ def _parse_admin_uuid(current_user: AuthenticatedUser) -> UUID:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid admin id") from exc
 
 
+def _validate_metadata_schema(schema: dict[str, Any] | None) -> None:
+    if schema is None:
+        return
+    if not isinstance(schema, dict):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="metadata_schema must be a JSON object",
+        )
+
+
 @router.post("/", response_model=ActivityOut, status_code=status.HTTP_201_CREATED)
 async def create_activity(
     activity: ActivityCreate,
@@ -44,6 +55,9 @@ async def create_activity(
     )
     if (await session.execute(existing_stmt)).scalar() is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Activity title already exists")
+
+    _validate_metadata_schema(activity.metadata_schema)
+    validate_scoring_rule(activity.scoring_rule)
 
     record = Activity(
         **activity.model_dump(mode="json"),
@@ -73,7 +87,21 @@ async def update_activity(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
 
-    for field, value in payload.model_dump(exclude_unset=True, mode="json").items():
+    update_data = payload.model_dump(exclude_unset=True, mode="json")
+
+    new_title = update_data.get("title")
+    if new_title and new_title.lower() != record.title.lower():
+        existing_stmt = select(Activity.id).where(func.lower(Activity.title) == new_title.lower())
+        existing_stmt = existing_stmt.where(Activity.id != activity_id)
+        if (await session.execute(existing_stmt)).scalar() is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Activity title already exists")
+
+    if "metadata_schema" in update_data:
+        _validate_metadata_schema(update_data["metadata_schema"])
+    if "scoring_rule" in update_data:
+        validate_scoring_rule(update_data["scoring_rule"])
+
+    for field, value in update_data.items():
         setattr(record, field, value)
 
     record.updated_by = updater_id

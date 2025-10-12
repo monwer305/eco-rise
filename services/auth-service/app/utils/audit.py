@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping
 
 from uuid import UUID
 
@@ -21,12 +21,12 @@ log = get_logger(__name__)
 def record_audit_event(
     event_type: AuditEventType,
     *,
-    principal_id: Optional[UUID | str] = None,
-    principal_email: Optional[str] = None,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
+    principal_id: UUID | str | None = None,
+    principal_email: str | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
     success: bool,
-    details: Optional[Mapping[str, Any]] = None,
+    details: Mapping[str, Any] | None = None,
 ) -> None:
     """Persist an audit event without interrupting the request flow."""
 

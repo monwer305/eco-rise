@@ -6,8 +6,8 @@ import datetime as dt
 import uuid
 from enum import Enum
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index, func, JSON
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 
 from app.models.base import Base
 
@@ -32,6 +32,8 @@ class Activity(Base):
     created_by = Column(UUID(as_uuid=True), nullable=False)
     updated_by = Column(UUID(as_uuid=True), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
+    metadata_schema = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+    scoring_rule = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     created_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
     updated_at = Column(
         DateTime,

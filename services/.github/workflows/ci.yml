@@ -6,6 +6,7 @@ on:
   pull_request:
 
 env:
+  PYTHON_VERSION: "3.13"
   POETRY_VERSION: "1.8.3"
 
 jobs:
@@ -15,7 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [activity-service, auth-service, leaderboard-service]
+        service:
+          - activity-service
+          - auth-service
+          - leaderboard-service
+          - api-gateway
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,7 +28,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
 
       - name: Install Poetry
@@ -89,7 +94,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
 
       - name: Install Poetry

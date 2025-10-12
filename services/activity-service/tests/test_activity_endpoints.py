@@ -107,6 +107,18 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
         image_url="https://example.com/tree.jpg",
         created_by=uuid.uuid4(),
         updated_by=uuid.uuid4(),
+        metadata_schema={
+            "type": "object",
+            "properties": {
+                "attendees": {"type": "integer", "minimum": 1},
+            },
+            "required": ["attendees"],
+        },
+        scoring_rule={
+            "type": "jsonata",
+            "expression": "default_points + (attendees * 5)",
+            "default": 50,
+        },
     )
     db_session.add(activity)
     await db_session.commit()
@@ -135,15 +147,16 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
         "activity_id": str(activity.id),
         "proof_url": "https://example.com/proof.jpg",
         "notes": "Saturday morning",
+        "attributes": {"attendees": 3},
     }
 
     response = await client.post("/activities/log", json=log_payload)
     assert response.status_code == 201, response.text
     data = response.json()
     assert data["activity_id"] == str(activity.id)
-    assert data["earned_points"] == 50
+    assert data["earned_points"] == 65
 
-    assert stub.calls == [(user.id, 50)]
+    assert stub.calls == [(user.id, 65)]
 
     submissions_resp = await client.get("/activities/my")
     stats_resp = await client.get("/activities/my/stats")
@@ -151,7 +164,7 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
 
     assert submissions_resp.status_code == 200
     assert len(submissions_resp.json()) == 1
-    assert stats_resp.json()["total_points"] == 50
+    assert stats_resp.json()["total_points"] == 65
 
     result = await db_session.execute(select(UserActivity))
     records = result.scalars().all()
@@ -193,7 +206,6 @@ async def test_user_can_log_activity_multiple_times(client: AsyncClient, db_sess
     payload = {"activity_id": str(activity.id)}
     first = await client.post("/activities/log", json=payload)
     assert first.status_code == 201
-
     second = await client.post("/activities/log", json=payload)
     app.dependency_overrides.clear()
     assert second.status_code == 201
@@ -202,6 +214,101 @@ async def test_user_can_log_activity_multiple_times(client: AsyncClient, db_sess
     records = result.scalars().all()
     assert len(records) == 2
     assert len(stub.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_log_activity_validates_metadata_schema(client: AsyncClient, db_session: AsyncSession, session_factory):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Tree Planting",
+        category="OTHER",
+        points=10,
+        metadata_schema={
+            "type": "object",
+            "properties": {
+                "trees_planted": {"type": "integer", "minimum": 1}
+            },
+            "required": ["trees_planted"],
+        },
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {"activity_id": str(activity.id)}
+    response = await client.post("/activities/log", json=payload)
+    app.dependency_overrides.clear()
+    assert response.status_code == 422
+    assert "trees_planted" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_log_activity_dynamic_scoring(client: AsyncClient, db_session: AsyncSession, session_factory, monkeypatch):
+    owner = uuid.uuid4()
+    activity = Activity(
+        title="Bike Ride",
+        category="OTHER",
+        points=10,
+        metadata_schema={
+            "type": "object",
+            "properties": {
+                "distance_km": {"type": "number", "minimum": 0}
+            },
+            "required": ["distance_km"],
+        },
+        scoring_rule={
+            "type": "linear",
+            "field": "distance_km",
+            "multiplier": 5,
+        },
+        created_by=owner,
+        updated_by=owner,
+    )
+    db_session.add(activity)
+    await db_session.commit()
+    await db_session.refresh(activity)
+
+    class Stub:
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def award_points(self, *args, **kwargs) -> None:
+            self.calls.append(args)
+
+    stub = Stub()
+    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
+
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    payload = {
+        "activity_id": str(activity.id),
+        "attributes": {"distance_km": 4.2},
+    }
+    response = await client.post("/activities/log", json=payload)
+    app.dependency_overrides.clear()
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["earned_points"] == 21
+    assert data["attributes"] == {"distance_km": 4.2}
+    assert stub.calls and stub.calls[0][1] == 21
 
 
 @pytest.mark.asyncio

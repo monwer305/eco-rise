@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import threading
 from pathlib import Path
-from typing import Any, Dict, Generic, Optional, Type, TypeVar
+from typing import Any, Dict, Generic, Type, TypeVar
 
 import yaml
 from pydantic import BaseModel
@@ -145,7 +145,7 @@ class SettingsManager(Generic[T]):
         self._settings_cls = settings_cls
         self._default_config_path = default_config_path
         self._lock = threading.Lock()
-        self._settings: Optional[T] = None
+        self._settings: T | None = None
 
     def set(self, config_path: str | None = None) -> T:
         with self._lock:

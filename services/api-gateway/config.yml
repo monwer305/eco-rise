@@ -1,0 +1,6 @@
+APP_NAME: "EcoRise Gateway"
+DEBUG: false
+AUTH_SERVICE_URL: "http://localhost:8000"
+ACTIVITY_SERVICE_URL: "http://localhost:8004"
+LEADERBOARD_SERVICE_URL: "http://localhost:8005"
+REQUEST_TIMEOUT_SECONDS: 10.0

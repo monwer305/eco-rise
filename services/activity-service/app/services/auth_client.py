@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 import httpx
 from fastapi import HTTPException, status
@@ -47,9 +47,9 @@ class AuthServiceClient:
             )
         user_id = payload.get("id")
         email = payload.get("email")
-        roles = payload.get("roles",[])
+        roles = payload.get("roles", [])
 
-        if isinstance(roles,str):
+        if isinstance(roles, str):
             roles = [roles]
 
         if not user_id or not email:
@@ -65,7 +65,7 @@ class AuthServiceClient:
         }
 
 
-auth_client: Optional[AuthServiceClient] = None
+auth_client: AuthServiceClient | None = None
 
 
 def get_auth_client() -> AuthServiceClient:

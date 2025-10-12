@@ -6,7 +6,7 @@ import asyncio
 import threading
 from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager
-from typing import Dict, Optional
+from typing import Dict
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
@@ -199,7 +199,7 @@ async def get_async_session(
         echo=echo,
     )
     pool = _async_pools[database_url]
-    session: Optional[AsyncSession] = None
+    session: AsyncSession | None = None
     try:
         session = pool.session_factory()
         log.debug("Async session opened", extra={"database_url": database_url})

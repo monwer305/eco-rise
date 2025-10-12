@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from pydantic import BaseModel
 
 from eco_common.config import SettingsManager
@@ -41,10 +43,11 @@ _settings_manager = SettingsManager(Settings)
 class ConfigMapper:
     @classmethod
     def set(cls, config_path: str | None = None) -> None:
-        _settings_manager.set(config_path)
+        path = config_path or os.getenv("CONFIG_FILE")
+        _settings_manager.set(path)
         log.info(
             "Configuration reloaded",
-            extra={"config_path": config_path or "config.yml"},
+            extra={"config_path": path or "config.yml"},
         )
 
     @classmethod

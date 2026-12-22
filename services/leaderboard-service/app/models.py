@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import CheckConstraint, Column, Date, DateTime, Index, Integer, String
+from sqlalchemy import CheckConstraint, Column, Date, DateTime, Index, Integer, Numeric, PrimaryKeyConstraint, String
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import declarative_base
 
@@ -52,13 +52,15 @@ class ScoreEvent(Base):
     __table_args__ = (
         Index("ix_score_events_user_id", "user_id"),
         Index("ix_score_events_occurred_at", "occurred_at"),
-        CheckConstraint("points > 0", name="ck_score_events_points_positive"),
+        CheckConstraint("points >= 0", name="ck_score_events_points_non_negative"),
     )
 
     event_id = Column(UUID(as_uuid=True), primary_key=True)
     user_id = Column(UUID(as_uuid=True), nullable=False)
     points = Column(Integer, nullable=False)
     source = Column(String(64), nullable=False)
+    activity_id = Column(UUID(as_uuid=True), nullable=True)
+    impact = Column(JSONB, nullable=True)
     occurred_at = Column(DateTime(timezone=True), nullable=False)
     received_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -72,3 +74,40 @@ class LeaderboardSnapshot(Base):
     snapshot_type = Column(String(32), nullable=False)
     data = Column(JSONB, nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ActivityDailyTotal(Base):
+    """Logs and impact per activity per UTC day: the shared "together" counters."""
+
+    __tablename__ = "activity_daily_totals"
+    __table_args__ = (
+        PrimaryKeyConstraint("day", "activity_id", name="activity_daily_totals_pkey"),
+        CheckConstraint(
+            "logs >= 0 AND co2_kg >= 0 AND water_l >= 0 AND waste_kg >= 0 AND trees >= 0",
+            name="ck_activity_daily_totals_non_negative",
+        ),
+    )
+
+    day = Column(Date, nullable=False)
+    activity_id = Column(UUID(as_uuid=True), nullable=False)
+    logs = Column(Integer, nullable=False, default=0)
+    # One column per eco_common ImpactMetric
+    co2_kg = Column(Numeric(16, 3), nullable=False, default=0)
+    water_l = Column(Numeric(16, 3), nullable=False, default=0)
+    waste_kg = Column(Numeric(16, 3), nullable=False, default=0)
+    trees = Column(Numeric(16, 3), nullable=False, default=0)
+
+
+class ActivityDailyPerson(Base):
+    """Who did which activity on which day, once: lets counters count people, not logs."""
+
+    __tablename__ = "activity_daily_people"
+    __table_args__ = (
+        PrimaryKeyConstraint("day", "activity_id", "user_id", name="activity_daily_people_pkey"),
+        Index("ix_activity_daily_people_activity_day", "activity_id", "day"),
+        Index("ix_activity_daily_people_day_user", "day", "user_id"),
+    )
+
+    day = Column(Date, nullable=False)
+    activity_id = Column(UUID(as_uuid=True), nullable=False)
+    user_id = Column(UUID(as_uuid=True), nullable=False)

@@ -28,6 +28,8 @@ class LeaderboardServiceClient:
         user_id: str,
         points: int,
         occurred_at: str,
+        activity_id: str | None = None,
+        impact: dict[str, float] | None = None,
         source: str = "activity_service",
     ) -> None:
         """Award points once per event_id; the leaderboard ignores repeats of the same id."""
@@ -37,6 +39,8 @@ class LeaderboardServiceClient:
             "user_id": user_id,
             "points": points,
             "occurred_at": occurred_at,
+            "activity_id": activity_id,
+            "impact": impact or {},
             "source": source,
         }
         headers = {"X-Internal-Secret": self._internal_secret or ""}

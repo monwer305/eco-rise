@@ -39,6 +39,8 @@ async def update_leaderboard(
         points=payload.points,
         occurred_at=payload.occurred_at,
         source=payload.source,
+        activity_id=payload.activity_id,
+        impact=payload.impact,
     )
 
     if result.applied:

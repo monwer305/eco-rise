@@ -130,7 +130,7 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
             self.calls = []
 
         async def award_points(
-            self, *, event_id: str, user_id: str, points: int, occurred_at: str
+            self, *, event_id: str, user_id: str, points: int, occurred_at: str, **_extra
         ) -> None:
             self.calls.append((user_id, points, event_id))
 

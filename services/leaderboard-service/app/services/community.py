@@ -1,0 +1,200 @@
+"""Shared "together" counters: how many people did what, and what it adds up to.
+
+The product's core (docs/product.md): show people they're not alone. Counters are built from
+the same events as the scores, in the same transaction, only for new events (see
+leaderboard.record_score_event), so a redelivered event never counts twice.
+
+Days are UTC days for now; per-user time zones are a later refinement (docs/roadmap.md).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Select, and_, desc, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from eco_common.enums import IMPACT_METRICS
+
+from app.models import ActivityDailyPerson, ActivityDailyTotal, utcnow
+
+# Mirrors activity-service's per-log cap; anything bigger is a bug or abuse, not a bike ride.
+MAX_IMPACT_PER_EVENT = 10_000.0
+
+
+class Period(StrEnum):
+    TODAY = "today"
+    WEEK = "week"  # since Monday (UTC)
+    MONTH = "month"
+    ALL = "all"
+
+
+class InvalidImpact(ValueError):
+    pass
+
+
+def clean_impact(raw: Any) -> dict[str, float]:
+    """Validate an event's impact: known metrics only (others are ignored, for forward
+    compatibility), finite, non-negative, capped. Raises InvalidImpact."""
+    if raw in (None, {}):
+        return {}
+    if not isinstance(raw, dict):
+        raise InvalidImpact("impact must be an object")
+    impact: dict[str, float] = {}
+    for metric, value in raw.items():
+        if metric not in IMPACT_METRICS:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise InvalidImpact(f"impact.{metric} must be a number")
+        if value < 0:
+            raise InvalidImpact(f"impact.{metric} can't be negative")
+        if value > 0:
+            impact[metric] = round(min(float(value), MAX_IMPACT_PER_EVENT), 3)
+    return impact
+
+
+async def count_activity(
+    session: AsyncSession, *, day: dt.date, activity_id: UUID, user_id: UUID, impact: dict[str, float]
+) -> None:
+    """Add one log to the day's counters (call once per new event, in its transaction)."""
+    insert = pg_insert(ActivityDailyTotal).values(
+        day=day, activity_id=activity_id, logs=1, **{m: impact.get(m, 0) for m in IMPACT_METRICS}
+    )
+    new = insert.excluded
+    await session.execute(
+        insert.on_conflict_do_update(
+            index_elements=[ActivityDailyTotal.day, ActivityDailyTotal.activity_id],
+            set_={
+                "logs": ActivityDailyTotal.logs + 1,
+                **{m: getattr(ActivityDailyTotal, m) + getattr(new, m) for m in IMPACT_METRICS},
+            },
+        )
+    )
+    await session.execute(
+        pg_insert(ActivityDailyPerson)
+        .values(day=day, activity_id=activity_id, user_id=user_id)
+        .on_conflict_do_nothing()
+    )
+
+
+def period_start(period: Period, today: dt.date | None = None) -> dt.date | None:
+    today = today or utcnow().date()
+    if period is Period.TODAY:
+        return today
+    if period is Period.WEEK:
+        return today - dt.timedelta(days=today.weekday())
+    if period is Period.MONTH:
+        return today.replace(day=1)
+    return None
+
+
+@dataclass
+class Together:
+    """What a group of people did together over a period."""
+
+    period: Period
+    since: dt.date | None
+    people: int = 0
+    logs: int = 0
+    impact: dict[str, float] = field(default_factory=dict)
+    activity_id: UUID | None = None
+    others: int | None = None  # people minus the viewer, when the viewer is known
+
+
+def _since(column, since: dt.date | None):
+    return column >= since if since else True
+
+
+def _impact(row: Any) -> dict[str, float]:
+    return {m: round(float(getattr(row, m)), 3) for m in IMPACT_METRICS if getattr(row, m)}
+
+
+def _totals_query(since: dt.date | None) -> Select:
+    return select(
+        func.coalesce(func.sum(ActivityDailyTotal.logs), 0).label("logs"),
+        *(func.coalesce(func.sum(getattr(ActivityDailyTotal, m)), 0).label(m) for m in IMPACT_METRICS),
+    ).where(_since(ActivityDailyTotal.day, since))
+
+
+async def together(session: AsyncSession, period: Period) -> Together:
+    """Everyone, every activity."""
+    since = period_start(period)
+    totals = (await session.execute(_totals_query(since))).one()
+    people = await session.scalar(
+        select(func.count(func.distinct(ActivityDailyPerson.user_id))).where(
+            _since(ActivityDailyPerson.day, since)
+        )
+    )
+    return Together(period, since, int(people or 0), int(totals.logs), _impact(totals))
+
+
+async def together_for_activity(
+    session: AsyncSession, activity_id: UUID, period: Period, viewer: UUID | None = None
+) -> Together:
+    """Everyone who did one activity; `others` leaves the viewer out ("you and 213 others")."""
+    since = period_start(period)
+    totals = (
+        await session.execute(_totals_query(since).where(ActivityDailyTotal.activity_id == activity_id))
+    ).one()
+    in_scope = and_(ActivityDailyPerson.activity_id == activity_id, _since(ActivityDailyPerson.day, since))
+    people = int(
+        await session.scalar(select(func.count(func.distinct(ActivityDailyPerson.user_id))).where(in_scope))
+        or 0
+    )
+    others = None
+    if viewer is not None:
+        others = int(
+            await session.scalar(
+                select(func.count(func.distinct(ActivityDailyPerson.user_id))).where(
+                    in_scope, ActivityDailyPerson.user_id != viewer
+                )
+            )
+            or 0
+        )
+    return Together(period, since, people, int(totals.logs), _impact(totals), activity_id, others)
+
+
+async def together_by_activity(
+    session: AsyncSession, period: Period, limit: int, offset: int
+) -> tuple[list[Together], int]:
+    """One entry per activity done in the period, most people first."""
+    since = period_start(period)
+    people = (
+        select(
+            ActivityDailyPerson.activity_id,
+            func.count(func.distinct(ActivityDailyPerson.user_id)).label("people"),
+        )
+        .where(_since(ActivityDailyPerson.day, since))
+        .group_by(ActivityDailyPerson.activity_id)
+        .subquery()
+    )
+    totals = (
+        select(
+            ActivityDailyTotal.activity_id,
+            func.sum(ActivityDailyTotal.logs).label("logs"),
+            *(func.sum(getattr(ActivityDailyTotal, m)).label(m) for m in IMPACT_METRICS),
+        )
+        .where(_since(ActivityDailyTotal.day, since))
+        .group_by(ActivityDailyTotal.activity_id)
+        .subquery()
+    )
+    total = await session.scalar(select(func.count()).select_from(totals))  # pylint: disable=not-callable
+    rows = (
+        await session.execute(
+            select(totals, people.c.people)
+            .join(people, people.c.activity_id == totals.c.activity_id)
+            .order_by(desc(people.c.people), desc(totals.c.logs), totals.c.activity_id)
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    items = [
+        Together(period, since, int(r.people), int(r.logs), _impact(r), r.activity_id) for r in rows
+    ]
+    return items, int(total or 0)

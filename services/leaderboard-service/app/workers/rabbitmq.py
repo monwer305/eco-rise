@@ -27,6 +27,7 @@ from prometheus_client import Counter, Gauge
 
 from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
+from app.services.community import InvalidImpact, clean_impact
 from app.services.leaderboard import process_score_update
 
 log = get_logger(__name__)
@@ -74,6 +75,8 @@ class ScoreEventMessage:
     user_id: uuid.UUID
     points: int
     occurred_at: dt.datetime | None
+    activity_id: uuid.UUID | None = None
+    impact: dict[str, float] | None = None
 
 
 def parse_message(body: bytes, message_id: str | None = None) -> ScoreEventMessage:
@@ -87,8 +90,11 @@ def parse_message(body: bytes, message_id: str | None = None) -> ScoreEventMessa
     try:
         user_id = uuid.UUID(str(payload["user_id"]))
         points = payload["points"]
-        if isinstance(points, bool) or not isinstance(points, int) or points <= 0:
-            raise InvalidMessage("points must be a positive integer")
+        if isinstance(points, bool) or not isinstance(points, int) or points < 0:
+            raise InvalidMessage("points must be a non-negative integer")
+        raw_activity = payload.get("activity_id")
+        activity_id = uuid.UUID(str(raw_activity)) if raw_activity else None
+        impact = clean_impact(payload.get("impact"))
         raw_event_id = payload.get("event_id") or message_id
         event_id = (
             uuid.UUID(str(raw_event_id))
@@ -99,10 +105,12 @@ def parse_message(body: bytes, message_id: str | None = None) -> ScoreEventMessa
         occurred_at = dt.datetime.fromisoformat(occurred_raw) if occurred_raw else None
     except InvalidMessage:
         raise
+    except InvalidImpact as exc:
+        raise InvalidMessage(f"Invalid score event: {exc}") from exc
     except (KeyError, ValueError, TypeError) as exc:
         raise InvalidMessage(f"Invalid score event: {exc}") from exc
 
-    return ScoreEventMessage(event_id, user_id, points, occurred_at)
+    return ScoreEventMessage(event_id, user_id, points, occurred_at, activity_id, impact)
 
 
 async def _handle_message(message: aio_pika.abc.AbstractIncomingMessage) -> None:
@@ -120,6 +128,8 @@ async def _handle_message(message: aio_pika.abc.AbstractIncomingMessage) -> None
             user_id=event.user_id,
             points=event.points,
             occurred_at=event.occurred_at,
+            activity_id=event.activity_id,
+            impact=event.impact,
         )
     except Exception as exc:  # pylint: disable=broad-except
         retry = not message.redelivered

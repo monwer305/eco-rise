@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.services.community import InvalidImpact, Period, clean_impact
 
 
 class LeaderboardEntry(BaseModel):
@@ -25,9 +28,19 @@ class ScoreUpdateRequest(BaseModel):
     # Idempotency key chosen by the producer (activity-service sends the submission id).
     event_id: UUID
     user_id: UUID
-    points: int = Field(gt=0)
+    points: int = Field(ge=0)  # 0: an activity worth no points still counts in the shared totals
     occurred_at: datetime | None = None
     source: str = Field(default="activity_service", max_length=64)
+    activity_id: UUID | None = None
+    impact: dict[str, float] | None = None  # per eco_common ImpactMetric; unknown keys ignored
+
+    @field_validator("impact", mode="before")
+    @classmethod
+    def _clean_impact(cls, value: Any) -> dict[str, float]:
+        try:
+            return clean_impact(value)
+        except InvalidImpact as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class ScoreUpdateResponse(BaseModel):
@@ -40,3 +53,21 @@ class ScoreUpdateResponse(BaseModel):
 
 class RecalculateResponse(BaseModel):
     status: str = "rebuild started"
+
+
+class TogetherOut(BaseModel):
+    """What people did together over a period. Counts only: nobody is named."""
+
+    period: Period
+    since: date | None = Field(description="First UTC day counted; null for all time")
+    people: int = Field(description="Different people who logged something")
+    logs: int
+    impact: dict[str, float] = Field(description="Sum per metric: co2_kg, water_l, waste_kg, trees")
+
+
+class ActivityTogetherOut(TogetherOut):
+    activity_id: UUID
+    others: int | None = Field(
+        default=None,
+        description="People other than the caller (\"you and 213 others\"); only when logged in",
+    )

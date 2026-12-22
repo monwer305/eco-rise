@@ -148,5 +148,7 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - A new setting or service that needs a value in Kubernetes: add it to the manifests in
   `infra/k8s/base/` (secret values go through `infra/k8s/scripts/secrets.sh`, never into YAML).
 - Leaderboard score events must carry `event_id` (the submission id); duplicates are no-ops.
+  They also carry `activity_id` and `impact`, and every submission is one (0 points too): the
+  shared counters are built from them (ADR 0005). Impact metrics: `eco_common.enums.ImpactMetric`.
 - Known broken things are listed in `docs/known-issues.md`. Check it before "fixing" something
   that looks wrong.

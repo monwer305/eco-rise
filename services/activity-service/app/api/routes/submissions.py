@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from eco_common.enums import IMPACT_METRICS
 from eco_common.pagination import Page, PageParams
 
 from app.api.deps import get_session
@@ -20,6 +21,7 @@ from app.schemas.submission import UserActivityCreate, UserActivityOut, UserStat
 from app.utils.rate_limit import get_submission_rate_limiter
 from app.utils.s3 import validate_proof_url
 from app.services.award_outbox import deliver_award_now, enqueue_award
+from app.services.impact import compute_impact
 from app.services.scoring import score_submission
 
 router = APIRouter(tags=["submissions"])
@@ -130,6 +132,7 @@ async def log_activity(
         notes=payload.notes,
         attributes=attributes,
         earned_points=earned_points,
+        impact=compute_impact(activity.impact, attributes) or None,
     )
     session.add(submission)
     await session.flush()
@@ -146,12 +149,11 @@ async def log_activity(
         },
     )
 
-    # Saved with the submission (same transaction), so the award can't be lost; sent right
-    # after the response, and retried by the outbox worker until the leaderboard has it.
-    if enqueue_award(session, submission):
-        background_tasks.add_task(deliver_award_now, submission.id)
-    else:
-        log.debug("No points to award", extra={"submission_id": str(submission.id)})
+    # Saved with the submission (same transaction), so it can't be lost; sent right after the
+    # response, and retried by the outbox worker until the leaderboard has it. Every log is
+    # sent, 0 points included: it still counts in the shared "together" numbers.
+    enqueue_award(session, submission)
+    background_tasks.add_task(deliver_award_now, submission.id)
 
     return UserActivityOut.model_validate(submission, from_attributes=True)
 
@@ -194,7 +196,19 @@ async def get_my_stats(
         select(func.count()).select_from(UserActivity).where(UserActivity.user_id == user_uuid)  # pylint: disable=not-callable
     )
 
+    impact_sums = (
+        await session.execute(
+            select(
+                *(
+                    func.coalesce(func.sum(UserActivity.impact[metric].as_float()), 0).label(metric)
+                    for metric in IMPACT_METRICS
+                )
+            ).where(UserActivity.user_id == user_uuid)
+        )
+    ).one()
+
     return UserStats(
         total_points=int(total_points or 0),
         total_logs=int(total_logs or 0),
+        impact={m: round(float(v), 3) for m, v in impact_sums._mapping.items() if v},
     )

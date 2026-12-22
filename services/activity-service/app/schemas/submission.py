@@ -21,6 +21,7 @@ class UserActivityOut(BaseModel):
     user_id: UUID
     activity_id: UUID
     earned_points: int | None
+    impact: dict[str, float] | None = None  # what this log added, e.g. {"co2_kg": 2.52}
     proof_url: HttpUrl | None
     notes: str | None
     created_at: datetime
@@ -33,3 +34,4 @@ class UserActivityOut(BaseModel):
 class UserStats(BaseModel):
     total_points: int
     total_logs: int
+    impact: dict[str, float] = {}  # everything this person's logs added up to, per metric

@@ -1,9 +1,10 @@
 from fastapi import APIRouter
 
-from app.api.routes import admin, health, internal, leaderboard
+from app.api.routes import admin, community, health, internal, leaderboard
 
 router = APIRouter()
 router.include_router(health.router)
 router.include_router(leaderboard.router, prefix="/leaderboard")
+router.include_router(community.router, prefix="/community")
 router.include_router(internal.router, prefix="/internal")
 router.include_router(admin.router, prefix="/admin")

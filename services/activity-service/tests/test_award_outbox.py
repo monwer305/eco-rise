@@ -123,17 +123,19 @@ async def test_leaderboard_down_keeps_the_award_until_it_is_delivered(
 
 
 @pytest.mark.asyncio
-async def test_activity_worth_no_points_adds_nothing_to_the_outbox(
+async def test_activity_worth_no_points_still_reaches_the_shared_counters(
     client, db_session, session_factory, monkeypatch
 ):
+    # "Every activity counts" (docs/product.md): 0 points, but someone still did it today.
     leaderboard = FlakyLeaderboard(down=False)
     monkeypatch.setattr(leaderboard_client, "get_leaderboard_client", lambda: leaderboard)
+    user = make_regular_user()
 
-    response = await _log(client, session_factory, await _activity(db_session, points=0), make_regular_user())
+    response = await _log(client, session_factory, await _activity(db_session, points=0), user)
 
     assert response.status_code == 201
     assert response.json()["earned_points"] == 0
-    assert leaderboard.calls == []
+    assert leaderboard.calls == [(user.id, 0, response.json()["id"])]
     assert await _outbox(session_factory) == []
 
 

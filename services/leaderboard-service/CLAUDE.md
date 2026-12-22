@@ -3,9 +3,12 @@
 Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rationale: `DESIGN.md`.
 
 - Entry point: `app/main.py`; routers are assembled in `app/api/__init__.py`:
-  `/health`, `/leaderboard/*` (public + `/me`), `/internal/*` (service-to-service), `/admin/*`.
+  `/health`, `/leaderboard/*` (public + `/me`), `/community/*` (public shared counters),
+  `/internal/*` (service-to-service), `/admin/*`.
 - Token verification is local: `app/core/security.py` checks RS256 tokens against
   `AUTH_PUBLIC_KEY_PATH` (`keys/public.pem`, a copy of auth-service's public key).
+- Shared "together" counters: `app/services/community.py` (ADR 0005), updated by
+  `record_score_event()` for new events only.
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
 - RabbitMQ consumer for `activity.completed`: `app/workers/rabbitmq.py`, started at app startup
   when `RABBITMQ_URL` is set. `_run_consumer()` retries every failure (the first connection
@@ -17,6 +20,7 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Score updates must be safe to replay and safe under concurrency. Every update goes through
   `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)
   and upserts `user_scores` in one statement. Never read-modify-write totals in Python.
+- Community endpoints expose people only as counts: never list who did something.
 - `monthly_points` only counts for `monthly_period`; anything reading the monthly board must
   filter on the current period (see `_query_leaderboard`).
 - The consumer retries a message once, then dead-letters it. Don't requeue forever.

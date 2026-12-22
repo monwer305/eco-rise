@@ -22,10 +22,12 @@ A backend that loses nothing, before anyone depends on it.
 
 ## Phase 1: Shared impact (backend)
 
-- [ ] Impact per activity: kg CO₂, litres of water, kg of waste, trees (points stay as personal
-      progress)
-- [ ] Shared counters: today / this week / all time, per activity; later per place and group
-- [ ] "Others like you": how many people did the same activity today, returned right after logging
+- [x] Impact per activity: kg CO₂, litres of water, kg of waste, trees (points stay as personal
+      progress) ([ADR 0005](adr/0005-shared-impact-counters.md))
+- [x] Shared counters: today / this week / this month / all time, per activity and for everyone
+      (`/v1/community/...`); later per place and group
+- [x] "Others like you": how many people did the same activity today, returned right after logging
+      (`together` in the log response)
 - [ ] Cheers: one-tap reactions (no comments yet, so little to moderate)
 - [ ] Privacy settings: anonymous (counted only), visible to groups, public
 - [ ] Light limits: daily cap and cooldown per activity; idempotency keys on submissions

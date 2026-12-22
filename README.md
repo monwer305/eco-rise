@@ -53,6 +53,8 @@ Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
 - Shared counters for today, this week, this month and all time: how many people, how many
   logs, and what it all adds up to, per activity and for everyone (`/v1/community/...`)
 - Right after logging: "you and 213 others did this today" (`together` in the log response)
+- Cheers: one tap to encourage everyone who did an activity today ("12 people cheered today's
+  cyclists"), once per person per day
 - People appear only as counts
 
 **Leaderboards**
@@ -134,6 +136,7 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | leaderboard | `GET /leaderboard/global`, `GET /leaderboard/monthly` | public |
 | leaderboard | `GET /leaderboard/me` | user |
 | leaderboard | `GET /community/impact`, `GET /community/activities[/{id}]` | public |
+| leaderboard | `POST`/`DELETE /community/activities/{id}/cheers` | user |
 | leaderboard | `POST /internal/leaderboard/update` | services (`X-Internal-Secret`) |
 | leaderboard | `POST /admin/leaderboard/recalculate` | super_admin |
 | gateway | every route above except `/auth/verify`, JWKS and `/internal/...`, plus `GET /me/summary` and `GET /health/ready` | as downstream |

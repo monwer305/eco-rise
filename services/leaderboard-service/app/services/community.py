@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import IMPACT_METRICS
 
-from app.models import ActivityDailyPerson, ActivityDailyTotal, utcnow
+from app.models import ActivityDailyCheer, ActivityDailyPerson, ActivityDailyTotal, utcnow
 
 # Mirrors activity-service's per-log cap; anything bigger is a bug or abuse, not a bike ride.
 MAX_IMPACT_PER_EVENT = 10_000.0
@@ -105,6 +105,8 @@ class Together:
     impact: dict[str, float] = field(default_factory=dict)
     activity_id: UUID | None = None
     others: int | None = None  # people minus the viewer, when the viewer is known
+    cheers: int = 0  # cheers given to the people who did it, over the period
+    cheered: bool | None = None  # whether the viewer cheered it today, when the viewer is known
 
 
 def _since(column, since: dt.date | None):
@@ -122,6 +124,12 @@ def _totals_query(since: dt.date | None) -> Select:
     ).where(_since(ActivityDailyTotal.day, since))
 
 
+def _cheers_count(since: dt.date | None) -> Select:
+    return select(func.count()).select_from(ActivityDailyCheer).where(  # pylint: disable=not-callable
+        _since(ActivityDailyCheer.day, since)
+    )
+
+
 async def together(session: AsyncSession, period: Period) -> Together:
     """Everyone, every activity."""
     since = period_start(period)
@@ -131,7 +139,8 @@ async def together(session: AsyncSession, period: Period) -> Together:
             _since(ActivityDailyPerson.day, since)
         )
     )
-    return Together(period, since, int(people or 0), int(totals.logs), _impact(totals))
+    cheers = int(await session.scalar(_cheers_count(since)) or 0)
+    return Together(period, since, int(people or 0), int(totals.logs), _impact(totals), cheers=cheers)
 
 
 async def together_for_activity(
@@ -148,6 +157,7 @@ async def together_for_activity(
         or 0
     )
     others = None
+    cheered = None
     if viewer is not None:
         others = int(
             await session.scalar(
@@ -157,7 +167,45 @@ async def together_for_activity(
             )
             or 0
         )
-    return Together(period, since, people, int(totals.logs), _impact(totals), activity_id, others)
+        cheered = await _has_cheered(session, activity_id, viewer, utcnow().date())
+    cheers = int(
+        await session.scalar(_cheers_count(since).where(ActivityDailyCheer.activity_id == activity_id)) or 0
+    )
+    return Together(
+        period, since, people, int(totals.logs), _impact(totals), activity_id, others, cheers, cheered
+    )
+
+
+async def _has_cheered(session: AsyncSession, activity_id: UUID, user_id: UUID, day: dt.date) -> bool:
+    return (
+        await session.get(ActivityDailyCheer, {"day": day, "activity_id": activity_id, "user_id": user_id})
+    ) is not None
+
+
+class NothingToCheer(LookupError):
+    """Nobody has logged the activity today, so there's no one to cheer yet."""
+
+
+async def cheer(session: AsyncSession, activity_id: UUID, user_id: UUID) -> None:
+    """Cheer everyone who did the activity today; cheering again the same day changes nothing."""
+    today = utcnow().date()
+    done_today = await session.get(ActivityDailyTotal, {"day": today, "activity_id": activity_id})
+    if done_today is None or not done_today.logs:
+        raise NothingToCheer(str(activity_id))
+    await session.execute(
+        pg_insert(ActivityDailyCheer)
+        .values(day=today, activity_id=activity_id, user_id=user_id, created_at=utcnow())
+        .on_conflict_do_nothing(constraint="activity_daily_cheers_pkey")
+    )
+
+
+async def uncheer(session: AsyncSession, activity_id: UUID, user_id: UUID) -> None:
+    """Take back today's cheer (a mis-tap); a no-op if there wasn't one."""
+    cheer_row = await session.get(
+        ActivityDailyCheer, {"day": utcnow().date(), "activity_id": activity_id, "user_id": user_id}
+    )
+    if cheer_row is not None:
+        await session.delete(cheer_row)
 
 
 async def together_by_activity(
@@ -184,17 +232,25 @@ async def together_by_activity(
         .group_by(ActivityDailyTotal.activity_id)
         .subquery()
     )
+    cheers = (
+        select(ActivityDailyCheer.activity_id, func.count().label("cheers"))  # pylint: disable=not-callable
+        .where(_since(ActivityDailyCheer.day, since))
+        .group_by(ActivityDailyCheer.activity_id)
+        .subquery()
+    )
     total = await session.scalar(select(func.count()).select_from(totals))  # pylint: disable=not-callable
     rows = (
         await session.execute(
-            select(totals, people.c.people)
+            select(totals, people.c.people, func.coalesce(cheers.c.cheers, 0).label("cheers"))
             .join(people, people.c.activity_id == totals.c.activity_id)
+            .outerjoin(cheers, cheers.c.activity_id == totals.c.activity_id)
             .order_by(desc(people.c.people), desc(totals.c.logs), totals.c.activity_id)
             .limit(limit)
             .offset(offset)
         )
     ).all()
     items = [
-        Together(period, since, int(r.people), int(r.logs), _impact(r), r.activity_id) for r in rows
+        Together(period, since, int(r.people), int(r.logs), _impact(r), r.activity_id, cheers=int(r.cheers))
+        for r in rows
     ]
     return items, int(total or 0)

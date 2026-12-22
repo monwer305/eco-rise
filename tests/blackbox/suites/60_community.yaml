@@ -94,6 +94,34 @@ tests:
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}", auth: "{{bob_token}}"}
     expect: {status: 200, body: {people: 2, others: 1}}
 
+  - name: cheering needs a login
+    request: {method: POST, path: "/v1/community/activities/{{bike_id}}/cheers"}
+    expect: {status: 401}
+
+  - name: alice cheers everyone who cycled today
+    request: {method: POST, path: "/v1/community/activities/{{bike_id}}/cheers", auth: "{{alice_token}}"}
+    expect: {status: 200, body: {period: today, people: 2, cheers: 1, cheered: true}}
+
+  - name: cheering again the same day counts once
+    request: {method: POST, path: "/v1/community/activities/{{bike_id}}/cheers", auth: "{{alice_token}}"}
+    expect: {status: 200, body: {cheers: 1}}
+
+  - name: bob cheers too; anyone sees how many, never who
+    request: {method: POST, path: "/v1/community/activities/{{bike_id}}/cheers", auth: "{{bob_token}}"}
+    expect: {status: 200, body: {cheers: 2}}
+    verify:
+      - name: the public counters show two cheers
+        request: {method: GET, path: "/v1/community/activities/{{bike_id}}"}
+        expect: {status: 200, body: {cheers: 2, cheered: null}}
+
+  - name: bob takes his cheer back
+    request: {method: DELETE, path: "/v1/community/activities/{{bike_id}}/cheers", auth: "{{bob_token}}"}
+    expect: {status: 200, body: {cheers: 1, cheered: false}}
+
+  - name: nothing to cheer for an activity nobody did today
+    request: {method: POST, path: "/v1/community/activities/{{tree_id}}/cheers", auth: "{{bob_token}}"}
+    expect: {status: 404, body: {error.code: nothing_to_cheer}}
+
   - name: alice plants a tree; 0 points still counts
     request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}"}}
     expect: {status: 201, body: {earned_points: 0, impact: {trees: 1}}}

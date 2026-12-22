@@ -9,6 +9,8 @@ env:
   PYTHON_VERSION: "3.13"
   POETRY_VERSION: "2.4.3"
   FLYWAY_IMAGE: "flyway/flyway:11"
+  # oasdiff, pinned by digest: detects breaking changes between two OpenAPI specs.
+  OASDIFF_IMAGE: "tufin/oasdiff@sha256:f8ec0418f3eddcaa5dcc9311674b1bf26ff8d4637ba65e8f6a4d4b13d6fab211"
 
 jobs:
   lint-and-test:
@@ -151,6 +153,31 @@ jobs:
           flyway migrate | tee second-run.log
           grep -q "Schema \"public\" is up to date" second-run.log
           flyway info
+
+  api-contract:
+    # The gateway's openapi.json is the contract with the web and mobile apps. A pull request
+    # may extend it, but not break it (remove or rename paths, add required parameters,
+    # change types...). A breaking change belongs in a new version (/v2).
+    name: API contract (no breaking changes)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          spec=services/api-gateway/openapi.json
+          mkdir -p /tmp/specs
+          if ! git show "origin/${BASE_REF}:${spec}" > /tmp/specs/base.json 2>/dev/null; then
+            echo "No ${spec} on ${BASE_REF} yet: nothing to compare."
+            exit 0
+          fi
+          cp "$spec" /tmp/specs/head.json
+          docker run --rm -v /tmp/specs:/specs:ro "$OASDIFF_IMAGE" \
+            breaking /specs/base.json /specs/head.json --fail-on ERR
 
   blackbox:
     name: Black-box API tests (full Docker stack)

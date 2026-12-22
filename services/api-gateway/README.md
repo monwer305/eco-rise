@@ -13,6 +13,11 @@ client ─▶ (nginx /api/) ─▶ api-gateway ─┬─▶ auth-service        
 
 ## Routes
 
+Everything below is served under **`/v1`** (`/v1/auth/login`, `/v1/me/summary`, ...), except
+`/health` and `/health/ready`. The full contract is [`openapi.json`](openapi.json), generated
+from the code (`make openapi`) and checked in CI: a pull request that breaks it fails. Lists
+return `{items, total, limit, offset}`; errors return `{"error": {"code", "message"}}`.
+
 | Path | Method | Goes to | Auth |
 | --- | --- | --- | --- |
 | `/auth/register`, `/auth/login`, `/auth/refresh` | POST | auth | public |

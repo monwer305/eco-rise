@@ -40,8 +40,7 @@ def test_global_leaderboard_initially_empty(client: TestClient) -> None:
     response = client.get("/leaderboard/global")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["results"] == []
-    assert payload["total"] == 0
+    assert payload == {"items": [], "total": 0, "limit": 50, "offset": 0}
 
 
 def test_internal_update_reflected_in_leaderboards(client: TestClient) -> None:
@@ -55,8 +54,8 @@ def test_internal_update_reflected_in_leaderboards(client: TestClient) -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["total"] == 1
-        assert len(data["results"]) == 1
-        entry = data["results"][0]
+        assert len(data["items"]) == 1
+        entry = data["items"][0]
         assert entry["user_id"] == str(user_id)
         assert entry["total_points"] == 75
         assert entry["monthly_points"] == 75
@@ -103,7 +102,7 @@ def test_leaderboard_me_handles_unknown_user(client: TestClient) -> None:
 def test_leaderboard_me_requires_auth(client: TestClient) -> None:
     response = client.get("/leaderboard/me")
     assert response.status_code == 401
-    assert response.json()["detail"] == GENERIC_AUTH_REQUIRED
+    assert response.json()["error"]["message"] == GENERIC_AUTH_REQUIRED
 
 
 def test_admin_recalculate_requires_super_admin(client: TestClient) -> None:

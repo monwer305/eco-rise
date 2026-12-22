@@ -11,13 +11,13 @@ vars:
 
 setup:
   - name: admin logs in
-    request: {method: POST, path: /auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
     expect: {status: 200}
     capture: {admin_token: body.access_token}
   - name: formula activity (20 per tree, at most 200)
     request:
       method: POST
-      path: /activities/
+      path: /v1/activities/
       auth: "{{admin_token}}"
       json:
         title: "BBT {{run_id}} Trees"
@@ -30,7 +30,7 @@ setup:
   - name: linear activity (5 per km, at most 100)
     request:
       method: POST
-      path: /activities/
+      path: /v1/activities/
       auth: "{{admin_token}}"
       json:
         title: "BBT {{run_id}} Cycling"
@@ -43,7 +43,7 @@ setup:
   - name: JSONata activity (base + 5 per attendee)
     request:
       method: POST
-      path: /activities/
+      path: /v1/activities/
       auth: "{{admin_token}}"
       json:
         title: "BBT {{run_id}} Workshop"
@@ -54,79 +54,79 @@ setup:
     expect: {status: 201}
     capture: {jsonata_id: body.id}
   - name: fixed-points activity
-    request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Recycling", category: RECYCLING, points: 25}}
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Recycling", category: RECYCLING, points: 25}}
     expect: {status: 201}
     capture: {fixed_id: body.id}
   - name: register the user
-    request: {method: POST, path: /auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
     expect: {status: 201}
     capture: {user_id: body.id}
   - name: user logs in
-    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
     expect: {status: 200}
     capture: {user_token: body.access_token}
 
 tests:
   - name: a new user has no points
-    request: {method: GET, path: /activities/my/stats, auth: "{{user_token}}"}
+    request: {method: GET, path: /v1/activities/my/stats, auth: "{{user_token}}"}
     expect: {status: 200, body: {total_points: 0, total_logs: 0}}
 
   - name: formula - 3 trees earn 60
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 3}, notes: "bbt {{run_id}}"}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 3}, notes: "bbt {{run_id}}"}}
     expect:
       status: 201
       body: {id: {type: uuid}, user_id: "{{user_id}}", activity_id: "{{formula_id}}", earned_points: 60, attributes: {trees: 3}}
     capture: {submission_id: body.id}
 
   - name: formula - 50 trees are capped at 200
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 50}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 50}}}
     expect: {status: 201, body: {earned_points: 200}}
 
   - name: linear - 30 km capped at 100
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{linear_id}}", attributes: {distance_km: 30}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{linear_id}}", attributes: {distance_km: 30}}}
     expect: {status: 201, body: {earned_points: 100}}
 
   - name: linear - 2.5 km earn 12 or 13 (rounding)
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{linear_id}}", attributes: {distance_km: 2.5}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{linear_id}}", attributes: {distance_km: 2.5}}}
     expect: {status: 201, body: {earned_points: {one_of: [12, 13]}}}
     capture: {rounded_points: body.earned_points}
 
   - name: jsonata - 4 attendees earn 70
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{jsonata_id}}", attributes: {attendees: 4}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{jsonata_id}}", attributes: {attendees: 4}}}
     expect: {status: 201, body: {earned_points: 70}}
 
   - name: fixed - earns the activity's points
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{fixed_id}}"}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{fixed_id}}"}}
     expect: {status: 201, body: {earned_points: 25}}
 
   - name: a required attribute is missing
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {}}}
     expect: {status: 422}
   - name: a boolean is not an integer
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: true}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: true}}}
     expect: {status: 422}
   - name: a string is not an integer
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: "3"}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: "3"}}}
     expect: {status: 422}
   - name: below the schema minimum
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 0}}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 0}}}
     expect: {status: 422}
   - name: an invalid proof URL
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{fixed_id}}", proof_url: "not a url"}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{fixed_id}}", proof_url: "not a url"}}
     expect: {status: 422}
   - name: an unknown activity
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{uuid()}}"}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{uuid()}}"}}
     expect: {status: 404}
   - name: a malformed activity id
-    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "nope"}}
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "nope"}}
     expect: {status: 422}
 
   - name: my submissions list the accepted ones only
-    request: {method: GET, path: /activities/my, auth: "{{user_token}}"}
-    expect: {status: 200, body: {$: {len: 6, any_item: {id: "{{submission_id}}", earned_points: 60}}}}
+    request: {method: GET, path: /v1/activities/my, auth: "{{user_token}}"}
+    expect: {status: 200, body: {items: {len: 6, any_item: {id: "{{submission_id}}", earned_points: 60}}}}
 
   - name: my stats add up
-    request: {method: GET, path: /activities/my/stats, auth: "{{user_token}}"}
+    request: {method: GET, path: /v1/activities/my/stats, auth: "{{user_token}}"}
     expect:
       status: 200
       # 60 + 200 + 100 + rounded + 70 + 25
@@ -134,11 +134,11 @@ tests:
     capture: {total_points: body.total_points}
 
   - name: admin sees the submissions per activity
-    request: {method: GET, path: /activities/submissions, auth: "{{admin_token}}", query: {activity_id: "{{formula_id}}"}}
-    expect: {status: 200, body: {$: {len: 2}}}
+    request: {method: GET, path: /v1/activities/submissions, auth: "{{admin_token}}", query: {activity_id: "{{formula_id}}"}}
+    expect: {status: 200, body: {items: {len: 2}}}
 
   - name: points reach the leaderboard (asynchronous)
-    request: {method: GET, path: /leaderboard/me, auth: "{{user_token}}"}
+    request: {method: GET, path: /v1/leaderboard/me, auth: "{{user_token}}"}
     retry: {timeout: 30, interval: 0.5}
     expect:
       status: 200
@@ -150,21 +150,21 @@ tests:
         rank_monthly: {type: int, gte: 1}
 
   - name: the user is on the global board, ranked from 1
-    request: {method: GET, path: /leaderboard/global, query: {limit: 200}}
+    request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
     expect:
       status: 200
       body:
-        results: {any_item: {user_id: "{{user_id}}", total_points: "{{total_points}}"}}
-        results.0.rank: 1
-        results.0.total_points: {type: int, gte: "{{total_points}}"}
+        items: {any_item: {user_id: "{{user_id}}", total_points: "{{total_points}}"}}
+        items.0.rank: 1
+        items.0.total_points: {type: int, gte: "{{total_points}}"}
         total: {type: int, gte: 1}
 
   - name: and on this month's board
-    request: {method: GET, path: /leaderboard/monthly, query: {limit: 200}}
-    expect: {status: 200, body: {results: {any_item: {user_id: "{{user_id}}", monthly_points: "{{total_points}}"}}}}
+    request: {method: GET, path: /v1/leaderboard/monthly, query: {limit: 200}}
+    expect: {status: 200, body: {items: {any_item: {user_id: "{{user_id}}", monthly_points: "{{total_points}}"}}}}
 
   - name: the summary combines profile, stats and rank
-    request: {method: GET, path: /me/summary, auth: "{{user_token}}"}
+    request: {method: GET, path: /v1/me/summary, auth: "{{user_token}}"}
     expect:
       status: 200
       body:
@@ -175,26 +175,26 @@ tests:
         unavailable: []
 
   - name: an activity that users have logged can't be deleted, only deactivated
-    request: {method: DELETE, path: "/activities/{{fixed_id}}", auth: "{{admin_token}}"}
+    request: {method: DELETE, path: "/v1/activities/{{fixed_id}}", auth: "{{admin_token}}"}
     expect:
       status: 409
-      body: {detail: {contains: "deactivate"}}
+      body: {error.code: conflict, error.message: {contains: "deactivate"}}
     verify:
       - name: it is still there, with its submission
-        request: {method: GET, path: "/activities/{{fixed_id}}"}
+        request: {method: GET, path: "/v1/activities/{{fixed_id}}"}
         expect: {status: 200}
 
 cleanup:
   # Logged activities can't be deleted (that would erase people's history), so deactivate them.
   - name: deactivate the formula activity
-    request: {method: PATCH, path: "/activities/{{formula_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    request: {method: PATCH, path: "/v1/activities/{{formula_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
     expect: {status: [200, 404]}
   - name: deactivate the linear activity
-    request: {method: PATCH, path: "/activities/{{linear_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    request: {method: PATCH, path: "/v1/activities/{{linear_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
     expect: {status: [200, 404]}
   - name: deactivate the JSONata activity
-    request: {method: PATCH, path: "/activities/{{jsonata_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    request: {method: PATCH, path: "/v1/activities/{{jsonata_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
     expect: {status: [200, 404]}
   - name: deactivate the fixed activity
-    request: {method: PATCH, path: "/activities/{{fixed_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    request: {method: PATCH, path: "/v1/activities/{{fixed_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
     expect: {status: [200, 404]}

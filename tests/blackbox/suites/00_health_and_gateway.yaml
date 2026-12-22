@@ -41,24 +41,33 @@ tests:
       headers: {X-Request-ID: {regex: "^[0-9a-f]{32}$"}}
 
   - name: internal score endpoint is not exposed
-    request: {method: POST, path: /internal/leaderboard/update, json: {}}
+    request: {method: POST, path: /v1/internal/leaderboard/update, json: {}}
     expect: {status: 404}
 
   - name: token verification endpoint is not exposed
-    request: {method: GET, path: /auth/verify}
+    request: {method: GET, path: /v1/auth/verify}
     expect: {status: 404}
 
   - name: JWKS is not exposed through the gateway
-    request: {method: GET, path: /.well-known/jwks.json}
+    request: {method: GET, path: /v1/.well-known/jwks.json}
     expect: {status: 404}
 
-  - name: path ids must be UUIDs
-    request: {method: GET, path: /activities/not-a-uuid}
-    expect: {status: 422}
+  - name: path ids must be UUIDs (validation errors name the field)
+    request: {method: GET, path: /v1/activities/not-a-uuid}
+    expect:
+      status: 422
+      body:
+        error.code: validation_error
+        error.message: {type: str}
+        error.fields: {any_item: {field: path.activity_id}}
 
-  - name: unknown path is 404
-    request: {method: GET, path: /definitely/not/here}
-    expect: {status: 404}
+  - name: unknown path is 404, in the shared error format
+    request: {method: GET, path: /v1/definitely/not/here}
+    expect: {status: 404, body: {error.code: not_found, error.message: {type: str}}}
+
+  - name: the API is versioned; unversioned paths are gone
+    request: {method: GET, path: /activities/}
+    expect: {status: 404, body: {error.code: not_found}}
 
   - name: OpenAPI document is served
     request: {method: GET, path: /openapi.json}
@@ -66,4 +75,4 @@ tests:
       status: 200
       body:
         openapi: {type: str}
-        paths./me/summary: {exists: true}
+        paths./v1/me/summary: {exists: true}

@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any, Sequence
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from eco_common.pagination import Page, PageParams
 
 from app.api.deps import get_session
 from app.core.security import AuthenticatedUser, get_current_user, require_role
@@ -175,15 +177,13 @@ async def delete_activity(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/submissions", response_model=list[UserActivityOut])
+@router.get("/submissions", response_model=Page[UserActivityOut])
 async def list_submissions(
-    response: Response,
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    page: PageParams = Depends(),
     user_id: UUID | None = None,
     activity_id: UUID | None = None,
     session: AsyncSession = Depends(get_session),
-) -> list[UserActivityOut]:
+) -> Page[UserActivityOut]:
     filters = []
     if user_id:
         filters.append(UserActivity.user_id == user_id)
@@ -195,12 +195,11 @@ async def list_submissions(
         total_stmt = total_stmt.where(condition)
     total = await session.scalar(total_stmt)
 
-    query = select(UserActivity).order_by(UserActivity.created_at.desc())
+    query = select(UserActivity).order_by(UserActivity.created_at.desc(), UserActivity.id)
     for condition in filters:
         query = query.where(condition)
-    query = query.limit(limit).offset(offset)
+    query = query.limit(page.limit).offset(page.offset)
 
     result = await session.execute(query)
     submissions: Sequence[UserActivity] = result.scalars().all()
-    response.headers["X-Total-Count"] = str(total or 0)
-    return [UserActivityOut.model_validate(s, from_attributes=True) for s in submissions]
+    return Page.of([UserActivityOut.model_validate(s, from_attributes=True) for s in submissions], total or 0, page)

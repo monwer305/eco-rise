@@ -9,6 +9,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from eco_common.pagination import Page, PageParams
+
 from app.api.deps import get_session
 from app.core.security import AuthenticatedUser, get_current_user
 from app.logging_config import get_logger
@@ -154,21 +156,26 @@ async def log_activity(
     return UserActivityOut.model_validate(submission, from_attributes=True)
 
 
-@router.get("/my", response_model=list[UserActivityOut])
+@router.get("/my", response_model=Page[UserActivityOut])
 async def list_my_submissions(
+    page: PageParams = Depends(),
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> list[UserActivityOut]:
+) -> Page[UserActivityOut]:
     user_uuid = _parse_user_uuid(current_user)
+    mine = UserActivity.user_id == user_uuid
 
+    total = await session.scalar(select(func.count()).select_from(UserActivity).where(mine))  # pylint: disable=not-callable
     result = await session.execute(
         select(UserActivity)
-        .where(UserActivity.user_id == user_uuid)
-        .order_by(UserActivity.created_at.desc())
+        .where(mine)
+        .order_by(UserActivity.created_at.desc(), UserActivity.id)
+        .limit(page.limit)
+        .offset(page.offset)
     )
     submissions: Sequence[UserActivity] = result.scalars().all()
     log.debug("User submissions fetched", extra={"user_id": str(user_uuid), "count": len(submissions)})
-    return [UserActivityOut.model_validate(s, from_attributes=True) for s in submissions]
+    return Page.of([UserActivityOut.model_validate(s, from_attributes=True) for s in submissions], total or 0, page)
 
 
 @router.get("/my/stats", response_model=UserStats)

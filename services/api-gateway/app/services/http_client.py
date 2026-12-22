@@ -29,7 +29,8 @@ _FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location")
 def upstream_error(response: httpx.Response) -> HTTPException:
     """Map a failed downstream response to the gateway's own error.
 
-    4xx: the downstream status and its ``detail`` pass through unchanged.
+    4xx: the downstream status and error body pass through unchanged (every service uses the
+    eco_common.errors format; an older ``{"detail": ...}`` body is converted to it).
     5xx: a generic 502, without leaking internals.
     """
 

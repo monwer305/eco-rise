@@ -30,7 +30,7 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .DEFAULT_GOAL := help
 .PHONY: help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
-        stack-up stack-down stack-logs keys blackbox blackbox-test \
+        stack-up stack-down stack-logs keys blackbox blackbox-test openapi \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
 help: ## Show this help
@@ -107,6 +107,9 @@ stack-down: ## Stop the full Docker stack (add ARGS=-v to delete its data)
 
 stack-logs: ## Follow logs of the full Docker stack
 	docker compose logs -f --tail=100
+
+openapi: ## Regenerate the gateway's OpenAPI contract (services/api-gateway/openapi.json)
+	cd services/api-gateway && poetry run python scripts/openapi.py
 
 # Black-box API tests. Defaults target the local stack with its dev super admin; for any other
 # environment set BBT_BASE_URL, BBT_ADMIN_EMAIL and BBT_ADMIN_PASSWORD in the environment.

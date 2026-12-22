@@ -2,45 +2,36 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config_utils import ConfigMapper
+from eco_common.pagination import Page, PageParams
+
 from app.core.security import GENERIC_AUTH_ERROR, get_token_payload
 from app.db import get_session
-from app.schemas import LeaderboardEntry, LeaderboardResponse, UserLeaderboardSummary
+from app.schemas import LeaderboardEntry, UserLeaderboardSummary
 from app.services.leaderboard import get_leaderboard, get_user_position
 
 router = APIRouter(tags=["leaderboard"])
 
 
-def _pagination_defaults(limit: int | None) -> int:
-    settings = ConfigMapper.get()
-    return limit or settings.LEADERBOARD_PAGE_SIZE
+async def _board(session: AsyncSession, board: str, page: PageParams) -> Page[LeaderboardEntry]:
+    results, total = await get_leaderboard(session, board, page.limit, page.offset)
+    return Page.of([LeaderboardEntry(**item) for item in results], total, page)
 
 
-@router.get("/global", response_model=LeaderboardResponse)
+@router.get("/global", response_model=Page[LeaderboardEntry])
 async def global_leaderboard(
-    limit: int | None = Query(None, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-    session: AsyncSession = Depends(get_session),
-) -> LeaderboardResponse:
-    effective_limit = _pagination_defaults(limit)
-    results, total = await get_leaderboard(session, "global", effective_limit, offset)
-    entries = [LeaderboardEntry(**item) for item in results]
-    return LeaderboardResponse(results=entries, total=total)
+    page: PageParams = Depends(), session: AsyncSession = Depends(get_session)
+) -> Page[LeaderboardEntry]:
+    return await _board(session, "global", page)
 
 
-@router.get("/monthly", response_model=LeaderboardResponse)
+@router.get("/monthly", response_model=Page[LeaderboardEntry])
 async def monthly_leaderboard(
-    limit: int | None = Query(None, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-    session: AsyncSession = Depends(get_session),
-) -> LeaderboardResponse:
-    effective_limit = _pagination_defaults(limit)
-    results, total = await get_leaderboard(session, "monthly", effective_limit, offset)
-    entries = [LeaderboardEntry(**item) for item in results]
-    return LeaderboardResponse(results=entries, total=total)
+    page: PageParams = Depends(), session: AsyncSession = Depends(get_session)
+) -> Page[LeaderboardEntry]:
+    return await _board(session, "monthly", page)
 
 
 @router.get("/me", response_model=UserLeaderboardSummary)

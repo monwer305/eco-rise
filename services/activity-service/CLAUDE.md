@@ -8,7 +8,10 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   through `app/services/auth_client.py`. Use `require_role(UserRole...)` for admin endpoints.
 - Scoring rules (`fixed`, `linear`, `formula`, `jsonata`): `app/services/scoring.py`. Submission
   attributes are validated against the activity's `metadata_schema`.
-- Points leave this service only through the award outbox (`app/services/award_outbox.py`):
+- Impact (`activities.impact`, kg CO₂ etc.): `app/services/impact.py` validates definitions and
+  computes a submission's impact when it's logged; it's stored with the submission.
+- Submissions leave this service only through the award outbox (`app/services/award_outbox.py`),
+  every one of them, 0 points included (they still count in the shared numbers):
   `enqueue_award()` adds the award in the submission's transaction; it's sent right after the
   response and by a worker started in the lifespan, via `message_bus.py` (RabbitMQ, when
   `RABBITMQ_URL` is set) or `leaderboard_client.py` (HTTP, sends `X-Internal-Secret`). Both send

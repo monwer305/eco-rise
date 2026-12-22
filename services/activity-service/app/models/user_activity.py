@@ -26,6 +26,7 @@ class UserActivity(Base):
     proof_url = Column(String, nullable=True)
     notes = Column(String, nullable=True)
     earned_points = Column(Integer, nullable=True)
+    impact = Column(JSONB, nullable=True)  # computed when logged (app/services/impact.py)
     attributes = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 

@@ -45,21 +45,22 @@ def _session():
     return get_db(ConfigMapper.get().DATABASE_URL)
 
 
-def enqueue_award(session: AsyncSession, submission: UserActivity) -> bool:
-    """Add the submission's award to the outbox (same transaction). False if no points."""
-    points = submission.earned_points or 0
-    if points <= 0:
-        return False
+def enqueue_award(session: AsyncSession, submission: UserActivity) -> None:
+    """Add the submission's award to the outbox (same transaction).
+
+    Every submission is sent, also with 0 points: the leaderboard/community service counts it
+    in the shared numbers ("214 people biked today") and adds its impact to everyone's total.
+    """
     session.add(
         AwardOutbox(
             submission_id=submission.id,
             user_id=submission.user_id,
             activity_id=submission.activity_id,
-            points=points,
+            points=max(submission.earned_points or 0, 0),
+            impact=submission.impact or None,
             occurred_at=submission.created_at,
         )
     )
-    return True
 
 
 async def _send(award: AwardOutbox) -> None:
@@ -71,13 +72,16 @@ async def _send(award: AwardOutbox) -> None:
             user_id=str(award.user_id),
             activity_id=str(award.activity_id),
             points=award.points,
+            impact=award.impact or {},
             timestamp=award.occurred_at.isoformat(),
         )
     else:
         await leaderboard_client.get_leaderboard_client().award_points(
             event_id=str(award.submission_id),
             user_id=str(award.user_id),
+            activity_id=str(award.activity_id),
             points=award.points,
+            impact=award.impact or {},
             occurred_at=award.occurred_at.isoformat(),
         )
 

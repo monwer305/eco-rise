@@ -179,9 +179,13 @@ def test_legacy_message_without_event_id_gets_a_stable_id() -> None:
         b"[1, 2]",
         json.dumps({"points": 5}).encode(),
         json.dumps({"user_id": "not-a-uuid", "points": 5}).encode(),
-        json.dumps({"user_id": str(uuid.uuid4()), "points": 0}).encode(),
+        json.dumps({"user_id": str(uuid.uuid4()), "points": -1}).encode(),
         json.dumps({"user_id": str(uuid.uuid4()), "points": True}).encode(),
         json.dumps({"user_id": str(uuid.uuid4()), "points": "5"}).encode(),
+        json.dumps({"user_id": str(uuid.uuid4()), "points": 5, "activity_id": "nope"}).encode(),
+        json.dumps({"user_id": str(uuid.uuid4()), "points": 5, "impact": [1]}).encode(),
+        json.dumps({"user_id": str(uuid.uuid4()), "points": 5, "impact": {"co2_kg": -2}}).encode(),
+        json.dumps({"user_id": str(uuid.uuid4()), "points": 5, "impact": {"co2_kg": "2"}}).encode(),
     ],
 )
 def test_invalid_messages_are_rejected(body: bytes) -> None:

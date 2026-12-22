@@ -27,6 +27,10 @@ an existing queue with different arguments (`PRECONDITION_FAILED`), so on a brok
 has the old queue, delete it once (management UI or `rabbitmqadmin delete queue name=leaderboard_queue`)
 before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, the stack) are fine.
 
+### 7. "Today" is a UTC day
+The shared counters (ADR 0005) group by UTC day, so for people far from UTC "today" starts and
+ends at the wrong hour. Fix later by keeping a time zone per user (or per place) and grouping by it.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

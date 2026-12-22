@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
-from app.api.routes import activities, admin, auth, gateway, health, leaderboard
+from app.api.routes import activities, admin, auth, community, gateway, health, leaderboard
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger, setup_logging
 from app.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
@@ -49,7 +49,7 @@ def create_app() -> FastAPI:
     # Health stays unversioned (probes, load balancers); the public API is versioned, so a
     # breaking change can ship as /v2 while apps still on /v1 keep working.
     app.include_router(health.router)
-    for module in (auth, activities, leaderboard, gateway, admin):
+    for module in (auth, activities, leaderboard, community, gateway, admin):
         app.include_router(module.router, prefix=API_PREFIX)
 
     logger.info("API Gateway initialised", extra={"cors_origins": settings.CORS_ALLOW_ORIGINS})

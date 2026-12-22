@@ -14,6 +14,7 @@ from app.config_utils import ConfigMapper
 from app.db import get_session_factory
 from app.logging_config import get_logger
 from app.models import LeaderboardSnapshot, ScoreEvent, UserScore, month_start, utcnow
+from app.services.community import count_activity
 
 log = get_logger(__name__)
 
@@ -48,6 +49,8 @@ async def record_score_event(
     points: int,
     occurred_at: dt.datetime | None = None,
     source: str = "activity_service",
+    activity_id: UUID | None = None,
+    impact: dict[str, float] | None = None,
 ) -> ScoreResult:
     """Apply an award exactly once, atomically. Safe under concurrency and redelivery.
 
@@ -55,6 +58,8 @@ async def record_score_event(
     2. Upsert user_scores in a single statement (no read-modify-write, so no lost updates).
        monthly_points restarts when the award's month is newer than the stored period; a late
        award for an older month adds to the total but leaves the current month alone.
+       A 0-point event (an activity worth no points) leaves the scores alone.
+    3. Count the activity in the shared counters (community.count_activity), same transaction.
     """
 
     now = utcnow()
@@ -72,6 +77,8 @@ async def record_score_event(
             source=source,
             occurred_at=occurred,
             received_at=now,
+            activity_id=activity_id,
+            impact=impact or None,
         )
         .on_conflict_do_nothing(index_elements=[ScoreEvent.event_id])
         .returning(ScoreEvent.event_id)
@@ -80,6 +87,14 @@ async def record_score_event(
         log.info("Duplicate score event ignored", extra={"event_id": str(event_id)})
         existing = await session.get(UserScore, user_id)
         return _result(existing, user_id, applied=False)
+
+    if activity_id is not None:
+        await count_activity(
+            session, day=occurred.astimezone(dt.UTC).date(), activity_id=activity_id,
+            user_id=user_id, impact=impact or {},
+        )
+    if points == 0:
+        return _result(await session.get(UserScore, user_id), user_id, applied=True)
 
     period = month_start(occurred)
     insert_stmt = pg_insert(UserScore).values(
@@ -120,7 +135,7 @@ async def record_score_event(
 
 
 def _result(score: UserScore | None, user_id: UUID, *, applied: bool) -> ScoreResult:
-    if score is None:  # pragma: no cover - a duplicate implies the score row exists
+    if score is None:  # no points yet (only 0-point activities so far)
         return ScoreResult(user_id, 0, 0, utcnow(), applied)
     monthly = score.monthly_points if score.monthly_period == current_period() else 0
     return ScoreResult(user_id, score.total_points, monthly, score.last_updated, applied)
@@ -295,6 +310,8 @@ async def process_score_update(
     points: int,
     occurred_at: dt.datetime | None = None,
     source: str = "activity_service",
+    activity_id: UUID | None = None,
+    impact: dict[str, float] | None = None,
 ) -> ScoreResult:
     """Apply one award in its own transaction (used by the RabbitMQ consumer)."""
 
@@ -307,6 +324,8 @@ async def process_score_update(
             points=points,
             occurred_at=occurred_at,
             source=source,
+            activity_id=activity_id,
+            impact=impact,
         )
         await session.commit()
 

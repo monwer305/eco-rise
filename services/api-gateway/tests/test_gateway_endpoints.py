@@ -357,3 +357,81 @@ def test_openapi_contract_is_up_to_date():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.SPEC_PATH.read_text() == module.render(), "openapi.json is out of date: run `make openapi`"
+
+
+# --- "you're not alone": community counters ---
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_logging_returns_who_else_did_it_today(client):
+    activity_id = str(uuid.uuid4())
+    submission = {"id": str(uuid.uuid4()), "activity_id": activity_id, "earned_points": 5}
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=submission))
+    together = {"activity_id": activity_id, "period": "today", "people": 214, "others": 213, "logs": 230,
+                "impact": {"co2_kg": 512.4}, "since": "2026-12-22"}
+    community = respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(
+        return_value=Response(200, json=together)
+    )
+
+    response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
+
+    assert response.status_code == 201
+    assert response.json() == {**submission, "together": together}
+    sent = community.calls.last.request
+    assert sent.url.params["period"] == "today"
+    assert sent.headers["authorization"] == BEARER["Authorization"]  # so "others" leaves the caller out
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    "failure",
+    [Response(500, json={}), Response(404, json={}), httpx.ConnectError("down"), httpx.ReadTimeout("slow")],
+)
+async def test_logging_succeeds_when_the_counters_are_unavailable(client, failure):
+    activity_id = str(uuid.uuid4())
+    submission = {"id": str(uuid.uuid4()), "activity_id": activity_id}
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=submission))
+    route = respx.get(f"{LEADERBOARD}/community/activities/{activity_id}")
+    if isinstance(failure, Exception):
+        route.mock(side_effect=failure)
+    else:
+        route.mock(return_value=failure)
+
+    response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
+
+    assert response.status_code == 201
+    assert response.json() == {**submission, "together": None}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_a_failed_log_is_passed_through_without_counters(client):
+    body = {"error": {"code": "not_found", "message": "Activity not found"}}
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(404, json=body))
+    community = respx.get(url__startswith=f"{LEADERBOARD}/community/")
+
+    response = await client.post("/v1/activities/log", json={"activity_id": str(uuid.uuid4())}, headers=BEARER)
+
+    assert response.status_code == 404 and response.json() == body
+    assert not community.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_community_routes_are_public_and_forward_params_and_token(client):
+    activity_id = str(uuid.uuid4())
+    impact = respx.get(f"{LEADERBOARD}/community/impact").mock(return_value=Response(200, json={"people": 3}))
+    listing = respx.get(f"{LEADERBOARD}/community/activities").mock(return_value=Response(200, json={"items": []}))
+    one = respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(
+        return_value=Response(200, json={"people": 1})
+    )
+
+    assert (await client.get("/v1/community/impact", params={"period": "week"})).json() == {"people": 3}
+    assert impact.calls.last.request.url.params["period"] == "week"
+    assert (await client.get("/v1/community/activities", params={"limit": 5})).status_code == 200
+    assert listing.calls.last.request.url.params["limit"] == "5"
+    assert (await client.get(f"/v1/community/activities/{activity_id}", headers=BEARER)).status_code == 200
+    assert one.calls.last.request.headers["authorization"] == BEARER["Authorization"]
+    assert (await client.get("/v1/community/activities/not-a-uuid")).status_code == 422

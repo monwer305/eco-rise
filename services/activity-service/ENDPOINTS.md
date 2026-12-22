@@ -56,10 +56,15 @@ Bearer token from `org_admin` or `super_admin` is required.
   "description": "Plant a tree in your community",
   "category": "CLEANUP",
   "points": 50,
-  "image_url": "https://example.com/tree.jpg"
+  "image_url": "https://example.com/tree.jpg",
+  "impact": {"trees": 1}
 }
 ```
 - **201 Created** – returns activity record (without `created_by`/`updated_by` fields).
+- `impact` (optional): what one log is worth in real units, per metric (`co2_kg`, `water_l`,
+  `waste_kg`, `trees`). A number per log, or an amount per unit of a submitted attribute:
+  `{"co2_kg": {"per": "distance_km", "amount": 0.21}}` (the attribute should be a required
+  number in `metadata_schema`). Invalid definitions get a 422 that says what's wrong.
 
 ### `GET /activities/submissions`
 - Query params:
@@ -82,7 +87,7 @@ Require bearer token for the end user.
 | --- | --- | --- |
 | `POST` | `/activities/log` | Log completion of an activity |
 | `GET` | `/activities/my` | List user’s activity logs |
-| `GET` | `/activities/my/stats` | Summary statistics (`total_points`, `total_logs`) |
+| `GET` | `/activities/my/stats` | Summary statistics (`total_points`, `total_logs`, `impact`) |
 
 ### `POST /activities/log`
 ```json
@@ -99,12 +104,17 @@ Require bearer token for the end user.
     "user_id": "UUID",
     "activity_id": "UUID",
     "earned_points": 50,
+    "impact": {"trees": 1.0},
     "proof_url": "https://example.com/proof.jpg",
     "notes": "Planted on Saturday",
     "created_at": "2025-10-11T22:40:58.455768"
   }
   ```
 - Logging the same activity again is allowed (each submission earns points).
+- `impact` is computed from the activity's definition when logged and kept (later changes to
+  the activity don't rewrite it). Metrics that come to 0 are left out; `null` when there's none.
+- Every submission, 0 points included, is sent on to the shared counters with its activity and
+  impact. Through the gateway, the response also has `together` (who else did it today).
 - The award is saved in the `award_outbox` table together with the submission, then sent to the
   leaderboard right after the response and retried until delivered. Delivery problems never
   fail the submission, and no award is lost if RabbitMQ or the leaderboard is down.
@@ -117,7 +127,8 @@ Require bearer token for the end user.
   ```json
   {
     "total_points": 150,
-    "total_logs": 3
+    "total_logs": 3,
+    "impact": {"co2_kg": 3.15, "trees": 1.0}
   }
   ```
 

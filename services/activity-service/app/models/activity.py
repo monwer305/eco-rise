@@ -33,6 +33,8 @@ class Activity(Base):
     is_active = Column(Boolean, nullable=False, default=True)
     metadata_schema = Column(JSONB, nullable=True)
     scoring_rule = Column(JSONB, nullable=True)
+    # Real-world impact of one log, per metric (app/services/impact.py)
+    impact = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(
         DateTime(timezone=True),

@@ -17,6 +17,9 @@ class ActivityBase(BaseModel):
     image_url: HttpUrl | None = None
     metadata_schema: dict[str, Any] | None = None
     scoring_rule: dict[str, Any] | None = None
+    # Real-world impact of one log, per metric (co2_kg, water_l, waste_kg, trees): a number per
+    # log, or {"per": "<attribute>", "amount": <per unit>}. See app/services/impact.py.
+    impact: dict[str, Any] | None = None
 
 
 class ActivityCreate(ActivityBase):
@@ -32,6 +35,7 @@ class ActivityUpdate(BaseModel):
     is_active: bool | None = None
     metadata_schema: dict[str, Any] | None = None
     scoring_rule: dict[str, Any] | None = None
+    impact: dict[str, Any] | None = None
 
 
 class ActivityOut(ActivityBase):

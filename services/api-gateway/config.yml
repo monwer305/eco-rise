@@ -9,6 +9,7 @@ AUTH_HEALTH_PATH: "/status"
 ACTIVITY_HEALTH_PATH: "/health"
 LEADERBOARD_HEALTH_PATH: "/health"
 READINESS_TIMEOUT_SECONDS: 2.0
+TOGETHER_TIMEOUT_SECONDS: 1.0
 # Browser origins allowed to call the gateway, e.g. ["http://localhost:3000"]. Empty: CORS off.
 CORS_ALLOW_ORIGINS: []
 

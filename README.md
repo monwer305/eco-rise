@@ -47,6 +47,14 @@ Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
 - Scoring rules: `fixed`, `linear` (field × multiplier with min/max caps), `formula`, and `jsonata` expressions
 - Submissions with optional proof URL and notes, per-user stats, and an admin review list with filters
 
+**Together: shared impact** (the point of the app, see [product](docs/product.md))
+- Real-world impact per activity: kg CO₂, litres of water, kg of waste, trees, per log or per
+  unit (`0.21 kg CO₂ per km`), added up for each person (`/my/stats`)
+- Shared counters for today, this week, this month and all time: how many people, how many
+  logs, and what it all adds up to, per activity and for everyone (`/v1/community/...`)
+- Right after logging: "you and 213 others did this today" (`together` in the log response)
+- People appear only as counts
+
 **Leaderboards**
 - Global (all-time) and monthly rankings with pagination
 - Rank lookup for the current user (`/leaderboard/me`)
@@ -125,6 +133,7 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | activity | `POST/PUT/DELETE /activities/...`, `PATCH /activities/{id}/activate`, `GET /activities/submissions` | admin |
 | leaderboard | `GET /leaderboard/global`, `GET /leaderboard/monthly` | public |
 | leaderboard | `GET /leaderboard/me` | user |
+| leaderboard | `GET /community/impact`, `GET /community/activities[/{id}]` | public |
 | leaderboard | `POST /internal/leaderboard/update` | services (`X-Internal-Secret`) |
 | leaderboard | `POST /admin/leaderboard/recalculate` | super_admin |
 | gateway | every route above except `/auth/verify`, JWKS and `/internal/...`, plus `GET /me/summary` and `GET /health/ready` | as downstream |

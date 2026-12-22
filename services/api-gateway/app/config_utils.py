@@ -28,6 +28,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     ACTIVITY_HEALTH_PATH: str = "/health"
     LEADERBOARD_HEALTH_PATH: str = "/health"
     READINESS_TIMEOUT_SECONDS: float = 2.0
+    # "You and N others" after logging: a best-effort extra call; logging never waits longer.
+    TOGETHER_TIMEOUT_SECONDS: float = 1.0
 
     # Browser origins allowed to call the gateway (CORS). Empty: CORS disabled.
     CORS_ALLOW_ORIGINS: list[str] = []

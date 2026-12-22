@@ -18,6 +18,7 @@ from app.logging_config import get_logger
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.schemas.activity import ActivityCreate, ActivityOut, ActivityUpdate
+from app.services.impact import validate_impact
 from app.services.scoring import validate_scoring_rule
 from app.schemas.submission import UserActivityOut
 
@@ -60,6 +61,7 @@ async def create_activity(
 
     _validate_metadata_schema(activity.metadata_schema)
     validate_scoring_rule(activity.scoring_rule)
+    validate_impact(activity.impact)
 
     record = Activity(
         **activity.model_dump(mode="json"),
@@ -102,6 +104,8 @@ async def update_activity(
         _validate_metadata_schema(update_data["metadata_schema"])
     if "scoring_rule" in update_data:
         validate_scoring_rule(update_data["scoring_rule"])
+    if "impact" in update_data:
+        validate_impact(update_data["impact"])
 
     for field, value in update_data.items():
         setattr(record, field, value)

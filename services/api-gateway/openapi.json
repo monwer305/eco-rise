@@ -176,6 +176,7 @@
     },
     "/v1/activities/log": {
       "post": {
+        "description": "The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say \"you and 213 others did this today\". `together` is null when the counters are unavailable; the log itself has still succeeded.",
         "operationId": "log_activity_v1_activities_log_post",
         "parameters": [
           {
@@ -892,6 +893,85 @@
         "summary": "Set a new password with a reset token",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/community/activities": {
+      "get": {
+        "operationId": "activities_v1_community_activities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Per activity, most people first (period, limit, offset)",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/v1/community/activities/{activity_id}": {
+      "get": {
+        "operationId": "activity_v1_community_activities__activity_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One activity: people, others (with a token), logs and impact (period)",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/v1/community/impact": {
+      "get": {
+        "operationId": "impact_v1_community_impact_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Everyone together: people, logs and impact (period=today|week|month|all)",
+        "tags": [
+          "community"
         ]
       }
     },

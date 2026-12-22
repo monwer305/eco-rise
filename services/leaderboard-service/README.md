@@ -51,6 +51,9 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank + stats | Bearer |
+| GET | `/community/impact` | Everyone together: `people`, `logs`, `impact` (`period` = today, week, month, all) | Public |
+| GET | `/community/activities` | Page of the same, per activity, most people first | Public |
+| GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller | Public (token optional) |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
 
@@ -65,8 +68,14 @@ Both paths take the same event:
 
 ```json
 {"event_id": "<submission uuid>", "user_id": "<user uuid>", "points": 60,
+ "activity_id": "<activity uuid>", "impact": {"co2_kg": 2.52},
  "occurred_at": "2026-12-22T12:00:00Z", "source": "activity"}
 ```
+
+`points` may be 0 (an activity worth no points still counts). With `activity_id`, a new event
+also updates the shared counters (`activity_daily_totals`, `activity_daily_people`) in the same
+transaction, so a replay never counts twice; `impact` keeps known metrics (others are ignored)
+and rejects negative values. See [ADR 0005](../../docs/adr/0005-shared-impact-counters.md).
 
 `event_id` is required and makes the update idempotent. `occurred_at` (default: now) decides the
 month the points count toward; a late event from a past month only adds to the total.

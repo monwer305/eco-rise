@@ -45,6 +45,16 @@ async def get_token_payload(
     return payload
 
 
+async def get_optional_token_payload(
+    request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)
+) -> dict | None:
+    """For public endpoints that read better when they know the caller: None without a token.
+    A token that is sent but invalid is still a 401 (the client should refresh it)."""
+    if credentials is None:
+        return None
+    return await get_token_payload(request, credentials)
+
+
 def require_roles(*allowed_roles: str):
     async def dependency(payload: dict = Depends(get_token_payload)) -> dict:
         if not allowed_roles:

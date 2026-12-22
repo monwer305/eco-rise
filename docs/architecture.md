@@ -75,7 +75,8 @@
 - User activity logging (repeat submissions allowed, limited per user per minute), optional proof URLs, auto-approved submissions.
 - Background task to call leaderboard service upon log creation (gracefully handles remote failures).
 - Pagination/filtering for admin review endpoint (`/activities/submissions`).
-- Submission stats (`total_points`, `total_logs`) per user.
+- Submission stats (`total_points`, `total_logs`, `impact`) per user.
+- Real-world impact per activity (`activities.impact`), computed for each submission when it's logged ([ADR 0005](adr/0005-shared-impact-counters.md)).
 - Redis-enabled rate limiter (configurable, default in-process).
 - Provenance tracking on activities (`created_by`, `updated_by`).
 
@@ -102,7 +103,7 @@
 
 **Integration Points**
 - Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
-- Saves each award in `award_outbox` in the same transaction as the submission (transactional outbox), then sends it with `event_id` = submission id right after the response and from a worker until delivered: publishes `activity.completed` to RabbitMQ (persistent, `mandatory`, publisher confirms) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Delivery is at-least-once; the leaderboard's `score_events` makes repeats no-ops.
+- Saves each award in `award_outbox` in the same transaction as the submission (transactional outbox), then sends it with `event_id` = submission id right after the response and from a worker until delivered: publishes `activity.completed` to RabbitMQ (persistent, `mandatory`, publisher confirms) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Delivery is at-least-once; the leaderboard's `score_events` makes repeats no-ops. Every submission is sent, 0 points included; the event carries `activity_id` and `impact` for the shared counters.
 - `formula` scoring rules are evaluated by a whitelisting AST evaluator (`app/services/safe_expression.py`), validated when the activity is saved.
 - Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
 
@@ -127,7 +128,8 @@
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
 
 **Persistence**
-- `score_events`: one row per applied award, keyed by `event_id`. Replays are no-ops ([ADR 0004](adr/0004-idempotent-score-ledger.md)).
+- `score_events`: one row per applied award, keyed by `event_id`, with its `activity_id` and `impact`. Replays are no-ops ([ADR 0004](adr/0004-idempotent-score-ledger.md)).
+- `activity_daily_totals` / `activity_daily_people`: the shared "together" counters (logs, impact and people per activity per UTC day), updated in the same transaction as a new event ([ADR 0005](adr/0005-shared-impact-counters.md)). Read through the public `/community/impact` and `/community/activities[/{id}]` (`period` = today, week, month, all).
 - `user_scores` (user id PK, total points, `monthly_points` for `monthly_period`, timestamps). Updated with one atomic upsert per event; the monthly count restarts each month.
 - `leaderboard_snapshots` (JSONB snapshots of top-N data, written by the admin recalculate endpoint).
 - Flyway migrations in `leaderboard-service/db/migrations/`.

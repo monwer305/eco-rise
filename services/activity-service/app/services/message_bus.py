@@ -57,6 +57,7 @@ async def publish_activity_completed(
     activity_id: str,
     points: int,
     timestamp: str,
+    impact: dict[str, float] | None = None,
 ) -> None:
     """Publish one award; raises unless the broker confirms it reached a queue.
 
@@ -76,6 +77,7 @@ async def publish_activity_completed(
         "user_id": user_id,
         "activity_id": activity_id,
         "points": points,
+        "impact": impact or {},
         "timestamp": timestamp,
     }
     await _exchange.publish(

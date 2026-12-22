@@ -20,3 +20,20 @@ class AuditEventType(StrEnum):
     AUTH_PASSWORD_RESET_REQUEST = "auth.password.reset.request"
     AUTH_PASSWORD_RESET_SUCCESS = "auth.password.reset.success"
     AUTH_PASSWORD_RESET_FAILURE = "auth.password.reset.failure"
+
+
+class ImpactMetric(StrEnum):
+    """Real-world impact units an activity can contribute (Phase 1, docs/roadmap.md).
+
+    Shared by activity-service (which computes a submission's impact) and leaderboard-service
+    (which adds everyone's up). Adding a metric is a cross-service change: a migration in the
+    leaderboard's counters table, and the apps' labels.
+    """
+
+    CO2_KG = "co2_kg"  # greenhouse gas avoided, kg CO₂-equivalent
+    WATER_L = "water_l"  # water saved, litres
+    WASTE_KG = "waste_kg"  # waste diverted or collected, kg
+    TREES = "trees"  # trees planted
+
+
+IMPACT_METRICS: tuple[str, ...] = tuple(metric.value for metric in ImpactMetric)

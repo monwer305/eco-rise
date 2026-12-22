@@ -37,7 +37,7 @@ Only keys declared on the service's `Settings` model are read; unknown keys are 
 | auth-service | `POSTGRES_*`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_KEY_ID`, `JWT_ISSUER`, `ACCESS_TOKEN_EXPIRES_MIN`, `REFRESH_TOKEN_EXPIRES_DAYS`, `PASSWORD_*`, `REDIS_URL`, `RATE_LIMIT_*`, `SMTP_*`, `SUPER_ADMIN_*` |
 | activity-service | `DATABASE_URL`, `AUTH_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `INTERNAL_SECRET` (must equal leaderboard's), `RATE_LIMIT_SUBMISSION_*`, `RATE_LIMIT_REDIS_URL`, `RABBITMQ_*`, `REQUEST_TIMEOUT_SECONDS`, `OUTBOX_*` (award outbox worker: poll interval, batch size, max retry delay, on/off) |
 | leaderboard-service | `DATABASE_URL`, `REDIS_URL`, `AUTH_PUBLIC_KEY_PATH`, `INTERNAL_SECRET`, `CACHE_TTL_SECONDS`, `LEADERBOARD_PAGE_SIZE`, `RABBITMQ_*` |
-| api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS`, `MAX_CONNECTIONS_PER_SERVICE`, `*_HEALTH_PATH`, `READINESS_TIMEOUT_SECONDS`, `CORS_ALLOW_ORIGINS` |
+| api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS`, `MAX_CONNECTIONS_PER_SERVICE`, `*_HEALTH_PATH`, `READINESS_TIMEOUT_SECONDS`, `CORS_ALLOW_ORIGINS`, `TOGETHER_TIMEOUT_SECONDS` (counters added to a log response; default 1 s) |
 
 Every service also has the observability settings (`eco_common.observability.ObservabilitySettings`,
 see [operations](operations.md)): `METRICS_PORT` (Prometheus metrics on their own port; unset = off),

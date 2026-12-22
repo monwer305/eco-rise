@@ -24,7 +24,7 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | `/auth/forgot-password`, `/auth/reset-password` | POST | auth | public |
 | `/users/me` | GET, PATCH | auth | user |
 | `/activities/`, `/activities/{id}` | GET | activity | public |
-| `/activities/log` | POST | activity | user |
+| `/activities/log` | POST | activity (+ leaderboard for `together`) | user |
 | `/activities/my`, `/activities/my/stats` | GET | activity | user |
 | `/activities/` | POST | activity | admin |
 | `/activities/{id}` | PUT, DELETE | activity | admin |
@@ -32,6 +32,8 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | `/activities/submissions` | GET | activity | admin |
 | `/leaderboard/global`, `/leaderboard/monthly` (`limit`, `offset`) | GET | leaderboard | public |
 | `/leaderboard/me` | GET | leaderboard | user |
+| `/community/impact`, `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard | public |
+| `/community/activities/{id}` (`period`) | GET | leaderboard | public; a token makes `others` leave the caller out |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/me/summary` | GET | all three | user |
@@ -40,6 +42,12 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 
 Not exposed on purpose: `/internal/...` (service-to-service), `/auth/verify`, JWKS.
 OpenAPI docs: `http://localhost:8080/docs`.
+
+**After logging** (`POST /v1/activities/log`), the gateway adds `together`: today's counters
+for that activity from leaderboard-service (`people`, `others`, `logs`, `impact`), so the app can
+say "you and 213 others did this today". It's one extra call with the caller's token and a
+`TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null` and the log still
+succeeds.
 
 ## How requests are handled
 

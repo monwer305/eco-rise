@@ -12,6 +12,8 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Migrations: `db/migrations/` (Flyway, see `/new-migration`). The `user_role` enum stores the
   lowercase `UserRole` values; the model maps it with `values_callable`, keep it that way.
 - Endpoint reference: `ENDPOINTS.md`; manual requests: `test.http`.
+- Internal endpoints: `app/internal/routes.py` (`/internal/users/profiles`, for leaderboard-service's
+  privacy lookups; checks `X-Internal-Secret`). Privacy setting: `users.visibility` (ADR 0006).
 
 ## Rules specific to this service
 - This is the only service that signs tokens. Token claims (`sub`, `roles`, `iss`, `kid`) are a
@@ -19,6 +21,8 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
   cross-service change and needs an ADR.
 - Keep all auth failure messages generic, and keep `/auth/forgot-password` returning success
   whether or not the email exists.
+- `/internal/users/profiles` returns only public, active people: never add anonymous people's names or
+  emails to it.
 - Refresh tokens are stored hashed and rotated on use; never store or log a raw token.
 - Tests generate their own key pair in `tests/conftest.py` and use the Postgres test database
   (`TEST_DATABASE_URL`); don't make tests depend on `keys/`.

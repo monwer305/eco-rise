@@ -10,6 +10,7 @@ from eco_common.pagination import Page, PageParams
 from app.core.security import GENERIC_AUTH_ERROR, get_token_payload
 from app.db import get_session
 from app.schemas import LeaderboardEntry, UserLeaderboardSummary
+from app.services.profiles import with_names
 from app.services.leaderboard import get_leaderboard, get_user_position
 
 router = APIRouter(tags=["leaderboard"])
@@ -17,7 +18,8 @@ router = APIRouter(tags=["leaderboard"])
 
 async def _board(session: AsyncSession, board: str, page: PageParams) -> Page[LeaderboardEntry]:
     results, total = await get_leaderboard(session, board, page.limit, page.offset)
-    return Page.of([LeaderboardEntry(**item) for item in results], total, page)
+    # Names are added after the cache, so a privacy change never waits for the board's TTL.
+    return Page.of([LeaderboardEntry(**item) for item in await with_names(results)], total, page)
 
 
 @router.get("/global", response_model=Page[LeaderboardEntry])

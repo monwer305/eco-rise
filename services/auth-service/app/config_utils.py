@@ -52,6 +52,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     ALLOWED_EMAIL_DOMAINS: list[str] = Field(default_factory=list)
 
     REDIS_URL: str | None = None
+    # Shared with leaderboard-service, which asks /internal/users/profiles for names to show
+    INTERNAL_SECRET: str = ""
     RATE_LIMIT_LOGIN_REQUESTS: int = 5
     RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 60
     RATE_LIMIT_FORGOT_PASSWORD_REQUESTS: int = 3

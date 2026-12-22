@@ -65,6 +65,9 @@ setup:
     request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
     expect: {status: 200}
     capture: {user_token: body.access_token}
+  - name: user chooses to be shown by name (everyone starts anonymous)
+    request: {method: PATCH, path: /v1/users/me, auth: "{{user_token}}", json: {visibility: public, display_name: "BBT {{run_id}}"}}
+    expect: {status: 200}
 
 tests:
   - name: a new user has no points
@@ -154,7 +157,7 @@ tests:
     expect:
       status: 200
       body:
-        items: {any_item: {user_id: "{{user_id}}", total_points: "{{total_points}}"}}
+        items: {any_item: {user_id: "{{user_id}}", anonymous: false, display_name: "BBT {{run_id}}", total_points: "{{total_points}}"}}
         items.0.rank: 1
         items.0.total_points: {type: int, gte: "{{total_points}}"}
         total: {type: int, gte: 1}
@@ -162,6 +165,21 @@ tests:
   - name: and on this month's board
     request: {method: GET, path: /v1/leaderboard/monthly, query: {limit: 200}}
     expect: {status: 200, body: {items: {any_item: {user_id: "{{user_id}}", monthly_points: "{{total_points}}"}}}}
+
+  - name: going anonymous takes the name and id off the boards; the points still count
+    request: {method: PATCH, path: /v1/users/me, auth: "{{user_token}}", json: {visibility: anonymous}}
+    expect: {status: 200}
+    verify:
+      - name: no longer named on the global board (within the profile cache time)
+        request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
+        retry: {timeout: 45, interval: 1}
+        expect:
+          status: 200
+          body:
+            items: {no_item: {user_id: "{{user_id}}"}}
+      - name: still ranked
+        request: {method: GET, path: /v1/leaderboard/me, auth: "{{user_token}}"}
+        expect: {status: 200, body: {total_points: "{{total_points}}", rank_global: {type: int, gte: 1}}}
 
   - name: the summary combines profile, stats and rank
     request: {method: GET, path: /v1/me/summary, auth: "{{user_token}}"}

@@ -43,7 +43,7 @@ def test_global_leaderboard_initially_empty(client: TestClient) -> None:
     assert payload == {"items": [], "total": 0, "limit": 50, "offset": 0}
 
 
-def test_internal_update_reflected_in_leaderboards(client: TestClient) -> None:
+def test_internal_update_reflected_in_leaderboards(client: TestClient, everyone_public) -> None:
     user_id = uuid.uuid4()
     _post_score(client, user_id, 75)
 

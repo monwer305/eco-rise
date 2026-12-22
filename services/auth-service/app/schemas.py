@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.enums import UserRole
+from app.enums import UserRole, Visibility
 
 
 class MessageResponse(BaseModel):
@@ -51,7 +51,9 @@ class ResetPasswordRequest(BaseModel):
 
 
 class UserProfileUpdate(BaseModel):
-    display_name: str | None = None
+    display_name: str | None = Field(default=None, max_length=80)
+    # anonymous: counted, never named (default); public: may be shown by display name
+    visibility: Visibility | None = None
     password: str | None = Field(default=None, min_length=8)
 
 
@@ -61,6 +63,7 @@ class UserOut(BaseModel):
     id: UUID
     email: EmailStr
     display_name: str | None = None
+    visibility: Visibility = Visibility.ANONYMOUS
     roles: list[UserRole] = Field(default_factory=list)
     is_active: bool
     created_at: datetime

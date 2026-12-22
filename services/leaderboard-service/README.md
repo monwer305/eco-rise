@@ -48,7 +48,7 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | Method | Path | Description | Auth |
 | --- | --- | --- | --- |
 | GET | `/health` | Liveness probe; `consumer` shows the RabbitMQ consumer's state (`consuming`, `reconnecting`, ...) | Public |
-| GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
+| GET | `/leaderboard/global` | Global leaderboard (total points). Each entry: `rank`, `user_id`, `anonymous`, `display_name`, `total_points`, `monthly_points`; only people who chose to be public have a `user_id` and name (ADR 0006) | Public |
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank + stats | Bearer |
 | GET | `/community/impact` | Everyone together: `people`, `logs`, `impact` (`period` = today, week, month, all) | Public |

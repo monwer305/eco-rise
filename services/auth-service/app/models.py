@@ -1,7 +1,7 @@
 import datetime
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, Index
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Index
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -50,6 +50,8 @@ class User(Base):
         default=UserRole.USER,
         nullable=False,
     )
+    # eco_common.enums.Visibility: named to others, or counted only (the default)
+    visibility = Column(String(16), nullable=False, default="anonymous", server_default="anonymous")
     is_active = Column(Boolean, default=True, nullable=False)
     disabled = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -69,6 +71,7 @@ class User(Base):
     __table_args__ = (
         Index("ix_users_created_by", "created_by"),
         Index("ix_users_updated_by", "updated_by"),
+        CheckConstraint("visibility IN ('anonymous', 'public')", name="ck_users_visibility"),
     )
 
     @property

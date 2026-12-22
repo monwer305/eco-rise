@@ -81,10 +81,20 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 ```json
 {
   "display_name": "Updated Sample",
-  "password": "Sup3rS3cret!2"
+  "password": "Sup3rS3cret!2",
+  "visibility": "public"
 }
 ```
 - **200 OK** – `{ "message": "Profile updated" }`.
+- `visibility` (privacy setting): `anonymous` (the default for everyone: counted in shared
+  numbers, never named) or `public` (may be shown by `display_name`, e.g. on leaderboards).
+  `GET /users/me` returns it. `display_name` is at most 80 characters.
+
+### `GET /internal/users/profiles?ids=<uuid>&ids=<uuid>` (internal)
+- For leaderboard-service; requires `X-Internal-Secret` (`INTERNAL_SECRET`), never exposed by the
+  gateway. 1–200 ids.
+- **200 OK** – `{"items": [{"id": "UUID", "display_name": "Mira"}]}`: only the people who are
+  public and active. Anyone not listed must be shown anonymously. See ADR 0006.
 
 ---
 

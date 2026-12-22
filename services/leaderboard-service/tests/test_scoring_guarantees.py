@@ -107,7 +107,7 @@ def test_late_event_from_previous_month_does_not_touch_current_month(client: Tes
     assert result["new_monthly_points"] == 15
 
 
-def test_monthly_board_only_counts_current_month(client: TestClient) -> None:
+def test_monthly_board_only_counts_current_month(client: TestClient, everyone_public) -> None:
     last_month_only, this_month = uuid.uuid4(), uuid.uuid4()
     _post_score(client, last_month_only, 500, occurred_at=_previous_month_iso())
     _post_score(client, this_month, 20)

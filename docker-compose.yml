@@ -90,6 +90,7 @@ services:
       SMTP_PORT: "1025"
       JWT_PRIVATE_KEY_PATH: /app/keys/private.pem
       JWT_PUBLIC_KEY_PATH: /app/keys/public.pem
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}  # leaderboard asks for public names
     volumes: ["./services/auth-service/keys:/app/keys:ro"]
     depends_on:
       migrate-auth: { condition: service_completed_successfully }
@@ -136,6 +137,7 @@ services:
       DATABASE_URL: postgresql+psycopg://leaderboard_user:leaderboard_pass@postgres:5432/leaderboard
       REDIS_URL: redis://redis:6379/1
       AUTH_PUBLIC_KEY_PATH: /app/keys/public.pem
+      AUTH_SERVICE_URL: http://auth-service:8000  # who on a board is public (privacy settings)
       INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
       RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672/
     volumes: ["./services/leaderboard-service/keys:/app/keys:ro"]

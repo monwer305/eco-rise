@@ -83,7 +83,7 @@ tests:
     request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
     expect:
       status: 200
-      body: {id: "{{user_id}}", email: "{{email}}", display_name: "BBT {{run_id}}"}
+      body: {id: "{{user_id}}", email: "{{email}}", display_name: "BBT {{run_id}}", visibility: anonymous}
 
   - name: profile needs a token
     request: {method: GET, path: /v1/users/me}

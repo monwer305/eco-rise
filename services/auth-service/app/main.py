@@ -11,6 +11,7 @@ from eco_common.observability import init_error_tracking, install_metrics
 from app.auth import routes as auth_routes
 from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
+from app.internal import routes as internal_routes
 from app.logging_config import get_logger, setup_logging
 from app.users import routes as user_routes
 from app.utils.jwt import build_jwks
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_routes.router)
     app.include_router(user_routes.router)
     app.include_router(user_routes.admin_router)
+    app.include_router(internal_routes.router)
 
     logger.info("FastAPI application configured")
 

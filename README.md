@@ -56,6 +56,8 @@ Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
 - Cheers: one tap to encourage everyone who did an activity today ("12 people cheered today's
   cyclists"), once per person per day
 - People appear only as counts
+- Privacy: everyone starts anonymous (counted, never named); people who choose `public`
+  (`PATCH /v1/users/me`) are shown by display name on leaderboards
 
 **Leaderboards**
 - Global (all-time) and monthly rankings with pagination

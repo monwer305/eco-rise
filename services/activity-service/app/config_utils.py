@@ -33,6 +33,12 @@ class Settings(BaseModel):
     RABBITMQ_URL: str | None = None
     RABBITMQ_EXCHANGE: str = "eco.events"
     RABBITMQ_ROUTING_KEY: str = "activity.completed"
+    # Award outbox: how often the worker looks for unsent awards, how many per run, and the
+    # longest wait between retries of one award (it doubles from OUTBOX_POLL_SECONDS).
+    OUTBOX_WORKER_ENABLED: bool = True
+    OUTBOX_POLL_SECONDS: float = 5.0
+    OUTBOX_BATCH_SIZE: int = 100
+    OUTBOX_RETRY_MAX_SECONDS: float = 300.0
     REQUEST_TIMEOUT_SECONDS: float = 10.0
 
     class Config:

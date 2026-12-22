@@ -32,6 +32,13 @@ log = get_logger(__name__)
 
 _consumer_task: asyncio.Task[None] | None = None
 
+# Consumer state for /health: disabled (no RABBITMQ_URL), connecting, consuming, reconnecting.
+_state = "disabled"
+# Delay before reconnecting after a failure: doubles each time up to the max, and starts over
+# once the consumer has connected again. Module-level so tests can shorten them.
+RECONNECT_INITIAL_DELAY = 1.0
+RECONNECT_MAX_DELAY = 30.0
+
 # Messages from before event ids existed: derive a stable id from the body, so an exact
 # redelivery of the same message is still deduplicated.
 _LEGACY_EVENT_NAMESPACE = uuid.UUID("6f1c1d0e-3a52-4c5e-9a57-2f4f3c1b7e10")
@@ -142,24 +149,57 @@ async def _consume(settings) -> None:
         )
 
         await queue.consume(_handle_message)
+        _set_state("consuming")
         await asyncio.Future()  # run forever
     finally:
         await connection.close()
 
 
-def _log_consumer_exit(task: asyncio.Task[None]) -> None:
-    if not task.cancelled() and task.exception() is not None:
-        log.error("RabbitMQ consumer stopped unexpectedly", extra={"error": str(task.exception())})
+def _set_state(state: str) -> None:
+    global _state
+    _state = state
+
+
+def consumer_state() -> str:
+    """disabled, connecting, consuming or reconnecting (reported by /health)."""
+    return _state
+
+
+async def _run_consumer(settings) -> None:
+    """Keep a consumer running: retry every failure, including the very first connection.
+
+    connect_robust() only reconnects a connection that was once established; if RabbitMQ
+    refuses the first attempt (still starting, briefly down) it raises. Without this loop the
+    consumer would stop for good while the service kept reporting healthy, and score events
+    would pile up unconsumed or, before the queue is declared, be dropped.
+    """
+    delay = RECONNECT_INITIAL_DELAY
+    while True:
+        try:
+            await _consume(settings)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # pylint: disable=broad-except
+            if _state == "consuming":
+                delay = RECONNECT_INITIAL_DELAY  # it was working: start the backoff over
+            _set_state("reconnecting")
+            log.warning(
+                "RabbitMQ consumer failed, retrying",
+                extra={"error": str(exc), "retry_in_seconds": delay},
+            )
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, RECONNECT_MAX_DELAY)
 
 
 async def start_consumer() -> None:
     global _consumer_task
     settings = ConfigMapper.get()
     if not settings.RABBITMQ_URL:
+        _set_state("disabled")
         return
     if _consumer_task is None or _consumer_task.done():
-        _consumer_task = asyncio.create_task(_consume(settings))
-        _consumer_task.add_done_callback(_log_consumer_exit)
+        _set_state("connecting")
+        _consumer_task = asyncio.create_task(_run_consumer(settings))
 
 
 async def stop_consumer() -> None:
@@ -171,4 +211,5 @@ async def stop_consumer() -> None:
         except asyncio.CancelledError:  # pragma: no cover
             pass
         _consumer_task = None
+        _set_state("disabled")
         log.info("RabbitMQ consumer stopped")

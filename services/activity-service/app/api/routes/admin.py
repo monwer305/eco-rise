@@ -155,6 +155,17 @@ async def delete_activity(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
 
+    # Deleting would erase people's history (their submissions), while the points they earned
+    # stay on the leaderboard. Once anyone has logged it, an activity can only be deactivated.
+    logged = await session.scalar(
+        select(UserActivity.id).where(UserActivity.activity_id == activity_id).limit(1)
+    )
+    if logged is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Activity has been logged by users; deactivate it instead",
+        )
+
     await session.delete(record)
     await session.flush()
     log.info(

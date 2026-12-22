@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl
 
 
 class ActivityBase(BaseModel):
@@ -20,14 +20,14 @@ class ActivityBase(BaseModel):
 
 
 class ActivityCreate(ActivityBase):
-    pass
+    points: int = Field(ge=0)
 
 
 class ActivityUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     category: str | None = None
-    points: int | None = None
+    points: int | None = Field(default=None, ge=0)
     image_url: HttpUrl | None = None
     is_active: bool | None = None
     metadata_schema: dict[str, Any] | None = None

@@ -12,6 +12,7 @@ from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
 from app.logging_config import get_logger, setup_logging
 from app.utils.rate_limit import configure_submission_rate_limiter
+from app.services.award_outbox import start_outbox_worker, stop_outbox_worker
 from app.services.message_bus import close_connection as close_message_bus
 
 def create_app() -> FastAPI:
@@ -27,7 +28,9 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        start_outbox_worker()
         yield
+        await stop_outbox_worker()
         await close_message_bus()
         await dispose_all_pools()
         logger.info("Shutdown complete: database pools disposed")

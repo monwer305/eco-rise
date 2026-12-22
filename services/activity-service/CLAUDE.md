@@ -8,8 +8,10 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   through `app/services/auth_client.py`. Use `require_role(UserRole...)` for admin endpoints.
 - Scoring rules (`fixed`, `linear`, `formula`, `jsonata`): `app/services/scoring.py`. Submission
   attributes are validated against the activity's `metadata_schema`.
-- Points leave this service via `app/services/message_bus.py` (RabbitMQ, when `RABBITMQ_URL` is set)
-  or `app/services/leaderboard_client.py` (HTTP fallback, sends `X-Internal-Secret`). Both send
+- Points leave this service only through the award outbox (`app/services/award_outbox.py`):
+  `enqueue_award()` adds the award in the submission's transaction; it's sent right after the
+  response and by a worker started in the lifespan, via `message_bus.py` (RabbitMQ, when
+  `RABBITMQ_URL` is set) or `leaderboard_client.py` (HTTP, sends `X-Internal-Secret`). Both send
   `event_id` = the submission id, which the leaderboard uses to ignore duplicates.
 - Async SQLAlchemy. Models in `app/models/`, schemas in `app/schemas/`, session helpers in `app/db/`.
 - Rate limiting for submissions: `app/utils/rate_limit.py`. Always go through
@@ -23,6 +25,10 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   rule type or edge case (missing field, null result, min/max caps). Points are never negative.
 - Users may log the same activity more than once; that is by design.
 - Leaderboard notification failures must not fail the user's submission.
+- Never send an award directly from a request: enqueue it. A send function must raise on any
+  failure (the outbox deletes an award only when sending didn't raise); RabbitMQ publishes stay
+  `mandatory` on a channel with `on_return_raises`, or unroutable awards are silently dropped.
+- A logged activity can't be deleted (`409`), only deactivated.
 - Tests: `tests/conftest.py` forces `tests/test_config.yml`, uses the Postgres test database
   (`TEST_DATABASE_URL`), and stubs auth and the rate limiter. Run `make test SERVICE=activity-service`
   from the repo root.

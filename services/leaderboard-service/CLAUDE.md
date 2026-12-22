@@ -8,7 +8,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   `AUTH_PUBLIC_KEY_PATH` (`keys/public.pem`, a copy of auth-service's public key).
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
 - RabbitMQ consumer for `activity.completed`: `app/workers/rabbitmq.py`, started at app startup
-  when `RABBITMQ_URL` is set.
+  when `RABBITMQ_URL` is set. `_run_consumer()` retries every failure (the first connection
+  included) with a growing delay; `/health` reports its state (`consumer`), without failing.
 - Async SQLAlchemy; models in `app/models.py`, schemas in `app/schemas.py`. Migrations: `db/migrations/` (Flyway).
 
 ## Rules specific to this service

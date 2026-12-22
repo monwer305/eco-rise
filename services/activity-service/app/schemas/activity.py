@@ -20,6 +20,9 @@ class ActivityBase(BaseModel):
     # Real-world impact of one log, per metric (co2_kg, water_l, waste_kg, trees): a number per
     # log, or {"per": "<attribute>", "amount": <per unit>}. See app/services/impact.py.
     impact: dict[str, Any] | None = None
+    # Light limits; None means no limit. See app/services/limits.py.
+    daily_limit: int | None = Field(default=None, ge=1, le=1000)
+    cooldown_seconds: int | None = Field(default=None, ge=0, le=604800)
 
 
 class ActivityCreate(ActivityBase):
@@ -36,6 +39,8 @@ class ActivityUpdate(BaseModel):
     metadata_schema: dict[str, Any] | None = None
     scoring_rule: dict[str, Any] | None = None
     impact: dict[str, Any] | None = None
+    daily_limit: int | None = Field(default=None, ge=1, le=1000)
+    cooldown_seconds: int | None = Field(default=None, ge=0, le=604800)
 
 
 class ActivityOut(ActivityBase):

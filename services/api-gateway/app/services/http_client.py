@@ -21,9 +21,9 @@ log = get_gateway_logger(__name__)
 
 # Request headers worth passing downstream; everything else (cookies, hop-by-hop headers,
 # the client's own X-Forwarded-For) is dropped.
-_FORWARDED_REQUEST_HEADERS = ("authorization", "content-type", "accept", "accept-language")
+_FORWARDED_REQUEST_HEADERS = ("authorization", "content-type", "accept", "accept-language", "idempotency-key")
 # Downstream response headers the caller needs; the rest (server, date, content-length) are rebuilt.
-_FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location")
+_FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location", "idempotent-replayed")
 
 
 def upstream_error(response: httpx.Response) -> HTTPException:

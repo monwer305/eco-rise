@@ -176,7 +176,7 @@
     },
     "/v1/activities/log": {
       "post": {
-        "description": "The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say \"you and 213 others did this today\". `together` is null when the counters are unavailable; the log itself has still succeeded.",
+        "description": "The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say \"you and 213 others did this today\". `together` is null when the counters are unavailable; the log itself has still succeeded.\n\nAn activity can have light limits (`daily_limit`, `cooldown_seconds`): logging past one is a 429 with code `daily_limit_reached` or `cooldown_active`, a kind message to show as is, and `Retry-After`.",
         "operationId": "log_activity_v1_activities_log_post",
         "parameters": [
           {
@@ -193,6 +193,16 @@
                 }
               ],
               "title": "Authorization"
+            }
+          },
+          {
+            "description": "Optional; recommended for apps. A key you make once per log (e.g. a UUID) and send again on retries: a retry returns the first log, with `Idempotent-Replayed: true`, instead of counting twice. Reusing a key for a different log is a 409 `idempotency_key_reused`.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
             }
           }
         ],

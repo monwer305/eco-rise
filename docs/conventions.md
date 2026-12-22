@@ -66,6 +66,13 @@ existing structure in each service, not this template.
 - Consumers must tolerate duplicates and out-of-order messages. Every event carries a stable
   `event_id`; consumers record it and ignore repeats (see [ADR 0004](adr/0004-idempotent-score-ledger.md)).
 
+## Retries from clients
+
+- Creating endpoints that apps may retry (today `POST /v1/activities/log`) accept an
+  optional `Idempotency-Key` header: same key and same request returns the first result with
+  `Idempotent-Replayed: true`; same key, different request is `409 idempotency_key_reused`.
+  Keys are scoped to the user.
+
 ## Commits and PRs
 
 - Branch from `develop`: `feature/<topic>`, `fix/<topic>`, `chore/<topic>`.

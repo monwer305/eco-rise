@@ -110,7 +110,18 @@ Require bearer token for the end user.
     "created_at": "2025-10-11T22:40:58.455768"
   }
   ```
-- Logging the same activity again is allowed (each submission earns points).
+- Logging the same activity again is allowed (each submission earns points), unless the
+  activity sets a light limit (below).
+- **Light limits** (optional per activity, set by admins): `daily_limit` (logs per person per
+  UTC day, 1–1000) and `cooldown_seconds` (minimum gap between one person's logs, 0–604800).
+  Past one, the log is refused with **429**, code `daily_limit_reached` or `cooldown_active`,
+  a friendly `message` apps can show as is, and `Retry-After` (seconds). Nothing is saved.
+- **`Idempotency-Key` header** (optional, recommended for apps): 1–255 printable characters
+  without spaces, e.g. a UUID made once per log. A retry with the same key returns the first
+  submission (same body, `201`, header `Idempotent-Replayed: true`) and counts nothing again,
+  even if a limit has since been reached. The same key for a different request (activity,
+  attributes, notes or proof) is **409** `idempotency_key_reused`; an unusable key is **400**
+  `invalid_idempotency_key`. Keys are per user.
 - `impact` is computed from the activity's definition when logged and kept (later changes to
   the activity don't rewrite it). Metrics that come to 0 are left out; `null` when there's none.
 - Every submission, 0 points included, is sent on to the shared counters with its activity and

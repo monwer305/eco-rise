@@ -10,6 +10,9 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   attributes are validated against the activity's `metadata_schema`.
 - Impact (`activities.impact`, kg CO₂ etc.): `app/services/impact.py` validates definitions and
   computes a submission's impact when it's logged; it's stored with the submission.
+- Light limits (`daily_limit`, `cooldown_seconds`) and `Idempotency-Key`: `app/services/limits.py`.
+  `POST /log` takes a per-user advisory lock (`lock_user_logs`) before checking them, so keep
+  every check that reads a person's earlier logs after that lock.
 - Submissions leave this service only through the award outbox (`app/services/award_outbox.py`),
   every one of them, 0 points included (they still count in the shared numbers):
   `enqueue_award()` adds the award in the submission's transaction; it's sent right after the
@@ -26,7 +29,8 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   `formula` rules go through `app/services/safe_expression.py` (AST whitelist); extend its
   whitelist deliberately and add a test for each new node or function. Add a test for every new
   rule type or edge case (missing field, null result, min/max caps). Points are never negative.
-- Users may log the same activity more than once; that is by design.
+- Users may log the same activity more than once; that is by design. Limits are light and
+  optional per activity, and a refusal's message stays kind (it thanks the person).
 - Leaderboard notification failures must not fail the user's submission.
 - Never send an award directly from a request: enqueue it. A send function must raise on any
   failure (the outbox deletes an award only when sending didn't raise); RabbitMQ publishes stay

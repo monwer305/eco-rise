@@ -19,6 +19,18 @@ from app.services.registry import get_activity_client, get_leaderboard_client
 router = APIRouter(prefix="/activities", tags=["activities"])
 authed = [Depends(require_bearer)]
 
+IDEMPOTENCY_KEY_PARAM = {
+    "name": "Idempotency-Key",
+    "in": "header",
+    "required": False,
+    "schema": {"type": "string", "maxLength": 255},
+    "description": (
+        "Optional; recommended for apps. A key you make once per log (e.g. a UUID) and send again "
+        "on retries: a retry returns the first log, with `Idempotent-Replayed: true`, instead of "
+        "counting twice. Reusing a key for a different log is a 409 `idempotency_key_reused`."
+    ),
+}
+
 
 @router.get("/", summary="Activity catalogue")
 async def list_activities(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:
@@ -29,13 +41,16 @@ async def list_activities(request: Request, svc: ActivityClient = Depends(get_ac
     "/log",
     status_code=201,
     dependencies=authed,
-    openapi_extra=JSON_BODY,
+    openapi_extra={**JSON_BODY, "parameters": [IDEMPOTENCY_KEY_PARAM]},
     summary="Log an activity",
     description=(
         "The logged submission, plus `together`: today's counters for the same activity "
         "(`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "
         "\"you and 213 others did this today\". `together` is null when the counters are "
-        "unavailable; the log itself has still succeeded."
+        "unavailable; the log itself has still succeeded.\n\n"
+        "An activity can have light limits (`daily_limit`, `cooldown_seconds`): logging past one "
+        "is a 429 with code `daily_limit_reached` or `cooldown_active`, a kind message to show "
+        "as is, and `Retry-After`."
     ),
 )
 async def log_activity(

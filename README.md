@@ -1,13 +1,17 @@
 # 🌍 EcoRise
 
-EcoRise rewards people for environmental action. Users log activities such as planting trees,
-cycling instead of driving, or joining a clean-up. Each activity earns points under rules an admin
-defines, and users climb global and monthly leaderboards.
+EcoRise motivates people to keep doing environmentally friendly things by showing them they're
+**not alone**, and that **their small contribution matters**. People log what they did (planting a
+tree, cycling instead of driving, joining a clean-up) and see the others doing the same and what
+everyone adds up to together: "You and 214 others biked today. Together that's 3,100 km."
+It's about belonging, not competition. See [docs/product.md](docs/product.md).
 
 This repository is the backend: a Python monorepo of FastAPI microservices with a shared library.
+Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
 
 > **Status:** early development. Core auth, activity and leaderboard flows work and are tested.
-> The frontend, cloud infrastructure (Terraform) and monitoring are not built yet.
+> Today it has activities, points and leaderboards; the shared-impact features are next.
+> The apps, cloud infrastructure (Terraform) and monitoring are not built yet.
 > See [docs/known-issues.md](docs/known-issues.md) before relying on anything in production.
 
 ---
@@ -336,10 +340,15 @@ The repo is set up for Claude Code and other agents:
 
 ## Roadmap
 
-- Guaranteed point delivery: an outbox on the activity side ([known issues](docs/known-issues.md))
-- Alerting on the leaderboard dead-letter queue
-- Organisation-scoped and seasonal leaderboards, badges and streaks
-- Frontend client, Terraform and production Kubernetes (registry, TLS, managed databases), Prometheus/Grafana in `monitoring/`
+The full plan is in [docs/roadmap.md](docs/roadmap.md). In short:
+
+0. **Groundwork:** no lost activities (outbox, consumer retries), versioned API, monitoring, staging
+1. **Shared impact:** real-world impact per activity, "together" counters, "others like you", cheers, privacy settings
+2. **Backend for the apps:** email verification, Google/Apple sign-in, account deletion and export
+3. **Web and mobile apps:** one Expo codebase for iOS, Android and web
+4. **Belonging:** circles, shared challenges, local view, forgiving streaks, notifications
+5. **Organisations:** circles, challenges and impact reports for companies, schools and cities
+6. **AI (later):** logging assistant, personal encouragement, moderation
 
 ---
 

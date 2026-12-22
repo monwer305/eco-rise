@@ -1,7 +1,10 @@
 # EcoRise — guide for AI coding agents
 
-EcoRise rewards users for environmental activities: users log activities, earn points,
-and climb a leaderboard. It is a Python monorepo of FastAPI microservices.
+EcoRise motivates people to keep doing environmentally friendly things by showing them they're
+not alone and that their small contribution matters: users log activities and see others doing
+the same and the impact everyone adds up to together. Points and leaderboards exist, but the
+product is about belonging, not competition: read `docs/product.md` before designing a feature,
+and `docs/roadmap.md` for what's planned. It is a Python monorepo of FastAPI microservices.
 
 Read this file first. Each service also has its own `CLAUDE.md` with service-specific rules,
 and `docs/` holds the longer reference material (start at `docs/README.md`).

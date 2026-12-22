@@ -1,0 +1,92 @@
+# Roadmap
+
+The plan to turn the backend into a web and mobile app that shows people they're not alone.
+The reasons behind it are in [product.md](product.md). Phases are in order: each builds on the
+ones before. Update this file as work lands.
+
+## Phase 0: Groundwork
+
+A backend that loses nothing, before anyone depends on it.
+
+- [ ] No lost activities: leaderboard consumer retries its first RabbitMQ connection; an outbox
+      in activity-service keeps unsent awards until delivered ([known issues](known-issues.md) 1, 9)
+- [ ] Small known bugs: deleting an activity with submissions (500), negative points (7, 8)
+- [ ] Versioned public API (`/v1/...` on the gateway); its OpenAPI spec is the contract with the
+      apps, and CI fails on breaking changes
+- [ ] One error format (code, message, field errors); pagination on every list
+- [ ] Monitoring: error tracking and basic metrics (`monitoring/`)
+- [ ] Staging on Kubernetes: CI pushes images to a registry, deploys `develop`, runs the
+      black-box suites against it
+
+## Phase 1: Shared impact (backend)
+
+- [ ] Impact per activity: kg CO₂, litres of water, kg of waste, trees (points stay as personal
+      progress)
+- [ ] Shared counters: today / this week / all time, per activity; later per place and group
+- [ ] "Others like you": how many people did the same activity today, returned right after logging
+- [ ] Cheers: one-tap reactions (no comments yet, so little to moderate)
+- [ ] Privacy settings: anonymous (counted only), visible to groups, public
+- [ ] Light limits: daily cap and cooldown per activity; idempotency keys on submissions
+
+leaderboard-service grows into the community service: it already receives every award as an
+event, so counters, "others today" and cheers belong there.
+
+## Phase 2: Backend features the apps need
+
+- [ ] Email verification
+- [ ] Sign in with Google and Apple (Apple's rules require it once another social login exists)
+- [ ] Tokens per platform: httpOnly refresh cookie on the web (CORS for the app's domain),
+      secure storage on mobile
+- [ ] Account deletion and data export, in the app (Apple requires deletion; GDPR requires both)
+- [ ] Profile picture and settings (notifications, units)
+- [ ] TypeScript API client generated from the OpenAPI spec
+
+## Phase 3: Web and mobile apps (first version)
+
+One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Monorepo:
+`apps/client`, `packages/api-client`, `packages/ui`.
+
+- [ ] Sign up, log in, onboarding
+- [ ] Home is "Together": shared counters, recent activity ("someone just planted a tree"), the
+      current community goal
+- [ ] Log in seconds: forms generated from each activity's schema, favourites one tap away
+- [ ] The moment after logging: "You and 214 others biked today. Together that's 3,100 km."
+- [ ] My impact in real units, and my share of the whole
+- [ ] Cheers received, profile, privacy settings, account deletion
+- [ ] Offline queue on mobile (safe with idempotency keys)
+- [ ] Releases: TestFlight / Play internal testing via EAS Build; web deployed from CI;
+      black-box suites as a release gate
+
+## Phase 4: Belonging
+
+- [ ] Circles: friends, family, a neighbourhood or club
+- [ ] Shared challenges: one progress bar the whole circle fills ("100 bike rides in May")
+- [ ] Local view, opt-in and coarse: "37 people near you recycled this week"
+- [ ] Milestones and forgiving streaks
+- [ ] Push notifications (a small notification worker: the one new service worth adding, it
+      only consumes events)
+- [ ] A weekly story: "This week you and 3,200 others…"
+
+## Phase 5: Organisations
+
+Companies, schools and cities get their own circles, challenges and an impact report
+("our school saved 2 tonnes of CO₂ this term"). `org_admin` manages only its own organisation.
+This is the part people would pay for.
+
+## Phase 6: AI (later)
+
+- [ ] Logging assistant: type, say or photograph what you did; the AI fills in the activity
+      (its fields come from the activity's schema), and the user confirms before it's submitted
+- [ ] Personal encouragement: "two rides from your best month", a next activity that fits
+      their habits. Warm, never pushy
+- [ ] Impact explained: "520 kg of CO₂ is about a flight from London to Rome"
+- [ ] Moderation of shared photos and text
+- [ ] Unusual-pattern checks, only to keep shared totals believable, never to judge people
+
+Choose models when we get there, by measuring candidates on real examples. Plan for privacy:
+consent for photos, how long they're kept, sending only what's needed.
+
+## Open decisions
+
+- First audience: individuals or organisations? Decides whether Phase 4 or 5 comes first.
+- Expo for all three platforms (recommended) or a separate web app.

@@ -11,7 +11,16 @@ LEADERBOARD_HEALTH_PATH: "/health"
 READINESS_TIMEOUT_SECONDS: 2.0
 TOGETHER_TIMEOUT_SECONDS: 1.0
 # Browser origins allowed to call the gateway, e.g. ["http://localhost:3000"]. Empty: CORS off.
+# With origins set, cookies are allowed too (web sessions), so never use "*" (refused at startup).
 CORS_ALLOW_ORIGINS: []
+
+# Web sessions (X-Session-Mode: cookie): the refresh token in an httpOnly cookie (ADR 0008).
+REFRESH_COOKIE_NAME: "ecorise_refresh"
+# Secure cookies are only sent over https; false only for a local http stack.
+REFRESH_COOKIE_SECURE: true
+REFRESH_COOKIE_DOMAIN: null
+# Max-Age fallback when the token's exp can't be read (normally Max-Age follows the token).
+REFRESH_COOKIE_MAX_AGE_SECONDS: 604800
 
 # Observability (eco_common.observability): Prometheus metrics port, Sentry (off when unset)
 METRICS_PORT: null

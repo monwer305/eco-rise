@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import os
+import re
 
-from pydantic import HttpUrl
+from pydantic import HttpUrl, field_validator
 
 from eco_common.config import SettingsManager
 from eco_common.observability import ObservabilitySettings
 from eco_common.logging import get_logger
 
 log = get_logger(__name__)
+
+
+# scheme://host[:port], as browsers send it in the Origin header (lowercase scheme and host).
+_ORIGIN = re.compile(r"https?://[a-z0-9.-]+(:[0-9]{1,5})?|https?://\[[0-9a-f:.]+\](:[0-9]{1,5})?")
 
 
 class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.observability)
@@ -32,7 +37,31 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     TOGETHER_TIMEOUT_SECONDS: float = 1.0
 
     # Browser origins allowed to call the gateway (CORS). Empty: CORS disabled.
+    # With origins set, credentials (cookies) are allowed, so "*" is refused at startup.
     CORS_ALLOW_ORIGINS: list[str] = []
+
+    # Web sessions (X-Session-Mode: cookie, ADR 0008): the refresh token travels in this
+    # httpOnly cookie instead of the JSON body. Secure must stay true outside local http.
+    REFRESH_COOKIE_NAME: str = "ecorise_refresh"
+    REFRESH_COOKIE_SECURE: bool = True
+    REFRESH_COOKIE_DOMAIN: str | None = None  # none: host-only cookie (safest)
+    # Max-Age when the token's own exp claim can't be read (it normally can).
+    REFRESH_COOKIE_MAX_AGE_SECONDS: int = 7 * 24 * 3600
+
+    @field_validator("CORS_ALLOW_ORIGINS")
+    @classmethod
+    def _exact_origins(cls, origins: list[str]) -> list[str]:
+        """Each entry must be an exact origin, ``scheme://host[:port]``: credentials are allowed,
+        so "*" (or a JSON-looking env value like '["*"]', which isn't parsed) refuses to start."""
+        for origin in origins:
+            if origin == "*":
+                raise ValueError('CORS_ALLOW_ORIGINS must list the web app origins explicitly, never "*"')
+            if not _ORIGIN.fullmatch(origin):
+                raise ValueError(
+                    f"CORS_ALLOW_ORIGINS entry {origin!r} is not an origin: use scheme://host[:port], "
+                    "lowercase, no path or trailing slash; in an env var, comma-separated without brackets or quotes"
+                )
+        return origins
 
     class Config:
         extra = "ignore"

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
 from app.api.routes import activities, admin, auth, community, gateway, health, leaderboard
+from app.api.session_cookie import SESSION_MODE_HEADER
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger, setup_logging
 from app.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
@@ -36,15 +37,20 @@ def create_app() -> FastAPI:
 
     app.add_middleware(RequestContextMiddleware)
     if settings.CORS_ALLOW_ORIGINS:
+        # Entries are exact origins (validated in Settings: never "*"), since credentials (the
+        # web session cookie) with any origin would let every site use them.
         # Added last so it runs first: preflight requests are answered before anything else.
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.CORS_ALLOW_ORIGINS,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-            # Idempotency-Key: apps retry logs safely (docs/conventions.md#retries-from-clients)
-            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", REQUEST_ID_HEADER],
+            # Idempotency-Key: apps retry logs safely (docs/conventions.md#retries-from-clients);
+            # X-Session-Mode: web sessions in an httpOnly cookie (ADR 0008).
+            allow_headers=[
+                "Authorization", "Content-Type", "Idempotency-Key", REQUEST_ID_HEADER, SESSION_MODE_HEADER,
+            ],
             expose_headers=[REQUEST_ID_HEADER, "Retry-After", "Idempotent-Replayed", "Content-Disposition"],
-            allow_credentials=False,  # bearer tokens, no cookies
+            allow_credentials=True,  # the refresh cookie (web); only with the explicit list above
         )
 
     # Health stays unversioned (probes, load balancers); the public API is versioned, so a

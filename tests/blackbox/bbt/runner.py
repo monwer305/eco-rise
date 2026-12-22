@@ -261,7 +261,7 @@ class Config:
 
 
 STEP_KEYS = {"name", "request", "expect", "capture", "retry", "verify", "xfail", "tags", "skip"}
-REQUEST_KEYS = {"method", "path", "url", "headers", "query", "json", "body", "form", "auth", "timeout"}
+REQUEST_KEYS = {"method", "path", "url", "headers", "query", "json", "body", "form", "auth", "timeout", "cookies"}
 
 
 def load_suite(path: Path) -> dict[str, Any]:
@@ -289,6 +289,17 @@ def _validate_step(step: Any, where: str) -> None:
         raise SuiteError(f"{where}: step {step.get('name')!r} request has unknown keys {sorted(unknown)}")
     for sub in step.get("verify") or []:
         _validate_step(sub, f"{where}:{step.get('name')}.verify")
+
+
+def _response_cookie(response: httpx.Response, name: str) -> str | None:
+    """The value a response's Set-Cookie gives ``name`` (attributes such as Secure are ignored,
+    so it works against a local http stack too); None if it sets no such cookie."""
+    for header in response.headers.get_list("set-cookie"):
+        first = header.split(";", 1)[0]
+        key, sep, value = first.partition("=")
+        if sep and key.strip() == name:
+            return value.strip().strip('"')
+    return None
 
 
 class Runner:
@@ -437,6 +448,9 @@ class Runner:
         headers = {str(k): str(v) for k, v in (req.get("headers") or {}).items()}
         if req.get("auth"):
             headers.setdefault("Authorization", f"Bearer {req['auth']}")
+        if req.get("cookies"):
+            # Explicit, per step: the client keeps no cookie jar (see below).
+            headers.setdefault("Cookie", "; ".join(f"{k}={v}" for k, v in req["cookies"].items()))
         kwargs: dict[str, Any] = {"headers": headers, "params": req.get("query")}
         if "json" in req:
             kwargs["json"] = req["json"]
@@ -446,7 +460,12 @@ class Runner:
             kwargs["data"] = req["form"]
         if "timeout" in req:
             kwargs["timeout"] = float(req["timeout"])
-        return self.client.request(method, url, **kwargs)
+        try:
+            return self.client.request(method, url, **kwargs)
+        finally:
+            # No cookie jar: a cookie one step received is never sent silently by a later one
+            # (capture it with cookies.<name> and send it with request.cookies).
+            self.client.cookies.clear()
 
     @staticmethod
     def _body(response: httpx.Response) -> Any:
@@ -463,9 +482,12 @@ class Runner:
         if path.startswith("headers."):
             value = response.headers.get(path[len("headers."):])
             return MISSING if value is None else value
+        if path.startswith("cookies."):
+            value = _response_cookie(response, path[len("cookies."):])
+            return MISSING if value is None else value
         if path == "body" or path.startswith("body."):
             return resolve(self._body(response), path[len("body."):] if path != "body" else "$")
-        raise SuiteError(f"capture path must start with 'body', 'headers.' or be 'status': {path!r}")
+        raise SuiteError(f"capture path must start with 'body', 'headers.', 'cookies.' or be 'status': {path!r}")
 
     def _check_response(self, expect: dict[str, Any], response: httpx.Response, variables: Variables) -> list[str]:
         expect = variables.render(expect)
@@ -478,6 +500,9 @@ class Runner:
         for name, matcher in (expect.get("headers") or {}).items():
             value = response.headers.get(name)
             problems += check(matcher, MISSING if value is None else value, f"header {name}")
+        for name, matcher in (expect.get("cookies") or {}).items():
+            value = _response_cookie(response, name)
+            problems += check(matcher, MISSING if value is None else value, f"cookie {name}")
         body = self._body(response)
         body_expect = expect.get("body")
         if isinstance(body_expect, dict) and not (body_expect and set(body_expect) <= OPERATORS):

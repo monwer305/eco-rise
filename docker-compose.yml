@@ -158,7 +158,12 @@ services:
       ACTIVITY_SERVICE_URL: http://activity-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
       METRICS_PORT: "9000"
+      # Off by default. For the web app set the exact origin(s), never "*" (credentials are
+      # allowed, so the gateway refuses it), e.g. GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081 (Expo web).
       CORS_ALLOW_ORIGINS: ${GATEWAY_CORS_ALLOW_ORIGINS:-}
+      # The local stack is plain http: a Secure cookie would never be sent back, so the web
+      # session cookie (X-Session-Mode: cookie, ADR 0008) is not Secure here. Keep true anywhere else.
+      REFRESH_COOKIE_SECURE: "false"
       # Published to the host, so callers' X-Forwarded-For is NOT trusted by default. Behind a
       # reverse proxy, set this to the proxy's address so the gateway sees real client IPs.
       FORWARDED_ALLOW_IPS: ${GATEWAY_TRUSTED_PROXIES:-127.0.0.1}

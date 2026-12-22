@@ -84,6 +84,7 @@ tests:     # a failing step is reported, the next one still runs
     expect:
       status: 201                      # or a list: [200, 201]
       headers: {X-Request-ID: {exists: true}}
+      cookies: {session: {absent: true}}  # by name, the value of the response's Set-Cookie
       body:                            # path -> value or matcher
         id: {type: uuid}
         title: "{{title}}"
@@ -111,7 +112,9 @@ cleanup:   # always runs; failures are warnings, never fail the run
 ```
 
 **Request:** `method` (default GET), `path` (relative to the base URL) or `url` (absolute),
-`headers`, `query`, `auth`, and one of `json`, `body` (raw string) or `form`; `timeout`.
+`headers`, `query`, `auth`, `cookies` (`{name: value}`, sent as a `Cookie` header), and one of
+`json`, `body` (raw string) or `form`; `timeout`. The runner keeps no cookie jar: a cookie a
+response sets is only sent again if a later step captures and sends it explicitly.
 
 **Variables:** `{{name}}` anywhere in a request or expectation. A value that is exactly one
 placeholder keeps its type (`"{{points}}"` stays a number). Built-ins: `run_id`, `base_url`,
@@ -119,7 +122,8 @@ placeholder keeps its type (`"{{points}}"` stays a number). Built-ins: `run_id`,
 `email_domain`, `{{uuid()}}`, `{{now()}}`. Variables named like `*password*`, `*token*`,
 `*secret*` are never printed, and Bearer tokens and password fields are masked in all output.
 
-**Capture:** `body` / `body.<path>`, `headers.<name>`, `status`. Prefix the path with `?` to make
+**Capture:** `body` / `body.<path>`, `headers.<name>`, `cookies.<name>` (the value a
+`Set-Cookie` gives it, whatever its attributes, so it works on http too), `status`. Prefix the path with `?` to make
 it optional (`"?body.id"`): useful to remember something a rejected request might still have
 created, so cleanup can remove it. A cleanup step that uses a variable no step captured is
 skipped.

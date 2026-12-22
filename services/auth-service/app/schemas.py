@@ -41,6 +41,10 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class LogoutRequest(BaseModel):
+    refresh_token: str = Field(max_length=8192)
+
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 

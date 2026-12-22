@@ -272,3 +272,50 @@ def test_cli_exit_code_junit_and_no_secret_in_output(tmp_path, capsys):
 def test_write_junit_handles_empty(tmp_path):
     write_junit([], str(tmp_path / "r.xml"))
     assert ET.parse(tmp_path / "r.xml").getroot().tag == "testsuites"
+
+
+# --- cookies ----------------------------------------------------------------------------
+
+
+@respx.mock
+def test_cookies_are_captured_checked_and_sent_explicitly(tmp_path):
+    respx.post(f"{BASE}/login").mock(
+        return_value=httpx.Response(
+            200,
+            headers=[
+                ("Set-Cookie", "other=x; Path=/"),
+                ("Set-Cookie", "sid=abc.def; HttpOnly; Max-Age=60; Path=/auth; SameSite=strict; Secure"),
+            ],
+        )
+    )
+    refresh = respx.post(f"{BASE}/auth/refresh").mock(
+        return_value=httpx.Response(204, headers={"Set-Cookie": 'sid=""; Max-Age=0; Path=/auth'})
+    )
+    steps = run(tmp_path, """
+        name: s
+        tests:
+          - name: login
+            request: {method: POST, path: /login}
+            expect:
+              cookies: {sid: {type: str, min_len: 1}, missing: {absent: true}}
+              headers: {set-cookie: {regex: "HttpOnly"}}
+            capture: {session: cookies.sid}
+          - name: send it back
+            request: {method: POST, path: /auth/refresh, cookies: {sid: "{{session}}"}}
+            expect: {status: 204, cookies: {sid: ""}}
+        """)
+    assert steps == [("tests", "login", "passed"), ("tests", "send it back", "passed")]
+    assert refresh.calls.last.request.headers["cookie"] == "sid=abc.def"
+
+
+@respx.mock
+def test_no_cookie_jar_between_steps(tmp_path):
+    respx.post(f"{BASE}/login").mock(return_value=httpx.Response(200, headers={"Set-Cookie": "sid=abc; Path=/"}))
+    after = respx.get(f"{BASE}/me").mock(return_value=httpx.Response(200))
+    run(tmp_path, """
+        name: s
+        tests:
+          - {name: login, request: {method: POST, path: /login}, expect: {status: 200}}
+          - {name: me, request: {path: /me}, expect: {status: 200}}
+        """)
+    assert "cookie" not in after.calls.last.request.headers

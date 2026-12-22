@@ -1,0 +1,154 @@
+name: Sessions on web and mobile
+description: >
+  Phase 2 (ADR 0008). Mobile (body) sessions: logout revokes that refresh token, logout-all
+  revokes every one. Web (cookie) sessions with X-Session-Mode: cookie: the refresh token lives
+  in an httpOnly cookie, never in the body; refresh reads and rotates it; it's only read with
+  the header and never for a foreign Origin; logout clears it. The local stack is http, so the
+  cookie isn't Secure there (the runner reads it either way). Cleanup deletes the account.
+tags: [auth, sessions]
+
+vars:
+  email: "bbt.sessions.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: register
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+
+tests:
+  # --- mobile: tokens in the body ---
+  - name: log in (body mode)
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect:
+      status: 200
+      body: {refresh_token: {type: str}}
+      headers: {set-cookie: {absent: true}}
+    capture: {access_token: body.access_token, refresh_token: body.refresh_token}
+
+  - name: log out this device
+    request: {method: POST, path: /v1/auth/logout, json: {refresh_token: "{{refresh_token}}"}}
+    expect: {status: 204}
+    verify:
+      - name: the refresh token no longer works
+        request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
+        expect: {status: 401, body: {error.message: Authentication failed}}
+      - name: the access token still works until it expires
+        request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
+        expect: {status: 200}
+
+  - name: logging out again, or with a made-up token, is the same 204
+    request: {method: POST, path: /v1/auth/logout, json: {refresh_token: "not-a-token"}}
+    expect: {status: 204}
+
+  - name: log in on a phone
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {phone_refresh_token: body.refresh_token}
+
+  - name: log in on a tablet
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {tablet_access_token: body.access_token, tablet_refresh_token: body.refresh_token}
+
+  - name: logout-all needs a login
+    request: {method: POST, path: /v1/auth/logout-all}
+    expect: {status: 401}
+
+  - name: a refresh token is not accepted as the bearer for logout-all
+    request: {method: POST, path: /v1/auth/logout-all, auth: "{{phone_refresh_token}}"}
+    expect: {status: 401}
+
+  - name: log out everywhere
+    request: {method: POST, path: /v1/auth/logout-all, auth: "{{tablet_access_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: the phone's refresh token is revoked
+        request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{phone_refresh_token}}"}}
+        expect: {status: 401}
+      - name: the tablet's too
+        request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{tablet_refresh_token}}"}}
+        expect: {status: 401}
+
+  # --- web: the refresh token in an httpOnly cookie ---
+  - name: log in (cookie mode)
+    request:
+      method: POST
+      path: /v1/auth/login
+      headers: {X-Session-Mode: cookie}
+      json: {email: "{{email}}", password: "{{user_password}}"}
+    expect:
+      status: 200
+      body: {access_token: {type: str}, token_type: bearer, refresh_token: {absent: true}}
+      cookies: {ecorise_refresh: {type: str, min_len: 20}}
+      headers:
+        set-cookie: {regex: "(?i)^ecorise_refresh=[^;]+;.*HttpOnly.*Max-Age=[1-9][0-9]*.*Path=/v1/auth.*SameSite=strict"}
+    capture: {web_access_token: body.access_token, web_cookie_token: cookies.ecorise_refresh}
+
+  - name: the cookie's access token works
+    request: {method: GET, path: /v1/users/me, auth: "{{web_access_token}}"}
+    expect: {status: 200, body: {email: "{{email}}"}}
+
+  - name: without the header the cookie is ignored
+    request: {method: POST, path: /v1/auth/refresh, cookies: {ecorise_refresh: "{{web_cookie_token}}"}}
+    expect: {status: 422}
+
+  - name: a foreign origin can't use the cookie
+    request:
+      method: POST
+      path: /v1/auth/refresh
+      headers: {X-Session-Mode: cookie, Origin: "https://evil.example"}
+      cookies: {ecorise_refresh: "{{web_cookie_token}}"}
+    expect:
+      status: 403
+      body: {error.code: csrf_rejected}
+      cookies: {ecorise_refresh: {absent: true}}
+
+  - name: refresh from the cookie rotates it
+    request:
+      method: POST
+      path: /v1/auth/refresh
+      headers: {X-Session-Mode: cookie}
+      cookies: {ecorise_refresh: "{{web_cookie_token}}"}
+    expect:
+      status: 200
+      body: {access_token: {type: str}, refresh_token: {absent: true}}
+      cookies: {ecorise_refresh: {type: str, ne: "{{web_cookie_token}}"}}
+    capture: {rotated_cookie_token: cookies.ecorise_refresh}
+
+  - name: the old cookie no longer works, and its 401 leaves the cookie alone (another tab may have rotated it)
+    request:
+      method: POST
+      path: /v1/auth/refresh
+      headers: {X-Session-Mode: cookie}
+      cookies: {ecorise_refresh: "{{web_cookie_token}}"}
+    expect:
+      status: 401
+      headers: {set-cookie: {absent: true}}
+
+  - name: log out the browser
+    request:
+      method: POST
+      path: /v1/auth/logout
+      headers: {X-Session-Mode: cookie}
+      cookies: {ecorise_refresh: "{{rotated_cookie_token}}"}
+    expect:
+      status: 204
+      cookies: {ecorise_refresh: ""}
+      headers: {set-cookie: {regex: "Max-Age=0.*Path=/v1/auth"}}
+    verify:
+      - name: the cookie's token is revoked
+        request:
+          method: POST
+          path: /v1/auth/refresh
+          headers: {X-Session-Mode: cookie}
+          cookies: {ecorise_refresh: "{{rotated_cookie_token}}"}
+        expect: {status: 401}
+
+cleanup:
+  - name: log in to delete the account
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {cleanup_token: body.access_token}
+  - name: delete the account
+    request: {method: DELETE, path: /v1/users/me, auth: "{{cleanup_token}}", json: {password: "{{user_password}}"}}
+    expect: {status: 202}

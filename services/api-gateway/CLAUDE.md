@@ -21,5 +21,9 @@ first; the full route table and behaviour are in `README.md`.
 - Set `X-Forwarded-For` only to `request.client.host`; never pass a client-supplied one through.
 - Map downstream failures without leaking internal URLs or stack traces (5xx → 502,
   unreachable → 503, timeout → 504; 4xx pass through).
+- The refresh cookie (`app/api/session_cookie.py`, ADR 0008) is read only by the auth session
+  routes (`/auth/refresh`, `/auth/logout`), only with `X-Session-Mode: cookie` and after
+  `check_origin()`. Never read cookies anywhere else, and never forward them downstream.
+  `CORS_ALLOW_ORIGINS` allows credentials, so it must stay an explicit list (no `"*"`).
 - Tests mock downstream services with `respx`; never call real services. The `app` fixture
   closes the pooled clients after each test. Run `make test SERVICE=api-gateway`.

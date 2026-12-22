@@ -43,6 +43,18 @@ Content-Type: application/json
 > {% client.global.set("access_token", response.body.access_token); %}
 > {% client.global.set("refresh_token", response.body.refresh_token); %}
 
+### Log out this device (always 204; the refresh token stops working)
+POST {{BASE_URL}}/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "{{refresh_token}}"
+}
+
+### Log out on every device (revokes all of the caller's refresh tokens)
+POST {{BASE_URL}}/auth/logout-all
+Authorization: Bearer {{access_token}}
+
 ### Current user profile
 GET {{BASE_URL}}/users/me
 Authorization: Bearer {{ADMIN_TOKEN}}

@@ -8,6 +8,7 @@ unchanged (method, path, query, body, auth) and returns the downstream response 
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
@@ -131,19 +132,25 @@ class ServiceClient:
             raise upstream_error(response)
         return response.json()
 
-    async def forward(self, request: Request, path: str) -> Response:
+    async def forward(self, request: Request, path: str, json_body: Any | None = None) -> Response:
         """Pass ``request`` to ``path`` on this service and return the response unchanged.
 
         ``path`` is built by the route from validated parameters, never from the raw URL, so
-        callers can only reach the endpoints the gateway declares.
+        callers can only reach the endpoints the gateway declares. ``json_body``, if given,
+        replaces the caller's body (the web session routes send the cookie's token this way).
         """
 
+        if json_body is None:
+            headers, content = downstream_headers(request), await request.body() or None
+        else:
+            headers = downstream_headers(request, extra={"content-type": "application/json"})
+            content = json.dumps(json_body).encode()
         response = await self.request(
             request.method,
             path,
-            headers=downstream_headers(request),
+            headers=headers,
             params=request.query_params,
-            content=await request.body() or None,
+            content=content,
         )
         if response.status_code >= 500:
             raise upstream_error(response)

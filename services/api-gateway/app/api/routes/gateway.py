@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+
+from eco_common.errors import api_error
 
 from app.api.deps import require_bearer
 from app.logging_config import get_gateway_logger
@@ -53,3 +57,49 @@ async def get_summary(
         else:
             parts[name] = result
     return {"profile": profile, **parts, "unavailable": unavailable}
+
+
+EXPORT_FILENAME = "ecorise-export.json"
+
+
+@router.get(
+    "/me/export",
+    dependencies=[Depends(require_bearer)],
+    summary="Download everything EcoRise keeps about me (one JSON file)",
+    description="`{exported_at, profile, activities, community}`, as an attachment. Complete or "
+    "nothing: if any service can't answer, 503 `export_unavailable` (try again later).",
+)
+async def export_me(
+    request: Request,
+    auth: AuthClient = Depends(get_auth_client),
+    activity: ActivityClient = Depends(get_activity_client),
+    leaderboard: LeaderboardClient = Depends(get_leaderboard_client),
+) -> JSONResponse:
+    """Data export (GDPR): each service's own export, with the caller's token, in one document.
+
+    Unlike /me/summary, never partial: a missing part would make it look like we keep less than
+    we do. A 401 from any service (bad or expired token) is passed on as is.
+    """
+
+    parts = await asyncio.gather(
+        auth.get_json(request, "/users/me/export"),
+        activity.get_json(request, "/activities/my/export"),
+        leaderboard.get_json(request, "/leaderboard/me/export"),
+        return_exceptions=True,
+    )
+    names = ("profile", "activities", "community")
+    for result in parts:
+        if isinstance(result, HTTPException) and result.status_code == status.HTTP_401_UNAUTHORIZED:
+            raise result
+    failed = {name: result for name, result in zip(names, parts) if isinstance(result, BaseException)}
+    if failed:
+        log.warning(
+            "Export unavailable",
+            extra={"parts": {name: getattr(exc, "status_code", type(exc).__name__) for name, exc in failed.items()}},
+        )
+        raise api_error(
+            503, "export_unavailable", "We couldn't gather all your data just now. Please try again in a few minutes."
+        )
+
+    body = {"exported_at": datetime.now(UTC).isoformat(), **dict(zip(names, parts))}
+    return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="{EXPORT_FILENAME}"'})

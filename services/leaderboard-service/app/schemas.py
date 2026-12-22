@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.community import InvalidImpact, Period, clean_impact
 
@@ -79,3 +79,64 @@ class ActivityTogetherOut(TogetherOut):
     cheered: bool | None = Field(
         default=None, description="Whether the caller cheered this activity today; only when logged in"
     )
+
+
+class ScoreExport(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    total_points: int
+    monthly_points: int
+    monthly_period: date
+    last_updated: datetime
+
+
+class ScoreEventExport(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    event_id: UUID
+    points: int
+    source: str
+    activity_id: UUID | None = None
+    impact: dict[str, float] | None = None
+    occurred_at: datetime
+    received_at: datetime
+
+
+class CountedInExport(BaseModel):
+    """A day on which the person was counted among those who did an activity."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    activity_id: UUID
+
+
+class CheerExport(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    activity_id: UUID
+    created_at: datetime
+
+
+class SnapshotEntryExport(BaseModel):
+    """The person's place in a stored leaderboard snapshot (admin recalculate)."""
+
+    snapshot_type: str
+    period_start: date | None = None
+    period_end: date | None = None
+    created_at: datetime
+    rank: int | None = None
+    total_points: int | None = None
+    monthly_points: int | None = None
+
+
+class CommunityExport(BaseModel):
+    """Everything this service keeps about one person (data export, GDPR)."""
+
+    user_id: UUID
+    score: ScoreExport | None = Field(description="Null if they never logged anything")
+    score_events: list[ScoreEventExport]
+    counted_in: list[CountedInExport]
+    cheers: list[CheerExport]
+    leaderboard_snapshots: list[SnapshotEntryExport] = Field(default_factory=list)

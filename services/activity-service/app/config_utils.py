@@ -24,8 +24,9 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     DB_POOL_RECYCLE: int = 3600
     AUTH_SERVICE_URL: str
     LEADERBOARD_SERVICE_URL: str
-    # Shared with leaderboard-service; sent as X-Internal-Secret on the HTTP award path.
-    INTERNAL_SECRET: str | None = None
+    # Shared with leaderboard- and auth-service: sent as X-Internal-Secret on the HTTP award path,
+    # and checked on /internal/... (empty: every internal call is refused).
+    INTERNAL_SECRET: str = ""
 
     RATE_LIMIT_SUBMISSION_PER_MINUTE: int = 1
     RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: int = 60

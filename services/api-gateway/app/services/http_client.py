@@ -124,6 +124,13 @@ class ServiceClient:
                 detail="Upstream service unavailable",
             ) from exc
 
+    async def get_json(self, request: Request, path: str) -> Any:
+        """GET ``path`` with the caller's headers; the JSON body, or ``upstream_error()`` unless 200."""
+        response = await self.request("GET", path, headers=downstream_headers(request))
+        if response.status_code != status.HTTP_200_OK:
+            raise upstream_error(response)
+        return response.json()
+
     async def forward(self, request: Request, path: str) -> Response:
         """Pass ``request`` to ``path`` on this service and return the response unchanged.
 

@@ -91,6 +91,9 @@ services:
       JWT_PRIVATE_KEY_PATH: /app/keys/private.pem
       JWT_PUBLIC_KEY_PATH: /app/keys/public.pem
       INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}  # leaderboard asks for public names
+      # Account deletion (ADR 0007): where a deleted person's data is deleted (/internal/users/{id})
+      ACTIVITY_SERVICE_URL: http://activity-service:8000
+      LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
     volumes: ["./services/auth-service/keys:/app/keys:ro"]
     depends_on:
       migrate-auth: { condition: service_completed_successfully }

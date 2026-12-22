@@ -102,6 +102,8 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
   the migration, never the test.
 - Never use `metadata.create_all()`; the schema comes only from migrations.
 - Postgres-only types are fine (JSONB, `timestamptz`, enums). Timestamps are timezone-aware UTC.
+- A new table or column holding a person's data must be covered by that service's data export
+  and account deletion (`DELETE /internal/users/{id}`; ADR 0007).
 
 **Tests**
 - Every behaviour change needs a test in the service's `tests/`. Tests run against a real

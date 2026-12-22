@@ -24,6 +24,7 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | `/auth/forgot-password`, `/auth/reset-password` | POST | auth | public |
 | `/auth/verify-email`, `/auth/verify-email/resend` | POST | auth | public |
 | `/users/me` | GET, PATCH | auth | user |
+| `/users/me` (`{"password"}`) | DELETE | auth (202; the rest follows, ADR 0007) | user |
 | `/activities/`, `/activities/{id}` | GET | activity | public |
 | `/activities/log` | POST | activity (+ leaderboard for `together`) | user |
 | `/activities/my`, `/activities/my/stats` | GET | activity | user |
@@ -39,6 +40,7 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/me/summary` | GET | all three | user |
+| `/me/export` | GET | all three (one JSON file) | user |
 | `/health` | GET | none (liveness) | public |
 | `/health/ready` | GET | all three health checks | public |
 
@@ -68,6 +70,11 @@ apps can retry a log safely and show a light-limit refusal (`429 daily_limit_rea
   traces never reach the caller.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;
   if only stats or rank fail, that field is `null` and named in `unavailable`.
+- **`/me/export`** calls each service's export (`/users/me/export`, `/activities/my/export`,
+  `/leaderboard/me/export`) with the caller's token and returns
+  `{exported_at, profile, activities, community}` with `Content-Disposition: attachment;
+  filename="ecorise-export.json"`. Never partial: a 401 from any service is passed on, any other
+  failure is `503 export_unavailable`.
 - **Connections** to each service are pooled and reused (`MAX_CONNECTIONS_PER_SERVICE`).
 - **Request id.** Every request gets an `X-Request-ID` (the caller's, if it is a safe string
   of up to 128 characters, otherwise a new one). It is sent downstream, returned in the

@@ -333,6 +333,35 @@ async def test_cors_allows_configured_origin(monkeypatch):
     create_app()  # restore settings for later tests
 
 
+@pytest.mark.asyncio
+@respx.mock
+async def test_cors_lets_browser_apps_retry_logs_safely(monkeypatch):
+    from app.main import create_app
+
+    respx.post(f"{ACTIVITY}/activities/log").mock(
+        return_value=Response(201, json={"id": "x"}, headers={"Idempotent-Replayed": "true"})
+    )
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:3000")
+    application = create_app()
+    origin = {"Origin": "http://localhost:3000"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=application), base_url="http://gw") as c:
+        preflight = await c.options(
+            "/v1/activities/log",
+            headers={**origin, "Access-Control-Request-Method": "POST",
+                     "Access-Control-Request-Headers": "authorization, content-type, idempotency-key"},
+        )
+        logged = await c.post(
+            "/v1/activities/log", headers={**origin, **BEARER, "Idempotency-Key": "k1"}, json={"activity_id": "x"}
+        )
+    assert preflight.status_code == 200
+    assert "idempotency-key" in preflight.headers["access-control-allow-headers"].lower()
+    exposed = logged.headers["access-control-expose-headers"].lower()
+    for header in ("idempotent-replayed", "retry-after", "x-request-id", "content-disposition"):
+        assert header in exposed
+    monkeypatch.delenv("CORS_ALLOW_ORIGINS")
+    create_app()  # restore settings for later tests
+
+
 # --- versioning ---
 
 
@@ -497,3 +526,108 @@ async def test_email_verification_routes_are_public_pass_throughs(client):
     assert json.loads(verify.calls.last.request.content) == {"token": "t"}
     assert (await client.post("/v1/auth/verify-email/resend", json={"email": "a@b.co"})).status_code == 200
     assert json.loads(resend.calls.last.request.content) == {"email": "a@b.co"}
+
+
+# --- /me/export and account deletion ---
+
+
+def _mock_export(profile=None, activities=None, community=None):
+    routes = {
+        "profile": respx.get(f"{AUTH}/users/me/export").mock(
+            return_value=profile or Response(200, json={"id": "user", "email": "user@example.com", "audit_events": []})
+        ),
+        "activities": respx.get(f"{ACTIVITY}/activities/my/export").mock(
+            return_value=activities or Response(200, json={"submissions": [{"notes": "biked"}], "stats": {"total_logs": 1}})
+        ),
+        "community": respx.get(f"{LEADERBOARD}/leaderboard/me/export").mock(
+            return_value=community or Response(200, json={"score": None, "score_events": [], "counted_in": [], "cheers": []})
+        ),
+    }
+    return routes
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_export_combines_every_service_into_one_file(client):
+    routes = _mock_export()
+    response = await client.get("/v1/me/export", headers=BEARER)
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-disposition"] == 'attachment; filename="ecorise-export.json"'
+    assert response.headers["content-type"].startswith("application/json")
+    body = response.json()
+    assert set(body) == {"exported_at", "profile", "activities", "community"}
+    assert body["profile"]["email"] == "user@example.com"
+    assert body["activities"]["submissions"] == [{"notes": "biked"}]
+    assert body["community"]["cheers"] == []
+    assert body["exported_at"].endswith("+00:00")
+    # Each service got the caller's token, unchanged.
+    for route in routes.values():
+        assert route.calls.last.request.headers["authorization"] == "Bearer token-abc"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("part", ["profile", "activities", "community"])
+@pytest.mark.parametrize(
+    "failure",
+    [Response(500), Response(404, json={"detail": "nope"}), httpx.ConnectError("down"), Response(200, content=b"not json")],
+)
+async def test_export_is_never_partial(client, part, failure):
+    with respx.mock:
+        mocked = _mock_export()
+        if isinstance(failure, Exception):
+            mocked[part].mock(side_effect=failure)
+        else:
+            mocked[part].mock(return_value=failure)
+        response = await client.get("/v1/me/export", headers=BEARER)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "export_unavailable"
+    assert "content-disposition" not in response.headers
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_export_with_a_bad_token_is_401(client):
+    _mock_export(activities=Response(401, json={"error": {"code": "unauthorized", "message": "Authentication failed"}}))
+    response = await client.get("/v1/me/export", headers=BEARER)
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_export_and_deletion_need_a_bearer_token(client):
+    export = respx.get(f"{AUTH}/users/me/export").mock(return_value=Response(200, json={}))
+    delete = respx.delete(f"{AUTH}/users/me").mock(return_value=Response(202, json={}))
+    assert (await client.get("/v1/me/export")).status_code == 401
+    assert (await client.request("DELETE", "/v1/users/me", json={"password": "x"})).status_code == 401
+    assert not export.called and not delete.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_account_deletion_forwards_the_password(client):
+    route = respx.delete(f"{AUTH}/users/me").mock(return_value=Response(202, json={"message": "deleted"}))
+    response = await client.request("DELETE", "/v1/users/me", headers=BEARER, json={"password": "Secret!123"})
+
+    assert response.status_code == 202
+    assert response.json() == {"message": "deleted"}
+    sent = route.calls.last.request
+    assert json.loads(sent.content) == {"password": "Secret!123"}
+    assert sent.headers["authorization"] == "Bearer token-abc"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_account_deletion_with_a_wrong_password_is_401(client):
+    body = {"error": {"code": "unauthorized", "message": "Authentication failed"}}
+    respx.delete(f"{AUTH}/users/me").mock(return_value=Response(401, json=body))
+    response = await client.request("DELETE", "/v1/users/me", headers=BEARER, json={"password": "nope"})
+    assert response.status_code == 401 and response.json() == body
+
+
+@pytest.mark.asyncio
+async def test_internal_user_deletion_is_not_exposed(client):
+    for path in (f"/v1/internal/users/{uuid.uuid4()}", f"/internal/users/{uuid.uuid4()}"):
+        assert (await client.delete(path, headers={"X-Internal-Secret": "x"})).status_code in (404, 405)

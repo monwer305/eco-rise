@@ -87,6 +87,8 @@ app/
 | POST   | `/activities/log` | Log a completed activity | User JWT |
 | GET    | `/activities/my` | List current user activity logs | User JWT |
 | GET    | `/activities/my/stats` | Aggregate user stats (`total_points`, `total_logs`) | User JWT |
+| GET    | `/activities/my/export` | Every log of the caller's with all fields, plus stats (data export) | User JWT |
+| DELETE | `/internal/users/{id}` | Delete a deleted account's logs and unsent awards (auth-service's outbox) | Internal secret |
 | GET    | `/activities/submissions` | Review logged activities (supports `limit`, `offset`, `user_id`, `activity_id` filters) | Admin |
 
 ## Future Enhancements

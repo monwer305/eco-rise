@@ -15,6 +15,7 @@ from app.db import get_session_factory
 from app.logging_config import get_logger
 from app.models import LeaderboardSnapshot, ScoreEvent, UserScore, month_start, utcnow
 from app.services.community import count_activity
+from app.services.user_data import is_deleted, lock_user
 
 log = get_logger(__name__)
 
@@ -60,6 +61,10 @@ async def record_score_event(
        award for an older month adds to the total but leaves the current month alone.
        A 0-point event (an activity worth no points) leaves the scores alone.
     3. Count the activity in the shared counters (community.count_activity), same transaction.
+
+    An event for a deleted account (``deleted_users``, ADR 0007) is ignored like a duplicate:
+    a late or replayed award must not bring them back. The per-person lock makes this safe
+    against a deletion running at the same time.
     """
 
     now = utcnow()
@@ -67,6 +72,11 @@ async def record_score_event(
     if occurred.tzinfo is None:
         occurred = occurred.replace(tzinfo=dt.UTC)
     occurred = min(occurred, now + MAX_CLOCK_SKEW)
+
+    await lock_user(session, user_id)
+    if await is_deleted(session, user_id):
+        log.info("Score event for a deleted account ignored", extra={"event_id": str(event_id)})
+        return _result(None, user_id, applied=False)
 
     inserted = await session.scalar(
         pg_insert(ScoreEvent)

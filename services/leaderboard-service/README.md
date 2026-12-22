@@ -51,12 +51,14 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | GET | `/leaderboard/global` | Global leaderboard (total points). Each entry: `rank`, `user_id`, `anonymous`, `display_name`, `total_points`, `monthly_points`; only people who chose to be public have a `user_id` and name (ADR 0006) | Public |
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank + stats | Bearer |
+| GET | `/leaderboard/me/export` | Everything kept about the caller (data export): `score` (or null), `score_events`, `counted_in` (days and activities they were counted in), `cheers`, `leaderboard_snapshots` (their entries in stored snapshots) | Bearer |
 | GET | `/community/impact` | Everyone together: `people`, `logs`, `impact` (`period` = today, week, month, all) | Public |
 | GET | `/community/activities` | Page of the same, per activity, most people first | Public |
 | GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller and `cheered` = whether they cheered it today | Public (token optional) |
 | POST | `/community/activities/{id}/cheers` | Cheer everyone who did it today (once per person per day; again is a no-op); returns today's counters. `404 nothing_to_cheer` if nobody did it today | User |
 | DELETE | `/community/activities/{id}/cheers` | Take back today's cheer | User |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
+| DELETE | `/internal/users/{id}` | A deleted account (auth-service's outbox, ADR 0007): deletes their score and cheers; replaces their id in `score_events`, `activity_daily_people` and snapshot entries with one random stand-in (people counts stay true, event ids still dedupe); totals untouched; writes a tombstone (`deleted_users`) so later score events for the id are ignored (200, `applied: false`) and its cheers are refused (401); clears the board cache. 204, idempotent | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
 
 ### RabbitMQ Mode

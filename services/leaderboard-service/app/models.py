@@ -106,6 +106,7 @@ class ActivityDailyPerson(Base):
         PrimaryKeyConstraint("day", "activity_id", "user_id", name="activity_daily_people_pkey"),
         Index("ix_activity_daily_people_activity_day", "activity_id", "day"),
         Index("ix_activity_daily_people_day_user", "day", "user_id"),
+        Index("ix_activity_daily_people_user_id", "user_id"),
     )
 
     day = Column(Date, nullable=False)
@@ -120,9 +121,19 @@ class ActivityDailyCheer(Base):
     __table_args__ = (
         PrimaryKeyConstraint("day", "activity_id", "user_id", name="activity_daily_cheers_pkey"),
         Index("ix_activity_daily_cheers_activity_day", "activity_id", "day"),
+        Index("ix_activity_daily_cheers_user_id", "user_id"),
     )
 
     day = Column(Date, nullable=False)
     activity_id = Column(UUID(as_uuid=True), nullable=False)
     user_id = Column(UUID(as_uuid=True), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class DeletedUser(Base):
+    """A deleted account (ADR 0007): its score events are ignored and it can't cheer."""
+
+    __tablename__ = "deleted_users"
+
+    user_id = Column(UUID(as_uuid=True), primary_key=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

@@ -88,6 +88,7 @@ Require bearer token for the end user.
 | `POST` | `/activities/log` | Log completion of an activity |
 | `GET` | `/activities/my` | List user’s activity logs |
 | `GET` | `/activities/my/stats` | Summary statistics (`total_points`, `total_logs`, `impact`) |
+| `GET` | `/activities/my/export` | Everything kept about the caller (data export), not paginated |
 
 ### `POST /activities/log`
 ```json
@@ -142,6 +143,35 @@ Require bearer token for the end user.
     "impact": {"co2_kg": 3.15, "trees": 1.0}
   }
   ```
+
+### `GET /activities/my/export`
+- For the gateway's `GET /v1/me/export` (ADR 0007). Every submission of the caller's, oldest
+  first, with every stored field (`notes`, `attributes`, `proof_url`, `impact`,
+  `idempotency_key`, `created_at`) and the activity's title, plus the `/my/stats` totals:
+  ```json
+  {"submissions": [{"id": "UUID", "user_id": "UUID", "activity_id": "UUID",
+                    "activity_title": "Bike to work", "earned_points": 5, "impact": {"co2_kg": 2.52},
+                    "proof_url": null, "notes": "Rainy", "attributes": {"distance_km": 12},
+                    "idempotency_key": null, "created_at": "..."}],
+   "stats": {"total_points": 5, "total_logs": 1, "impact": {"co2_kg": 2.52}}}
+  ```
+
+---
+
+## Internal Endpoints
+
+Service-to-service only (never exposed by the gateway); require `X-Internal-Secret` equal to
+`INTERNAL_SECRET` (unset: always refused). Not under the `/activities` prefix.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `DELETE` | `/internal/users/{user_id}` | Delete a deleted account's data |
+
+### `DELETE /internal/users/{user_id}`
+- Called by auth-service's account deletion outbox (ADR 0007). Deletes every `user_activities`
+  row of theirs and any award still in `award_outbox`, so nothing of theirs reaches the
+  leaderboard afterwards. **204**, also when there was nothing to delete (idempotent); **401**
+  without the right secret.
 
 ---
 

@@ -38,6 +38,21 @@ groups:
             leaderboard-service can't reach RabbitMQ and is retrying (/health shows
             "consumer": "reconnecting"). Events wait in the queue; check RabbitMQ.
 
+  - name: ecorise-privacy
+    rules:
+      - alert: AccountDeletionsStuck
+        # A deleted account's activities or points are still stored in another service.
+        expr: max(ecorise_account_deletions_oldest_age_seconds) > 3600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "A deleted account's data has waited {{ $value | humanizeDuration }} to be deleted everywhere"
+          description: >-
+            auth-service deleted the account, but activity-service or leaderboard-service hasn't
+            deleted the person's data yet (down, unreachable, or refusing the internal secret).
+            It is retried; see last_error in auth-service's account_deletions table and the
+            "Account data not deleted everywhere yet" warnings in its logs (docs/operations.md).
+
   - name: ecorise-services
     rules:
       - alert: ServiceDown

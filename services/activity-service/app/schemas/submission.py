@@ -35,3 +35,17 @@ class UserStats(BaseModel):
     total_points: int
     total_logs: int
     impact: dict[str, float] = {}  # everything this person's logs added up to, per metric
+
+
+class SubmissionExport(UserActivityOut):
+    """One log in a data export: everything stored about it, with the activity's title."""
+
+    activity_title: str | None = None
+    idempotency_key: str | None = None
+
+
+class ActivitiesExport(BaseModel):
+    """Everything this service keeps about one person (data export, GDPR). Not paginated."""
+
+    submissions: list[SubmissionExport]
+    stats: UserStats

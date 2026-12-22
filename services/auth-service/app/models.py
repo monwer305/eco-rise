@@ -3,7 +3,7 @@ import uuid
 
 from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Index
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -140,7 +140,7 @@ class AuditEvent(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     event_type = Column(String(64), nullable=False, index=True)
-    principal_id = Column(UUID(as_uuid=True), nullable=True)
+    principal_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     principal_email = Column(String(255), nullable=True, index=True)
     ip_address = Column(String(64), nullable=True)
     user_agent = Column(String(255), nullable=True)
@@ -152,3 +152,23 @@ class AuditEvent(Base):
         return (
             "<AuditEvent event_type={0} principal_email={1} success={2} created_at={3}>"
         ).format(self.event_type, self.principal_email, self.success, self.created_at)
+
+
+class AccountDeletion(Base):
+    """A deleted account whose data other services still have to delete (outbox, ADR 0007).
+
+    Written in the same transaction as the account's deletion; the worker in
+    ``app.services.account_deletion`` asks activity-service, then leaderboard-service, and
+    deletes the row once both have done it.
+    """
+
+    __tablename__ = "account_deletions"
+    __table_args__ = (Index("ix_account_deletions_next_attempt_at", "next_attempt_at"),)
+
+    user_id = Column(UUID(as_uuid=True), primary_key=True)
+    requested_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    attempts = Column(Integer, nullable=False, default=0)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    last_error = Column(Text, nullable=True)
+    activity_done_at = Column(DateTime(timezone=True), nullable=True)
+    leaderboard_done_at = Column(DateTime(timezone=True), nullable=True)

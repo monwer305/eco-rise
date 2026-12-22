@@ -47,6 +47,39 @@ tests:
                 refusing). Nothing is lost, they're retried, but users don't see their points.
                 Check the "Award not delivered" warnings in the activity-service logs.
 
+  - name: an account deletion waiting over an hour warns after 10 minutes; one that finishes never does
+    interval: 5m
+    input_series:
+      - series: 'ecorise_account_deletions_oldest_age_seconds{service="auth-service"}'
+        values: '0+300x20'
+      - series: 'ecorise_account_deletions_oldest_age_seconds{service="auth-service",instance="b"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: AccountDeletionsStuck
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: AccountDeletionsStuck
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "A deleted account's data has waited 1h 15m 0s to be deleted everywhere"
+              description: >-
+                auth-service deleted the account, but activity-service or leaderboard-service hasn't
+                deleted the person's data yet (down, unreachable, or refusing the internal secret).
+                It is retried; see last_error in auth-service's account_deletions table and the
+                "Account data not deleted everywhere yet" warnings in its logs (docs/operations.md).
+
+  - name: account deletions that finish within the hour never alert
+    interval: 5m
+    input_series:
+      - series: 'ecorise_account_deletions_oldest_age_seconds{service="auth-service"}'
+        values: '0 300 600 900 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: AccountDeletionsStuck
+        exp_alerts: []
+
   - name: the consumer being down pages only when it is meant to run
     interval: 1m
     input_series:

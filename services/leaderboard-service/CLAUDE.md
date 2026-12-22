@@ -19,7 +19,15 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 ## Rules specific to this service
 - Bearer tokens must be `type: access` (`app/core/security.py`); refresh, reset and verification
   tokens are signed with the same key and must keep being refused.
-- `/internal/leaderboard/update` must keep checking `X-Internal-Secret` against `INTERNAL_SECRET`.
+- `/internal/leaderboard/update` and `/internal/users/{id}` must keep checking `X-Internal-Secret`
+  against `INTERNAL_SECRET`.
+- Account deletion and export (ADR 0007, `app/services/user_data.py`): every table holding a
+  person's id must be covered by `GET /leaderboard/me/export` and `DELETE /internal/users/{id}`.
+  `score_events`, `activity_daily_people` and snapshot entries are unlinked (one random stand-in
+  id per deleted account), never deleted, so "N people did this" doesn't change and event ids
+  still dedupe; totals are never touched; scores and cheers are deleted. The tombstone
+  (`deleted_users`) must keep being checked, under `lock_user()`, by every write for a person
+  (`record_score_event`, cheers): a deleted person must never come back.
 - Score updates must be safe to replay and safe under concurrency. Every update goes through
   `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)
   and upserts `user_scores` in one statement. Never read-modify-write totals in Python.

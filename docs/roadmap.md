@@ -43,7 +43,8 @@ event, so counters, "others today" and cheers belong there.
 - [ ] Sign in with Google and Apple (Apple's rules require it once another social login exists)
 - [ ] Tokens per platform: httpOnly refresh cookie on the web (CORS for the app's domain),
       secure storage on mobile
-- [ ] Account deletion and data export, in the app (Apple requires deletion; GDPR requires both)
+- [x] Account deletion and data export, in the app (Apple requires deletion; GDPR requires both):
+      `DELETE /v1/users/me`, `GET /v1/me/export` ([ADR 0007](adr/0007-account-deletion.md))
 - [ ] Profile picture and settings (notifications, units)
 - [ ] Request and response schemas for every gateway route in `openapi.json` (today it lists
       paths and parameters only), then a TypeScript API client generated from it

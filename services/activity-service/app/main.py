@@ -9,7 +9,7 @@ from fastapi import FastAPI
 
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
-from app.api.routes import activities, admin, submissions
+from app.api.routes import activities, admin, internal, submissions
 from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
 from app.logging_config import get_logger, setup_logging
@@ -46,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(submissions.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(activities.router, prefix=prefix)
+    app.include_router(internal.router)  # /internal/..., service-to-service only
 
     @app.get("/health", tags=["health"])
     async def healthcheck() -> dict[str, str]:

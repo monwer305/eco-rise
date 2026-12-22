@@ -67,3 +67,16 @@ async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) 
 )
 async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/users/me")
+
+
+@router.delete(
+    "/users/me",
+    dependencies=[Depends(require_bearer)],
+    status_code=202,
+    openapi_extra=JSON_BODY,
+    summary="Delete my account (`{password}`)",
+    description="Needs the password again (wrong: the generic 401). 202: the account is gone at once; "
+    "activities, points and cheers are removed within minutes.",
+)
+async def delete_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/users/me")

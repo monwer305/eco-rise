@@ -48,3 +48,10 @@ SENTRY_TRACES_SAMPLE_RATE: 0.0
 
 # Shared with leaderboard-service (it asks /internal/users/profiles for public names)
 INTERNAL_SECRET: "ci-secret"
+
+# Email verification (Phase 2): links point at the app; REQUIRE_VERIFIED_EMAIL makes login need it
+APP_URL: "http://localhost:8081"
+EMAIL_VERIFICATION_EXPIRES_HOURS: 48
+REQUIRE_VERIFIED_EMAIL: false
+RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS: 3
+RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS: 900

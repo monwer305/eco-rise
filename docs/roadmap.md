@@ -39,7 +39,7 @@ event, so counters, "others today" and cheers belong there.
 
 ## Phase 2: Backend features the apps need
 
-- [ ] Email verification
+- [x] Email verification (optional at login: `REQUIRE_VERIFIED_EMAIL`)
 - [ ] Sign in with Google and Apple (Apple's rules require it once another social login exists)
 - [ ] Tokens per platform: httpOnly refresh cookie on the web (CORS for the app's domain),
       secure storage on mobile

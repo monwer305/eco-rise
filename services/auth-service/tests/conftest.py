@@ -133,3 +133,11 @@ def client(test_settings):
     from app.main import app
 
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def sent_emails(monkeypatch):
+    """Every email the app sends in a test, as (to, subject, body); nothing goes to SMTP."""
+    outbox: list[tuple[str, str, str]] = []
+    monkeypatch.setattr("app.auth.routes.send_email", lambda to, subject, body: outbox.append((to, subject, body)))
+    return outbox

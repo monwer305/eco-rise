@@ -37,6 +37,26 @@ async def reset_password(request: Request, auth: AuthClient = Depends(get_auth_c
     return await auth.forward(request, "/auth/reset-password")
 
 
+@router.post(
+    "/auth/verify-email",
+    openapi_extra=JSON_BODY,
+    summary="Confirm an email address with the token from the link (`{token}`)",
+    description="Returns the profile with `email_verified: true`. 400 `invalid_verification_token` "
+    "for an invalid or expired link.",
+)
+async def verify_email(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/verify-email")
+
+
+@router.post(
+    "/auth/verify-email/resend",
+    openapi_extra=JSON_BODY,
+    summary="Send the confirmation link again (`{email}`; same answer whether or not it exists)",
+)
+async def resend_verification_email(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/verify-email/resend")
+
+
 @router.get("/users/me", dependencies=[Depends(require_bearer)], summary="Current user's profile")
 async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/users/me")

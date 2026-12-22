@@ -34,7 +34,7 @@ Only keys declared on the service's `Settings` model are read; unknown keys are 
 
 | Service | Settings |
 | --- | --- |
-| auth-service | `POSTGRES_*`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_KEY_ID`, `JWT_ISSUER`, `ACCESS_TOKEN_EXPIRES_MIN`, `REFRESH_TOKEN_EXPIRES_DAYS`, `PASSWORD_*`, `REDIS_URL`, `RATE_LIMIT_*`, `SMTP_*`, `SUPER_ADMIN_*`, `INTERNAL_SECRET` (for `/internal/users/profiles`) |
+| auth-service | `POSTGRES_*`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_KEY_ID`, `JWT_ISSUER`, `ACCESS_TOKEN_EXPIRES_MIN`, `REFRESH_TOKEN_EXPIRES_DAYS`, `PASSWORD_*`, `REDIS_URL`, `RATE_LIMIT_*`, `SMTP_*`, `SUPER_ADMIN_*`, `INTERNAL_SECRET` (for `/internal/users/profiles`), `APP_URL` (links in emails), `EMAIL_VERIFICATION_EXPIRES_HOURS`, `REQUIRE_VERIFIED_EMAIL` (login needs a confirmed email; default off) |
 | activity-service | `DATABASE_URL`, `AUTH_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `INTERNAL_SECRET` (must equal leaderboard's), `RATE_LIMIT_SUBMISSION_*`, `RATE_LIMIT_REDIS_URL`, `RABBITMQ_*`, `REQUEST_TIMEOUT_SECONDS`, `OUTBOX_*` (award outbox worker: poll interval, batch size, max retry delay, on/off) |
 | leaderboard-service | `DATABASE_URL`, `REDIS_URL`, `AUTH_PUBLIC_KEY_PATH`, `INTERNAL_SECRET`, `CACHE_TTL_SECONDS`, `LEADERBOARD_PAGE_SIZE`, `RABBITMQ_*`, `AUTH_SERVICE_URL` + `PROFILE_LOOKUP_TIMEOUT_SECONDS` + `PROFILE_CACHE_SECONDS` (who on a board is public; unset = everyone anonymous) |
 | api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS`, `MAX_CONNECTIONS_PER_SERVICE`, `*_HEALTH_PATH`, `READINESS_TIMEOUT_SECONDS`, `CORS_ALLOW_ORIGINS`, `TOGETHER_TIMEOUT_SECONDS` (counters added to a log response; default 1 s) |

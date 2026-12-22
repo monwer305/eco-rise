@@ -22,6 +22,7 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | --- | --- | --- | --- |
 | `/auth/register`, `/auth/login`, `/auth/refresh` | POST | auth | public |
 | `/auth/forgot-password`, `/auth/reset-password` | POST | auth | public |
+| `/auth/verify-email`, `/auth/verify-email/resend` | POST | auth | public |
 | `/users/me` | GET, PATCH | auth | user |
 | `/activities/`, `/activities/{id}` | GET | activity | public |
 | `/activities/log` | POST | activity (+ leaderboard for `together`) | user |

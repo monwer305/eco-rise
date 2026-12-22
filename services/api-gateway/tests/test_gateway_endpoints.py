@@ -485,3 +485,15 @@ async def test_cheers_are_forwarded_with_the_token_and_need_one(client):
 
     assert (await client.post(f"/v1/community/activities/{activity_id}/cheers")).status_code == 401
     assert post.call_count == 1  # rejected without calling downstream
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_email_verification_routes_are_public_pass_throughs(client):
+    verify = respx.post(f"{AUTH}/auth/verify-email").mock(return_value=Response(200, json={"email_verified": True}))
+    resend = respx.post(f"{AUTH}/auth/verify-email/resend").mock(return_value=Response(200, json={"message": "ok"}))
+
+    assert (await client.post("/v1/auth/verify-email", json={"token": "t"})).json() == {"email_verified": True}
+    assert json.loads(verify.calls.last.request.content) == {"token": "t"}
+    assert (await client.post("/v1/auth/verify-email/resend", json={"email": "a@b.co"})).status_code == 200
+    assert resend.called

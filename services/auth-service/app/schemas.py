@@ -45,6 +45,10 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
+class VerifyEmailRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=4096)
+
+
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(min_length=8)
@@ -64,6 +68,7 @@ class UserOut(BaseModel):
     email: EmailStr
     display_name: str | None = None
     visibility: Visibility = Visibility.ANONYMOUS
+    email_verified: bool = False
     roles: list[UserRole] = Field(default_factory=list)
     is_active: bool
     created_at: datetime

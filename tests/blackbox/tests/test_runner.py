@@ -57,6 +57,11 @@ def test_resolve_paths():
         ({"type": "int"}, True, False),  # bool is not an int
         ({"any_item": {"id": 2}}, [{"id": 1}, {"id": 2, "x": 1}], True),
         ({"no_item": {"id": 2}}, [{"id": 1}], True),
+        # nested matchers inside any_item / no_item are evaluated, not compared literally
+        ({"any_item": {"id": {"gt": 1}}}, [{"id": 1}, {"id": 2}], True),
+        ({"no_item": {"a": True, "id": {"type": "uuid"}}}, [{"a": True, "id": None}], True),
+        ({"no_item": {"a": True, "id": {"type": "uuid"}}},
+         [{"a": True, "id": "0b1f8a6e-3c1e-4a8e-9b1a-1d2e3f4a5b6c"}], False),
         ({"contains": "user"}, ["user", "admin"], True),
         ({"gte": 5, "lt": 10}, 7, True),
         ({"gte": 5, "lt": 10}, 10, False),

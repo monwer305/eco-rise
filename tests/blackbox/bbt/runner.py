@@ -139,6 +139,8 @@ def _is_datetime(value: str) -> bool:
 
 
 def _is_subset(expected: Any, actual: Any) -> bool:
+    if isinstance(expected, dict) and expected and set(expected) <= OPERATORS:
+        return not check(expected, actual, "")  # a nested matcher, e.g. {user_id: {type: uuid}}
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             return False

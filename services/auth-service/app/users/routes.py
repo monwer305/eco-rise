@@ -61,7 +61,9 @@ def update_me(
         )
 
     if payload.display_name is not None:
-        user.display_name = payload.display_name
+        user.display_name = payload.display_name.strip() or None
+    if payload.visibility is not None:
+        user.visibility = payload.visibility.value
 
     if payload.password:
         try:

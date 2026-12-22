@@ -45,3 +45,6 @@ RATE_LIMIT_FORGOT_PASSWORD_WINDOW_SECONDS: 900
 METRICS_PORT: null
 SENTRY_DSN: null
 SENTRY_TRACES_SAMPLE_RATE: 0.0
+
+# Shared with leaderboard-service (it asks /internal/users/profiles for public names)
+INTERNAL_SECRET: "change-me"

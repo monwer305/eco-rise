@@ -16,3 +16,8 @@ REQUEST_TIMEOUT_SECONDS: 10.0
 METRICS_PORT: null
 SENTRY_DSN: null
 SENTRY_TRACES_SAMPLE_RATE: 0.0
+
+# Privacy: auth-service tells which people on a board are public (unset = all anonymous)
+AUTH_SERVICE_URL: "http://localhost:8000"
+PROFILE_LOOKUP_TIMEOUT_SECONDS: 1.0
+PROFILE_CACHE_SECONDS: 30

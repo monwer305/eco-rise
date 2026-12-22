@@ -10,8 +10,12 @@ from app.services.community import InvalidImpact, Period, clean_impact
 
 
 class LeaderboardEntry(BaseModel):
+    """One place on a board. People are named only if they chose to be public."""
+
     rank: int
-    user_id: UUID
+    user_id: UUID | None = Field(description="Only for public people; null when anonymous")
+    anonymous: bool = Field(description="True unless the person chose to be shown by name")
+    display_name: str | None = Field(default=None, description="Public people's chosen name, if any")
     total_points: int
     monthly_points: int
 

@@ -61,6 +61,7 @@ spec:
             - {name: INTERNAL_SECRET, valueFrom: {secretKeyRef: {name: ecorise-app, key: INTERNAL_SECRET}}}
             - {name: REDIS_URL, value: "redis://redis:6379/1"}
             - {name: AUTH_PUBLIC_KEY_PATH, value: /app/keys/public.pem}
+            - {name: AUTH_SERVICE_URL, value: "http://auth-service:8000"}
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 5

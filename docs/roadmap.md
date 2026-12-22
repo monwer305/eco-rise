@@ -30,7 +30,8 @@ A backend that loses nothing, before anyone depends on it.
       (`together` in the log response)
 - [x] Cheers: one-tap reactions (no comments yet, so little to moderate). For now, a cheer goes to
   everyone who did an activity today; cheering one person's log needs a feed (Phase 4)
-- [ ] Privacy settings: anonymous (counted only), visible to groups, public
+- [x] Privacy settings: anonymous (counted only, the default) and public ([ADR 0006](adr/0006-privacy-visibility.md));
+  "visible to groups" comes with groups in Phase 4
 - [x] Light limits: daily cap and cooldown per activity; idempotency keys on submissions
 
 leaderboard-service grows into the community service: it already receives every award as an

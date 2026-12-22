@@ -18,6 +18,11 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     REDIS_URL: str | None = None
     AUTH_PUBLIC_KEY_PATH: str
     INTERNAL_SECRET: str = ""
+    # Privacy (app/services/profiles.py): who on a leaderboard page may be named. Unset or
+    # unreachable auth-service = everyone shown anonymously.
+    AUTH_SERVICE_URL: str | None = None
+    PROFILE_LOOKUP_TIMEOUT_SECONDS: float = 1.0
+    PROFILE_CACHE_SECONDS: int = 30
 
     CACHE_TTL_SECONDS: int = 60
     LEADERBOARD_PAGE_SIZE: int = 50

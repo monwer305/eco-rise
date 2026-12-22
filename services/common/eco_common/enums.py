@@ -37,3 +37,15 @@ class ImpactMetric(StrEnum):
 
 
 IMPACT_METRICS: tuple[str, ...] = tuple(metric.value for metric in ImpactMetric)
+
+
+class Visibility(StrEnum):
+    """How a person appears to others (Phase 1 privacy settings, docs/product.md).
+
+    Owned by auth-service; leaderboard-service asks for it when showing rankings. Everyone is
+    counted in the shared numbers either way; visibility only decides whether they're named.
+    Groups ("visible to my circles") come with Phase 4.
+    """
+
+    ANONYMOUS = "anonymous"  # counted, never named (the default: private by default)
+    PUBLIC = "public"  # may be shown by display name, e.g. on leaderboards

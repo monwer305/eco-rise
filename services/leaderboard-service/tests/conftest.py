@@ -60,3 +60,23 @@ def client() -> TestClient:
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def everyone_public(monkeypatch):
+    """Treat everyone as public (named "<first 8 of id>"), for tests about rankings, not privacy."""
+    from app.services import profiles
+
+    async def names(user_ids):
+        return {u: str(u)[:8] for u in user_ids}
+
+    monkeypatch.setattr(profiles, "public_names", names)
+
+
+@pytest.fixture(autouse=True)
+def clear_profile_cache():
+    from app.services import profiles
+
+    profiles.clear_cache()
+    yield
+    profiles.clear_cache()

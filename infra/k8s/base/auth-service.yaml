@@ -61,6 +61,7 @@ spec:
             - {name: SMTP_PORT, value: "1025"}
             - {name: JWT_PRIVATE_KEY_PATH, value: /app/keys/private.pem}
             - {name: JWT_PUBLIC_KEY_PATH, value: /app/keys/public.pem}
+            - {name: INTERNAL_SECRET, valueFrom: {secretKeyRef: {name: ecorise-app, key: INTERNAL_SECRET}}}
           readinessProbe:
             httpGet: {path: /status, port: http}
             periodSeconds: 5

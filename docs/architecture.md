@@ -137,6 +137,7 @@
 
 **Integration Points**
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
+- Privacy: asks auth-service `GET /internal/users/profiles` which people on a board page are public (cached 30 s); only they get a `user_id` and `display_name`, everyone else is `anonymous`. If auth-service can't answer, everyone is shown anonymously ([ADR 0006](adr/0006-privacy-visibility.md)).
 - Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`. The consumer reconnects on any failure, including a refused first connection; `/health` reports its state.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.

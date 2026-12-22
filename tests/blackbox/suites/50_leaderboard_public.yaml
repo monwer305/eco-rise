@@ -14,6 +14,10 @@ tests:
     request: {method: GET, path: /v1/leaderboard/monthly}
     expect: {status: 200, body: {items: {type: list}, total: {type: int}}}
 
+  - name: anonymous people are never identified
+    request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
+    expect: {status: 200, body: {items: {no_item: {anonymous: true, user_id: {type: uuid}}}}}
+
   - name: limit is respected
     request: {method: GET, path: /v1/leaderboard/global, query: {limit: 2}}
     expect: {status: 200, body: {items: {type: list, max_len: 2}}}

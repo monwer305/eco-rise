@@ -13,7 +13,8 @@ base/                  every component, no environment values
   auth-bootstrap.yaml  Job that creates the super admin (idempotent)
   *-service.yaml       Deployment + Service per backend; api-gateway.yaml the same
   ingress.yaml         everything public goes to the gateway, nothing else is routed
-overlays/minikube/     namespace `ecorise`, `:dev` images loaded locally (never pulled)
+overlays/minikube/     namespace `ecorise`, `:dev` images loaded locally (never pulled), web session
+                       cookie not Secure (the ingress is plain http; ADR 0008)
 scripts/secrets.sh     creates the Secrets in the cluster
 ```
 

@@ -297,3 +297,18 @@ def test_update_profile_changes_display_name_and_password(client: TestClient):
     )
     assert me_resp.status_code == 200
     assert me_resp.json()["display_name"] == "Updated"
+
+
+def test_disabled_user_cannot_refresh(client: TestClient, db_session: Session):
+    email = _unique_email()
+    password = "Passphrase!1"
+    client.post("/auth/register", json={"email": email, "password": password})
+    refresh_token = client.post("/auth/login", json={"email": email, "password": password}).json()["refresh_token"]
+
+    user = db_session.query(User).filter(User.email == email).one()
+    user.disabled = True
+    db_session.commit()
+
+    resp = client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert resp.status_code == 401
+    assert resp.json()["error"]["message"] == GENERIC_AUTH_ERROR

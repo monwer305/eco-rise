@@ -67,7 +67,8 @@ async def login(request: Request, auth: AuthClient = Depends(get_auth_client)) -
     summary="Exchange a refresh token",
     description="Body `{refresh_token}`: new access and refresh tokens (the old refresh token stops working). "
     "With `X-Session-Mode: cookie` the body may be empty: the cookie's token is used (a token in the body "
-    "wins) and the rotated token is set as the new cookie. 401 clears the cookie.",
+    "wins) and the rotated token is set as the new cookie. A 401 leaves the cookie as it is; "
+    "refresh once at a time across tabs.",
 )
 async def refresh(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     if not wants_cookie(request):
@@ -75,14 +76,10 @@ async def refresh(request: Request, auth: AuthClient = Depends(get_auth_client))
     check_origin(request)
     token = body_refresh_token(await request.body()) or cookie_token(request)
     if token is None:
-        response: Response = JSONResponse(
-            error_body(401, "Authentication failed"), status_code=401
-        )
-    else:
-        response = _cookie_session(await auth.forward(request, "/auth/refresh", json_body={"refresh_token": token}))
-    if response.status_code == 401:
-        clear_refresh_cookie(response)  # a dead session: let the browser forget it
-    return response
+        return JSONResponse(error_body(401, "Authentication failed"), status_code=401)
+    # A 401 leaves the cookie alone: with two tabs refreshing at once, the loser's 401 must not
+    # delete the cookie the winner just rotated. Only logout clears it.
+    return _cookie_session(await auth.forward(request, "/auth/refresh", json_body={"refresh_token": token}))
 
 
 @router.post(
@@ -90,8 +87,10 @@ async def refresh(request: Request, auth: AuthClient = Depends(get_auth_client))
     status_code=204,
     openapi_extra={**OPTIONAL_JSON_BODY, "parameters": [SESSION_MODE_PARAM]},
     summary="Log out this device (`{refresh_token}`, or the cookie with `X-Session-Mode: cookie`)",
-    description="Revokes that refresh token; always 204 (an unknown or already revoked token too) and "
-    "always clears the session cookie. The access token stays valid until it expires (minutes): drop it.",
+    description="Revokes that refresh token: 204, also for an unknown, invalid or already revoked token "
+    "(422 only for a body without `refresh_token` in body mode; 5xx if auth-service fails). The answer "
+    "clears the session cookie, except a 403 `csrf_rejected` or a 5xx. "
+    "The access token stays valid until it expires (minutes): drop it.",
 )
 async def logout(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     if wants_cookie(request):

@@ -9,14 +9,23 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Dict
 
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool
+from starlette.exceptions import HTTPException
 
 from .logging import get_logger
 
 log = get_logger(__name__)
+
+
+def safe_url(database_url: str) -> str:
+    """The URL for logs: password masked (``***``), or a placeholder if it can't be parsed."""
+    try:
+        return make_url(database_url).render_as_string(hide_password=True)
+    except Exception:  # pylint: disable=broad-except  # never let logging leak or fail
+        return "<unparseable database url>"
 
 
 # --- synchronous -----------------------------------------------------------------
@@ -56,7 +65,7 @@ class _SyncPool:
         log.info(
             "Sync database pool initialised",
             extra={
-                "database_url": database_url.split("@")[-1],
+                "database_url": safe_url(database_url),
                 "pool_size": pool_size,
                 "max_overflow": max_overflow,
                 "pool_timeout": pool_timeout,
@@ -86,25 +95,30 @@ def get_sync_session(
                 )
     pool = _sync_pools[database_url]
     session = pool.session_factory()
-    log.debug("Sync session opened", extra={"database_url": database_url})
+    log.debug("Sync session opened", extra={"database_url": safe_url(database_url)})
     try:
         yield session
         session.commit()
-        log.debug("Sync session committed", extra={"database_url": database_url})
+        log.debug("Sync session committed", extra={"database_url": safe_url(database_url)})
+    except HTTPException:
+        # An ordinary API answer (401, 404, ...) raised inside the session: not an error.
+        session.rollback()
+        log.debug("Sync session rolled back (HTTP error)", extra={"database_url": safe_url(database_url)})
+        raise
     except Exception:
         session.rollback()
-        log.exception("Sync session rolled back", extra={"database_url": database_url})
+        log.exception("Sync session rolled back", extra={"database_url": safe_url(database_url)})
         raise
     finally:
         session.close()
-        log.debug("Sync session closed", extra={"database_url": database_url})
+        log.debug("Sync session closed", extra={"database_url": safe_url(database_url)})
 
 
 def dispose_sync_pool(database_url: str) -> None:
     pool = _sync_pools.pop(database_url, None)
     if pool:
         pool.engine.dispose()
-        log.info("Sync database pool disposed", extra={"database_url": database_url})
+        log.info("Sync database pool disposed", extra={"database_url": safe_url(database_url)})
 
 
 def dispose_all_sync_pools() -> None:
@@ -148,7 +162,7 @@ class _AsyncPool:
         log.info(
             "Async database pool initialised",
             extra={
-                "database_url": database_url.split("@")[-1],
+                "database_url": safe_url(database_url),
                 "pool_size": pool_size,
                 "max_overflow": max_overflow,
                 "pool_timeout": pool_timeout,
@@ -202,26 +216,31 @@ async def get_async_session(
     session: AsyncSession | None = None
     try:
         session = pool.session_factory()
-        log.debug("Async session opened", extra={"database_url": database_url})
+        log.debug("Async session opened", extra={"database_url": safe_url(database_url)})
         yield session
         await session.commit()
-        log.debug("Async session committed", extra={"database_url": database_url})
+        log.debug("Async session committed", extra={"database_url": safe_url(database_url)})
+    except HTTPException:
+        if session is not None:
+            await session.rollback()
+        log.debug("Async session rolled back (HTTP error)", extra={"database_url": safe_url(database_url)})
+        raise
     except Exception:
         if session is not None:
             await session.rollback()
-        log.exception("Async session rolled back", extra={"database_url": database_url})
+        log.exception("Async session rolled back", extra={"database_url": safe_url(database_url)})
         raise
     finally:
         if session is not None:
             await session.close()
-            log.debug("Async session closed", extra={"database_url": database_url})
+            log.debug("Async session closed", extra={"database_url": safe_url(database_url)})
 
 
 async def dispose_async_pool(database_url: str) -> None:
     pool = _async_pools.pop(database_url, None)
     if pool:
         await pool.engine.dispose()
-        log.info("Async database pool disposed", extra={"database_url": database_url})
+        log.info("Async database pool disposed", extra={"database_url": safe_url(database_url)})
 
 
 async def dispose_all_async_pools() -> None:

@@ -53,7 +53,7 @@
 | POST | `/auth/register` | Create standard user | Public |
 | POST | `/auth/login` | Issue access + refresh tokens | Public |
 | POST | `/auth/refresh` | Rotate refresh token | Public (refresh token) |
-| POST | `/auth/logout` | Revoke that refresh token (always 204) | Public (refresh token) |
+| POST | `/auth/logout` | Revoke that refresh token (204 for any token) | Public (refresh token) |
 | POST | `/auth/logout-all` | Revoke all of the caller's refresh tokens | Bearer |
 | POST | `/auth/forgot-password` | Initiate reset email (generic success) | Public |
 | POST | `/auth/reset-password` | Set new password via token | Public |

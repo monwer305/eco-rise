@@ -81,20 +81,35 @@ login, refresh and logout, with credentials (`fetch(url, {credentials: "include"
   `{access_token, token_type}`. Keep the access token in memory and refresh on page load.
 - Refresh with an empty body: the gateway sends the cookie's token to auth-service and sets the
   rotated one. A token in the body wins (so a mobile client sending both still works). No
-  cookie, or auth-service's 401: a generic 401 that also clears the cookie.
+  cookie, or auth-service's 401: a generic 401 that leaves the cookie as it is (another tab may
+  have just rotated it; only logout clears it).
+- **Refresh once at a time across tabs.** Every refresh rotates the token, so two tabs refreshing
+  with the same cookie race: one wins, the other gets a 401. Make refresh single-flight (e.g.
+  `navigator.locks.request("ecorise-refresh", ...)`, or one tab refreshes and shares the access
+  token over a `BroadcastChannel`), and on a 401 try once more before treating the user as
+  logged out (the winner's new cookie is used then).
 - Max-Age is read from the token's `exp` claim, decoded without verifying (it only sizes the
   cookie; auth-service checks the token); if it can't be read, `REFRESH_COOKIE_MAX_AGE_SECONDS`.
 - `SameSite=Strict` means the web app must be on the same site as the gateway (e.g.
   `app.ecorise.org` and `api.ecorise.org`, or `localhost:8081` and `localhost:8080`).
+- `CORS_ALLOW_ORIGINS` entries are exact origins, `scheme://host[:port]` in lowercase with no path
+  or trailing slash (as an env var: comma-separated, no brackets or quotes); anything else, or
+  `*`, stops the gateway at startup. A web app served from the gateway's own origin must list
+  that origin too: browsers send `Origin` on same-origin POSTs.
+- Behind the nginx front door (`/api/...`, which strips `/api`) the browser sees the auth routes
+  at `/api/v1/auth`, so nginx rewrites the cookie path (`proxy_cookie_path /v1/auth
+  /api/v1/auth`, `services/nginx/nginx.conf`). Any other proxy that changes the prefix must do
+  the same, or the browser never sends the cookie back.
 - CSRF: the cookie is read only by `/v1/auth/refresh` and `/v1/auth/logout`, only with the
   `X-Session-Mode: cookie` header (a custom header forces a CORS preflight, which other origins
   fail), and a request whose `Origin` isn't in `CORS_ALLOW_ORIGINS` is `403 csrf_rejected` (with
   CORS off, any `Origin` is). Without the header the cookie is ignored.
 
 **Logout (all platforms).** `POST /v1/auth/logout` revokes this session's refresh token: the
-body's `{refresh_token}`, or with the header the cookie's. Always 204 (an unknown or already
-revoked token too), and the response always clears the cookie (`Max-Age=0`, same path and
-domain). `POST /v1/auth/logout-all` (bearer) revokes all of the person's refresh tokens, on every
+body's `{refresh_token}`, or with the header the cookie's. 204 for any token (an unknown,
+invalid or already revoked one too); in body mode a body without `refresh_token` is auth's 422,
+and auth-service failures are the usual 5xx. Every answer but a 403 `csrf_rejected` or a 5xx
+clears the cookie (`Max-Age=0`, same path and domain). `POST /v1/auth/logout-all` (bearer) revokes all of the person's refresh tokens, on every
 device, and clears this browser's cookie. Access tokens already issued stay valid until they
 expire (at most 15 minutes): drop yours from memory.
 
@@ -137,7 +152,7 @@ expire (at most 15 minutes): drop yours from memory.
 | `MAX_CONNECTIONS_PER_SERVICE` | `100` | connection pool size |
 | `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/status`, `/health`, `/health` | used by `/health/ready` |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
-| `CORS_ALLOW_ORIGINS` | `[]` (off) | browser origins, e.g. `["http://localhost:8081"]`; env: comma-separated. Credentials (cookies) are allowed, so `"*"` is refused at startup |
+| `CORS_ALLOW_ORIGINS` | `[]` (off) | exact browser origins (`scheme://host[:port]`, lowercase, no path), e.g. `["http://localhost:8081"]`; env: comma-separated, no brackets. Credentials (cookies) are allowed, so `"*"` or a malformed entry stops startup |
 | `REFRESH_COOKIE_NAME` | `ecorise_refresh` | the web session cookie |
 | `REFRESH_COOKIE_SECURE` | `true` | `false` only for a local http stack (the Docker stack sets it) |
 | `REFRESH_COOKIE_DOMAIN` | none (host-only) | set only to share the cookie across subdomains |

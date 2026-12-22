@@ -37,9 +37,8 @@ def create_app() -> FastAPI:
 
     app.add_middleware(RequestContextMiddleware)
     if settings.CORS_ALLOW_ORIGINS:
-        if "*" in settings.CORS_ALLOW_ORIGINS:
-            # Credentials (the web session cookie) with any origin would let every site use them.
-            raise ValueError('CORS_ALLOW_ORIGINS must list the web app origins explicitly, never "*"')
+        # Entries are exact origins (validated in Settings: never "*"), since credentials (the
+        # web session cookie) with any origin would let every site use them.
         # Added last so it runs first: preflight requests are answered before anything else.
         app.add_middleware(
             CORSMiddleware,

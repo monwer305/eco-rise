@@ -26,3 +26,18 @@ patches:
   - target: {kind: Job}
     patch: |-
       - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never}
+  # minikube's ingress is plain http: browsers never store or send a Secure cookie there, so
+  # the web session cookie (ADR 0008) is not Secure on this local cluster only. Keep the
+  # base's true for anything served over https.
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: api-gateway}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - {name: REFRESH_COOKIE_SECURE, value: "false"}

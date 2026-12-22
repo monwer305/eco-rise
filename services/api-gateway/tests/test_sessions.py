@@ -225,23 +225,48 @@ async def test_refresh_in_cookie_mode_without_any_token_is_401_and_calls_nothing
     assert response.status_code == 401
     assert response.json() == {"error": {"code": "unauthorized", "message": "Authentication failed"}}
     assert not route.called
-    _, _, attrs = cookie_attrs(response.headers["set-cookie"])
-    assert attrs["max-age"] == "0"
+    assert "set-cookie" not in response.headers
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_refresh_rejected_by_auth_clears_the_cookie(client):
+async def test_refresh_rejected_by_auth_keeps_the_cookie(client):
+    """Two tabs refresh with the same cookie: the loser's 401 must not delete the cookie the
+    winner just rotated."""
     respx.post(f"{AUTH}/auth/refresh").mock(
         return_value=Response(401, json={"error": {"code": "unauthorized", "message": "Authentication failed"}})
     )
 
-    response = await client.post("/v1/auth/refresh", headers={**COOKIE, "Cookie": "ecorise_refresh=revoked"})
+    response = await client.post("/v1/auth/refresh", headers={**COOKIE, "Cookie": "ecorise_refresh=already-rotated"})
 
     assert response.status_code == 401
-    name, value, attrs = cookie_attrs(response.headers["set-cookie"])
-    assert name == "ecorise_refresh" and value in ("", '""')
-    assert attrs["max-age"] == "0" and attrs["path"] == "/v1/auth"
+    assert response.json()["error"]["message"] == "Authentication failed"
+    assert "set-cookie" not in response.headers
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_the_cookie_header_is_never_forwarded_downstream(client):
+    routes = [
+        respx.post(f"{AUTH}/auth/login").mock(return_value=Response(200, json=tokens("t1"))),
+        respx.post(f"{AUTH}/auth/refresh").mock(return_value=Response(200, json=tokens("t2"))),
+        respx.post(f"{AUTH}/auth/logout").mock(return_value=Response(204)),
+        respx.post(f"{AUTH}/auth/logout-all").mock(return_value=Response(204)),
+        respx.get(f"{AUTH}/users/me").mock(return_value=Response(200, json={"id": "u1"})),
+    ]
+    jar = {"Cookie": "ecorise_refresh=secret-token; other=x"}
+
+    for mode in ({}, COOKIE):
+        await client.post("/v1/auth/login", json={}, headers={**jar, **mode})
+        await client.post("/v1/auth/refresh", headers={**jar, **mode})
+        await client.post("/v1/auth/logout", json={"refresh_token": "b"}, headers={**jar, **mode})
+        await client.post("/v1/auth/logout-all", headers={**jar, **mode, **BEARER})
+        await client.get("/v1/users/me", headers={**jar, **mode, **BEARER})
+
+    for route in routes:
+        assert route.called
+        for call in route.calls:
+            assert "cookie" not in call.request.headers
 
 
 # --- CSRF ---
@@ -276,6 +301,20 @@ async def test_cookie_mode_from_the_allowed_origin_works(web):
     assert response.headers["access-control-allow-origin"] == WEB_ORIGIN
     assert response.headers["access-control-allow-credentials"] == "true"
     assert cookie_attrs(response.headers["set-cookie"])[1] == "rotated"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_cookie_mode_from_an_opaque_null_origin_is_403(web):
+    route = respx.post(f"{AUTH}/auth/refresh")
+
+    response = await web.post(
+        "/v1/auth/refresh", headers={**COOKIE, "Origin": "null", "Cookie": "ecorise_refresh=t"}
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "csrf_rejected"
+    assert not route.called
 
 
 @pytest.mark.asyncio
@@ -415,6 +454,53 @@ async def test_preflight_allows_credentials_and_the_session_header_for_the_web_o
     assert "access-control-allow-origin" not in denied.headers
 
 
+@pytest.mark.asyncio
+async def test_preflight_from_a_foreign_origin_is_refused(web):
+    response = await web.options(
+        "/v1/auth/login",
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type, x-session-mode",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['["*"]', "http://localhost:8081/", "http://localhost:8081/app", "localhost:8081",
+     "ftp://x.example", "https://App.Example.org", "http://ok.example,*"],
+)
+def test_invalid_cors_origins_refuse_to_start(monkeypatch, value):
+    from app.main import create_app
+
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", value)
+    try:
+        with pytest.raises(ValueError, match="CORS_ALLOW_ORIGINS"):
+            create_app()
+    finally:
+        monkeypatch.delenv("CORS_ALLOW_ORIGINS")
+        create_app()
+
+
+def test_several_exact_origins_are_accepted(monkeypatch):
+    from app.config_utils import ConfigMapper
+    from app.main import create_app
+
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:8081, https://app.ecorise.org,http://[::1]:3000")
+    try:
+        create_app()
+        assert ConfigMapper.get().CORS_ALLOW_ORIGINS == [
+            "http://localhost:8081", "https://app.ecorise.org", "http://[::1]:3000",
+        ]
+    finally:
+        monkeypatch.delenv("CORS_ALLOW_ORIGINS")
+        create_app()
+
+
 def test_wildcard_origin_with_credentials_is_refused(monkeypatch):
     from app.main import create_app
 
@@ -433,3 +519,9 @@ def test_token_max_age_never_trusts_more_than_the_shape():
     assert token_max_age(fake_jwt(int(time.time()) - 10)) == 0
     assert token_max_age("a.!!!.c") == 604800
     assert token_max_age(fake_jwt()) == 604800
+    # exp=1e400 is float("inf") once parsed: int() overflows.
+    huge = "x." + base64.urlsafe_b64encode(b'{"exp": 1e400}').rstrip(b"=").decode() + ".y"
+    assert token_max_age(huge) == 604800
+    nan = "x." + base64.urlsafe_b64encode(b'{"exp": NaN}').rstrip(b"=").decode() + ".y"
+    assert token_max_age(nan) == 604800
+    assert token_max_age("x." + base64.urlsafe_b64encode(b'{"exp": "soon"}').rstrip(b"=").decode() + ".y") == 604800

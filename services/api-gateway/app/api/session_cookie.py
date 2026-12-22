@@ -72,7 +72,7 @@ def token_max_age(token: str) -> int:
         padded = payload_part + "=" * (-len(payload_part) % 4)
         exp = json.loads(base64.urlsafe_b64decode(padded))["exp"]
         return max(0, int(exp) - int(time.time()))
-    except (IndexError, KeyError, TypeError, ValueError, binascii.Error):
+    except (IndexError, KeyError, TypeError, ValueError, OverflowError, binascii.Error):
         return ConfigMapper.get().REFRESH_COOKIE_MAX_AGE_SECONDS
 
 

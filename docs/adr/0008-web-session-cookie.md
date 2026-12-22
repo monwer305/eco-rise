@@ -26,15 +26,24 @@ brings CSRF risk, and CORS with credentials is dangerous with a wildcard origin.
     (it only sizes the cookie; the token is never trusted by the gateway), with
     `REFRESH_COOKIE_MAX_AGE_SECONDS` as the fallback;
   - refresh/logout read the cookie when the body has no token (a body token wins), send
-    `{"refresh_token": ...}` to auth-service and set the rotated cookie; a 401 clears it.
+    `{"refresh_token": ...}` to auth-service and set the rotated cookie. A 401 does **not**
+    clear the cookie: with two tabs refreshing the same cookie, the loser's 401 would delete the
+    cookie the winner just rotated. Web clients make refresh single-flight across tabs (Web
+    Locks / BroadcastChannel); only logout clears the cookie.
 - **CSRF**, two checks, both needed before the cookie is read: the custom `X-Session-Mode`
   header (browsers can't send it cross-origin without a CORS preflight, which other origins
   fail), and an `Origin`, when present, that is in `CORS_ALLOW_ORIGINS` (else 403
   `csrf_rejected`). `SameSite=Strict` is a third layer. No other route reads cookies.
-- **CORS** allows credentials whenever origins are configured; `"*"` is refused at startup.
-  `X-Session-Mode` is an allowed header.
-- **Logout**: auth-service `POST /auth/logout {refresh_token}` revokes that token (always 204,
-  revealing nothing about the token) and `POST /auth/logout-all` (bearer access token) revokes
+- **CORS** allows credentials whenever origins are configured. Every entry must be an exact
+  origin (`scheme://host[:port]`, lowercase, no path): `"*"` or anything else stops startup.
+  `X-Session-Mode` is an allowed header. A same-origin web app lists its own origin (browsers
+  send `Origin` on same-origin POSTs).
+- **Proxies that change the path prefix rewrite the cookie path.** The nginx front door serves
+  the gateway under `/api`, so it has `proxy_cookie_path /v1/auth /api/v1/auth`. (A
+  `REFRESH_COOKIE_PATH` setting was the alternative; the rewrite keeps the gateway unaware of
+  how it is mounted and nginx working out of the box.)
+- **Logout**: auth-service `POST /auth/logout {refresh_token}` revokes that token (204 for any
+  token, revealing nothing about it) and `POST /auth/logout-all` (bearer access token) revokes
   all of the person's refresh tokens. The gateway's `/v1/auth/logout` always clears the cookie.
   Access tokens are not revoked (no denylist): they expire within `ACCESS_TOKEN_EXPIRES_MIN`.
 

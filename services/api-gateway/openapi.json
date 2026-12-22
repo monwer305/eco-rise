@@ -836,7 +836,7 @@
     },
     "/v1/auth/logout": {
       "post": {
-        "description": "Revokes that refresh token; always 204 (an unknown or already revoked token too) and always clears the session cookie. The access token stays valid until it expires (minutes): drop it.",
+        "description": "Revokes that refresh token: 204, also for an unknown, invalid or already revoked token (422 only for a body without `refresh_token` in body mode; 5xx if auth-service fails). The answer clears the session cookie, except a 403 `csrf_rejected` or a 5xx. The access token stays valid until it expires (minutes): drop it.",
         "operationId": "logout_v1_auth_logout_post",
         "parameters": [
           {
@@ -918,7 +918,7 @@
     },
     "/v1/auth/refresh": {
       "post": {
-        "description": "Body `{refresh_token}`: new access and refresh tokens (the old refresh token stops working). With `X-Session-Mode: cookie` the body may be empty: the cookie's token is used (a token in the body wins) and the rotated token is set as the new cookie. 401 clears the cookie.",
+        "description": "Body `{refresh_token}`: new access and refresh tokens (the old refresh token stops working). With `X-Session-Mode: cookie` the body may be empty: the cookie's token is used (a token in the body wins) and the rotated token is set as the new cookie. A 401 leaves the cookie as it is; refresh once at a time across tabs.",
         "operationId": "refresh_v1_auth_refresh_post",
         "parameters": [
           {

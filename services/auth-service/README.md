@@ -59,7 +59,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | POST | `/auth/register` | Create a new user (`user` role) | Public |
 | POST | `/auth/login` | Issue access & refresh tokens | Public |
 | POST | `/auth/refresh` | Rotate refresh token & mint new access token | Public (refresh token) |
-| POST | `/auth/logout` | Revoke that refresh token; always 204 | Public (refresh token) |
+| POST | `/auth/logout` | Revoke that refresh token; 204 for any token | Public (refresh token) |
 | POST | `/auth/logout-all` | Revoke all of the caller's refresh tokens, 204 | Bearer access token |
 | POST | `/auth/forgot-password` | Send reset email (generic response) | Public |
 | POST | `/auth/reset-password` | Reset password with valid reset token | Public |

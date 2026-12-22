@@ -55,16 +55,21 @@ The gateway doesn't forward `User-Agent`, so auth-service records the gateway's 
 (`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
 header (it isn't personal beyond what the audit log already keeps) or drop the column.
 
-### 13. A disabled account can still refresh
-`POST /auth/refresh` only checks `users.is_active`, not `users.disabled` (login and
-`get_current_user` check both). A disabled person keeps getting new access tokens; auth- and
-activity-service reject them, but leaderboard-service verifies locally and accepts them until
-they expire. Check `disabled` in refresh too (and consider revoking the refresh tokens when an
-admin disables an account, as `/auth/logout-all` does).
-
 ### 14. auth-service login logs raw emails
 `app/auth/routes.py` `login` puts `email` in `extra` on failure and success. The formatter
 redacts the `email` key today, but the rule is not to rely on it: log the user id (or nothing).
+
+### 15. No refresh-token reuse detection
+Refresh tokens are rotated, but presenting an already-rotated (revoked) token only gets a 401.
+It doesn't revoke the rest of that token's chain ("family"), so if a stolen token and the real
+one race, whoever rotated last keeps a valid session. Track a family id per login and revoke the
+whole family when a revoked token is reused (mind web tabs racing legitimately, ADR 0008).
+
+### 16. Concurrent refreshes with one token can both succeed
+`_rotate_refresh_token` reads the token row without a lock (`SELECT ... FOR UPDATE`) or a
+conditional update, so two simultaneous refreshes with the same token can both pass the
+`revoked` check and each get a new refresh token. Lock the row, or `UPDATE ... SET revoked = true
+WHERE id = ... AND NOT revoked` and fail when no row changed.
 
 ## Tech debt
 
@@ -81,6 +86,13 @@ redacts the `email` key today, but the rule is not to rely on it: log the user i
 
 ## Fixed
 
+- **A disabled account could still refresh**: `POST /auth/refresh` checked `is_active` but not
+  `disabled`, so a disabled person kept getting access tokens (leaderboard-service, which verifies
+  locally, accepted them). It now checks both.
+- **Database password in logs**: `eco_common.db` logged the full database URL (with the
+  password) on every session, and an ERROR with a traceback for every ordinary HTTP error
+  (a 401) raised inside a session. URLs are now logged with the password masked, and an
+  `HTTPException` rolls back quietly (DEBUG).
 - **leaderboard-service accepted any auth-service token** (refresh, reset, and the new email
   verification tokens) as a login. It now requires `type: access`.
 - **Rate limiter logged raw emails** (login, forgot-password): identifiers are hashed in Redis

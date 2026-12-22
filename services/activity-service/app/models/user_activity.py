@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Index
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Index, text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
@@ -16,6 +16,14 @@ class UserActivity(Base):
     __table_args__ = (
         Index("ix_user_activities_user_id", "user_id"),
         Index("ix_user_activities_activity_id", "activity_id"),
+        Index("ix_user_activities_user_activity_created", "user_id", "activity_id", "created_at"),
+        Index(
+            "uq_user_activities_user_idempotency_key",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -28,6 +36,7 @@ class UserActivity(Base):
     earned_points = Column(Integer, nullable=True)
     impact = Column(JSONB, nullable=True)  # computed when logged (app/services/impact.py)
     attributes = Column(JSONB, nullable=True)
+    idempotency_key = Column(String(255), nullable=True)  # Idempotency-Key header, unique per user
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     activity = relationship("Activity", backref="submissions")

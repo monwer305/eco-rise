@@ -30,7 +30,7 @@ A backend that loses nothing, before anyone depends on it.
       (`together` in the log response)
 - [ ] Cheers: one-tap reactions (no comments yet, so little to moderate)
 - [ ] Privacy settings: anonymous (counted only), visible to groups, public
-- [ ] Light limits: daily cap and cooldown per activity; idempotency keys on submissions
+- [x] Light limits: daily cap and cooldown per activity; idempotency keys on submissions
 
 leaderboard-service grows into the community service: it already receives every award as an
 event, so counters, "others today" and cheers belong there.

@@ -407,6 +407,39 @@ async def test_logging_succeeds_when_the_counters_are_unavailable(client, failur
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_idempotency_key_goes_down_and_replay_flag_comes_back(client):
+    activity_id = str(uuid.uuid4())
+    submission = {"id": str(uuid.uuid4()), "activity_id": activity_id}
+    log_route = respx.post(f"{ACTIVITY}/activities/log").mock(
+        return_value=Response(201, json=submission, headers={"Idempotent-Replayed": "true"})
+    )
+    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json={}))
+
+    response = await client.post(
+        "/v1/activities/log", json={"activity_id": activity_id}, headers={**BEARER, "Idempotency-Key": "abc-123"}
+    )
+
+    assert response.status_code == 201
+    assert log_route.calls.last.request.headers["idempotency-key"] == "abc-123"
+    assert response.headers["idempotent-replayed"] == "true"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_a_limit_refusal_keeps_its_code_and_retry_after(client):
+    body = {"error": {"code": "daily_limit_reached", "message": "You've logged this once today."}}
+    respx.post(f"{ACTIVITY}/activities/log").mock(
+        return_value=Response(429, json=body, headers={"Retry-After": "3600"})
+    )
+
+    response = await client.post("/v1/activities/log", json={"activity_id": str(uuid.uuid4())}, headers=BEARER)
+
+    assert response.status_code == 429 and response.json() == body
+    assert response.headers["retry-after"] == "3600"
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_a_failed_log_is_passed_through_without_counters(client):
     body = {"error": {"code": "not_found", "message": "Activity not found"}}
     respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(404, json=body))

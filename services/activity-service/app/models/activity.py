@@ -35,6 +35,9 @@ class Activity(Base):
     scoring_rule = Column(JSONB, nullable=True)
     # Real-world impact of one log, per metric (app/services/impact.py)
     impact = Column(JSONB, nullable=True)
+    # Light limits (app/services/limits.py); NULL means no limit
+    daily_limit = Column(Integer, nullable=True)  # logs per person per UTC day
+    cooldown_seconds = Column(Integer, nullable=True)  # minimum gap between one person's logs
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(
         DateTime(timezone=True),
@@ -49,4 +52,11 @@ class Activity(Base):
         Index("ix_activities_updated_by", "updated_by"),
         Index("uq_activities_title_lower", func.lower(title), unique=True),
         CheckConstraint("points >= 0", name="ck_activities_points_non_negative"),
+        CheckConstraint(
+            "daily_limit IS NULL OR daily_limit >= 1", name="ck_activities_daily_limit_positive"
+        ),
+        CheckConstraint(
+            "cooldown_seconds IS NULL OR (cooldown_seconds >= 0 AND cooldown_seconds <= 604800)",
+            name="ck_activities_cooldown_range",
+        ),
     )

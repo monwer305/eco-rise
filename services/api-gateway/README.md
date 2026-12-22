@@ -49,6 +49,10 @@ say "you and 213 others did this today". It's one extra call with the caller's t
 `TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null` and the log still
 succeeds.
 
+The gateway passes `Idempotency-Key` down and `Idempotent-Replayed` and `Retry-After` back, so
+apps can retry a log safely and show a light-limit refusal (`429 daily_limit_reached` /
+`cooldown_active`) with its message.
+
 ## How requests are handled
 
 - **Pass-through.** Method, path, query string, body and `Authorization` go downstream

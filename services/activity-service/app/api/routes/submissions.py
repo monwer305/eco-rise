@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +22,14 @@ from app.utils.rate_limit import get_submission_rate_limiter
 from app.utils.s3 import validate_proof_url
 from app.services.award_outbox import deliver_award_now, enqueue_award
 from app.services.impact import compute_impact
+from app.services.limits import (
+    IDEMPOTENCY_HEADER,
+    check_limits,
+    find_replay,
+    fingerprint,
+    lock_user_logs,
+    parse_idempotency_key,
+)
 from app.services.scoring import score_submission
 
 router = APIRouter(tags=["submissions"])
@@ -101,10 +109,17 @@ def _validate_metadata(schema: dict[str, Any] | None, metadata: dict[str, Any] |
 async def log_activity(
     payload: UserActivityCreate,
     request: Request,
+    response: Response,
     background_tasks: BackgroundTasks,
+    idempotency_key: str | None = Header(
+        default=None,
+        alias=IDEMPOTENCY_HEADER,
+        description="Optional; a retry with the same key returns the first log instead of a new one.",
+    ),
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> UserActivityOut:
+    key = parse_idempotency_key(idempotency_key)
     client_host = request.client.host if request.client else "unknown"
     await get_submission_rate_limiter().hit(f"{current_user.id}:{client_host}")
 
@@ -118,6 +133,24 @@ async def log_activity(
         validate_proof_url(str(payload.proof_url))
 
     attributes = _validate_metadata(activity.metadata_schema, payload.attributes)
+
+    # Under a per-user lock until commit: limits and the key can't be raced by a parallel request.
+    await lock_user_logs(session, user_uuid)
+    if key is not None:
+        request_fp = fingerprint(
+            {
+                "activity_id": payload.activity_id,
+                "attributes": attributes,
+                "notes": payload.notes,
+                "proof_url": str(payload.proof_url) if payload.proof_url else None,
+            }
+        )
+        replay = await find_replay(session, user_uuid, key, request_fp)
+        if replay is not None:
+            # Already counted (and already in the outbox): return the first result unchanged.
+            response.headers["Idempotent-Replayed"] = "true"
+            return UserActivityOut.model_validate(replay, from_attributes=True)
+    await check_limits(session, activity, user_uuid)
 
     earned_points = score_submission(
         default_points=activity.points,
@@ -133,6 +166,7 @@ async def log_activity(
         attributes=attributes,
         earned_points=earned_points,
         impact=compute_impact(activity.impact, attributes) or None,
+        idempotency_key=key,
     )
     session.add(submission)
     await session.flush()

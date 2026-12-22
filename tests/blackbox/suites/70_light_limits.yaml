@@ -1,0 +1,124 @@
+name: Light limits and idempotent logging
+description: >
+  Phase 1. An activity with a daily limit of 2 and one with a one-hour cooldown: logging past
+  either is a friendly 429 with its own code and Retry-After. A log sent with an
+  Idempotency-Key and retried counts once; the same key for a different log is a 409.
+  Activities are created for this run; cleanup deactivates them.
+tags: [activities, limits, idempotency]
+
+vars:
+  user: "bbt.limits.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: refill water bottle, at most twice a day
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Refill a bottle", category: OTHER, points: 1, daily_limit: 2}
+    expect: {status: 201, body: {daily_limit: 2, cooldown_seconds: null}}
+    capture: {bottle_id: body.id}
+  - name: compost, once an hour
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Compost", category: RECYCLING, points: 1, cooldown_seconds: 3600}
+    expect: {status: 201, body: {cooldown_seconds: 3600}}
+    capture: {compost_id: body.id}
+  - name: register the user
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{user}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: the user logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{user}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {token: body.access_token}
+
+tests:
+  - name: a limit of 0 is refused
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Bad limit", category: OTHER, points: 1, daily_limit: 0}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: first log with an idempotency key
+    request:
+      method: POST
+      path: /v1/activities/log
+      auth: "{{token}}"
+      headers: {Idempotency-Key: "bbt-{{run_id}}-1"}
+      json: {activity_id: "{{bottle_id}}", notes: "morning"}
+    expect:
+      status: 201
+      headers: {Idempotent-Replayed: {absent: true}}
+    capture: {first_log_id: body.id}
+
+  - name: the retry returns the same log, not a new one
+    request:
+      method: POST
+      path: /v1/activities/log
+      auth: "{{token}}"
+      headers: {Idempotency-Key: "bbt-{{run_id}}-1"}
+      json: {activity_id: "{{bottle_id}}", notes: "morning"}
+    expect:
+      status: 201
+      headers: {Idempotent-Replayed: "true"}
+      body: {id: "{{first_log_id}}"}
+
+  - name: the same key for a different log is a conflict
+    request:
+      method: POST
+      path: /v1/activities/log
+      auth: "{{token}}"
+      headers: {Idempotency-Key: "bbt-{{run_id}}-1"}
+      json: {activity_id: "{{compost_id}}"}
+    expect: {status: 409, body: {error.code: idempotency_key_reused}}
+
+  - name: an unusable key is a 400
+    request:
+      method: POST
+      path: /v1/activities/log
+      auth: "{{token}}"
+      headers: {Idempotency-Key: "has a space"}
+      json: {activity_id: "{{bottle_id}}"}
+    expect: {status: 400, body: {error.code: invalid_idempotency_key}}
+
+  - name: second log of the day (the retry didn't use it up)
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}"}}
+    expect: {status: 201}
+
+  - name: a third log today is kindly refused
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}"}}
+    expect:
+      status: 429
+      headers: {Retry-After: {regex: "^[0-9]+$"}}
+      body: {error.code: daily_limit_reached}
+
+  - name: the user's history has exactly two logs of it
+    request: {method: GET, path: /v1/activities/my, auth: "{{token}}"}
+    expect: {status: 200, body: {total: 2}}
+
+  - name: compost once
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{compost_id}}"}}
+    expect: {status: 201}
+
+  - name: compost again within the hour waits
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{compost_id}}"}}
+    expect:
+      status: 429
+      headers: {Retry-After: {regex: "^[0-9]+$"}}
+      body: {error.code: cooldown_active}
+
+cleanup:
+  - name: deactivate the bottle activity
+    request: {method: PATCH, path: "/v1/activities/{{bottle_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: deactivate compost
+    request: {method: PATCH, path: "/v1/activities/{{compost_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}

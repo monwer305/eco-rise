@@ -111,3 +111,18 @@ class ActivityDailyPerson(Base):
     day = Column(Date, nullable=False)
     activity_id = Column(UUID(as_uuid=True), nullable=False)
     user_id = Column(UUID(as_uuid=True), nullable=False)
+
+
+class ActivityDailyCheer(Base):
+    """One person cheering everyone who did an activity on a day (once per day)."""
+
+    __tablename__ = "activity_daily_cheers"
+    __table_args__ = (
+        PrimaryKeyConstraint("day", "activity_id", "user_id", name="activity_daily_cheers_pkey"),
+        Index("ix_activity_daily_cheers_activity_day", "activity_id", "day"),
+    )
+
+    day = Column(Date, nullable=False)
+    activity_id = Column(UUID(as_uuid=True), nullable=False)
+    user_id = Column(UUID(as_uuid=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

@@ -28,7 +28,8 @@ A backend that loses nothing, before anyone depends on it.
       (`/v1/community/...`); later per place and group
 - [x] "Others like you": how many people did the same activity today, returned right after logging
       (`together` in the log response)
-- [ ] Cheers: one-tap reactions (no comments yet, so little to moderate)
+- [x] Cheers: one-tap reactions (no comments yet, so little to moderate). For now, a cheer goes to
+  everyone who did an activity today; cheering one person's log needs a feed (Phase 4)
 - [ ] Privacy settings: anonymous (counted only), visible to groups, public
 - [x] Light limits: daily cap and cooldown per activity; idempotency keys on submissions
 

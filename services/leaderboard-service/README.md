@@ -53,7 +53,9 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | GET | `/leaderboard/me` | Current user rank + stats | Bearer |
 | GET | `/community/impact` | Everyone together: `people`, `logs`, `impact` (`period` = today, week, month, all) | Public |
 | GET | `/community/activities` | Page of the same, per activity, most people first | Public |
-| GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller | Public (token optional) |
+| GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller and `cheered` = whether they cheered it today | Public (token optional) |
+| POST | `/community/activities/{id}/cheers` | Cheer everyone who did it today (once per person per day; again is a no-op); returns today's counters. `404 nothing_to_cheer` if nobody did it today | User |
+| DELETE | `/community/activities/{id}/cheers` | Take back today's cheer | User |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
 

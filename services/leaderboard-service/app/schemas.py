@@ -63,6 +63,7 @@ class TogetherOut(BaseModel):
     people: int = Field(description="Different people who logged something")
     logs: int
     impact: dict[str, float] = Field(description="Sum per metric: co2_kg, water_l, waste_kg, trees")
+    cheers: int = Field(default=0, description="Cheers given to the people who did it, over the period")
 
 
 class ActivityTogetherOut(TogetherOut):
@@ -70,4 +71,7 @@ class ActivityTogetherOut(TogetherOut):
     others: int | None = Field(
         default=None,
         description="People other than the caller (\"you and 213 others\"); only when logged in",
+    )
+    cheered: bool | None = Field(
+        default=None, description="Whether the caller cheered this activity today; only when logged in"
     )

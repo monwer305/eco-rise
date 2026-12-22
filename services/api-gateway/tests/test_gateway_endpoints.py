@@ -468,3 +468,20 @@ async def test_community_routes_are_public_and_forward_params_and_token(client):
     assert (await client.get(f"/v1/community/activities/{activity_id}", headers=BEARER)).status_code == 200
     assert one.calls.last.request.headers["authorization"] == BEARER["Authorization"]
     assert (await client.get("/v1/community/activities/not-a-uuid")).status_code == 422
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_cheers_are_forwarded_with_the_token_and_need_one(client):
+    activity_id = str(uuid.uuid4())
+    url = f"{LEADERBOARD}/community/activities/{activity_id}/cheers"
+    post = respx.post(url).mock(return_value=Response(200, json={"cheers": 1, "cheered": True}))
+    delete = respx.delete(url).mock(return_value=Response(200, json={"cheers": 0, "cheered": False}))
+
+    assert (await client.post(f"/v1/community/activities/{activity_id}/cheers", headers=BEARER)).json()["cheers"] == 1
+    assert post.calls.last.request.headers["authorization"] == BEARER["Authorization"]
+    assert (await client.delete(f"/v1/community/activities/{activity_id}/cheers", headers=BEARER)).status_code == 200
+    assert delete.called
+
+    assert (await client.post(f"/v1/community/activities/{activity_id}/cheers")).status_code == 401
+    assert post.call_count == 1  # rejected without calling downstream

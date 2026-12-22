@@ -9,14 +9,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.pagination import Page, PageParams
 
-from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload
+from eco_common.errors import api_error
+
+from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload, get_token_payload
 from app.db import get_session
 from app.schemas import ActivityTogetherOut, TogetherOut
 from app.services.community import (
+    NothingToCheer,
     Period,
+    cheer,
     together,
     together_by_activity,
     together_for_activity,
+    uncheer,
 )
 
 router = APIRouter(tags=["community"])
@@ -33,8 +38,9 @@ def _as_out(item, model):
         people=item.people,
         logs=item.logs,
         impact=item.impact,
+        cheers=item.cheers,
         **(
-            {"activity_id": item.activity_id, "others": item.others}
+            {"activity_id": item.activity_id, "others": item.others, "cheered": item.cheered}
             if model is ActivityTogetherOut
             else {}
         ),
@@ -68,13 +74,47 @@ async def community_activity(
     session: AsyncSession = Depends(get_session),
 ) -> ActivityTogetherOut:
     """One activity. With a token, `others` counts everyone but the caller: "you and 213 others"."""
-    viewer = None
-    if payload is not None:
-        try:
-            viewer = uuid.UUID(str(payload.get("sub")))
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR
-            ) from exc
+    viewer = _user_id(payload) if payload is not None else None
     item = await together_for_activity(session, activity_id, period, viewer)
     return _as_out(item, ActivityTogetherOut)
+
+
+def _user_id(payload: dict) -> uuid.UUID:
+    try:
+        return uuid.UUID(str(payload.get("sub")))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR) from exc
+
+
+@router.post("/activities/{activity_id}/cheers", response_model=ActivityTogetherOut)
+async def cheer_activity(
+    activity_id: uuid.UUID,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> ActivityTogetherOut:
+    """Cheer everyone who did this activity today. Once per person per day; again is a no-op.
+
+    Returns today's counters for the activity, with `cheered: true`.
+    """
+    viewer = _user_id(payload)
+    try:
+        await cheer(session, activity_id, viewer)
+    except NothingToCheer as exc:
+        raise api_error(
+            404, "nothing_to_cheer", "Nobody has logged this activity today yet, so there's no one to cheer"
+        ) from exc
+    await session.commit()
+    return _as_out(await together_for_activity(session, activity_id, Period.TODAY, viewer), ActivityTogetherOut)
+
+
+@router.delete("/activities/{activity_id}/cheers", response_model=ActivityTogetherOut)
+async def uncheer_activity(
+    activity_id: uuid.UUID,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> ActivityTogetherOut:
+    """Take back today's cheer (for a mis-tap). A no-op if there wasn't one."""
+    viewer = _user_id(payload)
+    await uncheer(session, activity_id, viewer)
+    await session.commit()
+    return _as_out(await together_for_activity(session, activity_id, Period.TODAY, viewer), ActivityTogetherOut)

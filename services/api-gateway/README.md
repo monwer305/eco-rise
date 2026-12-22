@@ -34,6 +34,7 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | `/leaderboard/me` | GET | leaderboard | user |
 | `/community/impact`, `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard | public |
 | `/community/activities/{id}` (`period`) | GET | leaderboard | public; a token makes `others` leave the caller out |
+| `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/me/summary` | GET | all three | user |

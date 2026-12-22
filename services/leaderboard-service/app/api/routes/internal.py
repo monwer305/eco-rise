@@ -79,8 +79,9 @@ async def delete_user(
 ) -> Response:
     """Delete a deleted account's data here (ADR 0007; called by auth-service's outbox).
 
-    Score, score events and cheers are deleted; in the shared counters the person is replaced
-    by a random stand-in, so "N people did this" stays true; totals are untouched. Idempotent.
+    Score and cheers are deleted; in score events, the shared counters and snapshots the person
+    is replaced by a random stand-in, so "N people did this" stays true and event ids still
+    dedupe; totals are untouched; later events for the id are ignored (tombstone). Idempotent.
     """
     deleted = await delete_user_data(session, user_id)
     # After the response (and after get_session commits): the boards must not show them again.
@@ -89,9 +90,10 @@ async def delete_user(
         "Deleted a deleted account's data",
         extra={
             "user_id": str(user_id),
-            "score_events": deleted.score_events,
             "cheers": deleted.cheers,
-            "days_pseudonymised": deleted.days_pseudonymised,
+            "score_events_unlinked": deleted.score_events_unlinked,
+            "days_unlinked": deleted.days_unlinked,
+            "snapshots_unlinked": deleted.snapshots_unlinked,
         },
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

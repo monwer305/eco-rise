@@ -22,7 +22,7 @@ setup:
       method: POST
       path: /v1/activities/
       auth: "{{admin_token}}"
-      json: {title: "BBT {{run_id}} Refill a bottle", category: OTHER, points: 15, impact: {waste_kg: 0.05}}
+      json: {title: "BBT {{run_id}} Account suite: refill a bottle", category: OTHER, points: 15, impact: {waste_kg: 0.05}}
     expect: {status: 201}
     capture: {activity_id: body.id}
   - name: register
@@ -71,7 +71,7 @@ tests:
         profile.audit_events: {type: list}
         profile.password_hash: {absent: true}
         activities.submissions:
-          any_item: {id: "{{submission_id}}", activity_id: "{{activity_id}}", notes: "BBT {{run_id}} note", earned_points: 15, activity_title: "BBT {{run_id}} Refill a bottle", created_at: {type: datetime}}
+          any_item: {id: "{{submission_id}}", activity_id: "{{activity_id}}", notes: "BBT {{run_id}} note", earned_points: 15, activity_title: "BBT {{run_id}} Account suite: refill a bottle", created_at: {type: datetime}}
         activities.stats: {total_points: 15, total_logs: 1, impact: {waste_kg: 0.05}}
         community.user_id: "{{user_id}}"
         community.score.total_points: 15
@@ -122,6 +122,11 @@ tests:
     request: {method: GET, path: /v1/leaderboard/me, auth: "{{user_token}}"}
     retry: {timeout: 60, interval: 1}
     expect: {status: 200, body: {total_points: 0, rank_global: null}}
+
+  - name: their still-valid access token can't cheer any more (tombstone)
+    request: {method: POST, path: "/v1/community/activities/{{activity_id}}/cheers", auth: "{{user_token}}"}
+    retry: {timeout: 30, interval: 1}
+    expect: {status: 401}
 
   - name: they're off the leaderboard
     request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}

@@ -165,6 +165,7 @@ def test_retry_delay_doubles_up_to_the_maximum(monkeypatch):
     monkeypatch.setattr(settings, "OUTBOX_POLL_SECONDS", 5.0)
     monkeypatch.setattr(settings, "OUTBOX_RETRY_MAX_SECONDS", 30.0)
     assert [award_outbox._retry_delay(n) for n in range(1, 6)] == [5, 10, 20, 30, 30]
+    assert award_outbox._retry_delay(5000) == 30  # never overflows, however long it has failed
 
 
 @pytest.mark.asyncio

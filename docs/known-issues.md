@@ -36,15 +36,24 @@ Reset tokens are stateless JWTs valid for 30 minutes; nothing records that one w
 same link works again until it expires. Fix with a `jti` stored on use (or a password-version
 claim checked at reset).
 
-### 10. A deleted account can briefly leave traces in leaderboard-service
-Account deletion (ADR 0007) asks activity-service first, then leaderboard-service. Two narrow
-windows remain: an award already published to RabbitMQ but not yet consumed when the
-leaderboard deletes the person (or a dead-lettered one replayed later) recreates a points-only
-`user_scores` / `score_events` row under the old id; and since leaderboard-service checks tokens
-locally, a cheer sent with the deleted person's still-valid access token (at most
-`ACCESS_TOKEN_EXPIRES_MIN`) is stored. Neither names anyone. Clean-up: call
-`DELETE /internal/users/{id}` on leaderboard-service again. A fix would be a tombstone of deleted
-ids there, or delaying the leaderboard step past the token lifetime.
+### 10. No guard against deleting or demoting the last super admin
+A `super_admin` can delete their own account (`DELETE /users/me`) or lose the role
+(`PATCH /admin/users/{id}/roles`) even if they're the only one; nothing checks. Recovery is the
+bootstrap (`app/bootstrap.py` seeds `SUPER_ADMIN_EMAIL` again). Pre-existing for role changes;
+account deletion adds one more way.
+
+### 11. A log can slip in just as an account is deleted
+`POST /activities/log` verifies the token with auth-service, then takes the per-user log lock;
+the internal delete takes the same lock. A log whose token check passed just before auth-service
+deleted the account, but which reaches the lock after activity-service's internal delete, is
+saved and stays in activity-service (a millisecond window). Its award reaches the leaderboard,
+which ignores it (tombstone, ADR 0007), so it shows up nowhere, but the row remains. A fix: a
+tombstone in activity-service too, checked under the lock.
+
+### 12. Audit `user_agent` is the gateway's, not the caller's
+The gateway doesn't forward `User-Agent`, so auth-service records the gateway's httpx client
+(`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
+header (it isn't personal beyond what the audit log already keeps) or drop the column.
 
 ## Tech debt
 

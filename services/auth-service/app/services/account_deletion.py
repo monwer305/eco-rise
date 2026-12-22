@@ -8,8 +8,9 @@ activity-service, then leaderboard-service, to delete the person's data
 (``DELETE /internal/users/{id}``, with ``X-Internal-Secret``). Activity goes first so that no
 award still waiting in its outbox can reach the leaderboard after the leaderboard has deleted
 the person. Both endpoints are idempotent, so asking twice is harmless. A row is deleted once
-both have answered 2xx; a failure is retried with a growing delay (rows are claimed with
-SKIP LOCKED, so several replicas can run the worker).
+both have answered 2xx; a failure is retried with a growing delay. Rows are claimed one at a
+time with SKIP LOCKED and committed one at a time, so several replicas can run the worker, a
+row is locked only while its own calls run, and one row's failure never undoes another's progress.
 """
 
 from __future__ import annotations
@@ -47,7 +48,13 @@ ATTEMPTS = Counter(
     ["service", "result"],  # service: activity, leaderboard; result: done, failed
 )
 
+# The longest growth of the retry delay: 2**30 polls is far past any cap, and never overflows.
+MAX_BACKOFF_EXPONENT = 30
+# How long shutdown waits for a pass that is already running (it can't be interrupted).
+STOP_TIMEOUT_SECONDS = 15.0
+
 _worker_task: asyncio.Task[None] | None = None
+_current_pass: asyncio.Future[int] | None = None
 
 
 def _http_client() -> httpx.Client:
@@ -85,8 +92,9 @@ def delete_account(db: Session, user: User) -> None:
 
 def _retry_delay(attempts: int) -> float:
     settings = ConfigMapper.get()
+    exponent = min(max(attempts - 1, 0), MAX_BACKOFF_EXPONENT)
     return min(
-        settings.ACCOUNT_DELETION_POLL_SECONDS * 2 ** (attempts - 1),
+        settings.ACCOUNT_DELETION_POLL_SECONDS * 2**exponent,
         settings.ACCOUNT_DELETION_RETRY_MAX_SECONDS,
     )
 
@@ -124,48 +132,72 @@ def _work_on(client: httpx.Client, deletion: AccountDeletion) -> bool:
     return True
 
 
+def _claim(db: Session, now, user_id: UUID | None, skip: set[UUID]) -> AccountDeletion | None:
+    query = (
+        select(AccountDeletion)
+        .where(AccountDeletion.next_attempt_at <= now)
+        .order_by(AccountDeletion.next_attempt_at)
+        .limit(1)
+        # Another replica's worker skips the row this one is working on, instead of waiting.
+        .with_for_update(skip_locked=True)
+    )
+    if user_id is not None:
+        query = query.where(AccountDeletion.user_id == user_id)
+    if skip:
+        query = query.where(AccountDeletion.user_id.not_in(skip))
+    return db.scalars(query).first()
+
+
+def _record_failure(deletion: AccountDeletion, exc: Exception, now) -> None:
+    deletion.attempts += 1
+    delay = _retry_delay(deletion.attempts)
+    deletion.next_attempt_at = now + timedelta(seconds=delay)
+    deletion.last_error = f"{type(exc).__name__}: {exc}"[:500]
+    log.warning(
+        "Account data not deleted everywhere yet, will retry",
+        extra={
+            "user_id": str(deletion.user_id),
+            "attempts": deletion.attempts,
+            "retry_in_seconds": delay,
+            "error": deletion.last_error,
+        },
+    )
+
+
 def process_due_deletions(
     db: Session, client: httpx.Client, *, user_id: UUID | None = None, limit: int | None = None
 ) -> int:
     """Work off the deletions that are due (or just one, by user id). Returns how many finished.
 
-    The caller commits: finished rows are deleted; the others keep the steps that succeeded and
-    get their next attempt time.
+    Commits after each row: a finished row is deleted; any other keeps the steps that succeeded
+    and gets its next attempt time. Nothing that goes wrong with one row stops the others.
     """
     settings = ConfigMapper.get()
     now = utcnow()
-    query = (
-        select(AccountDeletion)
-        .where(AccountDeletion.next_attempt_at <= now)
-        .order_by(AccountDeletion.next_attempt_at)
-        .limit(limit or settings.ACCOUNT_DELETION_BATCH_SIZE)
-        .with_for_update(skip_locked=True)
-    )
-    if user_id is not None:
-        query = query.where(AccountDeletion.user_id == user_id)
-
     finished = 0
-    for deletion in db.scalars(query).all():
+    seen: set[UUID] = set()
+    for _ in range(limit or settings.ACCOUNT_DELETION_BATCH_SIZE):
+        deletion = _claim(db, now, user_id, seen)
+        if deletion is None:
+            break
+        seen.add(deletion.user_id)
         try:
-            _work_on(client, deletion)
+            try:
+                _work_on(client, deletion)
+            except Exception as exc:  # pylint: disable=broad-except
+                _record_failure(deletion, exc, now)
+            else:
+                db.delete(deletion)
+                finished += 1
+                log.info("Account data deleted everywhere", extra={"user_id": str(deletion.user_id)})
+            db.commit()
         except Exception as exc:  # pylint: disable=broad-except
-            deletion.attempts += 1
-            delay = _retry_delay(deletion.attempts)
-            deletion.next_attempt_at = now + timedelta(seconds=delay)
-            deletion.last_error = f"{type(exc).__name__}: {exc}"[:500]
-            log.warning(
-                "Account data not deleted everywhere yet, will retry",
-                extra={
-                    "user_id": str(deletion.user_id),
-                    "attempts": deletion.attempts,
-                    "retry_in_seconds": delay,
-                    "error": deletion.last_error,
-                },
+            # The database itself failed for this row: undo just this row, go on with the next.
+            db.rollback()
+            log.error(
+                "Account deletion outbox row could not be saved",
+                extra={"user_id": str(deletion.user_id), "error": str(exc)},
             )
-        else:
-            db.delete(deletion)
-            finished += 1
-            log.info("Account data deleted everywhere", extra={"user_id": str(deletion.user_id)})
     return finished
 
 
@@ -197,10 +229,13 @@ def run_once() -> int:
 
 
 async def _run_worker() -> None:
+    global _current_pass
     settings = ConfigMapper.get()
     while True:
         try:
-            finished = await asyncio.to_thread(run_once)
+            # Shielded: cancelling the worker must not abandon a pass mid-way (see stop_deletion_worker).
+            _current_pass = asyncio.ensure_future(asyncio.to_thread(run_once))
+            finished = await asyncio.shield(_current_pass)
             if finished:
                 log.info("Finished account deletions from the outbox", extra={"count": finished})
         except asyncio.CancelledError:
@@ -219,7 +254,10 @@ def start_deletion_worker() -> None:
 
 
 async def stop_deletion_worker() -> None:
-    global _worker_task
+    """Stop the loop, then give a pass already running (in its thread) up to
+    STOP_TIMEOUT_SECONDS to finish before the lifespan disposes the database pools. A pass cut
+    short loses nothing: rows are committed one by one, and the calls are idempotent."""
+    global _worker_task, _current_pass
     if _worker_task is not None:
         _worker_task.cancel()
         try:
@@ -227,3 +265,6 @@ async def stop_deletion_worker() -> None:
         except asyncio.CancelledError:
             pass
         _worker_task = None
+    if _current_pass is not None and not _current_pass.done():
+        await asyncio.wait({_current_pass}, timeout=STOP_TIMEOUT_SECONDS)
+    _current_pass = None

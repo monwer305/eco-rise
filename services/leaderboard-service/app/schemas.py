@@ -119,6 +119,18 @@ class CheerExport(BaseModel):
     created_at: datetime
 
 
+class SnapshotEntryExport(BaseModel):
+    """The person's place in a stored leaderboard snapshot (admin recalculate)."""
+
+    snapshot_type: str
+    period_start: date | None = None
+    period_end: date | None = None
+    created_at: datetime
+    rank: int | None = None
+    total_points: int | None = None
+    monthly_points: int | None = None
+
+
 class CommunityExport(BaseModel):
     """Everything this service keeps about one person (data export, GDPR)."""
 
@@ -127,3 +139,4 @@ class CommunityExport(BaseModel):
     score_events: list[ScoreEventExport]
     counted_in: list[CountedInExport]
     cheers: list[CheerExport]
+    leaderboard_snapshots: list[SnapshotEntryExport] = Field(default_factory=list)

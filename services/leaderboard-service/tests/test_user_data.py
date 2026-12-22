@@ -3,14 +3,25 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import datetime as dt
 import uuid
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.api.routes.admin import require_super_admin
 from app.core.security import get_optional_token_payload, get_token_payload
-from app.models import ActivityDailyCheer, ActivityDailyPerson, ActivityDailyTotal, ScoreEvent, UserScore
+from app.models import (
+    ActivityDailyCheer,
+    ActivityDailyPerson,
+    ActivityDailyTotal,
+    DeletedUser,
+    LeaderboardSnapshot,
+    ScoreEvent,
+    UserScore,
+)
+from app.workers import rabbitmq
 from tests.test_community import _event
 from tests.test_leaderboard_endpoints import INTERNAL_SECRET
 
@@ -134,6 +145,10 @@ def test_deletion_removes_the_person_but_keeps_the_shared_numbers(
     stand_ins = {p.user_id for p in people} - {other}
     assert len(stand_ins) == 1 and me not in stand_ins
     assert len([p for p in people if p.user_id in stand_ins]) == 3
+    # Their score events stay (so their ids still dedupe a redelivery), under the same stand-in.
+    assert {e.user_id for e in _rows(session_factory, ScoreEvent)} == stand_ins | {other}
+    assert len(_rows(session_factory, ScoreEvent)) == 4
+    assert [d.user_id for d in _rows(session_factory, DeletedUser)] == [me]
 
     # "N people did this" and the totals are unchanged; their cheer is gone.
     assert {p: _people(client, BIKE, p) for p in ("today", "week", "month", "all")} == people_before
@@ -188,3 +203,106 @@ def test_deletion_needs_the_internal_secret(client: TestClient, session_factory,
     assert _delete(client, me, secret="").status_code == 401
     assert len(_rows(session_factory, ScoreEvent, user_id=me)) == 3
 
+
+
+def _totals(session_factory) -> list:
+    return sorted((t.day, t.activity_id, t.logs, t.co2_kg, t.trees) for t in _rows(session_factory, ActivityDailyTotal))
+
+
+def test_a_new_event_for_a_deleted_person_is_ignored(client: TestClient, session_factory) -> None:
+    me, _ = _setup(client)
+    _delete(client, me)
+    totals = _totals(session_factory)
+    people = len(_rows(session_factory, ActivityDailyPerson))
+
+    late = _event(client, me, BIKE, points=50, impact={"co2_kg": 9.0}, expected_status=200)
+    assert late["applied"] is False and late["new_total_points"] == 0
+
+    assert _totals(session_factory) == totals
+    assert len(_rows(session_factory, ActivityDailyPerson)) == people
+    assert _rows(session_factory, ActivityDailyPerson, user_id=me) == []
+    assert _rows(session_factory, ScoreEvent, user_id=me) == []
+    assert _rows(session_factory, UserScore, user_id=me) == []
+
+
+def test_replaying_an_applied_event_after_deletion_changes_nothing(client: TestClient, session_factory) -> None:
+    me, event_id = uuid.uuid4(), uuid.uuid4()
+    _event(client, me, BIKE, points=10, impact={"co2_kg": 2.0}, event_id=event_id)
+    _delete(client, me)
+    totals = _totals(session_factory)
+
+    replay = _event(client, me, BIKE, points=10, impact={"co2_kg": 2.0}, event_id=event_id, expected_status=200)
+    assert replay["applied"] is False
+    assert _totals(session_factory) == totals
+    assert _rows(session_factory, ActivityDailyPerson, user_id=me) == []
+    assert _rows(session_factory, UserScore, user_id=me) == []
+    assert len(_rows(session_factory, ScoreEvent)) == 1
+
+
+def test_the_consumer_acks_and_drops_events_for_a_deleted_person(client: TestClient, session_factory) -> None:
+    me = uuid.uuid4()
+    _delete(client, me)
+
+    class Message:
+        body = json.dumps({"event_id": str(uuid.uuid4()), "user_id": str(me), "points": 5,
+                           "activity_id": str(BIKE)}).encode()
+        message_id = None
+        redelivered = False
+
+        def __init__(self) -> None:
+            self.outcome: str | None = None
+
+        async def ack(self) -> None:
+            self.outcome = "ack"
+
+        async def nack(self, requeue: bool) -> None:
+            self.outcome = f"nack:{requeue}"
+
+        async def reject(self, requeue: bool) -> None:
+            self.outcome = f"reject:{requeue}"
+
+    message = Message()
+    asyncio.run(rabbitmq._handle_message(message))
+    assert message.outcome == "ack"
+    assert _rows(session_factory, ScoreEvent) == [] and _rows(session_factory, ActivityDailyTotal) == []
+
+
+def test_a_deleted_person_cant_cheer(client: TestClient, session_factory) -> None:
+    me, other = uuid.uuid4(), uuid.uuid4()
+    _event(client, other, BIKE)
+    _delete(client, me)
+    _login(client, me)  # their access token still verifies here until it expires
+    for method in ("POST", "DELETE"):
+        refused = client.request(method, f"/community/activities/{BIKE}/cheers")
+        assert refused.status_code == 401 and refused.json()["error"]["code"] == "unauthorized"
+    assert _rows(session_factory, ActivityDailyCheer) == []
+    # And their export finds nothing.
+    body = client.get("/leaderboard/me/export").json()
+    assert body["score"] is None
+    assert (body["score_events"], body["counted_in"], body["cheers"], body["leaderboard_snapshots"]) == ([], [], [], [])
+
+
+def test_snapshots_are_exported_then_unlinked(client: TestClient, session_factory) -> None:
+    me, other = uuid.uuid4(), uuid.uuid4()
+    _event(client, me, BIKE, points=30)
+    _event(client, other, BIKE, points=10)
+    client.app.dependency_overrides[require_super_admin] = lambda: {"sub": str(uuid.uuid4())}
+    assert client.post("/admin/leaderboard/recalculate").status_code == 200
+    client.app.dependency_overrides.pop(require_super_admin, None)
+
+    _login(client, me)
+    exported = client.get("/leaderboard/me/export").json()["leaderboard_snapshots"]
+    assert sorted(e["snapshot_type"] for e in exported) == ["global", "monthly"]
+    assert all((e["rank"], e["total_points"]) == (1, 30) for e in exported)
+    _login(client, None)
+
+    assert _delete(client, me).status_code == 204
+    snapshots = _rows(session_factory, LeaderboardSnapshot)
+    assert len(snapshots) == 2
+    stand_in = _rows(session_factory, ActivityDailyPerson)
+    stand_in_ids = {str(p.user_id) for p in stand_in} - {str(other)}
+    for snapshot in snapshots:
+        ids = [entry["user_id"] for entry in snapshot.data]
+        assert str(me) not in ids and str(other) in ids
+        assert set(ids) - {str(other)} == stand_in_ids  # the same stand-in as everywhere else
+        assert [entry["total_points"] for entry in snapshot.data] == [30, 10]  # order and points kept

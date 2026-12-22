@@ -86,9 +86,14 @@ async def _send(award: AwardOutbox) -> None:
         )
 
 
+# The longest growth of the retry delay: 2**30 polls is far past any cap, and never overflows.
+MAX_BACKOFF_EXPONENT = 30
+
+
 def _retry_delay(attempts: int) -> float:
     settings = ConfigMapper.get()
-    return min(settings.OUTBOX_POLL_SECONDS * 2 ** (attempts - 1), settings.OUTBOX_RETRY_MAX_SECONDS)
+    exponent = min(max(attempts - 1, 0), MAX_BACKOFF_EXPONENT)
+    return min(settings.OUTBOX_POLL_SECONDS * 2**exponent, settings.OUTBOX_RETRY_MAX_SECONDS)
 
 
 async def deliver_pending(

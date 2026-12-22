@@ -14,6 +14,7 @@ from eco_common.errors import api_error
 from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload, get_token_payload
 from app.db import get_session
 from app.schemas import ActivityTogetherOut, TogetherOut
+from app.services.user_data import is_deleted, lock_user
 from app.services.community import (
     NothingToCheer,
     Period,
@@ -86,6 +87,16 @@ def _user_id(payload: dict) -> uuid.UUID:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR) from exc
 
 
+async def _living_viewer(session: AsyncSession, payload: dict) -> uuid.UUID:
+    """The caller, unless their account was deleted (ADR 0007): their access token stays valid
+    here until it expires, but a deleted person can't add cheers. Generic 401, like a bad token."""
+    viewer = _user_id(payload)
+    await lock_user(session, viewer)  # a deletion running now finishes first, or waits for us
+    if await is_deleted(session, viewer):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
+    return viewer
+
+
 @router.post("/activities/{activity_id}/cheers", response_model=ActivityTogetherOut)
 async def cheer_activity(
     activity_id: uuid.UUID,
@@ -96,7 +107,7 @@ async def cheer_activity(
 
     Returns today's counters for the activity, with `cheered: true`.
     """
-    viewer = _user_id(payload)
+    viewer = await _living_viewer(session, payload)
     try:
         await cheer(session, activity_id, viewer)
     except NothingToCheer as exc:
@@ -114,7 +125,7 @@ async def uncheer_activity(
     session: AsyncSession = Depends(get_session),
 ) -> ActivityTogetherOut:
     """Take back today's cheer (for a mis-tap). A no-op if there wasn't one."""
-    viewer = _user_id(payload)
+    viewer = await _living_viewer(session, payload)
     await uncheer(session, activity_id, viewer)
     await session.commit()
     return _as_out(await together_for_activity(session, activity_id, Period.TODAY, viewer), ActivityTogetherOut)

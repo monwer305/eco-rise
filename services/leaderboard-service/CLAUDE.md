@@ -23,8 +23,11 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   against `INTERNAL_SECRET`.
 - Account deletion and export (ADR 0007, `app/services/user_data.py`): every table holding a
   person's id must be covered by `GET /leaderboard/me/export` and `DELETE /internal/users/{id}`.
-  `activity_daily_people` rows are pseudonymised (one random stand-in id per deleted account),
-  never deleted, so "N people did this" doesn't change; totals are never touched; cheers are deleted.
+  `score_events`, `activity_daily_people` and snapshot entries are unlinked (one random stand-in
+  id per deleted account), never deleted, so "N people did this" doesn't change and event ids
+  still dedupe; totals are never touched; scores and cheers are deleted. The tombstone
+  (`deleted_users`) must keep being checked, under `lock_user()`, by every write for a person
+  (`record_score_event`, cheers): a deleted person must never come back.
 - Score updates must be safe to replay and safe under concurrency. Every update goes through
   `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)
   and upserts `user_scores` in one statement. Never read-modify-write totals in Python.

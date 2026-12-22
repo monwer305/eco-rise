@@ -1,7 +1,6 @@
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from eco_common.pagination import Page, PageParams
@@ -97,17 +96,15 @@ def export_me(
 ) -> ProfileExport:
     """Everything this service keeps about the caller (data export, GDPR).
 
-    The profile plus the person's own audit events. Never the password hash or refresh tokens.
+    The profile plus the audit events recorded with the person's id. Never the password hash or
+    refresh tokens.
     """
 
     events = (
         db.query(AuditEvent)
-        .filter(
-            or_(
-                AuditEvent.principal_id == current_user.id,
-                AuditEvent.principal_email == current_user.email,
-            )
-        )
+        # By id only: events recorded for the email address alone (failed logins or resets before
+        # this account existed, or for an earlier account with it) are other people's IPs.
+        .filter(AuditEvent.principal_id == current_user.id)
         .order_by(AuditEvent.created_at, AuditEvent.id)
         .all()
     )

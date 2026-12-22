@@ -25,16 +25,29 @@ there would keep a link to them.
   In one transaction auth-service deletes the user row (refresh tokens cascade), clears
   `principal_id`, `principal_email`, `ip_address` and `user_agent` on their audit events (kept,
   so security history stays countable), and adds a row to the `account_deletions` outbox. 202.
+  (The export lists only audit events recorded with the person's id: events recorded for the
+  email address alone may come from before the account existed, i.e. someone else's IP.)
 - A worker in auth-service's lifespan (and a background task right after the request) calls
   activity-service, then leaderboard-service, `DELETE /internal/users/{id}`
   (`X-Internal-Secret`), remembering each step that succeeded, retrying failures with a
-  growing delay, and deleting the row when both are done. Same pattern as the award outbox.
+  growing delay (capped, so it can't overflow), and deleting the row when both are done. Same
+  pattern as the award outbox; rows are claimed and committed one at a time, so a row is
+  locked only during its own calls and one row's failure can't undo another's progress.
   - Activity goes first: it deletes the person's `user_activities` and any award still in
     `award_outbox`, so no award of theirs can reach the leaderboard after the leaderboard has
     deleted them.
-  - leaderboard-service deletes `user_scores`, `score_events` and `activity_daily_cheers` rows,
-    replaces their id in `activity_daily_people` with one new random UUID per deleted account
-    (stored nowhere else), leaves `activity_daily_totals` alone and clears the board cache.
+  - leaderboard-service deletes their `user_scores` and `activity_daily_cheers` rows, replaces
+    their id in `score_events`, `activity_daily_people` and the entries of
+    `leaderboard_snapshots` with one new random UUID per deleted account (stored nowhere else),
+    leaves `activity_daily_totals` alone and clears the board cache. `score_events` rows are
+    kept (unlinked) so their event ids still turn a redelivered award into a no-op.
+  - leaderboard-service also writes a tombstone, `deleted_users (user_id, deleted_at)`. Every
+    later score event for that id is ignored like a duplicate (HTTP 200 `applied: false`; the
+    consumer acks and drops it): no score, no counters. Cheering (`POST`/`DELETE`) with a
+    deleted id is the generic 401. Writes for one person (score events, cheers, deletion) take a
+    per-person advisory lock, so an award applied concurrently with the deletion either finishes
+    first (and is unlinked) or sees the tombstone. The tombstone holds only the bare id, which no
+    longer refers to an account anywhere.
   - Both are idempotent (204 also when there's nothing to delete).
 - `ecorise_account_deletions_pending` / `_oldest_age_seconds` and the alert
   `AccountDeletionsStuck` (oldest over 1 h for 10 minutes) watch the outbox.
@@ -43,20 +56,24 @@ there would keep a link to them.
 - The account is gone at once: login, refresh, `/users/me`, and activity-service (which checks
   every token with auth-service) stop working immediately. leaderboard-service verifies tokens
   locally, so an access token still works there until it expires (at most
-  `ACCESS_TOKEN_EXPIRES_MIN`, 15 min); it then finds no score, but a cheer sent in that window
-  would be stored under the old id. Accepted: short, and it names nobody.
+  `ACCESS_TOKEN_EXPIRES_MIN`, 15 min), but only for reads, which find nothing: its cheers are
+  refused and its score events ignored.
 - Counters stay true: the person still counts in "N people did this" on the days they did, and
   in every total, but nothing links those rows to them any more. Their cheers disappear from
-  cheer counts.
-- Small window with RabbitMQ: an award published just before activity-service deleted the
-  submission may still be in the queue when the leaderboard deletes the person, and would then
-  recreate a score row under the old id (and, since its event id is gone too, a replayed
-  dead-letter would as well). The row would hold only points; calling leaderboard's internal
-  delete again for that id removes it (`docs/known-issues.md` #10). Worth fixing if it is ever seen (a tombstone, or a delay
-  before the leaderboard step).
+  cheer counts. A late, redelivered or replayed award for them changes nothing.
 - Every new table holding personal data must be covered by its service's export and
   `DELETE /internal/users/{id}` (noted in the services' `CLAUDE.md`).
 - auth-service now needs `ACTIVITY_SERVICE_URL` and `LEADERBOARD_SERVICE_URL`, and the same
   `INTERNAL_SECRET` as the others; without them deletions wait in the outbox and the alert fires.
-- Admin-authored provenance (`created_by` / `updated_by` on activities and users) is not
-  personal data of the deleted person unless they were an admin; it is left as a bare id.
+
+What is left behind, and why:
+- `created_by` / `updated_by` on activities and users: admin provenance, a bare id; personal data
+  of the deleted person only if they were an admin.
+- `activity_logs.actor_id`: the reviewer of a submission; the table is unused (known issue #2).
+- auth-service's rate-limit keys in Redis: hashed identifiers, expire with their window.
+- leaderboard-service's in-process name cache (`profiles.py`): expires within
+  `PROFILE_CACHE_SECONDS` (30 s); auth-service stops returning the person at once.
+- Old access tokens: valid until they expire (above); after the tombstone they can only read.
+- The leaderboard tombstone (`deleted_users`): the bare id, needed to refuse late events.
+- A log saved by activity-service in the moment between the deletion's token check and its
+  internal delete (`docs/known-issues.md` #11).

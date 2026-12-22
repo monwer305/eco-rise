@@ -128,3 +128,12 @@ class ActivityDailyCheer(Base):
     activity_id = Column(UUID(as_uuid=True), nullable=False)
     user_id = Column(UUID(as_uuid=True), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class DeletedUser(Base):
+    """A deleted account (ADR 0007): its score events are ignored and it can't cheer."""
+
+    __tablename__ = "deleted_users"
+
+    user_id = Column(UUID(as_uuid=True), primary_key=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

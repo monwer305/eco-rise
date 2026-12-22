@@ -138,7 +138,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
    "audit_events": [{"event_type": "auth.login.failure", "success": false, "ip_address": "203.0.113.7",
                      "user_agent": "...", "details": {"reason": "invalid_credentials"}, "created_at": "..."}]}
   ```
-- `audit_events`: events recorded with the person's id or email, oldest first. The gateway's
+- `audit_events`: events recorded with the person's id, oldest first (not those recorded for
+  the email address alone: they may predate the account and hold someone else's IP). The gateway's
   `GET /v1/me/export` combines this with the other services' exports.
 
 ### `GET /internal/users/profiles?ids=<uuid>&ids=<uuid>` (internal)

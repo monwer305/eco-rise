@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from uuid import UUID
 
 import httpx
 from fastapi.testclient import TestClient
@@ -41,6 +42,25 @@ def test_wrong_password_is_the_generic_401_and_deletes_nothing(client: TestClien
     assert db_session.get(User, uuid.UUID(user_id)) is not None
     assert db_session.query(AccountDeletion).count() == 0
     assert client.get("/users/me", headers=auth).status_code == 200
+
+
+def test_deletion_is_rate_limited(client: TestClient, db_session, monkeypatch):
+    # The limiter needs Redis, which tests don't have: check the wiring instead.
+    calls: list[tuple[str, str]] = []
+
+    def limiter(bucket, identifier, limit, window_seconds):  # noqa: ARG001
+        calls.append((bucket, identifier))
+        return 120 if len(calls) > 2 else None
+
+    monkeypatch.setattr("app.users.routes.check_rate_limit", limiter)
+    user_id, _, auth, _ = _user(client)
+    statuses = [_delete(client, auth, "Wrong-password!1").status_code for _ in range(3)]
+    assert statuses == [401, 401, 429]
+    refused = _delete(client, auth)  # even with the right password, until the window passes
+    assert refused.status_code == 429 and refused.headers["Retry-After"] == "120"
+    assert refused.json()["error"]["code"] == "rate_limited"
+    assert calls[0] == ("delete_account", user_id)  # per account
+    assert db_session.get(User, uuid.UUID(user_id)) is not None
 
 
 def test_deletion_needs_a_login_and_a_password(client: TestClient):
@@ -187,6 +207,47 @@ def test_retry_delay_is_capped(test_settings):
     assert account_deletion._retry_delay(1) == 10
     assert account_deletion._retry_delay(2) == 20
     assert account_deletion._retry_delay(30) == test_settings.ACCOUNT_DELETION_RETRY_MAX_SECONDS
+    # Never overflows, however long a service has been refusing.
+    assert account_deletion._retry_delay(5000) == test_settings.ACCOUNT_DELETION_RETRY_MAX_SECONDS
+
+
+def test_one_rows_failure_never_undoes_or_blocks_another(db_session, downstream_services, monkeypatch):
+    first = _queue(db_session, next_attempt_at=utcnow() - timedelta(minutes=2))
+    second = _queue(db_session, next_attempt_at=utcnow() - timedelta(minutes=1))
+    third = _queue(db_session, attempts=5000)  # a long-refusing one doesn't overflow the backoff
+    first_id, second_id, third_id = first.user_id, second.user_id, third.user_id
+    downstream_services.handler = lambda r: httpx.Response(503)
+    real = account_deletion._record_failure
+    calls: list[UUID] = []
+
+    def flaky(deletion, exc, now):
+        calls.append(deletion.user_id)
+        if len(calls) == 1:
+            raise RuntimeError("database hiccup")  # saving the first row's failure fails
+        real(deletion, exc, now)
+
+    monkeypatch.setattr(account_deletion, "_record_failure", flaky)
+    assert _run(db_session, downstream_services) == 0
+    assert calls == [first_id, second_id, third_id]  # each row once, the others still worked on
+    db_session.expire_all()
+    assert db_session.get(AccountDeletion, first_id).attempts == 0  # only its own change undone
+    assert db_session.get(AccountDeletion, second_id).attempts == 1
+    assert db_session.get(AccountDeletion, third_id).attempts == 5001
+
+
+def test_rows_are_committed_one_by_one(db_session, downstream_services):
+    """A later row's trouble can't take back an earlier row's finished steps."""
+    done, failing = _queue(db_session), _queue(db_session)
+    done_id, failing_id = done.user_id, failing.user_id
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(204 if str(done_id) in str(request.url) else 503)
+
+    downstream_services.handler = handler
+    assert _run(db_session, downstream_services) == 1
+    db_session.expire_all()
+    assert db_session.get(AccountDeletion, done_id) is None
+    assert db_session.get(AccountDeletion, failing_id).attempts == 1
 
 
 def test_missing_service_url_keeps_the_deletion_waiting(db_session, downstream_services, test_settings, monkeypatch):
@@ -240,6 +301,20 @@ def test_export_has_the_profile_and_own_audit_events_only(client: TestClient):
     assert other_email not in text
     for secret in ("password", "hash", "token", "jti"):
         assert secret not in text
+
+
+def test_export_leaves_out_events_for_the_address_before_the_account_existed(client: TestClient):
+    email = f"early_{uuid.uuid4().hex}@example.com"
+    # Someone tries the address before anyone has registered it: their IP is not this person's.
+    client.post("/auth/login", json={"email": email, "password": "Wrong-password!1"}, headers={"user-agent": "stranger/1"})
+    client.post("/auth/forgot-password", json={"email": email})
+    assert client.post("/auth/register", json={"email": email, "password": PASSWORD}).status_code == 201
+    token = client.post("/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
+
+    response = client.get("/users/me/export", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json()["audit_events"] == []
+    assert "stranger" not in response.text
 
 
 def test_export_needs_a_login(client: TestClient):

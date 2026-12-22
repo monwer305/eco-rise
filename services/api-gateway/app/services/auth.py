@@ -2,45 +2,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import status
+from fastapi import Request, status
 
 from app.config_utils import ConfigMapper
-from app.services.http_client import ServiceClient, upstream_error
+from app.services.http_client import ServiceClient, downstream_headers, upstream_error
 
 
 class AuthClient(ServiceClient):
     def __init__(self) -> None:
-        settings = ConfigMapper.get()
-        super().__init__(settings.AUTH_SERVICE_URL)
+        super().__init__(ConfigMapper.get().AUTH_SERVICE_URL, name="auth")
 
-    async def login(self, payload: dict[str, Any]) -> dict[str, Any]:
-        response = await self.request("POST", "/auth/login", json=payload)
-        if response.status_code != status.HTTP_200_OK:
-            raise upstream_error(response)
-        return response.json()
-
-    async def register(self, payload: dict[str, Any]) -> dict[str, Any]:
-        response = await self.request("POST", "/auth/register", json=payload)
-        if response.status_code != status.HTTP_201_CREATED:
-            raise upstream_error(response)
-        return response.json()
-
-    async def verify(self, token: str) -> dict[str, Any]:
-        response = await self.request(
-            "GET",
-            "/auth/verify",
-            headers={"Authorization": f"Bearer {token}"},
-        )
-        if response.status_code != status.HTTP_200_OK:
-            raise upstream_error(response)
-        return response.json()
-
-    async def refresh(self, refresh_token: str) -> dict[str, Any]:
-        response = await self.request(
-            "POST",
-            "/auth/refresh",
-            json={"refresh_token": refresh_token},
-        )
+    async def verify(self, request: Request) -> dict[str, Any]:
+        """The caller's profile; raises the downstream 401 for a bad token."""
+        response = await self.request("GET", "/auth/verify", headers=downstream_headers(request))
         if response.status_code != status.HTTP_200_OK:
             raise upstream_error(response)
         return response.json()

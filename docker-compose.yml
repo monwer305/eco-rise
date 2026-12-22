@@ -78,6 +78,8 @@ services:
       context: ./services
       args: { SERVICE: auth-service }
     environment: &auth-env
+      # Not published: trust the gateway's X-Forwarded-For (it sends one address it resolved itself).
+      FORWARDED_ALLOW_IPS: "*"
       HEALTH_PATH: /status
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
@@ -108,6 +110,7 @@ services:
       context: ./services
       args: { SERVICE: activity-service }
     environment:
+      FORWARDED_ALLOW_IPS: "*"  # see auth-service
       DATABASE_URL: postgresql+psycopg://activity_user:activity_pass@postgres:5432/activity_service_db
       AUTH_SERVICE_URL: http://auth-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
@@ -125,6 +128,7 @@ services:
       context: ./services
       args: { SERVICE: leaderboard-service }
     environment:
+      FORWARDED_ALLOW_IPS: "*"  # see auth-service
       DATABASE_URL: postgresql+psycopg://leaderboard_user:leaderboard_pass@postgres:5432/leaderboard
       REDIS_URL: redis://redis:6379/1
       AUTH_PUBLIC_KEY_PATH: /app/keys/public.pem
@@ -144,6 +148,16 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8000
       ACTIVITY_SERVICE_URL: http://activity-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
+      CORS_ALLOW_ORIGINS: ${GATEWAY_CORS_ALLOW_ORIGINS:-}
+      # Published to the host, so callers' X-Forwarded-For is NOT trusted by default. Behind a
+      # reverse proxy, set this to the proxy's address so the gateway sees real client IPs.
+      FORWARDED_ALLOW_IPS: ${GATEWAY_TRUSTED_PROXIES:-127.0.0.1}
+    healthcheck:
+      # Ready only when every downstream service answers its health check.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     ports:
       - "${GATEWAY_PORT:-8080}:8000"
     depends_on:

@@ -41,11 +41,34 @@ before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, t
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
 - Pydantic class-based `Config` is deprecated (warnings in activity, leaderboard, gateway tests).
 - SQLAlchemy is held below 2.1 in `eco_common`; upgrade all services together.
+- `X-Request-ID` is logged by nginx and the gateway and sent downstream, but the backend
+  services don't log it yet. Adding it to `eco_common.logging` would let one id follow a
+  request through every service.
+- `services/test.http` and the per-service `test.http` files call the services directly on their
+  own ports, and `services/test.http` contains pasted (expired) tokens. Rewrite it against the
+  gateway with request variables (`{{login.response.body.access_token}}`).
 - `services/frontend`, `infra/` (except `infra/local/`), `monitoring/` are placeholders.
 
 ## Fixed
 
-On `feature/flyway-and-db-fixes`:
+On `feature/gateway-improvements`:
+- **The gateway exposed only 6 endpoints**: the leaderboards, password reset, profile, activity
+  details, a user's own submissions and every admin route were unreachable through it. It now
+  covers them all, except internal ones.
+- **Backend services saw every user as the gateway**: auth's rate limits and audit log recorded
+  the gateway's address for everyone. The gateway now sends the caller's address
+  (`X-Forwarded-For`) and the services trust it.
+- **Gateway dropped `Retry-After`** on 429 responses, and the register/login routes rejected
+  any body field that wasn't a string.
+- **A new HTTP connection per request** to each service; now pooled.
+- **`/me/summary` called the services one after another** and failed completely if one was
+  down; now concurrent, with stats and rank optional.
+- **nginx returned 404 for every `/api/...` request** (the prefix wasn't stripped), and its
+  `/services/...` routes exposed the backend services, including `/internal/...`, to the
+  public. Now `/api/` reaches the gateway and nothing else is routed.
+- No request ids, readiness check or CORS support in the gateway; all added.
+
+On `feature/flyway-and-db-fixes` (PR #3):
 - **Migrations moved to Flyway** with a drift test, Postgres-based tests and a migrations CI job
   ([ADR 0003](adr/0003-adopt-flyway.md)).
 - **auth-service was broken on Postgres**: the migrations created `users.roles` but the model

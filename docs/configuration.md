@@ -37,7 +37,7 @@ Only keys declared on the service's `Settings` model are read; unknown keys are 
 | auth-service | `POSTGRES_*`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_KEY_ID`, `JWT_ISSUER`, `ACCESS_TOKEN_EXPIRES_MIN`, `REFRESH_TOKEN_EXPIRES_DAYS`, `PASSWORD_*`, `REDIS_URL`, `RATE_LIMIT_*`, `SMTP_*`, `SUPER_ADMIN_*` |
 | activity-service | `DATABASE_URL`, `AUTH_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `INTERNAL_SECRET` (must equal leaderboard's), `RATE_LIMIT_SUBMISSION_*`, `RATE_LIMIT_REDIS_URL`, `RABBITMQ_*`, `REQUEST_TIMEOUT_SECONDS` |
 | leaderboard-service | `DATABASE_URL`, `REDIS_URL`, `AUTH_PUBLIC_KEY_PATH`, `INTERNAL_SECRET`, `CACHE_TTL_SECONDS`, `LEADERBOARD_PAGE_SIZE`, `RABBITMQ_*` |
-| api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS` |
+| api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS`, `MAX_CONNECTIONS_PER_SERVICE`, `*_HEALTH_PATH`, `READINESS_TIMEOUT_SECONDS`, `CORS_ALLOW_ORIGINS` |
 
 Shared secret: `INTERNAL_SECRET` must be the same in activity-service and leaderboard-service,
 or HTTP awards get 401. Use a long random value outside local dev.
@@ -51,5 +51,8 @@ Not settings of a service, but read by the tooling:
 | `POSTGRES_PORT` | `make deps-up`, `make migrate`, `make test` | `5432` |
 | `GATEWAY_PORT`, `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT` | `docker-compose.yml` | `8080`, `15672`, `8025` |
 | `INTERNAL_SECRET`, `ACTIVITY_RABBITMQ_URL` | `docker-compose.yml` | `local-internal-secret`, the stack's RabbitMQ |
+| `GATEWAY_TRUSTED_PROXIES` | `docker-compose.yml`: the gateway's `FORWARDED_ALLOW_IPS` | `127.0.0.1` |
+| `GATEWAY_CORS_ALLOW_ORIGINS` | `docker-compose.yml`: the gateway's `CORS_ALLOW_ORIGINS` (comma-separated) | empty (CORS off) |
+| `FORWARDED_ALLOW_IPS` | uvicorn in every service: whose `X-Forwarded-For` to trust | `127.0.0.1`; `*` for the backend services in the stack |
 
 Logging is controlled by `LOG_LEVEL` and `LOG_FORMAT` (console or JSON) in every service.

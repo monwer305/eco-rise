@@ -123,9 +123,11 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | leaderboard | `GET /leaderboard/me` | user |
 | leaderboard | `POST /internal/leaderboard/update` | services (`X-Internal-Secret`) |
 | leaderboard | `POST /admin/leaderboard/recalculate` | super_admin |
-| gateway | `/auth/login`, `/auth/register`, `/auth/refresh`, `/activities/`, `/activities/log`, `/me/summary` | as downstream |
+| gateway | every route above except `/auth/verify`, JWKS and `/internal/...`, plus `GET /me/summary` and `GET /health/ready` | as downstream |
 
-Every service serves interactive OpenAPI docs at `http://localhost:<port>/docs`.
+Clients only ever need the gateway: it exposes the public, user and admin routes of all three
+services (full list in [its README](services/api-gateway/README.md)). Every service serves
+interactive OpenAPI docs at `http://localhost:<port>/docs`.
 
 ---
 
@@ -234,42 +236,37 @@ make run SERVICE=api-gateway           # http://localhost:8080/docs
 
 ## Try it: end-to-end walkthrough
 
+Everything goes through the gateway, in the Docker stack and locally alike.
+
 ```bash
 GW=http://localhost:8080
 
-# Register and log in through the gateway
+# 1. As the super admin (SUPER_ADMIN_* in services/auth-service/config.yml), create an activity
+ADMIN_TOKEN=$(curl -s -X POST $GW/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"superadmin@example.com","password":"<SUPER_ADMIN_PASSWORD>"}' | jq -r .access_token)
+ACTIVITY_ID=$(curl -s -X POST $GW/activities/ -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{
+    "title": "Plant trees", "category": "OTHER", "points": 10,
+    "metadata_schema": {"type":"object","properties":{"trees_planted":{"type":"integer","minimum":1}},"required":["trees_planted"]},
+    "scoring_rule": {"type":"formula","expression":"min(trees_planted * 20, 200)"}
+  }' | jq -r .id)
+
+# 2. Register and log in as a user
 curl -s -X POST $GW/auth/register -H 'Content-Type: application/json' \
   -d '{"email":"ana@example.com","password":"Gr33n-Planet!x","display_name":"Ana"}'
 TOKEN=$(curl -s -X POST $GW/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"ana@example.com","password":"Gr33n-Planet!x"}' | jq -r .access_token)
 
-# Browse the catalogue (an admin must have created activities first, see below)
+# 3. Browse and log an activity (3 trees -> 60 points)
 curl -s $GW/activities/ | jq
+curl -s -X POST $GW/activities/log -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"activity_id\":\"$ACTIVITY_ID\",\"attributes\":{\"trees_planted\":3},\"notes\":\"Park clean-up\"}"
 
-# Log an activity
-curl -s -X POST $GW/activities/log -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"activity_id":"<id>","attributes":{"trees_planted":3},"notes":"Park clean-up"}'
-
-# See profile, stats and rank together
+# 4. Profile, stats and rank together, and the public boards
 curl -s $GW/me/summary -H "Authorization: Bearer $TOKEN" | jq
-curl -s http://localhost:8005/leaderboard/global | jq
+curl -s "$GW/leaderboard/global?limit=10" | jq
+curl -s $GW/leaderboard/monthly | jq
 ```
-
-Creating an activity (admin token, directly on activity-service):
-
-```bash
-curl -s -X POST http://localhost:8004/activities/ -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H 'Content-Type: application/json' -d '{
-    "title": "Plant trees", "category": "OTHER", "points": 10,
-    "metadata_schema": {"type":"object","properties":{"trees_planted":{"type":"integer","minimum":1}},"required":["trees_planted"]},
-    "scoring_rule": {"type":"linear","field":"trees_planted","multiplier":20,"max_points":200}
-  }'
-```
-
-In the Docker stack only the gateway is published. Run the two direct calls above (ports 8004
-and 8005) from inside it instead, e.g.
-`docker compose exec api-gateway python -c "import httpx; print(httpx.get('http://leaderboard-service:8000/leaderboard/global').text)"`.
 
 For a fuller scripted journey, open `services/test.http` in VS Code with the REST Client extension.
 

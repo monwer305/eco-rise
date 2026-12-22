@@ -15,7 +15,7 @@
 
 - [ ] Tests added or updated, and `make test SERVICE=...` passes
 - [ ] `make lint SERVICE=...` passes
-- [ ] Alembic migration included for model changes
+- [ ] Flyway migration (`db/migrations/V<n>__*.sql`) included for model changes; drift test passes
 - [ ] New settings added to `config.yml`, `config.ci.yml` and the test config
 - [ ] Service README / ENDPOINTS updated for API changes
 - [ ] Cross-service contract change? ADR added in `docs/adr/`

@@ -9,16 +9,20 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
 - Scoring rules (`fixed`, `linear`, `formula`, `jsonata`): `app/services/scoring.py`. Submission
   attributes are validated against the activity's `metadata_schema`.
 - Points leave this service via `app/services/message_bus.py` (RabbitMQ, when `RABBITMQ_URL` is set)
-  or `app/services/leaderboard_client.py` (HTTP fallback, currently broken: see `docs/known-issues.md`).
+  or `app/services/leaderboard_client.py` (HTTP fallback, sends `X-Internal-Secret`). Both send
+  `event_id` = the submission id, which the leaderboard uses to ignore duplicates.
 - Async SQLAlchemy. Models in `app/models/`, schemas in `app/schemas/`, session helpers in `app/db/`.
-- Rate limiting for submissions: `app/utils/rate_limit.py`.
+- Rate limiting for submissions: `app/utils/rate_limit.py`. Always go through
+  `get_submission_rate_limiter()`; importing the module attribute keeps the startup default.
+- Migrations: `db/migrations/` (Flyway, see `/new-migration`).
 
 ## Rules specific to this service
-- Scoring must be deterministic and safe. Don't add new `eval`/`exec` on user or admin input.
-  The existing `formula` rule still uses a restricted `eval`, which is a known issue, not a pattern
-  to copy. Add a test for every new rule type or edge case (missing field, null result, min/max caps).
-- Users may log the same activity more than once (migration `c61ef9207f1f`). Older docs that
-  describe duplicate prevention are out of date.
+- Scoring must be deterministic and safe. Never use `eval`/`exec` on user or admin input.
+  `formula` rules go through `app/services/safe_expression.py` (AST whitelist); extend its
+  whitelist deliberately and add a test for each new node or function. Add a test for every new
+  rule type or edge case (missing field, null result, min/max caps). Points are never negative.
+- Users may log the same activity more than once; that is by design.
 - Leaderboard notification failures must not fail the user's submission.
-- Tests: `tests/conftest.py` forces `tests/test_config.yml` and an aiosqlite DB, and stubs config,
-  auth and the rate limiter. Run `poetry run pytest` from this directory.
+- Tests: `tests/conftest.py` forces `tests/test_config.yml`, uses the Postgres test database
+  (`TEST_DATABASE_URL`), and stubs auth and the rate limiter. Run `make test SERVICE=activity-service`
+  from the repo root.

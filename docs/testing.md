@@ -3,34 +3,64 @@
 ## Running
 
 ```bash
-make test SERVICE=auth-service          # one service
+make deps-up                            # once: Postgres (with the test databases) in Docker
+make test SERVICE=auth-service          # rebuild that service's test DB with Flyway, then pytest
+make test SERVICE=auth-service ARGS="tests/test_auth_endpoints.py -k login -x"   # targeted
 make test-all                           # every service + eco_common
-cd services/auth-service && poetry run pytest tests/test_auth_endpoints.py -k login -x   # targeted
-poetry run pytest --cov=app --cov-report=term                                              # coverage
 ```
+
+`make test` runs `flyway clean migrate` on the service's `*_test` database, so every run starts
+from exactly the schema the migrations produce, then sets `TEST_DATABASE_URL` and runs pytest.
+To run pytest yourself, export the URL first:
+
+| Service | `TEST_DATABASE_URL` |
+| --- | --- |
+| auth-service | `postgresql+psycopg://auth_user1:Auth123@localhost:5432/auth_service_test` |
+| activity-service | `postgresql+psycopg://activity_user:activity_pass@localhost:5432/activity_service_test` |
+| leaderboard-service | `postgresql+psycopg://leaderboard_user:leaderboard_pass@localhost:5432/leaderboard_test` |
+| api-gateway | not needed (no database) |
+
+Without it, DB tests fail at setup with a message telling you to use `make test`.
 
 ## How the suites are isolated
 
-Tests never need Postgres, Redis, RabbitMQ or another running service.
+Tests use a **real Postgres database built by Flyway**, never `metadata.create_all()`, so they
+exercise the same schema production runs (JSONB, enums, `timestamptz`, `ON CONFLICT`). Every
+table is truncated between tests (`eco_common.testing.truncate_all`). Tests never need Redis,
+RabbitMQ, the network or another running service.
 
-| Service | Database | Config | External calls |
-| --- | --- | --- | --- |
-| auth-service | SQLite in a pytest tmp dir | built in `tests/conftest.py` (also writes a test RSA key pair) | none |
-| activity-service | `sqlite+aiosqlite` | `tests/test_config.yml` forced via `CONFIG_FILE` | users injected via `make_admin_user` / `make_regular_user` fixtures; rate limiter replaced |
-| leaderboard-service | `sqlite+aiosqlite` | `tests/test_config.yml`, `INTERNAL_SECRET` set in `conftest.py` | auth bypassed with `app.dependency_overrides[get_token_payload]` |
-| api-gateway | none | the service's `config.yml` (via `CONFIG_FILE` default) | downstream services mocked with `respx` |
+| Service | Config | External calls |
+| --- | --- | --- |
+| auth-service | built in `tests/conftest.py` (also writes a test RSA key pair) | none |
+| activity-service | `tests/test_config.yml` forced via `CONFIG_FILE` | users injected via `make_admin_user` / `make_regular_user`; rate limiter replaced; leaderboard client mocked with `respx` |
+| leaderboard-service | `tests/test_config.yml`, `INTERNAL_SECRET` set in `conftest.py` | auth bypassed with `app.dependency_overrides[get_token_payload]` |
+| api-gateway | the service's `config.yml` | downstream services mocked with `respx` |
+| common | none | Redis limiter tests run only when `TEST_REDIS_URL` is set (CI sets it) |
+
+## The schema drift test
+
+Each database service has `tests/test_schema_drift.py`. It compares the SQLAlchemy models with
+the migrated database (`eco_common.testing.schema_diff`, built on Alembic's comparator; Alembic
+is a dev-only dependency for this) and fails listing every difference: a missing column, a
+wrong type, a nullable mismatch, an extra index. This is what keeps hand-written SQL migrations
+and the models in step. When it fails, fix the model or add a migration; never loosen the test.
 
 ## Writing tests
 
 - Put tests in the service's `tests/`, named `test_<area>.py`.
 - Reuse the fixtures in `conftest.py`. Don't open real network connections.
 - Cover the failure paths too: 401/403 for auth, 422 for validation, downstream outages.
-- A bug fix starts with a test that reproduces it.
+- A bug fix starts with a test that reproduces it. Check it fails without the fix.
+- Concurrency matters for scoring: `leaderboard-service/tests/test_scoring_guarantees.py`
+  shows how to fire concurrent requests against the real database.
 
 ## CI
 
-`.github/workflows/develop-ci.yml` (push/PR to `develop`): for each service, `ruff check app`,
-`pylint app --errors-only`, and `pytest --cov`.
+`.github/workflows/ci.yml`, on pushes to `develop`/`main` and on every PR:
 
-`.github/workflows/ci.yml` (push to `main`, all PRs): pytest per service, then an Alembic
-`upgrade head` smoke test for auth, activity and leaderboard against Postgres 15 using `config.ci.yml`.
+- **Per service** (auth, activity, leaderboard, gateway): a Postgres 15 service container, the
+  databases from `infra/local/postgres-init.sql`, Flyway `migrate` on the test database, then
+  `ruff check app`, `pylint app --errors-only` and `pytest --cov` (drift test included).
+- **eco_common**: pytest with a Redis service container.
+- **Flyway migrations**: for each service, `migrate` on an empty database, `validate`, and a
+  second `migrate` that must report the schema is up to date.

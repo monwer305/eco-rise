@@ -1,0 +1,29 @@
+# Flyway configuration for activity-service. Read by every Flyway run: make migrate / test-db,
+# the docker-compose stack and CI. Run Flyway from this directory (db/), e.g.
+#   docker run --rm -v "$PWD:/flyway/project:ro" -w /flyway/project -e FLYWAY_DB_HOST=... flyway/flyway:11 info
+#
+# FLYWAY_DB_HOST is the Postgres host as seen by Flyway: "postgres" inside Docker Compose,
+# "localhost" in CI. Credentials are dev-only and match infra/local/postgres-init.sql;
+# override them for real deployments with FLYWAY_URL / FLYWAY_USER / FLYWAY_PASSWORD.
+
+[flyway]
+environment = "dev"
+locations = ["filesystem:migrations"]
+validateMigrationNaming = true
+# clean drops every object in the schema; only the test database may do it.
+cleanDisabled = true
+
+# The service's development database (also used by the Docker stack).
+[environments.dev]
+url = "jdbc:postgresql://${env.FLYWAY_DB_HOST}:5432/activity_service_db"
+user = "activity_user"
+password = "activity_pass"
+
+# Rebuilt from scratch by `make test` (clean + migrate) and in CI.
+[environments.test]
+url = "jdbc:postgresql://${env.FLYWAY_DB_HOST}:5432/activity_service_test"
+user = "activity_user"
+password = "activity_pass"
+
+[environments.test.flyway]
+cleanDisabled = false

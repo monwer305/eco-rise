@@ -7,7 +7,7 @@ FastAPI microservice responsible for cataloguing positive environmental activiti
 - Activity catalogue CRUD for admins, including configurable submission schemas
 - User submissions with optional proof URLs and dynamic, rule-based scoring
 - Audit log of review decisions and leaderboard point awards
-- Async SQLAlchemy + Alembic migrations targeting PostgreSQL
+- Async SQLAlchemy on PostgreSQL, schema managed by Flyway (`db/migrations/`)
 - Basic in-process rate limiting for spam protection
 - Structured logging aligned with the Auth Service configuration
 
@@ -35,7 +35,7 @@ REQUEST_TIMEOUT_SECONDS: 10.0
 
 ### 3. Run database migrations
 ```bash
-CONFIG_FILE=config.yml poetry run alembic upgrade head
+make deps-up && make migrate SERVICE=activity-service   # from the repo root
 ```
 
 ### 4. Start the API
@@ -51,10 +51,11 @@ The service exposes a health endpoint at `GET /health` and the activity API unde
   - `scoring_rule`: a rule that determines how `earned_points` are calculated. Supported rule types:
     - `{"type": "fixed", "points": 25}` — override the static `points` value.
     - `{"type": "linear", "field": "distance_km", "multiplier": 5, "offset": 0}` — multiply a numeric attribute and optionally cap with `min_points` / `max_points`.
-    - `{"type": "formula", "expression": "trees_planted * 20"}` — evaluate a safe expression against submission attributes.
+    - `{"type": "formula", "expression": "min(trees_planted * 20, 200)"}` — arithmetic on submission attributes and `default_points`, with `min`, `max`, `round`, `abs`, comparisons and `a if cond else b`. Anything else (attribute access, other calls, huge powers) is rejected with 422 when the activity is saved.
     - `{"type": "jsonata", "expression": "default_points + (attendees * 5)", "default": 50}` — run a [JSONata](https://jsonata.org/) expression against the submission metadata. Every metadata field is addressable directly (e.g. `attendees`) and also under `metadata`, while `default_points` exposes the activity's base score. If the expression yields `null`, the optional `default` (or the activity's base points) is used.
 - Submissions must include an `attributes` object that satisfies the activity schema. Validation errors are returned with `422` responses.
-- Calculated points are persisted per submission and forwarded to the leaderboard service.
+- Calculated points (never negative) are persisted per submission and forwarded to the leaderboard service with `event_id` = the submission id, so a re-send can't count twice.
+- Users may log the same activity repeatedly, limited by `RATE_LIMIT_SUBMISSION_PER_MINUTE`.
 
 ## Project Structure
 ```
@@ -71,9 +72,8 @@ app/
 ```
 
 ## Development Scripts
-- `poetry run pytest` – execute tests
-- `poetry run alembic revision --autogenerate -m "<message>"` – create a new migration
-- `poetry run alembic downgrade base` – rollback all migrations (dev only)
+- `make test SERVICE=activity-service` – rebuild the test database with Flyway and run the tests
+- New migration: add `db/migrations/V<n>__<description>.sql` and update the model (see `docs/development.md`)
 
 ## API Overview
 | Method | Path | Description | Auth |

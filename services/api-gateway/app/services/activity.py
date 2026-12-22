@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException, status
+from fastapi import status
 
 from app.config_utils import ConfigMapper
-from app.services.http_client import ServiceClient
+from app.services.http_client import ServiceClient, upstream_error
 
 
 class ActivityClient(ServiceClient):
@@ -16,7 +16,7 @@ class ActivityClient(ServiceClient):
     async def list_public(self, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         response = await self.request("GET", "/activities/", params=params)
         if response.status_code != status.HTTP_200_OK:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise upstream_error(response)
         return response.json()
 
     async def log_activity(self, token: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -27,7 +27,7 @@ class ActivityClient(ServiceClient):
             json=payload,
         )
         if response.status_code != status.HTTP_201_CREATED:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise upstream_error(response)
         return response.json()
 
     async def my_stats(self, token: str) -> dict[str, Any]:
@@ -37,5 +37,5 @@ class ActivityClient(ServiceClient):
             headers={"Authorization": f"Bearer {token}"},
         )
         if response.status_code != status.HTTP_200_OK:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise upstream_error(response)
         return response.json()

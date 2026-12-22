@@ -36,7 +36,7 @@ RABBITMQ_ROUTING_KEY: "activity.completed"
 
 ### 3. Apply migrations
 ```bash
-CONFIG_FILE=config.yml poetry run alembic upgrade head
+make deps-up && make migrate SERVICE=leaderboard-service   # from the repo root
 ```
 
 ### 4. Run the service
@@ -51,16 +51,29 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank + stats | Bearer |
-| POST | `/internal/leaderboard/update` | Increment user score (HTTP mode) | Internal secret |
+| POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
 
 ### RabbitMQ Mode
 - When `RABBITMQ_URL` is set the service connects to the declared exchange/queue and consumes `activity.completed` events.
-- Successful messages update user scores and trigger cache refreshes automatically.
+- Successful messages update user scores and invalidate the cache. Duplicates (same `event_id`) are acknowledged and ignored.
+- A message that fails is retried once, then dead-lettered to `leaderboard_queue.dead` via the `<exchange>.dlx` exchange. Malformed messages go straight there.
 - The HTTP endpoint remains available for testing/fallback when running in hybrid environments.
 
+### Score events
+Both paths take the same event:
+
+```json
+{"event_id": "<submission uuid>", "user_id": "<user uuid>", "points": 60,
+ "occurred_at": "2026-12-22T12:00:00Z", "source": "activity"}
+```
+
+`event_id` is required and makes the update idempotent. `occurred_at` (default: now) decides the
+month the points count toward; a late event from a past month only adds to the total.
+`monthly_points` restarts every month.
+
 ## Tech Stack
-- FastAPI, SQLAlchemy 2.x (async), Alembic, PostgreSQL
+- FastAPI, SQLAlchemy 2.0 (async), PostgreSQL with Flyway migrations
 - Redis (optional), python-jose for JWT verification
 - Shared `eco_common` modules for logging/config/rate limiting
 - Tested with `pytest` / `pytest-asyncio`

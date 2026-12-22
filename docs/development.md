@@ -11,26 +11,75 @@
 
 ```bash
 make install-all                 # poetry install --with dev in every service
-make deps-up                     # Redis :6379, RabbitMQ :5672 (UI :15672), MailHog :1025 (UI :8025)
+make keys                        # dev JWT key pair (never committed)
+make deps-up                     # Postgres :5432, Redis :6379, RabbitMQ :5672 (UI :15672), MailHog :1025 (UI :8025)
+make migrate-all                 # Flyway: bring the three dev databases to the latest version
 pre-commit install               # optional, runs ruff/black/hygiene checks on commit
 ```
 
-Each service needs its own PostgreSQL database. The `config.yml` defaults expect a Postgres on
-`localhost:5432` with:
+The Postgres container creates one database and one login per service on its first start
+(`infra/local/postgres-init.sql`), plus a `*_test` database for each that `make test` rebuilds:
 
-| Service | Database | User / password (dev only) |
-| --- | --- | --- |
-| auth-service | `auth_service_db` | `auth_user1` / `Auth123` (see `services/auth-service/init.sql`) |
-| activity-service | `activity_service_db` | `activity_user` / `activity_pass` |
-| leaderboard-service | `leaderboard` | `leaderboard_user` / `leaderboard_pass` |
+| Service | Dev database | Test database | User / password (dev only) |
+| --- | --- | --- | --- |
+| auth-service | `auth_service_db` | `auth_service_test` | `auth_user1` / `Auth123` |
+| activity-service | `activity_service_db` | `activity_service_test` | `activity_user` / `activity_pass` |
+| leaderboard-service | `leaderboard` | `leaderboard_test` | `leaderboard_user` / `leaderboard_pass` |
 
-Then apply migrations and bootstrap the super admin:
+If a port is already taken on your machine, override it: `POSTGRES_PORT=55432 make deps-up`
+(and pass the same variable to `make migrate`/`make test`). `make deps-reset` deletes the data
+and re-runs the init script on the next `deps-up`.
+
+Then bootstrap the super admin:
 
 ```bash
-make migrate SERVICE=auth-service
-make migrate SERVICE=activity-service
-make migrate SERVICE=leaderboard-service
 cd services/auth-service && CONFIG_FILE=config.yml poetry run python -c "from app.bootstrap import bootstrap; bootstrap()"
+```
+
+## Database migrations (Flyway)
+
+Each service has a Flyway project in `services/<svc>/db/`:
+
+```
+db/
+  flyway.toml        settings: where migrations are, naming rules, and one environment per database
+  migrations/
+    V1__baseline.sql
+    V2__...sql       numbered SQL files, run in order, each recorded in flyway_schema_history
+```
+
+`flyway.toml` defines two environments: **`dev`** (the default: the service's development
+database, also used by the Docker stack) and **`test`** (the `*_test` database, the only one
+where `clean` is allowed). The database host comes from `FLYWAY_DB_HOST`, because it differs
+by where Flyway runs: `postgres` inside Docker Compose, `localhost` in CI. For any other
+database, override with `FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_PASSWORD`, which take precedence
+over the file.
+
+Flyway runs from its Docker image, so there is nothing to install. The Makefile, the stack and CI
+all mount `db/` at `/flyway/project` and run Flyway there, so they share this one config:
+
+```bash
+make migrate SERVICE=leaderboard-service   # apply pending migrations to the dev database
+make migrate-info SERVICE=leaderboard-service   # what's applied, what's pending
+make test-db SERVICE=leaderboard-service   # clean + migrate the test database
+```
+
+To change the schema: add `V<next>__<what_changed>.sql`, update the SQLAlchemy model to match,
+and run `make test`; the drift test fails if the two disagree. Never edit a migration that has
+been merged. See `.claude/commands/new-migration.md` and
+[ADR 0003](adr/0003-adopt-flyway.md).
+
+**Moving an existing database off Alembic.** `V1__baseline.sql` reproduces the last Alembic
+schema exactly, so an existing database is adopted instead of rebuilt:
+
+```bash
+# once per database, from the repo root; FLYWAY_URL/USER/PASSWORD point at that database
+docker run --rm --network host -v "$PWD/services/auth-service/db:/flyway/project:ro" -w /flyway/project \
+  -e FLYWAY_DB_HOST=unused -e FLYWAY_URL=jdbc:postgresql://<host>:5432/auth_service_db \
+  -e FLYWAY_USER=... -e FLYWAY_PASSWORD=... \
+  flyway/flyway:11 -baselineVersion=1 baseline
+# then the same command with `migrate` instead of `-baselineVersion=1 baseline`:
+# applies V2 onwards (V4 drops alembic_version)
 ```
 
 ### JWT keys
@@ -53,7 +102,13 @@ Interactive API docs are at `http://localhost:<port>/docs`.
 
 ## Docker Compose
 
-- `docker-compose.deps.yml`: infrastructure only (Redis, RabbitMQ, MailHog). Works today.
-- `docker-compose.yml`: the full stack. **Not runnable yet** (missing Dockerfiles and `.env`, port
-  mismatches); see [known-issues.md](known-issues.md).
-- `services/activity-service/docker-compose.yml`: activity-service + its own Postgres, standalone.
+- `docker-compose.deps.yml` (project `eco-rise-deps`): infrastructure for running services on
+  the host: Postgres, Redis, RabbitMQ, MailHog, and a `flyway` tool container. `make deps-up`.
+- `docker-compose.yml` (project `eco-rise`): the whole system. `make stack-up` builds one image
+  per service from `services/Dockerfile`, runs Flyway on each database, bootstraps the super
+  admin (`SUPER_ADMIN_*` in `services/auth-service/config.yml`) and starts everything. Only the
+  gateway (:8080), RabbitMQ UI (:15672) and MailHog UI (:8025) are published; override with
+  `GATEWAY_PORT`, `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT`. `make stack-down ARGS=-v` wipes it.
+  Set `ACTIVITY_RABBITMQ_URL=` (empty) to exercise the HTTP award path instead of RabbitMQ.
+
+The two projects use separate volumes, so the stack and the host-run setup don't share data.

@@ -1,7 +1,3 @@
-from pathlib import Path
-
-from alembic import command
-from alembic.config import Config
 from sqlalchemy.exc import IntegrityError
 
 from app.config_utils import ConfigMapper
@@ -12,20 +8,6 @@ from app.models import User
 from app.utils.security import hash_password
 
 log = get_logger(__name__)
-
-
-def create_tables() -> None:
-    """Apply migrations so the schema is up to date."""
-
-    settings = ConfigMapper.get()
-    alembic_cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    alembic_cfg.set_main_option("sqlalchemy.url", settings.database_uri)
-
-    command.upgrade(alembic_cfg, "head")
-    log.info(
-        "Database schema migrated",
-        extra={"database_url": settings.database_uri},
-    )
 
 
 def create_superadmin() -> None:
@@ -69,7 +51,10 @@ def create_superadmin() -> None:
 
 
 def bootstrap() -> None:
-    """Run migrations and ensure the super admin exists."""
+    """Ensure the super admin exists.
+
+    The schema is owned by Flyway (`make migrate SERVICE=auth-service`); run that first.
+    """
 
     try:
         ConfigMapper.get()
@@ -77,6 +62,5 @@ def bootstrap() -> None:
         ConfigMapper.set()
 
     log.info("Bootstrap process started")
-    create_tables()
     create_superadmin()
     log.info("Bootstrap process completed")

@@ -128,8 +128,10 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
         def __init__(self) -> None:
             self.calls = []
 
-        async def award_points(self, user_id: str, points: int) -> None:
-            self.calls.append((user_id, points))
+        async def award_points(
+            self, *, event_id: str, user_id: str, points: int, occurred_at: str
+        ) -> None:
+            self.calls.append((user_id, points, event_id))
 
     stub = StubLeaderboard()
     monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
@@ -156,7 +158,7 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
     assert data["activity_id"] == str(activity.id)
     assert data["earned_points"] == 65
 
-    assert stub.calls == [(user.id, 65)]
+    assert stub.calls == [(user.id, 65, data["id"])]  # event id is the submission id
 
     submissions_resp = await client.get("/activities/my")
     stats_resp = await client.get("/activities/my/stats")
@@ -188,8 +190,8 @@ async def test_user_can_log_activity_multiple_times(client: AsyncClient, db_sess
         def __init__(self) -> None:
             self.calls = []
 
-        async def award_points(self, *args, **kwargs) -> None:
-            self.calls.append(args)
+        async def award_points(self, **kwargs) -> None:
+            self.calls.append((kwargs["user_id"], kwargs["points"], kwargs["event_id"]))
 
     stub = Stub()
     monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
@@ -283,8 +285,8 @@ async def test_log_activity_dynamic_scoring(client: AsyncClient, db_session: Asy
         def __init__(self) -> None:
             self.calls = []
 
-        async def award_points(self, *args, **kwargs) -> None:
-            self.calls.append(args)
+        async def award_points(self, **kwargs) -> None:
+            self.calls.append((kwargs["user_id"], kwargs["points"], kwargs["event_id"]))
 
     stub = Stub()
     monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
@@ -309,6 +311,7 @@ async def test_log_activity_dynamic_scoring(client: AsyncClient, db_session: Asy
     assert data["earned_points"] == 21
     assert data["attributes"] == {"distance_km": 4.2}
     assert stub.calls and stub.calls[0][1] == 21
+    assert stub.calls[0][2] == data["id"]  # event id is the submission id
 
 
 @pytest.mark.asyncio
@@ -597,3 +600,46 @@ async def test_log_activity_returns_404_for_missing_activity(client: AsyncClient
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Activity not found"
+
+
+@pytest.mark.asyncio
+async def test_configured_rate_limit_applies_to_submissions(
+    client: AsyncClient, db_session: AsyncSession, session_factory, monkeypatch
+):
+    """Regression: submissions used the import-time default limiter (1/min) instead of
+    the one configured from settings, so every user was limited to one log per minute."""
+
+    from app.utils import rate_limit
+
+    rate_limit.configure_submission_rate_limiter(2, 60, None)  # restored by the autouse fixture
+
+    activity = Activity(
+        title=f"Rate limited {uuid.uuid4()}",
+        category="OTHER",
+        points=5,
+        created_by=uuid.uuid4(),
+        updated_by=uuid.uuid4(),
+    )
+    db_session.add(activity)
+    await db_session.commit()
+
+    class NoopLeaderboard:
+        async def award_points(self, **kwargs) -> None:
+            return None
+
+    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: NoopLeaderboard())
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    statuses = [
+        (await client.post("/activities/log", json={"activity_id": str(activity.id)})).status_code
+        for _ in range(3)
+    ]
+    app.dependency_overrides.clear()
+    assert statuses == [201, 201, 429]

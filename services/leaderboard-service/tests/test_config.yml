@@ -1,6 +1,7 @@
 ENVIRONMENT: "test"
 DEBUG: false
-DATABASE_URL: "sqlite+aiosqlite:///./test_leaderboard.db"
+# Overridden by TEST_DATABASE_URL in tests/conftest.py
+DATABASE_URL: "postgresql+psycopg://set-by-conftest/unused"
 REDIS_URL: null
 AUTH_PUBLIC_KEY_PATH: "./tests/test_public.pem"
 INTERNAL_SECRET: "test-secret"

@@ -3,15 +3,13 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config_utils import ConfigMapper
 from app.core.security import GENERIC_AUTH_ERROR, get_token_payload
 from app.db import get_session
-from app.models import UserScore
 from app.schemas import LeaderboardEntry, LeaderboardResponse, UserLeaderboardSummary
-from app.services.leaderboard import get_leaderboard
+from app.services.leaderboard import get_leaderboard, get_user_position
 
 router = APIRouter(tags=["leaderboard"])
 
@@ -55,42 +53,11 @@ async def my_leaderboard_position(
     except (ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
 
-    ranking_subquery = (
-        select(
-            UserScore.user_id.label("user_id"),
-            UserScore.total_points.label("total_points"),
-            UserScore.monthly_points.label("monthly_points"),
-            func.rank().over(order_by=desc(UserScore.total_points)).label("rank_global"),  # pylint: disable=not-callable
-            func.rank().over(order_by=desc(UserScore.monthly_points)).label("rank_monthly"),  # pylint: disable=not-callable
-        )
-    ).subquery()
-
-    stmt = (
-        select(
-            ranking_subquery.c.user_id,
-            ranking_subquery.c.total_points,
-            ranking_subquery.c.monthly_points,
-            ranking_subquery.c.rank_global,
-            ranking_subquery.c.rank_monthly,
-        )
-        .where(ranking_subquery.c.user_id == user_id)
-    )
-    row = (await session.execute(stmt)).first()
-
-    if row is None:
-        return UserLeaderboardSummary(
-            user_id=user_id,
-            rank_global=None,
-            rank_monthly=None,
-            total_points=0,
-            monthly_points=0,
-        )
-
-    data = row._mapping
+    position = await get_user_position(session, user_id)
     return UserLeaderboardSummary(
         user_id=user_id,
-        rank_global=data["rank_global"],
-        rank_monthly=data["rank_monthly"],
-        total_points=data["total_points"],
-        monthly_points=data["monthly_points"],
+        rank_global=position.rank_global,
+        rank_monthly=position.rank_monthly,
+        total_points=position.total_points,
+        monthly_points=position.monthly_points,
     )

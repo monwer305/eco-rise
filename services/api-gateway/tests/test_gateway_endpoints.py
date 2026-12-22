@@ -55,3 +55,31 @@ async def test_summary_combines_services(client):
     assert payload["profile"]["email"] == "user@example.com"
     assert payload["activity_stats"]["total_points"] == 42
     assert payload["leaderboard"]["rank_global"] == 10
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_downstream_client_errors_pass_through_unwrapped(client):
+    """Regression: the downstream JSON body used to be re-wrapped as a string detail."""
+    respx.post("http://localhost:8004/activities/log").mock(
+        return_value=Response(status_code=429, json={"detail": "Rate limit exceeded. Please try again later."})
+    )
+    response = await client.post("/activities/log", headers={"Authorization": "Bearer t"}, json={})
+    assert response.status_code == 429
+    assert response.json() == {"detail": "Rate limit exceeded. Please try again later."}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_downstream_failures_do_not_leak_internal_urls(client):
+    import httpx
+
+    respx.post("http://localhost:8004/activities/log").mock(return_value=Response(status_code=500, text="Traceback ..."))
+    response = await client.post("/activities/log", headers={"Authorization": "Bearer t"}, json={})
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Upstream service error"}
+
+    respx.post("http://localhost:8004/activities/log").mock(side_effect=httpx.ConnectError("refused"))
+    response = await client.post("/activities/log", headers={"Authorization": "Bearer t"}, json={})
+    assert response.status_code == 503
+    assert "localhost" not in response.text

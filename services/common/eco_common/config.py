@@ -149,7 +149,7 @@ class SettingsManager(Generic[T]):
 
     def _resolve(self, config_path: str | None) -> str:
         # Explicit path > CONFIG_FILE env var > default. Without the env lookup here,
-        # callers that don't pass a path (e.g. Alembic env.py) silently ignore CONFIG_FILE.
+        # callers that don't pass a path silently ignore CONFIG_FILE.
         return config_path or os.getenv("CONFIG_FILE") or self._default_config_path
 
     def set(self, config_path: str | None = None) -> T:

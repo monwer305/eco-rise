@@ -1,80 +1,83 @@
 # Known issues and tech debt
 
-Found while reorganizing the repo (2026-12-22). When you fix one, delete its entry in the same PR.
-Issues already fixed on the `chore/repo-organization` branch are listed at the bottom for context.
+Last reviewed 2026-12-22. When you fix one, move it to "Fixed" in the same PR.
 
-## Bugs
+## Open
 
-### 1. Activity → Leaderboard HTTP award path is broken
-`services/activity-service/app/services/leaderboard_client.py`
-- Posts to `/leaderboard/update`, but the endpoint is mounted at `/internal/leaderboard/update`, so it gets a 404.
-- Sends no `X-Internal-Secret` header, so it would get a 401 even with the right path. activity-service has no `INTERNAL_SECRET` setting.
-- Accepts only 200/202, but the endpoint returns 201.
+### 1. Awards can still be lost between activity and leaderboard (no outbox)
+activity-service commits the submission, then publishes the event (or calls the leaderboard
+over HTTP) in a background task. If RabbitMQ or the leaderboard is down at that moment the
+failure is logged and the points never arrive. The receiving side is now safe to replay
+(`score_events` keyed by `event_id`), so the fix is on the sending side: a transactional
+outbox table in activity-service, or a periodic job that re-sends recent submissions.
+Messages that reach the leaderboard but can't be processed go to `leaderboard_queue.dead`;
+nothing alerts on that queue yet.
 
-Points only reach the leaderboard when `RABBITMQ_URL` is set. No test covers this path end to end.
+### 2. `activity_logs` table is unused
+`app/models/activity_log.py` and the table exist, but no code writes to them.
+Either wire it into the activity admin endpoints or drop it with a migration.
 
-### 2. `formula` scoring rule uses `eval`
-`services/activity-service/app/services/scoring.py`: `eval(expression, {"__builtins__": {...}}, metadata)`.
-Restricting builtins does not sandbox `eval` (attribute walks like `().__class__.__mro__` escape it).
-Only admins set the expressions, but an admin account compromise becomes code execution in
-the service. Replace it with an AST-whitelisting evaluator or with the existing `jsonata` rule type.
+### 3. No daily cap on repeat submissions
+Repeat submissions of the same activity are allowed by design (Alembic migration
+`c61ef9207f1f`, carried into Flyway `V1`). The only brake is the per-user rate limit
+(`RATE_LIMIT_SUBMISSION_PER_MINUTE`). Decide whether a per-activity daily cap is wanted.
 
-### 3. Docs still claim one submission per activity
-Migration `c61ef9207f1f` ("unique activity title and allow repeat submissions") deliberately lets
-users log an activity more than once, but `docs/architecture.md` and older READMEs still describe
-duplicate prevention. Update the docs (and decide whether any rate or daily cap is wanted).
+### 4. Dev credentials in `config.yml`
+Fine for local use, but anything deployed must override them via env vars or SSM. This includes
+`INTERNAL_SECRET` (`change-me` / `local-internal-secret`) and the super-admin bootstrap password.
 
-### 4. `auth-service/manage.py` is stale
-It imports `SessionLocal` and `engine` from `app.db` and sets `User.is_admin`, none of which exist.
-Use `app/bootstrap.py` instead; delete or rewrite `manage.py`.
+### 5. Old JWT keys are in git history
+The key files are no longer tracked (`make keys` generates them locally), but the old pairs
+remain in history. Never reuse them; any deployed environment needs its own keys.
 
-## Infrastructure
-
-### 5. Root `docker-compose.yml` cannot run
-- Only activity-service has a `Dockerfile` (auth, leaderboard and gateway don't). It probably can't
-  build either: `eco-common` is a path dependency on `../common`, which is outside its build
-  context and isn't copied in. It also copies `pyproject.toml` without `poetry.lock`.
-- `auth-service` uses `env_file: ./services/auth-service/.env`, which doesn't exist.
-- Env var names don't match the settings models (`JWT_JWKS_URL`, `ACTIVITY_DATABASE_URL`, `AUTH_BASE`, ...).
-- No Redis or RabbitMQ in it (they're in `docker-compose.deps.yml`), and no leaderboard database.
-
-### 6. Port conventions disagree
-Local convention used by docs and the Makefile: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
-But `activity-service/config.yml` points `LEADERBOARD_SERVICE_URL` at `:8003`, and `auth-service/config.yml` sets `APP_PORT: 8004`.
-
-### 7. CI not yet proven on GitHub
-Every CI step passes locally (lint, tests under a `--no-root` install, Alembic `upgrade head` on
-Postgres 15), but the workflows haven't run on GitHub yet. `ci.yml` triggers on pushes to `main`,
-which isn't the integration branch, and PRs into `develop` run both workflows' tests.
-
-## Security hygiene
-
-### 8. Private keys are committed
-`services/auth-service/keys/private.pem` and `services/api-gateway/app/keys/private.pem` are tracked
-in git (the gateway keys aren't referenced by any code). Treat them as compromised: use fresh keys
-for any shared or deployed environment, stop tracking them, and generate keys locally (`make keys`).
-
-### 9. Dev credentials in `config.yml`
-Fine for local use, but anything deployed must override them via env vars or SSM.
-
-### 10. Raw email addresses in logs
-`services/auth-service/app/utils/notify.py` logs `extra={"to": to_email}`. The redaction filter
-doesn't cover the `to` key, so recipients' emails end up in the logs.
+### 6. Existing RabbitMQ queues must be recreated once
+`leaderboard_queue` is now declared with a dead-letter exchange. RabbitMQ refuses to redeclare
+an existing queue with different arguments (`PRECONDITION_FAILED`), so on a broker that already
+has the old queue, delete it once (management UI or `rabbitmqadmin delete queue name=leaderboard_queue`)
+before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, the stack) are fine.
 
 ## Tech debt
 
-- FastAPI `@app.on_event` (deprecated) in auth, activity and leaderboard; migrate to `lifespan`.
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
-- Leaderboard updates aren't delivered reliably (no outbox, no retry).
-- `services/frontend`, `infra/`, `monitoring/` are placeholders.
-- `activity-service/Dockerfile` pins Poetry 1.8.3, which can't read the `lock-version 2.1` lock files.
+- Pydantic class-based `Config` is deprecated (warnings in activity, leaderboard, gateway tests).
+- SQLAlchemy is held below 2.1 in `eco_common`; upgrade all services together.
+- `services/frontend`, `infra/` (except `infra/local/`), `monitoring/` are placeholders.
 
-## Fixed on `chore/repo-organization` (2026-12-22)
+## Fixed
 
-- CI workflows were under `services/.github/` and never ran. Moved to the root, with paths fixed.
-- CI pinned Poetry 1.8.3, but every lock file is `lock-version 2.1` (Poetry 2.x), so every install step would have failed. Now pinned to 2.4.3.
-- CI installs with `--no-root`, so activity, leaderboard and gateway tests couldn't import `app`. Added `pythonpath = ["."]` to each pyproject's pytest config.
-- `eco_common.SettingsManager` ignored `CONFIG_FILE` unless a path was passed explicitly, so auth's Alembic migration in CI used the dev `config.yml` and failed. Fixed, with tests in `services/common/tests/`.
-- `eco_common` imported SQLAlchemy and FastAPI without declaring them. Both are now declared.
-- Lint failures: ruff errors in auth and activity, ruff missing from api-gateway, and pylint `not-callable` false positives on SQLAlchemy `func`.
-- Flaky leaderboard tests ("database is locked", about 1 run in 3): untracked `asyncio.create_task` cache refreshes. These now use FastAPI `BackgroundTasks`.
+On `feature/flyway-and-db-fixes`:
+- **Migrations moved to Flyway** with a drift test, Postgres-based tests and a migrations CI job
+  ([ADR 0003](adr/0003-adopt-flyway.md)).
+- **auth-service was broken on Postgres**: the migrations created `users.roles` but the model
+  maps `role`, and the enum stored names (`SUPER_ADMIN`) against a type with lowercase values.
+  Register and login returned 500. Fixed by `V2__rename_users_roles_to_role.sql` and the model.
+- **Schema drift in every service** (JSON vs JSONB, nullability, missing and extra indexes,
+  naive timestamps). All columns are now `timestamptz` (UTC) and the drift test enforces the rest.
+- **HTTP award path** posted to the wrong URL, without `X-Internal-Secret`, and rejected the 201.
+- **Lost leaderboard updates**: totals were read, changed in Python and written back, so concurrent
+  awards overwrote each other (20 concurrent awards gave 2 instead of 21 in a test). Now a single
+  `INSERT ... ON CONFLICT DO UPDATE`.
+- **Duplicate awards**: a redelivered RabbitMQ message or retried HTTP call added the points again.
+  Events now carry `event_id` and are recorded once in `score_events`.
+- **Monthly leaderboard never reset**: monthly points accumulated forever. `user_scores.monthly_period`
+  restarts them each month, and the monthly board only shows the current month.
+- **Consumer lost or looped on bad messages**: malformed messages were requeued forever, and a crash
+  in the consumer task went unnoticed. Now one retry, then the dead-letter queue, and exits are logged.
+- **`formula` scoring used `eval`**: replaced by a whitelisting AST evaluator (`safe_expression.py`);
+  formulas are validated when the activity is saved. Booleans no longer count as numbers.
+- **Submission rate limit ignored its settings**: the route imported the limiter before startup
+  configured it, so every user was held to the 1-per-minute default. The Redis limiter also allowed
+  only `limit - 1` hits.
+- **Gateway double-wrapped errors** (`{"detail": "{\"detail\": ...}"}`) and leaked internal URLs.
+- **Root `docker-compose.yml` couldn't run**: now one shared `services/Dockerfile` and a working stack.
+- **Port mismatches** in `config.yml` (auth `APP_PORT`, activity's leaderboard URL).
+- **Raw email addresses in logs** from `notify.py`.
+- **Deprecated `@app.on_event`** replaced with `lifespan` in auth, activity and leaderboard.
+- **Stale files** removed: `auth-service/manage.py`, `auth-service/init.sql`, the activity-only
+  Dockerfile and compose file, and the unused gateway key pair.
+
+On `chore/repo-organization` (PR #2):
+- CI workflows were under `services/.github/` and never ran; Poetry 1.8.3 couldn't read the lock
+  files; `--no-root` installs couldn't import `app`; `SettingsManager` ignored `CONFIG_FILE`;
+  `eco_common` didn't declare its dependencies; lint failures; flaky leaderboard tests from
+  untracked `asyncio.create_task`.

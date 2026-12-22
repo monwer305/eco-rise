@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from fastapi import HTTPException, status
+from fastapi import status
 
 from app.config_utils import ConfigMapper
-from app.services.http_client import ServiceClient
+from app.services.http_client import ServiceClient, upstream_error
 
 
 class LeaderboardClient(ServiceClient):
@@ -19,7 +19,7 @@ class LeaderboardClient(ServiceClient):
             params["offset"] = offset
         response = await self.request("GET", "/leaderboard/global", params=params)
         if response.status_code != status.HTTP_200_OK:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise upstream_error(response)
         return response.json()
 
     async def me(self, token: str) -> dict | None:
@@ -31,5 +31,5 @@ class LeaderboardClient(ServiceClient):
         if response.status_code == status.HTTP_404_NOT_FOUND:
             return None
         if response.status_code != status.HTTP_200_OK:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise upstream_error(response)
         return response.json()

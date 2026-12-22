@@ -35,17 +35,18 @@ Python 3.13 (pinned in `.python-version`) and Poetry 2.x are required. Lock file
 ```bash
 make help                               # list targets
 make install SERVICE=auth-service       # poetry install --with dev
-make test    SERVICE=activity-service   # pytest
+make deps-up                            # Postgres + Redis + RabbitMQ + MailHog in Docker (needed for tests)
+make test    SERVICE=activity-service   # rebuild the test DB with Flyway, then pytest (ARGS="-k name -x")
 make lint    SERVICE=leaderboard-service # ruff check app + pylint --errors-only (what CI runs)
 make format  SERVICE=api-gateway        # black + ruff --fix
-make migrate SERVICE=auth-service       # alembic upgrade head (CONFIG=config.yml)
+make migrate SERVICE=auth-service       # Flyway migrate the dev database (migrate-all, migrate-info)
 make run     SERVICE=auth-service       # uvicorn --reload on the conventional port
-make deps-up                            # Redis + RabbitMQ + MailHog in Docker
+make stack-up                           # whole system in Docker, gateway on :8080 (needs `make keys`)
 ```
 
 Equivalent raw commands, from inside `services/<name>/`:
-`poetry run pytest`, `poetry run pytest tests/test_x.py::test_name -x`,
-`poetry run ruff check app`, `CONFIG_FILE=config.yml poetry run alembic upgrade head`.
+`poetry run ruff check app`, and `TEST_DATABASE_URL=... poetry run pytest tests/test_x.py::test_name -x`
+(the per-service test URLs are listed in `docs/testing.md`).
 
 Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 
@@ -73,16 +74,23 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - Auth errors must stay generic (no "user not found" vs "wrong password" distinctions).
 - New lifecycle hooks: use FastAPI `lifespan`, not the deprecated `@app.on_event`.
 
-**Database**
-- Any model change needs an Alembic migration in that service:
-  `poetry run alembic revision --autogenerate -m "<what changed>"`, then read and fix the
-  generated file. Never edit a migration that has already been merged; add a new one.
-- Tests use SQLite; keep models portable (no Postgres-only types without a fallback).
+**Database** (PostgreSQL 15, migrations with Flyway: see `docs/adr/0003-adopt-flyway.md`)
+- Migrations are plain SQL in `services/<svc>/db/migrations/V<n>__<what_changed>.sql`, next
+  number in that folder. Flyway settings (environments `dev` and `test`) are in
+  `services/<svc>/db/flyway.toml`; every caller uses that file, don't pass `-url` etc. by hand. Any model change needs one, in the same PR (`/new-migration`).
+- Never edit, rename or delete a migration that has been merged: Flyway checksums applied
+  files and refuses to start. Fix mistakes with a new migration.
+- The SQLAlchemy models must match the migrated schema. Each service's
+  `tests/test_schema_drift.py` compares them and fails on any difference: fix the model or
+  the migration, never the test.
+- Never use `metadata.create_all()`; the schema comes only from migrations.
+- Postgres-only types are fine (JSONB, `timestamptz`, enums). Timestamps are timezone-aware UTC.
 
 **Tests**
-- Every behaviour change needs a test in the service's `tests/`. Tests must not need network,
-  Postgres, Redis or RabbitMQ: use the fixtures in `tests/conftest.py`, and `respx` for HTTP
-  mocking in the gateway.
+- Every behaviour change needs a test in the service's `tests/`. Tests run against a real
+  Postgres test database built by Flyway (`make deps-up` once, then `make test`); tables are
+  truncated between tests. They must not need Redis, RabbitMQ or the network: use the
+  fixtures in `tests/conftest.py`, and `respx` for HTTP mocking.
 - Run the service's tests and lint before saying a change is done. If you could not run them,
   say so explicitly.
 
@@ -103,7 +111,7 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - `develop` is the integration branch (PR target). Branch names: `feature/...`, `fix/...`, `chore/...`.
 - Small, focused commits with imperative messages (`auth: add email verification endpoint`).
 - CI (`.github/workflows/`) runs ruff, pylint (errors only) and pytest per service, the
-  `eco_common` tests, and an Alembic `upgrade head` smoke test. CI installs with
+  `eco_common` tests, and a Flyway migrate/validate job on Postgres 15. CI installs with
   `poetry install --no-root`; imports work through `pythonpath = ["."]` in each pyproject.
 - Background work in request handlers: use FastAPI `BackgroundTasks`, not bare `asyncio.create_task`.
 
@@ -115,5 +123,8 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - activity-service verifies tokens by calling auth-service `/auth/verify`; leaderboard-service
   verifies locally with auth's public key (`keys/public.pem`). Regenerating auth keys means
   copying the new public key to leaderboard-service.
+- Without `TEST_DATABASE_URL` the DB tests fail at setup with a message saying so: run them
+  through `make test`, or export the URL yourself.
+- Leaderboard score events must carry `event_id` (the submission id); duplicates are no-ops.
 - Known broken things are listed in `docs/known-issues.md`. Check it before "fixing" something
   that looks wrong.

@@ -59,8 +59,10 @@ class RedisSlidingWindowRateLimiter:
         # Lua script keeps the operation atomic:
         # 1. Remove entries outside the window
         # 2. Count remaining entries
-        # 3. If limit reached, return 0
-        # 4. Otherwise add the new hit and set expiry, return remaining quota
+        # 3. If limit reached, return -1
+        # 4. Otherwise add the new hit and set expiry, return remaining quota (>= 0)
+        # (Returning 0 for "limit reached" made the last allowed hit look rejected,
+        # so only limit-1 requests got through.)
         self._lua = """
         local key = KEYS[1]
         local now = tonumber(ARGV[1])
@@ -71,7 +73,7 @@ class RedisSlidingWindowRateLimiter:
         redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
         local count = redis.call('ZCARD', key)
         if count >= limit then
-            return 0
+            return -1
         end
 
         redis.call('ZADD', key, now, member)
@@ -96,7 +98,7 @@ class RedisSlidingWindowRateLimiter:
             self.limit,
             member,
         )
-        if remaining == 0:
+        if remaining < 0:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Rate limit exceeded. Please try again later.",

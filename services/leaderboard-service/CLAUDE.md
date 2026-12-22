@@ -9,12 +9,16 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
 - RabbitMQ consumer for `activity.completed`: `app/workers/rabbitmq.py`, started at app startup
   when `RABBITMQ_URL` is set.
-- Async SQLAlchemy; models in `app/models.py`, schemas in `app/schemas.py`.
+- Async SQLAlchemy; models in `app/models.py`, schemas in `app/schemas.py`. Migrations: `db/migrations/` (Flyway).
 
 ## Rules specific to this service
 - `/internal/leaderboard/update` must keep checking `X-Internal-Secret` against `INTERNAL_SECRET`.
-- Score updates must be safe to replay. If you touch the consumer, think about duplicate
-  messages and say how your change handles them.
+- Score updates must be safe to replay and safe under concurrency. Every update goes through
+  `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)
+  and upserts `user_scores` in one statement. Never read-modify-write totals in Python.
+- `monthly_points` only counts for `monthly_period`; anything reading the monthly board must
+  filter on the current period (see `_query_leaderboard`).
+- The consumer retries a message once, then dead-letters it. Don't requeue forever.
 - Redis is a cache only: every read path must work with `REDIS_URL` unset.
-- Tests use `tests/test_config.yml`, `tests/test_public.pem` and set `INTERNAL_SECRET` in
-  `tests/conftest.py`. Run `poetry run pytest` from this directory.
+- Tests use `tests/test_config.yml`, `tests/test_public.pem`, the Postgres test database, and set
+  `INTERNAL_SECRET` in `tests/conftest.py`. Run `make test SERVICE=leaderboard-service` from the repo root.

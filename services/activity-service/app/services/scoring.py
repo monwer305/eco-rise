@@ -5,6 +5,18 @@ from typing import Any
 from fastapi import HTTPException, status
 from jsonata import JsonataException, transform
 
+from app.services.safe_expression import (
+    ExpressionEvaluationError,
+    UnsafeExpressionError,
+    evaluate_expression,
+    parse_expression,
+)
+
+
+def _is_number(value: Any) -> bool:
+    # bool is a subclass of int; True must not count as 1 point-unit.
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
 
 def validate_scoring_rule(rule: dict[str, Any] | None) -> None:
     if not rule:
@@ -12,7 +24,7 @@ def validate_scoring_rule(rule: dict[str, Any] | None) -> None:
     rule_type = rule.get("type", "fixed").lower()
     if rule_type == "fixed":
         points = rule.get("points")
-        if not isinstance(points, (int, float)):
+        if not _is_number(points):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Fixed scoring rule requires numeric 'points'",
@@ -25,7 +37,7 @@ def validate_scoring_rule(rule: dict[str, Any] | None) -> None:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Linear scoring rule requires a 'field' name",
             )
-        if not isinstance(multiplier, (int, float)):
+        if not _is_number(multiplier):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Linear scoring rule requires numeric 'multiplier' or 'points_per_unit'",
@@ -37,6 +49,13 @@ def validate_scoring_rule(rule: dict[str, Any] | None) -> None:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Formula scoring rule requires an 'expression'",
             )
+        try:
+            parse_expression(expression)
+        except UnsafeExpressionError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid scoring formula: {exc}",
+            ) from exc
     elif rule_type == "jsonata":
         expression = rule.get("expression")
         if not isinstance(expression, str) or not expression.strip():
@@ -45,7 +64,7 @@ def validate_scoring_rule(rule: dict[str, Any] | None) -> None:
                 detail="JSONata scoring rule requires an 'expression'",
             )
         fallback = rule.get("default")
-        if fallback is not None and not isinstance(fallback, (int, float)):
+        if fallback is not None and not _is_number(fallback):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="JSONata scoring rule 'default' must be numeric when provided",
@@ -58,6 +77,22 @@ def validate_scoring_rule(rule: dict[str, Any] | None) -> None:
 
 
 def score_submission(
+    *,
+    default_points: int,
+    scoring_rule: dict[str, Any] | None,
+    metadata: dict[str, Any] | None,
+) -> int:
+    """Points for a submission. Never negative: the leaderboard only accepts awards > 0."""
+
+    return max(
+        0,
+        _compute_points(
+            default_points=default_points, scoring_rule=scoring_rule, metadata=metadata
+        ),
+    )
+
+
+def _compute_points(
     *,
     default_points: int,
     scoring_rule: dict[str, Any] | None,
@@ -77,7 +112,7 @@ def score_submission(
         multiplier = scoring_rule.get("multiplier") or scoring_rule.get("points_per_unit")
         offset = scoring_rule.get("offset", 0)
         value = metadata.get(field)
-        if not isinstance(value, (int, float)):
+        if not _is_number(value):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Submission metadata must include numeric field '{field}' for scoring",
@@ -92,24 +127,13 @@ def score_submission(
         return int(round(result))
 
     if rule_type == "formula":
-        expression = scoring_rule["expression"]
-        allowed_builtins = {"min": min, "max": max, "round": round, "abs": abs}
         try:
-            result = eval(
-                expression,
-                {"__builtins__": allowed_builtins},
-                metadata,
-            )
-        except Exception as exc:
+            result = evaluate_expression(scoring_rule["expression"], metadata)
+        except (UnsafeExpressionError, ExpressionEvaluationError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Failed to evaluate scoring formula: {exc}",
             ) from exc
-        if not isinstance(result, (int, float)):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Scoring formula must evaluate to a numeric value",
-            )
         return int(round(float(result)))
 
     if rule_type == "jsonata":
@@ -131,7 +155,7 @@ def score_submission(
             ) from exc
         if result is None:
             result = fallback
-        if not isinstance(result, (int, float)):
+        if not _is_number(result):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="JSONata scoring expression must resolve to a numeric value",

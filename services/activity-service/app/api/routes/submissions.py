@@ -16,7 +16,7 @@ from app.logging_config import get_logger
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.schemas.submission import UserActivityCreate, UserActivityOut, UserStats
-from app.utils.rate_limit import submission_rate_limiter
+from app.utils.rate_limit import get_submission_rate_limiter
 from app.utils.s3 import validate_proof_url
 from app.services.leaderboard_client import get_leaderboard_client
 from app.services.message_bus import publish_activity_completed
@@ -38,8 +38,9 @@ def _validate_schema_fragment(schema: dict[str, Any], value: Any, path: str = ""
     if schema_type:
         checker = {
             "string": lambda v: isinstance(v, str),
-            "number": lambda v: isinstance(v, (int, float)),
-            "integer": lambda v: isinstance(v, int),
+            # bool is a subclass of int in Python; reject True/False for numeric fields.
+            "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+            "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
             "object": lambda v: isinstance(v, dict),
             "boolean": lambda v: isinstance(v, bool),
         }.get(schema_type)
@@ -103,7 +104,7 @@ async def log_activity(
     session: AsyncSession = Depends(get_session),
 ) -> UserActivityOut:
     client_host = request.client.host if request.client else "unknown"
-    await submission_rate_limiter.hit(f"{current_user.id}:{client_host}")
+    await get_submission_rate_limiter().hit(f"{current_user.id}:{client_host}")
 
     user_uuid = _parse_user_uuid(current_user)
 
@@ -146,21 +147,26 @@ async def log_activity(
     )
 
     settings = ConfigMapper.get()
-    if settings.RABBITMQ_URL:
-        timestamp = submission.created_at.isoformat()
+    points = submission.earned_points or 0
+    occurred_at = submission.created_at.isoformat()
+    if points <= 0:
+        log.debug("No points to award", extra={"submission_id": str(submission.id)})
+    elif settings.RABBITMQ_URL:
         background_tasks.add_task(
             publish_activity_completed,
+            event_id=str(submission.id),
             user_id=str(user_uuid),
             activity_id=str(payload.activity_id),
-            points=submission.earned_points or 0,
-            timestamp=timestamp,
+            points=points,
+            timestamp=occurred_at,
         )
     else:
         background_tasks.add_task(
             _award_points_async,
             str(submission.id),
             str(user_uuid),
-            submission.earned_points or 0,
+            points,
+            occurred_at,
         )
 
     return UserActivityOut.model_validate(submission, from_attributes=True)
@@ -205,10 +211,17 @@ async def get_my_stats(
     )
 
 
-async def _award_points_async(submission_id: str, user_id: str, points: int) -> None:
+async def _award_points_async(
+    submission_id: str, user_id: str, points: int, occurred_at: str
+) -> None:
     leaderboard_client = get_leaderboard_client()
     try:
-        await leaderboard_client.award_points(user_id, points)
+        await leaderboard_client.award_points(
+            event_id=submission_id,
+            user_id=user_id,
+            points=points,
+            occurred_at=occurred_at,
+        )
         log.debug(
             "Leaderboard updated",
             extra={

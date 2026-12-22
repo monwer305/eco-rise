@@ -10,11 +10,13 @@ python = ">=3.13,<3.14"
 pydantic = "^2.7.0"
 pyyaml = "^6.0.0"
 redis = "^5.0.4"
-sqlalchemy = {version = "^2.0.30", extras = ["asyncio"]}
+sqlalchemy = {version = ">=2.0.30,<2.1", extras = ["asyncio"]}  # 2.1 has breaking changes; upgrade all services together
 fastapi = "^0.110.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.2.0"
+pytest-asyncio = "^0.23.7"
+alembic = "^1.13.1"
 
 [build-system]
 requires = ["poetry-core>=1.9.0"]

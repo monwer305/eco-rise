@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import uuid
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Index, JSON
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Index
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
-from app.models.base import Base
+from app.models.base import Base, utcnow
 
 
 class UserActivity(Base):
@@ -27,7 +26,7 @@ class UserActivity(Base):
     proof_url = Column(String, nullable=True)
     notes = Column(String, nullable=True)
     earned_points = Column(Integer, nullable=True)
-    attributes = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
-    created_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
+    attributes = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     activity = relationship("Activity", backref="submissions")

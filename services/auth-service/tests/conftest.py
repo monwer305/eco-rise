@@ -27,6 +27,7 @@ if "yaml" not in sys.modules:
     sys.modules["yaml"] = yaml_stub
 
 from eco_common.db import _sync_pools, get_sync_session
+from eco_common.testing import get_test_database_url, truncate_all
 
 from app.config_utils import ConfigMapper, Settings
 from app.models import Base
@@ -40,8 +41,8 @@ TEST_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8
 def test_settings(tmp_path_factory):
     base_dir = tmp_path_factory.mktemp("auth_service")
 
-    db_path = base_dir / "test.db"
-    database_url = f"sqlite:///{db_path}"
+    # Postgres database built by Flyway (see `make test`); tables are never created from models.
+    database_url = get_test_database_url()
 
     key_dir = base_dir / "keys"
     key_dir.mkdir(parents=True, exist_ok=True)
@@ -79,12 +80,12 @@ def test_settings(tmp_path_factory):
     ConfigMapper._instance = None
     _sync_pools.clear()
 
-    class SQLiteSettings(Settings):
+    class TestDatabaseSettings(Settings):
         @property
         def database_uri(self) -> str:  # type: ignore[override]
             return database_url
 
-    test_settings_obj = SQLiteSettings(**config_data)
+    test_settings_obj = TestDatabaseSettings(**config_data)
 
     mapper_instance = object.__new__(ConfigMapper)
     mapper_instance._settings = test_settings_obj  # type: ignore[attr-defined]
@@ -99,12 +100,9 @@ def test_settings(tmp_path_factory):
         pool_recycle=test_settings_obj.DB_POOL_RECYCLE,
     ):
         pass
-    engine = _sync_pools[test_settings_obj.database_uri].engine
-    Base.metadata.create_all(bind=engine)
-
     yield test_settings_obj
 
-    Base.metadata.drop_all(bind=engine)
+    _sync_pools[test_settings_obj.database_uri].engine.dispose()
     _sync_pools.clear()
     ConfigMapper._instance = None
     os.environ.pop("CONFIG_FILE", None)
@@ -114,8 +112,7 @@ def test_settings(tmp_path_factory):
 def clean_database(test_settings):
     engine = _sync_pools[test_settings.database_uri].engine
     with engine.begin() as conn:
-        for table in reversed(Base.metadata.sorted_tables):
-            conn.execute(table.delete())
+        truncate_all(conn, Base.metadata)
     yield
 
 

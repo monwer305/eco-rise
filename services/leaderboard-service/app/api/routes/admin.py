@@ -14,5 +14,5 @@ async def recalculate(
     background_tasks: BackgroundTasks,
     _: dict = Depends(require_super_admin),
 ) -> RecalculateResponse:
-    background_tasks.add_task(refresh_leaderboard_cache)
+    background_tasks.add_task(refresh_leaderboard_cache, snapshot=True)
     return RecalculateResponse()

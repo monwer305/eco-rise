@@ -50,11 +50,13 @@ async def _ensure_connection() -> None:
 
 async def publish_activity_completed(
     *,
+    event_id: str,
     user_id: str,
     activity_id: str,
     points: int,
     timestamp: str,
 ) -> None:
+    """Publish one award. event_id (the submission id) lets the consumer drop duplicates."""
     settings = ConfigMapper.get()
     if not settings.RABBITMQ_URL:
         return
@@ -65,13 +67,20 @@ async def publish_activity_completed(
             return
         message: Dict[str, Any] = {
             "event": "activity.completed",
+            "event_id": event_id,
             "user_id": user_id,
             "activity_id": activity_id,
             "points": points,
             "timestamp": timestamp,
         }
         await _exchange.publish(
-            aio_pika.Message(body=json.dumps(message).encode("utf-8")),
+            aio_pika.Message(
+                body=json.dumps(message).encode("utf-8"),
+                content_type="application/json",
+                message_id=event_id,
+                # Survive a broker restart; the default is transient.
+                delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+            ),
             routing_key=settings.RABBITMQ_ROUTING_KEY,
         )
         log.debug(

@@ -496,4 +496,4 @@ async def test_email_verification_routes_are_public_pass_throughs(client):
     assert (await client.post("/v1/auth/verify-email", json={"token": "t"})).json() == {"email_verified": True}
     assert json.loads(verify.calls.last.request.content) == {"token": "t"}
     assert (await client.post("/v1/auth/verify-email/resend", json={"email": "a@b.co"})).status_code == 200
-    assert resend.called
+    assert json.loads(resend.calls.last.request.content) == {"email": "a@b.co"}

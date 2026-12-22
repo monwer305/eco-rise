@@ -8,7 +8,8 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 - PostgreSQL persistence with UUID primary keys and hashed refresh tokens.
 - RS256 JWT signing with published `/.well-known/jwks.json` for other services.
 - Bcrypt password hashing with enforced entropy policy.
-- Redis-backed rate limiting for `/auth/login` and `/auth/forgot-password`.
+- Redis-backed rate limiting for login, forgot-password and verification emails (off without Redis).
+- Email verification (link at registration; optional requirement at login).
 - Optional AWS SSM Parameter Store integration for secret overrides.
 - Audit trail for failed logins and password reset workflows.
 
@@ -58,8 +59,10 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | POST | `/auth/refresh` | Rotate refresh token & mint new access token | Public (refresh token) |
 | POST | `/auth/forgot-password` | Send reset email (generic response) | Public |
 | POST | `/auth/reset-password` | Reset password with valid reset token | Public |
-| GET | `/users/me` | Fetch current user profile | Bearer access token |
-| PATCH | `/users/me` | Update display name/password | Bearer access token |
+| POST | `/auth/verify-email` | Confirm the email with the link's token | Public (verification token) |
+| POST | `/auth/verify-email/resend` | Send the link again (generic response) | Public |
+| GET | `/users/me` | Fetch current user profile (`visibility`, `email_verified`) | Bearer access token |
+| PATCH | `/users/me` | Update display name, password, visibility | Bearer access token |
 | GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
 | PATCH | `/admin/users/{user_id}/role` | Change a user's role | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |

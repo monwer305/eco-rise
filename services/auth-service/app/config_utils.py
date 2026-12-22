@@ -66,6 +66,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     REQUIRE_VERIFIED_EMAIL: bool = False
     RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS: int = 3
     RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS: int = 900
+    # Also per address alone, so rotating IPs can't flood one inbox
+    RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS: int = 5
 
     @property
     def database_uri(self) -> str:

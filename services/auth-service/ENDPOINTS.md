@@ -60,10 +60,13 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   longer has, is **400** `invalid_verification_token`.
 - `POST /auth/verify-email/resend` `{"email": "..."}`: no login needed (someone may not be able to
   log in yet). Always **200** with the same message, whether or not the account exists or is
-  verified; only an unverified, active account gets an email. Rate limited per address and IP
-  (`RATE_LIMIT_VERIFICATION_EMAIL_*`, needs Redis).
+  verified; only an unverified, active account gets an email. Rate limited (below; needs Redis).
 - `GET /users/me` has `email_verified`. With `REQUIRE_VERIFIED_EMAIL: true`, login with the right
-  password but an unverified email is **403** `email_not_verified` (default off).
+  password but an unverified email is **403** `email_not_verified` (default off). Existing accounts
+  start unverified (the super admin is seeded verified), so before switching it on, ask existing
+  users to confirm (they can use resend) or mark them verified in the database.
+- Resend is limited per IP and address (`RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS`) and per address
+  alone (`RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS`), within the same window.
 - Reset links also use `APP_URL` now (`{APP_URL}/reset-password?token=...`).
 
 ### `POST /auth/forgot-password`

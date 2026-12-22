@@ -51,6 +51,11 @@ claim checked at reset).
 
 ## Fixed
 
+- **leaderboard-service accepted any auth-service token** (refresh, reset, and the new email
+  verification tokens) as a login. It now requires `type: access`.
+- **Rate limiter logged raw emails** (login, forgot-password): identifiers are hashed in Redis
+  keys and logs.
+
 - **No daily cap on repeat submissions** (was #3): activities can set `daily_limit` and
   `cooldown_seconds` (PR #11).
 

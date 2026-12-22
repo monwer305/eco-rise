@@ -17,6 +17,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Async SQLAlchemy; models in `app/models.py`, schemas in `app/schemas.py`. Migrations: `db/migrations/` (Flyway).
 
 ## Rules specific to this service
+- Bearer tokens must be `type: access` (`app/core/security.py`); refresh, reset and verification
+  tokens are signed with the same key and must keep being refused.
 - `/internal/leaderboard/update` must keep checking `X-Internal-Secret` against `INTERNAL_SECRET`.
 - Score updates must be safe to replay and safe under concurrency. Every update goes through
   `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)

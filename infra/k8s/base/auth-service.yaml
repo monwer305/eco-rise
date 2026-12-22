@@ -62,6 +62,8 @@ spec:
             - {name: JWT_PRIVATE_KEY_PATH, value: /app/keys/private.pem}
             - {name: JWT_PUBLIC_KEY_PATH, value: /app/keys/public.pem}
             - {name: INTERNAL_SECRET, valueFrom: {secretKeyRef: {name: ecorise-app, key: INTERNAL_SECRET}}}
+            - {name: APP_URL, value: "http://localhost:8081"}  # links in emails; set the app's real URL per environment
+            - {name: REQUIRE_VERIFIED_EMAIL, value: "false"}
           readinessProbe:
             httpGet: {path: /status, port: http}
             periodSeconds: 5

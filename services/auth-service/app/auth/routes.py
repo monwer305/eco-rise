@@ -1,10 +1,11 @@
+import datetime
 from typing import Tuple
 from uuid import UUID
 
-import datetime
-
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+
+from eco_common.errors import api_error
 
 from app.auth.deps import get_current_user
 from app.config_utils import Settings, get_settings
@@ -19,6 +20,7 @@ from app.schemas import (
     MessageResponse,
     RefreshRequest,
     ResetPasswordRequest,
+    ResendVerificationRequest,
     TokenResponse,
     UserOut,
     VerifyEmailRequest,
@@ -31,8 +33,6 @@ from app.utils.jwt import (
     create_reset_token,
     decode_token,
 )
-from eco_common.errors import api_error
-
 from app.utils.notify import send_email
 from app.utils.rate_limiter import check_rate_limit
 from app.utils.security import (
@@ -229,7 +229,7 @@ def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db_sessi
 
 @router.post("/verify-email/resend", response_model=MessageResponse)
 def resend_verification_email(
-    payload: ForgotPasswordRequest,
+    payload: ResendVerificationRequest,
     request: Request,
     background_tasks: BackgroundTasks,
     settings: Settings = Depends(get_settings),
@@ -239,11 +239,17 @@ def resend_verification_email(
     it), and answers the same whether or not the account exists or is already verified."""
     client_host = request.client.host if request.client else "unknown"
     canonical_email = payload.email.strip().lower()
+    window = settings.RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS
     ttl = check_rate_limit(
         bucket="verify-email",
         identifier=f"{client_host}:{canonical_email}",
         limit=settings.RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS,
-        window_seconds=settings.RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS,
+        window_seconds=window,
+    ) or check_rate_limit(
+        bucket="verify-email-address",
+        identifier=canonical_email,
+        limit=settings.RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS,
+        window_seconds=window,
     )
     if ttl is not None:
         raise HTTPException(
@@ -330,6 +336,15 @@ def login(
 
     if settings.REQUIRE_VERIFIED_EMAIL and user.email_verified_at is None:
         # Only after the password matched, so it reveals nothing about other accounts.
+        record_audit_event(
+            AuditEventType.AUTH_LOGIN_FAILURE,
+            principal_id=user.id,
+            principal_email=canonical_email,
+            ip_address=client_host,
+            user_agent=user_agent,
+            success=False,
+            details={"reason": "email_not_verified"},
+        )
         raise api_error(
             403, "email_not_verified", "Please confirm your email address first; we can send the link again"
         )

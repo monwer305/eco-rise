@@ -75,6 +75,12 @@ def test_settings(tmp_path_factory):
         "SMTP_USE_AUTH": True,
         "SUPER_ADMIN_EMAIL": "admin@example.com",
         "SUPER_ADMIN_PASSWORD": "AdminPass!1",
+        "APP_URL": "https://app.test",
+        "EMAIL_VERIFICATION_EXPIRES_HOURS": 48,
+        "REQUIRE_VERIFIED_EMAIL": False,
+        "RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS": 3,
+        "RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS": 900,
+        "RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS": 5,
     }
 
     ConfigMapper._instance = None

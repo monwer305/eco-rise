@@ -1,3 +1,5 @@
+import datetime
+
 from sqlalchemy.exc import IntegrityError
 
 from app.config_utils import ConfigMapper
@@ -29,6 +31,9 @@ def create_superadmin() -> None:
             email=email,
             password_hash=hash_password(settings.SUPER_ADMIN_PASSWORD),
             role=UserRole.SUPER_ADMIN,
+            # Seeded from config, often with an address that receives no mail: count it as
+            # verified, or REQUIRE_VERIFIED_EMAIL would lock the operator out.
+            email_verified_at=datetime.datetime.now(datetime.timezone.utc),
             is_active=True,
             disabled=False,
         )

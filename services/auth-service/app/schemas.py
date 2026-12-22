@@ -45,6 +45,10 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr
+
+
 class VerifyEmailRequest(BaseModel):
     token: str = Field(min_length=1, max_length=4096)
 

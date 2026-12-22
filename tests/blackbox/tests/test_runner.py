@@ -319,3 +319,62 @@ def test_no_cookie_jar_between_steps(tmp_path):
           - {name: me, request: {path: /me}, expect: {status: 200}}
         """)
     assert "cookie" not in after.calls.last.request.headers
+
+
+# --- file uploads ------------------------------------------------------------------------
+
+
+@respx.mock
+def test_files_are_sent_as_multipart_relative_to_the_suite(tmp_path):
+    (tmp_path / "fixtures").mkdir()
+    picture = bytes(range(256))  # binary, not text
+    (tmp_path / "fixtures" / "pic.png").write_bytes(picture)
+    route = respx.put(f"{BASE}/avatar").mock(return_value=httpx.Response(200, json={"ok": True}))
+    suite_dir = tmp_path / "suites"
+    suite_dir.mkdir()
+    path = suite_dir / "s.yaml"
+    path.write_text(textwrap.dedent("""
+        name: s
+        tests:
+          - name: upload
+            request:
+              method: PUT
+              path: /avatar
+              form: {note: hi}
+              files: {file: {path: ../fixtures/pic.png, content_type: image/png}}
+            expect: {status: 200}
+        """))
+    result = Runner(Config(base_url=BASE, variables={})).run_suite(path)
+    assert [s.outcome for s in result.steps] == ["passed"]
+    sent = route.calls.last.request
+    assert sent.headers["content-type"].startswith("multipart/form-data; boundary=")
+    body = sent.read()
+    assert b'name="file"; filename="pic.png"' in body
+    assert b"Content-Type: image/png" in body
+    assert picture in body
+    assert b'name="note"' in body
+
+
+@respx.mock
+def test_a_missing_file_is_a_suite_error_and_binary_bodies_are_not_dumped(tmp_path):
+    respx.put(f"{BASE}/avatar").mock(return_value=httpx.Response(400, content=b"\x89PNG", headers={"content-type": "image/png"}))
+    (tmp_path / "x.bin").write_bytes(b"\x00\xff" * 10)
+    suite = """
+        name: s
+        tests:
+          - {name: missing, request: {method: PUT, path: /avatar, files: {file: {path: nope.png}}}}
+          - {name: wrong status, request: {method: PUT, path: /avatar, files: {file: {path: x.bin}}}, expect: {status: 200}}
+        """
+    runner = Runner(Config(base_url=BASE, variables={}, verbose=True))
+    result = runner.run_suite(make_suite(tmp_path, suite))
+    assert [s.outcome for s in result.steps] == ["error", "failed"]
+    assert "not found" in result.steps[0].message
+    assert "<multipart body, " in result.steps[1].details and "<image/png, 4 bytes>" in result.steps[1].details
+
+
+def test_files_must_be_well_formed(tmp_path):
+    runner = Runner(Config(base_url=BASE, variables={}))
+    with pytest.raises(SuiteError, match="files must map"):
+        runner.run_suite(make_suite(tmp_path, "name: s\ntests:\n  - {request: {path: /, files: {file: x.png}}}\n"))
+    with pytest.raises(SuiteError, match="unknown keys"):
+        runner.run_suite(make_suite(tmp_path, "name: s\ntests:\n  - {request: {path: /, files: {file: {path: a, mime: b}}}}\n"))

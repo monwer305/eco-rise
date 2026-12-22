@@ -1,8 +1,8 @@
 """Who may be shown by name (Phase 1 privacy settings; eco_common.enums.Visibility).
 
 auth-service owns each person's choice. Rankings ask it, per page, which of the listed people
-are public: those are shown with their display name, everyone else anonymously (no name, no
-id). Private by default: if auth-service is unreachable, slow or not configured, everyone on
+are public: those are shown with their display name and profile picture (ADR 0009), everyone
+else anonymously (no name, no picture, no id). Private by default: if auth-service is unreachable, slow or not configured, everyone on
 the page is shown anonymously. Answers are cached in-process for PROFILE_CACHE_SECONDS, so a
 change of mind shows within that time.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +23,15 @@ from app.logging_config import get_logger
 log = get_logger(__name__)
 
 _ANONYMOUS = object()  # cached "not public"
+
+
+@dataclass(frozen=True)
+class PublicProfile:
+    """What a public person shows to others; either may be None (the app shows a placeholder)."""
+
+    display_name: str | None = None
+    avatar_url: str | None = None
+
 _cache: dict[UUID, tuple[float, Any]] = {}
 
 
@@ -29,12 +39,12 @@ def clear_cache() -> None:
     _cache.clear()
 
 
-async def public_names(user_ids: Iterable[UUID]) -> dict[UUID, str | None]:
-    """{user_id: display_name} for the public people among ``user_ids`` (name may be None)."""
+async def public_profiles(user_ids: Iterable[UUID]) -> dict[UUID, PublicProfile]:
+    """{user_id: PublicProfile} for the public people among ``user_ids``."""
     settings = ConfigMapper.get()
     now = time.monotonic()
     wanted = list(dict.fromkeys(user_ids))
-    result: dict[UUID, str | None] = {}
+    result: dict[UUID, PublicProfile] = {}
     missing: list[UUID] = []
     for user_id in wanted:
         hit = _cache.get(user_id)
@@ -54,14 +64,14 @@ async def public_names(user_ids: Iterable[UUID]) -> dict[UUID, str | None]:
 
     expires = now + settings.PROFILE_CACHE_SECONDS
     for user_id in missing:
-        name = fetched.get(user_id, _ANONYMOUS)
-        _cache[user_id] = (expires, name)
-        if name is not _ANONYMOUS:
-            result[user_id] = name
+        profile = fetched.get(user_id, _ANONYMOUS)
+        _cache[user_id] = (expires, profile)
+        if profile is not _ANONYMOUS:
+            result[user_id] = profile
     return result
 
 
-async def _fetch(settings: Any, user_ids: list[UUID]) -> dict[UUID, str | None]:
+async def _fetch(settings: Any, user_ids: list[UUID]) -> dict[UUID, PublicProfile]:
     async with httpx.AsyncClient(timeout=settings.PROFILE_LOOKUP_TIMEOUT_SECONDS) as client:
         response = await client.get(
             f"{settings.AUTH_SERVICE_URL.rstrip('/')}/internal/users/profiles",
@@ -69,17 +79,24 @@ async def _fetch(settings: Any, user_ids: list[UUID]) -> dict[UUID, str | None]:
             headers={"X-Internal-Secret": settings.INTERNAL_SECRET},
         )
     response.raise_for_status()
-    return {UUID(item["id"]): item.get("display_name") for item in response.json()["items"]}
+    return {
+        UUID(item["id"]): PublicProfile(display_name=item.get("display_name"), avatar_url=item.get("avatar_url"))
+        for item in response.json()["items"]
+    }
 
 
 async def with_names(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Leaderboard rows with `display_name`; anonymous people get no name and no `user_id`."""
-    names = await public_names(UUID(str(e["user_id"])) for e in entries)
+    """Leaderboard rows with `display_name` and `avatar_url`; anonymous people get neither,
+    and no `user_id`."""
+    profiles = await public_profiles(UUID(str(e["user_id"])) for e in entries)
     shown = []
     for entry in entries:
         user_id = UUID(str(entry["user_id"]))
-        if user_id in names:
-            shown.append({**entry, "anonymous": False, "display_name": names[user_id]})
+        profile = profiles.get(user_id)
+        if profile is not None:
+            shown.append(
+                {**entry, "anonymous": False, "display_name": profile.display_name, "avatar_url": profile.avatar_url}
+            )
         else:
-            shown.append({**entry, "user_id": None, "anonymous": True, "display_name": None})
+            shown.append({**entry, "user_id": None, "anonymous": True, "display_name": None, "avatar_url": None})
     return shown

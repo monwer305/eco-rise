@@ -89,6 +89,14 @@ def test_settings(tmp_path_factory):
         "ACCOUNT_DELETION_BATCH_SIZE": 50,
         "ACCOUNT_DELETION_RETRY_MAX_SECONDS": 600,
         "ACCOUNT_DELETION_TIMEOUT_SECONDS": 5,
+        # Profile pictures: tests use the in-memory fake (avatar_store fixture), never MinIO.
+        "AVATAR_BUCKET": "test-avatars",
+        "AVATAR_PUBLIC_BASE_URL": "https://media.test/test-avatars",
+        "AVATAR_STORAGE_ENDPOINT_URL": None,
+        "AVATAR_STORAGE_REGION": "us-east-1",
+        "AVATAR_STORAGE_TIMEOUT_SECONDS": 5,
+        "AVATAR_MAX_BYTES": 2 * 1024 * 1024,
+        "AVATAR_MAX_PIXELS": 25_000_000,
     }
 
     ConfigMapper._instance = None
@@ -188,3 +196,38 @@ def downstream_services(monkeypatch):
         lambda: httpx.Client(transport=httpx.MockTransport(downstream._handle), timeout=5),
     )
     return downstream
+
+
+class InMemoryAvatarStorage:
+    """The AvatarStorage protocol in a dict. ``fail = True`` makes every call StorageUnavailable."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.fail = False
+
+    def _check(self) -> None:
+        from app.services.avatar_storage import StorageUnavailable
+
+        if self.fail:
+            raise StorageUnavailable("avatar storage failed (test)")
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        self._check()
+        self.objects[key] = (data, content_type)
+
+    def delete_prefix(self, prefix: str, keep: str | None = None) -> int:
+        self._check()
+        doomed = [k for k in self.objects if k.startswith(prefix) and k != keep]
+        for key in doomed:
+            del self.objects[key]
+        return len(doomed)
+
+
+@pytest.fixture(autouse=True)
+def avatar_store(monkeypatch) -> InMemoryAvatarStorage:
+    """Object storage for profile pictures, in memory (no MinIO in tests)."""
+    from app.services import avatar_storage
+
+    store = InMemoryAvatarStorage()
+    monkeypatch.setattr(avatar_storage, "_override", store)
+    return store

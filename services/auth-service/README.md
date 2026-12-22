@@ -14,6 +14,9 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 - Audit trail for failed logins and password reset workflows.
 - Data export (`GET /users/me/export`) and account deletion (`DELETE /users/me`), with an outbox
   that has activity- and leaderboard-service delete the person's data too (ADR 0007).
+- App settings (units, time zone, language, notifications; preferences only for now) and a
+  profile picture, re-encoded to a 256x256 WebP without metadata and stored in S3-compatible
+  object storage (MinIO locally), shown to others only for public people (ADR 0009).
 
 ## Setup
 1. **Install dependencies**
@@ -68,10 +71,21 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | GET | `/users/me` | Fetch current user profile (`visibility`, `email_verified`) | Bearer access token |
 | PATCH | `/users/me` | Update display name, password, visibility | Bearer access token |
 | DELETE | `/users/me` | Delete the account (`{"password"}`), 202 | Bearer access token |
-| GET | `/users/me/export` | Profile and own audit events (data export) | Bearer access token |
+| GET | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) | Bearer access token |
+| GET, PATCH | `/users/me/settings` | App settings (PATCH merges; unknown keys 422) | Bearer access token |
+| PUT | `/users/me/avatar` | Profile picture, multipart `file` (JPEG/PNG/WebP, 2 MB) | Bearer access token |
+| DELETE | `/users/me/avatar` | Remove the profile picture, 204 | Bearer access token |
 | GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
 | PATCH | `/admin/users/{user_id}/roles` | Change a user's role | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
+
+## Profile pictures (object storage)
+Settings `AVATAR_*` (`app/config_utils.py`, `docs/configuration.md`). Off unless `AVATAR_BUCKET`
+and `AVATAR_PUBLIC_BASE_URL` are set (uploads then answer 503). `config.yml` points at a MinIO on
+`localhost:9000`, which `make deps-up` doesn't start: run the full stack (`make stack-up`, which
+creates the bucket and auth-service's key) or set `AVATAR_STORAGE_ACCESS_KEY_ID` /
+`AVATAR_STORAGE_SECRET_ACCESS_KEY` for your own. Tests never touch storage: the `avatar_store`
+fixture is an in-memory `AvatarStorage` (`app/services/avatar_storage.py`).
 
 ## Security Defaults
 - Access tokens: 15 minutes (configurable).

@@ -53,6 +53,10 @@ class User(Base):
     # eco_common.enums.Visibility: named to others, or counted only (the default)
     visibility = Column(String(16), nullable=False, default="anonymous", server_default="anonymous")
     email_verified_at = Column(DateTime(timezone=True), nullable=True)  # set by /auth/verify-email
+    # The person's own choices only; the rest are defaults (app/settings_model.py, ADR 0009)
+    settings = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Public URL of the re-encoded picture; shown to others only when visibility is public
+    avatar_url = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     disabled = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -158,8 +162,8 @@ class AccountDeletion(Base):
     """A deleted account whose data other services still have to delete (outbox, ADR 0007).
 
     Written in the same transaction as the account's deletion; the worker in
-    ``app.services.account_deletion`` asks activity-service, then leaderboard-service, and
-    deletes the row once both have done it.
+    ``app.services.account_deletion`` asks activity-service, then leaderboard-service, deletes
+    the profile picture from object storage, and deletes the row once all three are done.
     """
 
     __tablename__ = "account_deletions"
@@ -172,3 +176,4 @@ class AccountDeletion(Base):
     last_error = Column(Text, nullable=True)
     activity_done_at = Column(DateTime(timezone=True), nullable=True)
     leaderboard_done_at = Column(DateTime(timezone=True), nullable=True)
+    avatar_done_at = Column(DateTime(timezone=True), nullable=True)  # profile picture (ADR 0009)

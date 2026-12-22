@@ -46,7 +46,10 @@ event, so counters, "others today" and cheers belong there.
       ([ADR 0008](adr/0008-web-session-cookie.md))
 - [x] Account deletion and data export, in the app (Apple requires deletion; GDPR requires both):
       `DELETE /v1/users/me`, `GET /v1/me/export` ([ADR 0007](adr/0007-account-deletion.md))
-- [ ] Profile picture and settings (notifications, units)
+- [x] Profile picture and settings (notifications, units, time zone, language):
+      `GET/PATCH /v1/users/me/settings`, `PUT/DELETE /v1/users/me/avatar`, re-encoded WebP in
+      MinIO/S3 ([ADR 0009](adr/0009-profile-pictures.md)); settings are preferences only until
+      notifications are sent
 - [ ] Request and response schemas for every gateway route in `openapi.json` (today it lists
       paths and parameters only), then a TypeScript API client generated from it
 

@@ -49,6 +49,11 @@ there would keep a link to them.
     first (and is unlinked) or sees the tombstone. The tombstone holds only the bare id, which no
     longer refers to an account anywhere.
   - Both are idempotent (204 also when there's nothing to delete).
+  - Profile pictures (added with [ADR 0009](0009-profile-pictures.md)): a third step deletes
+    every object under `avatars/<user_id>/` in object storage (`avatar_done_at`), independently
+    of the other two (no order needed), retried like them until storage confirms. A person with
+    no picture while storage isn't configured gets it marked done at once. The export includes
+    `avatar_url` and `settings`.
 - `ecorise_account_deletions_pending` / `_oldest_age_seconds` and the alert
   `AccountDeletionsStuck` (oldest over 1 h for 10 minutes) watch the outbox.
 
@@ -70,6 +75,11 @@ What is left behind, and why:
 - `created_by` / `updated_by` on activities and users: admin provenance, a bare id; personal data
   of the deleted person only if they were an admin.
 - `activity_logs.actor_id`: the reviewer of a submission; the table is unused (known issue #2).
+- A picture uploaded in the instant before a failed database commit, while the person had no
+  picture and avatars were off: impossible in practice (with storage on, the deletion step sweeps
+  the whole prefix anyway).
+- Copies of a public person's picture in browsers' and CDNs' caches (the URL itself stops
+  working once the object is deleted).
 - auth-service's rate-limit keys in Redis: hashed identifiers, expire with their window.
 - leaderboard-service's in-process name cache (`profiles.py`): expires within
   `PROFILE_CACHE_SECONDS` (30 s); auth-service stops returning the person at once.

@@ -14,6 +14,8 @@ from typing import Any
 import httpx
 from fastapi import HTTPException, Request, Response, status
 
+from eco_common.errors import is_error_body
+
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger
 from app.request_context import get_request_id
@@ -67,6 +69,15 @@ def downstream_headers(request: Request | None, extra: dict[str, str] | None = N
     if extra:
         headers.update(extra)
     return headers
+
+
+def _is_deliberate_503(response: httpx.Response) -> bool:
+    if response.status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
+        return False
+    try:
+        return is_error_body(response.json())
+    except ValueError:
+        return False
 
 
 class ServiceClient:
@@ -132,15 +143,29 @@ class ServiceClient:
             raise upstream_error(response)
         return response.json()
 
-    async def forward(self, request: Request, path: str, json_body: Any | None = None) -> Response:
+    async def forward(
+        self,
+        request: Request,
+        path: str,
+        json_body: Any | None = None,
+        content: bytes | None = None,
+        pass_through_503: bool = False,
+    ) -> Response:
         """Pass ``request`` to ``path`` on this service and return the response unchanged.
 
         ``path`` is built by the route from validated parameters, never from the raw URL, so
         callers can only reach the endpoints the gateway declares. ``json_body``, if given,
         replaces the caller's body (the web session routes send the cookie's token this way).
+        ``content``, if given, is the caller's body already read (the avatar upload reads it
+        itself, to refuse it early when too large); its content type passes through unchanged.
+        ``pass_through_503``: a downstream 503 with an error body in the shared format (a
+        deliberate "this feature is unavailable", e.g. ``avatars_unavailable``) is returned as
+        is instead of becoming 502; anything else 5xx is still 502.
         """
 
-        if json_body is None:
+        if content is not None:
+            headers = downstream_headers(request)
+        elif json_body is None:
             headers, content = downstream_headers(request), await request.body() or None
         else:
             headers = downstream_headers(request, extra={"content-type": "application/json"})
@@ -152,7 +177,7 @@ class ServiceClient:
             params=request.query_params,
             content=content,
         )
-        if response.status_code >= 500:
+        if response.status_code >= 500 and not (pass_through_503 and _is_deliberate_503(response)):
             raise upstream_error(response)
         headers = {k: v for k, v in response.headers.items() if k.lower() in _FORWARDED_RESPONSE_HEADERS}
         return Response(

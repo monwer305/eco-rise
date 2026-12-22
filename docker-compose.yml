@@ -56,6 +56,35 @@ services:
     ports:
       - "${MAILHOG_UI_PORT:-8025}:8025"
 
+  # Object storage for profile pictures (ADR 0009). S3 API on the host at :9000, because
+  # browsers load pictures straight from it (AVATAR_PUBLIC_BASE_URL); console at :9001.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ecorise-root}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-minio-root-secret}
+    volumes:
+      - stack_minio_data:/data
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+
+  # One-shot, like the migrations: bucket, anonymous GetObject on avatars/* only, and
+  # auth-service's bucket-only key. Same script as the Kubernetes Job.
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    entrypoint: ["/bin/sh", "/minio-init.sh"]
+    environment:
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ecorise-root}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-minio-root-secret}
+      AVATAR_BUCKET: ecorise-avatars
+      AVATAR_ACCESS_KEY: ${AVATAR_STORAGE_ACCESS_KEY_ID:-ecorise-auth}
+      AVATAR_SECRET_KEY: ${AVATAR_STORAGE_SECRET_ACCESS_KEY:-local-avatar-secret}
+    volumes: ["./infra/k8s/base/minio-init.sh:/minio-init.sh:ro"]
+    depends_on: [minio]
+
   # --- schema migrations (one-shot) ---------------------------------------------------------
   migrate-auth:
     <<: *flyway
@@ -94,10 +123,17 @@ services:
       # Account deletion (ADR 0007): where a deleted person's data is deleted (/internal/users/{id})
       ACTIVITY_SERVICE_URL: http://activity-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
+      # Profile pictures (ADR 0009): written through the network, read by browsers on the host.
+      AVATAR_BUCKET: ecorise-avatars
+      AVATAR_STORAGE_ENDPOINT_URL: http://minio:9000
+      AVATAR_PUBLIC_BASE_URL: http://localhost:${MINIO_PORT:-9000}/ecorise-avatars
+      AVATAR_STORAGE_ACCESS_KEY_ID: ${AVATAR_STORAGE_ACCESS_KEY_ID:-ecorise-auth}
+      AVATAR_STORAGE_SECRET_ACCESS_KEY: ${AVATAR_STORAGE_SECRET_ACCESS_KEY:-local-avatar-secret}
     volumes: ["./services/auth-service/keys:/app/keys:ro"]
     depends_on:
       migrate-auth: { condition: service_completed_successfully }
       redis: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
 
   # Creates the super admin from auth-service/config.yml (idempotent).
   auth-bootstrap:
@@ -214,3 +250,4 @@ services:
 
 volumes:
   stack_pg_data:
+  stack_minio_data:

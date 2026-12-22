@@ -22,6 +22,7 @@
 | ORM / Migrations | SQLAlchemy 2.0 (sync in auth, async elsewhere); Flyway SQL migrations per service ([ADR 0003](adr/0003-adopt-flyway.md)) |
 | Auth / Security | RS256 JWT (private/public key pair), bcrypt password hashing, JWT key rotation via JWKS |
 | HTTP Clients | `httpx` (sync/async) for inter-service calls |
+| Object storage | S3-compatible (MinIO locally and on the cluster) for profile pictures, via boto3; images re-encoded with Pillow ([ADR 0009](adr/0009-profile-pictures.md)) |
 | Rate Limiting | Sliding-window limiter with optional Redis backend (`redis>=5`). In-memory fallback for local/dev |
 | Configuration | YAML driven via `eco_common.config.SettingsManager`; overrides through env vars or AWS SSM Parameter Store |
 | Logging | Structured logging with console/JSON formatters, sensitive field redaction, consistent logger acquisition via `eco_common.logging` |
@@ -46,6 +47,10 @@
   (profile and the person's own audit events); `DELETE /users/me` (password again) deletes the account
   at once, anonymises their audit events, and queues the deletion of their data in activity- and
   leaderboard-service in the `account_deletions` outbox, which a worker in the lifespan works off.
+- Settings and profile picture ([ADR 0009](adr/0009-profile-pictures.md)): `users.settings` (units,
+  time zone, language, notifications; preferences only for now), and `users.avatar_url`, a
+  re-encoded 256x256 WebP in object storage at `avatars/<user_id>/<uuid>.webp`, publicly readable
+  but unguessable. Others see name and picture only for public people.
 
 **Major Endpoints**
 | Method | Path | Purpose | Auth |
@@ -63,16 +68,20 @@
 | GET | `/users/me` | Fetch profile | Bearer |
 | PATCH | `/users/me` | Update display name/password | Bearer |
 | DELETE | `/users/me` | Delete the account (`{password}`), 202 | Bearer |
-| GET | `/users/me/export` | Profile and own audit events (data export) | Bearer |
+| GET | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) | Bearer |
+| GET, PATCH | `/users/me/settings` | App settings (PATCH merges) | Bearer |
+| PUT, DELETE | `/users/me/avatar` | Set (multipart `file`) or remove the profile picture | Bearer |
 | GET | `/admin/users` | List users (pagination/filter) | `org_admin` + |
 | PATCH | `/admin/users/{id}/roles` | Replace user roles | `super_admin` |
 | GET | `/.well-known/jwks.json` | JWKS for downstream verifiers | Public |
 
 **Persistence**
-- `users` table (UUID PK, hashed credentials, role enum, audit fields).
+- `users` table (UUID PK, hashed credentials, role enum, audit fields, `settings` JSONB, `avatar_url`).
+- Object storage bucket `AVATAR_BUCKET` (`avatars/<user_id>/...`): profile pictures only, written by
+  auth-service alone with a bucket-only key; anonymous `GetObject` on `avatars/*`, no listing.
 - `refresh_tokens` (hashed token storage with rotation support).
 - `audit_events` (audit log; a deleted person's events stay with id, email, IP and user agent cleared).
-- `account_deletions` (outbox: deleted accounts whose data other services still have to delete).
+- `account_deletions` (outbox: deleted accounts whose data other services, and object storage, still have to delete).
 - Flyway migrations in `auth-service/db/migrations/`.
 
 **Integration Points**
@@ -80,7 +89,12 @@
 - Optional AWS SSM Parameter Store for secure configuration overrides.
 - SMTP credentials required externally for real password reset emails.
 - Account deletion: calls activity-service, then leaderboard-service, `DELETE /internal/users/{id}`
-  (`X-Internal-Secret`) until both answer 2xx (`ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`).
+  (`X-Internal-Secret`) until both answer 2xx (`ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`),
+  and deletes the person's pictures from object storage (independently of those two).
+- Object storage (`AVATAR_*`): S3 API at `AVATAR_STORAGE_ENDPOINT_URL`; browsers load pictures
+  from `AVATAR_PUBLIC_BASE_URL` directly, never through the gateway.
+- `/internal/users/profiles` returns `display_name` and `avatar_url` of public people for
+  leaderboard entries.
 
 ### 3.2 Activity Service (`services/activity-service`)
 **Purpose**: Activity catalogue and logging API. Admins curate activities; end users log completions to earn points. Awards reported to leaderboard client asynchronously.
@@ -157,7 +171,7 @@
 
 **Integration Points**
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
-- Privacy: asks auth-service `GET /internal/users/profiles` which people on a board page are public (cached 30 s); only they get a `user_id` and `display_name`, everyone else is `anonymous`. If auth-service can't answer, everyone is shown anonymously ([ADR 0006](adr/0006-privacy-visibility.md)).
+- Privacy: asks auth-service `GET /internal/users/profiles` which people on a board page are public (cached 30 s); only they get a `user_id`, `display_name` and `avatar_url` ([ADR 0009](adr/0009-profile-pictures.md)), everyone else is `anonymous` (all three null). If auth-service can't answer, everyone is shown anonymously ([ADR 0006](adr/0006-privacy-visibility.md)).
 - Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`. The consumer reconnects on any failure, including a refused first connection; `/health` reports its state.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.
@@ -222,12 +236,12 @@ authorization decisions; each backend service verifies the token and role itself
 ## 7. Configuration & Deployment Notes
 - Each service expects a `config.yml`; `CONFIG_FILE` env var can point to env-specific files.
 - Auth service config highlights:
-  - Database credentials (`POSTGRES_*`), JWT key paths (`JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`), Redis URL, SMTP settings, AWS SSM path overrides.
+  - Database credentials (`POSTGRES_*`), JWT key paths (`JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`), Redis URL, SMTP settings, AWS SSM path overrides, object storage for pictures (`AVATAR_*`).
 - Activity service config highlights:
   - `DATABASE_URL`, Auth/Leaderboard service URLs, rate-limiter window & Redis URL, request timeout.
 - Migrations: `make migrate SERVICE=<name>` (Flyway in Docker); the Docker stack runs them before each service starts.
 - Default dev setup leverages Poetry virtual environments and `uvicorn --reload` for local runs.
-- Deployment targets: Docker Compose (`docker-compose.yml`) and Kubernetes (`infra/k8s`, Kustomize base + minikube overlay). On Kubernetes, migrations are Jobs (one per database), backends wait in an init container until `flyway validate` passes, secrets come from cluster Secrets, and only the gateway is routed by the ingress ([infra/k8s/README.md](../infra/k8s/README.md)).
+- Deployment targets: Docker Compose (`docker-compose.yml`) and Kubernetes (`infra/k8s`, Kustomize base + minikube overlay). On Kubernetes, migrations are Jobs (one per database), backends wait in an init container until `flyway validate` passes, secrets come from cluster Secrets, and only the gateway is routed by the ingress, plus object reads under `/ecorise-avatars/avatars/` from MinIO ([infra/k8s/README.md](../infra/k8s/README.md)).
 
 ## 8. Security Posture
 - Generic error messages for authentication/authorization failures prevent data leakage.

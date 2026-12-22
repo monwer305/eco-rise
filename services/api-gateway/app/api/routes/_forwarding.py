@@ -12,3 +12,18 @@ JSON_BODY: dict[str, Any] = {
 OPTIONAL_JSON_BODY: dict[str, Any] = {
     "requestBody": {"required": False, "content": {"application/json": {"schema": {"type": "object"}}}}
 }
+# A multipart upload with one binary `file` field (profile pictures); forwarded byte for byte.
+MULTIPART_FILE_BODY: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {"file": {"type": "string", "format": "binary", "description": "JPEG, PNG or WebP"}},
+                }
+            }
+        },
+    }
+}

@@ -17,7 +17,8 @@ nginx also:
   `X-Forwarded-Proto`;
 - sets `X-Request-ID` to its own `$request_id`, which the gateway reuses and passes on, so one
   id appears in the nginx log, the gateway log and downstream;
-- limits request bodies to 1 MB and keeps connections to the gateway open;
+- limits request bodies to 1 MB (3 MB for `PUT /api/v1/users/me/avatar`, profile pictures; the
+  gateway itself refuses that body above 2.25 MiB) and keeps connections to the gateway open;
 - rewrites the web session cookie's path (`proxy_cookie_path /v1/auth /api/v1/auth`): the
   gateway sets `Path=/v1/auth` (ADR 0008), but behind nginx the browser calls `/api/v1/auth/...`
   and would otherwise never send the cookie back. Another prefix needs the same rewrite.

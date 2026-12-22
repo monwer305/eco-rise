@@ -42,10 +42,10 @@ no Prometheus in the minikube setup itself.
 | `ecorise_award_outbox_pending` | | Awards waiting to reach the leaderboard (activity-service) |
 | `ecorise_award_outbox_oldest_age_seconds` | | Age of the oldest waiting award; 0 when empty |
 | `ecorise_award_deliveries_total` | result (`delivered`, `failed`) | Outbox delivery attempts |
-| `ecorise_account_deletions_pending` | | Deleted accounts whose data activity- or leaderboard-service still has to delete (auth-service) |
+| `ecorise_account_deletions_pending` | | Deleted accounts whose data is not deleted everywhere yet: activity, leaderboard or profile pictures (auth-service) |
 | `ecorise_account_deletions_oldest_age_seconds` | | Age of the oldest waiting deletion; 0 when empty |
 | `ecorise_account_deletions_requested_total` | | Accounts deleted by their owner |
-| `ecorise_account_deletion_attempts_total` | service (`activity`, `leaderboard`), result (`done`, `failed`) | Calls asking a service to delete a person's data |
+| `ecorise_account_deletion_attempts_total` | service (`activity`, `leaderboard`, `avatar`), result (`done`, `failed`) | Calls asking a service (or object storage) to delete a person's data |
 | `ecorise_leaderboard_consumer_enabled` | | 1 when `RABBITMQ_URL` is set |
 | `ecorise_leaderboard_consumer_up` | | 1 while consuming from RabbitMQ |
 | `ecorise_leaderboard_dead_letter_messages` | | Messages in `leaderboard_queue.dead` (read every 30 s) |
@@ -75,18 +75,23 @@ leaderboard-service is down, or `INTERNAL_SECRET` differs between the two servic
 
 ### AccountDeletionsStuck (warning)
 Someone deleted their account more than an hour ago (10 minutes in a row), but activity-service
-or leaderboard-service still has their data: their logs, points or cheers. The account itself
+or leaderboard-service still has their data (their logs, points or cheers), or object storage
+still has their profile pictures. The account itself
 is gone; this is a privacy promise (and GDPR) we're late on, not an outage. auth-service keeps
 retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
 1. Look for `Account data not deleted everywhere yet, will retry` in the auth-service logs, or
    at the table: `SELECT user_id, requested_at, attempts, last_error, activity_done_at,
-   leaderboard_done_at FROM account_deletions ORDER BY requested_at;` (auth database).
+   leaderboard_done_at, avatar_done_at FROM account_deletions ORDER BY requested_at;` (auth database).
 2. `... answered 401`: `INTERNAL_SECRET` differs between auth-service and that service.
    `ConnectError` / `not configured`: the service is down, or auth-service's
    `ACTIVITY_SERVICE_URL` / `LEADERBOARD_SERVICE_URL` is wrong or unset.
+   `StorageUnavailable: avatar storage failed` / `avatar storage is not configured`: MinIO/S3 is
+   down, auth-service's key was refused, or `AVATAR_BUCKET` / `AVATAR_PUBLIC_BASE_URL` was unset
+   after the person had uploaded a picture (see "Object storage" below; the error log line
+   `Avatar storage failed` has the S3 error code).
 3. Once fixed, the next attempt finishes it; to retry at once, set `next_attempt_at = now()`
    for the row. Both internal endpoints are idempotent, so retrying is always safe. Never
-   delete a row by hand unless both `*_done_at` columns are set.
+   delete a row by hand unless all three `*_done_at` columns are set.
 
 ### LeaderboardConsumerDown (page)
 leaderboard-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`
@@ -97,6 +102,35 @@ Prometheus can't scrape a service for 2 minutes: it's down or restarting in a lo
 
 ### HighServerErrorRate (warning)
 More than 5% of a service's requests return 5xx for 10 minutes. Check its logs and Sentry.
+
+## Object storage (profile pictures)
+
+Profile pictures ([ADR 0009](adr/0009-profile-pictures.md)) live in S3-compatible object
+storage: MinIO in the Docker stack (`minio`, S3 API on the host at :9000, console at :9001) and
+on Kubernetes (`infra/k8s/base/minio.yaml`, a Deployment with the `minio-data` PVC), any S3 in
+other environments.
+
+- **Bucket** `ecorise-avatars`, created by the one-shot `minio-init` (compose service and
+  Kubernetes Job, `infra/k8s/base/minio-init.sh`, idempotent): anonymous `GetObject` on
+  `avatars/*` only (no listing), and auth-service's own key with read/write/delete on this bucket
+  only. Credentials: `MINIO_ROOT_*` and `AVATAR_STORAGE_*` (compose: dev defaults; Kubernetes:
+  the `ecorise-storage` Secret from `infra/k8s/scripts/secrets.sh`). auth-service never uses the
+  root login.
+- **Objects**: `avatars/<user_id>/<uuid>.webp`, 256x256 re-encoded WebP (about 5-30 KB each),
+  never changed in place. `users.avatar_url` in the auth database points at each.
+- **Back up** the bucket (or the MinIO volume) together with the auth database: a restored
+  database whose URLs point at missing objects shows broken pictures (people can upload again),
+  and objects without a user are orphans. It holds personal data: backups must expire within
+  the retention promised for deleted accounts, like database backups.
+- **Down**: uploads and removals answer `503 avatars_unavailable`; everything else works, and
+  pictures already uploaded stay visible while the S3 endpoint itself serves reads. Account
+  deletions wait for storage in the outbox (`AccountDeletionsStuck` after an hour).
+- **Orphans** (a replaced picture whose deletion failed) are swept by the person's next upload,
+  removal or account deletion, which delete the whole `avatars/<user_id>/` prefix except the
+  current picture. To list them: `mc ls --recursive local/ecorise-avatars/avatars/` against the
+  `avatar_url`s in the database.
+- **Changing `AVATAR_PUBLIC_BASE_URL`** (a CDN, a new domain): existing `avatar_url`s keep the old
+  prefix; update them in one statement (`UPDATE users SET avatar_url = replace(avatar_url, old, new)`).
 
 ## Error tracking (Sentry)
 

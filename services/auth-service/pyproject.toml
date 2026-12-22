@@ -24,6 +24,8 @@ pyyaml = "^6.0.0"
 redis = "^5.0.1"
 boto3 = "^1.35.0"
 eco-common = { path = "../common", develop = true }
+pillow = "^12.0"
+tzdata = "^2026.6"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.2.0"

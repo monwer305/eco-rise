@@ -1,8 +1,15 @@
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
+from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
 
 from app.auth.deps import GENERIC_AUTH_ERROR, get_current_user, require_role
@@ -15,12 +22,15 @@ from app.schemas import (
     AccountDeletionRequest,
     AdminRoleUpdateRequest,
     AuditEventExport,
+    MeOut,
     MessageResponse,
     ProfileExport,
     UserOut,
     UserProfileUpdate,
 )
+from app.services import avatar_storage, avatars
 from app.services.account_deletion import delete_account, process_deletion_now
+from app.user_settings import UserSettings, UserSettingsPatch, effective_settings, merge_settings
 from app.utils.rate_limiter import check_rate_limit
 from app.utils.security import enforce_password_policy, hash_password, verify_password
 
@@ -30,18 +40,178 @@ router = APIRouter(prefix="/users", tags=["users"])
 admin_router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-@router.get("/me", response_model=UserOut)
-def get_me(current_user: User = Depends(get_current_user)) -> UserOut:
-    """Return the current authenticated user.
+def me_out(user: User) -> MeOut:
+    """The caller's own profile, with their settings (defaults filled in)."""
+    profile = UserOut.model_validate(user, from_attributes=True)
+    return MeOut(**profile.model_dump(), settings=effective_settings(user.settings))
 
-    Args:
-        current_user (User): Injected user retrieved from the access token.
 
-    Returns:
-        UserOut: Serialised representation of the active user.
+@router.get("/me", response_model=MeOut)
+def get_me(current_user: User = Depends(get_current_user)) -> MeOut:
+    """Return the current authenticated user, with their settings and profile picture."""
+
+    return me_out(current_user)
+
+
+@router.get("/me/settings", response_model=UserSettings)
+def get_my_settings(current_user: User = Depends(get_current_user)) -> UserSettings:
+    """The caller's settings, defaults filled in (preferences only for now: ADR 0009)."""
+    return effective_settings(current_user.settings)
+
+
+@router.patch("/me/settings", response_model=UserSettings)
+def update_my_settings(
+    payload: UserSettingsPatch,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> UserSettings:
+    """Change some settings: only the keys sent change (nested ``notifications`` too); ``null``
+    puts one back to its default; unknown keys are 422. Returns the full settings."""
+    current_user.settings = merge_settings(current_user.settings, payload)
+    current_user.updated_by = current_user.id
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    log.info("Settings updated", extra={"user_id": str(current_user.id), "keys": sorted(payload.model_fields_set)})
+    return effective_settings(current_user.settings)
+
+
+# Room for the multipart boundaries and headers around the file itself.
+MULTIPART_OVERHEAD_BYTES = 64 * 1024
+AVATAR_UNAVAILABLE = "Profile pictures are unavailable right now. Please try again later."
+
+
+def _too_large(max_bytes: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        detail=f"The picture must be at most {max_bytes // (1024 * 1024)} MB",
+    )
+
+
+async def _read_upload(request: Request, max_bytes: int) -> bytes:
+    """The ``file`` part of a multipart body, refusing anything too large while it arrives."""
+    if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Send multipart/form-data with the picture in a 'file' field",
+        )
+    limit = max_bytes + MULTIPART_OVERHEAD_BYTES
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise _too_large(max_bytes)
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise _too_large(max_bytes)
+
+    async def _body() -> AsyncGenerator[bytes, None]:
+        yield bytes(body)
+
+    try:
+        form = await MultiPartParser(request.headers, _body(), max_files=1, max_fields=10).parse()
+    except MultiPartException as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Malformed multipart body") from exc
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The picture must be sent in a 'file' field"
+        )
+    try:
+        data = await upload.read(max_bytes + 1)
+    finally:
+        await form.close()
+    if len(data) > max_bytes:
+        raise _too_large(max_bytes)
+    return data
+
+
+def _store_avatar(db: Session, user: User, data: bytes) -> MeOut:
+    storage = avatar_storage.get_avatar_storage()
+    if storage is None:
+        raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE)
+    try:
+        image = avatars.reencode(data)
+    except avatars.UnsupportedImage as exc:
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)) from exc
+    except avatars.InvalidImage as exc:
+        raise api_error(422, "invalid_image", str(exc)) from exc
+
+    key = avatars.new_key(user.id)
+    try:
+        storage.put(key, image, avatars.CONTENT_TYPE)
+    except avatar_storage.StorageUnavailable as exc:
+        raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE) from exc
+    user.avatar_url = avatar_storage.public_url(key)
+    user.updated_by = user.id
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    try:
+        # The previous picture (and anything an earlier failure left behind).
+        storage.delete_prefix(avatar_storage.user_prefix(user.id), keep=key)
+    except avatar_storage.StorageUnavailable:
+        # Left for the next upload, removal or the account's deletion, which sweep the prefix.
+        log.warning("Previous profile picture not deleted yet", extra={"user_id": str(user.id)})
+    log.info("Profile picture updated", extra={"user_id": str(user.id), "bytes_in": len(data), "bytes_out": len(image)})
+    return me_out(user)
+
+
+@router.put(
+    "/me/avatar",
+    response_model=MeOut,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                    }
+                }
+            },
+        }
+    },
+)
+async def put_my_avatar(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db_session),
+) -> MeOut:
+    """Set the profile picture: multipart ``file``, JPEG/PNG/WebP (by its bytes), at most
+    ``AVATAR_MAX_BYTES``. Stored re-encoded as a 256x256 WebP without metadata (ADR 0009).
+
+    413 too large, 415 not JPEG/PNG/WebP (or not multipart), 422 undecodable or too many
+    pixels, 503 storage unavailable. Returns the profile with the new ``avatar_url``.
     """
+    data = await _read_upload(request, settings.AVATAR_MAX_BYTES)
+    # Decoding and storage block: off the event loop.
+    return await run_in_threadpool(_store_avatar, db, current_user, data)
 
-    return UserOut.model_validate(current_user, from_attributes=True)
+
+@router.delete("/me/avatar", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_my_avatar(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> Response:
+    """Remove the profile picture (204, also when there is none). 503 if storage is down."""
+    if current_user.avatar_url is not None:
+        storage = avatar_storage.get_avatar_storage()
+        if storage is None:
+            raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE)
+        try:
+            storage.delete_prefix(avatar_storage.user_prefix(current_user.id))
+        except avatar_storage.StorageUnavailable as exc:
+            raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE) from exc
+        current_user.avatar_url = None
+        current_user.updated_by = current_user.id
+        db.add(current_user)
+        db.commit()
+        log.info("Profile picture removed", extra={"user_id": str(current_user.id)})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/me", response_model=MessageResponse)
@@ -116,6 +286,8 @@ def export_me(
         visibility=Visibility(current_user.visibility),
         role=current_user.roles[0] if current_user.roles else UserRole.USER,
         email_verified=current_user.email_verified,
+        avatar_url=current_user.avatar_url,
+        settings=effective_settings(current_user.settings),
         created_at=current_user.created_at,
         updated_at=current_user.updated_at,
         audit_events=[AuditEventExport.model_validate(e, from_attributes=True) for e in events],

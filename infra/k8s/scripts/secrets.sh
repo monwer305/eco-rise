@@ -2,6 +2,7 @@
 # Create the Secrets EcoRise needs in a namespace, if they don't exist yet:
 #   ecorise-db   Postgres superuser + one login/database per service
 #   ecorise-app  RabbitMQ login, INTERNAL_SECRET, super admin account
+#   ecorise-storage  MinIO root login + auth-service's bucket-only key (profile pictures)
 #   jwt-keys     auth-service's RS256 key pair, from services/auth-service/keys (make keys)
 # Passwords are random and live only in the cluster; nothing is written to disk or printed.
 # Read one back with: kubectl -n NS get secret ecorise-app -o jsonpath='{.data.KEY}' | base64 -d
@@ -41,6 +42,14 @@ if exists ecorise-app; then echo "secret/ecorise-app exists, kept"; else
     --from-literal=INTERNAL_SECRET="$(rand)" \
     --from-literal=SUPER_ADMIN_EMAIL="$ADMIN_EMAIL" \
     --from-literal=SUPER_ADMIN_PASSWORD="Aa1!$(rand)"
+fi
+
+if exists ecorise-storage; then echo "secret/ecorise-storage exists, kept"; else
+  kubectl -n "$NS" create secret generic ecorise-storage \
+    --from-literal=MINIO_ROOT_USER=ecorise-root \
+    --from-literal=MINIO_ROOT_PASSWORD="$(rand)" \
+    --from-literal=AVATAR_STORAGE_ACCESS_KEY_ID=ecorise-auth \
+    --from-literal=AVATAR_STORAGE_SECRET_ACCESS_KEY="$(rand)"
 fi
 
 if exists jwt-keys; then echo "secret/jwt-keys exists, kept"; else

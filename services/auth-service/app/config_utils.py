@@ -81,6 +81,21 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     ACCOUNT_DELETION_RETRY_MAX_SECONDS: float = 600.0
     ACCOUNT_DELETION_TIMEOUT_SECONDS: float = 10.0
 
+    # Profile pictures (ADR 0009): S3-compatible object storage (MinIO locally). Off unless both
+    # AVATAR_BUCKET and AVATAR_PUBLIC_BASE_URL are set (uploads are then 503). The bucket must
+    # allow anonymous reads of avatars/ only; pictures are served from
+    # AVATAR_PUBLIC_BASE_URL/avatars/<user_id>/<uuid>.webp.
+    AVATAR_BUCKET: str | None = None
+    AVATAR_PUBLIC_BASE_URL: str = ""  # e.g. http://localhost:9000/ecorise-avatars
+    AVATAR_STORAGE_ENDPOINT_URL: str | None = None  # unset: AWS S3 itself
+    AVATAR_STORAGE_REGION: str = "us-east-1"
+    # Unset: boto3's own credential chain (e.g. an instance role). Secrets: never in config files.
+    AVATAR_STORAGE_ACCESS_KEY_ID: str | None = None
+    AVATAR_STORAGE_SECRET_ACCESS_KEY: str | None = None
+    AVATAR_STORAGE_TIMEOUT_SECONDS: float = 5.0
+    AVATAR_MAX_BYTES: int = 2 * 1024 * 1024  # the upload as sent (the gateway refuses a bit above)
+    AVATAR_MAX_PIXELS: int = 25_000_000  # width x height from the header, before decoding
+
     @property
     def database_uri(self) -> str:
         return (

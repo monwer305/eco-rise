@@ -22,6 +22,7 @@ MAX_PROFILE_IDS = 200
 class PublicProfile(BaseModel):
     id: UUID
     display_name: str | None
+    avatar_url: str | None = None  # public people only, like the name (ADR 0009)
 
 
 class PublicProfiles(BaseModel):
@@ -46,9 +47,10 @@ def public_profiles(
     ids: list[UUID] = Query(..., max_length=MAX_PROFILE_IDS, description="User ids, repeated: ?ids=a&ids=b"),
     db: Session = Depends(get_db_session),
 ) -> PublicProfiles:
-    """Display names of the given users who are public; anonymous, inactive or unknown are left out."""
+    """Display names and pictures of the given users who are public; anonymous, inactive or
+    unknown people are left out."""
     rows = (
-        db.query(User.id, User.display_name)
+        db.query(User.id, User.display_name, User.avatar_url)
         .filter(
             User.id.in_(set(ids)),
             User.visibility == Visibility.PUBLIC.value,
@@ -57,4 +59,4 @@ def public_profiles(
         )
         .all()
     )
-    return PublicProfiles(items=[PublicProfile(id=r.id, display_name=r.display_name) for r in rows])
+    return PublicProfiles(items=[PublicProfile(id=r.id, display_name=r.display_name, avatar_url=r.avatar_url) for r in rows])

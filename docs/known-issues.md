@@ -71,6 +71,26 @@ conditional update, so two simultaneous refreshes with the same token can both p
 `revoked` check and each get a new refresh token. Lock the row, or `UPDATE ... SET revoked = true
 WHERE id = ... AND NOT revoked` and fail when no row changed.
 
+### 17. minikube overlay: the "never pull" patch misses the Deployments
+`infra/k8s/overlays/minikube/kustomization.yaml` sets `imagePullPolicy: Never` on Deployments
+selected by `app.kubernetes.io/component in (backend,gateway)`, but that label is only on the pod
+templates, not on the Deployments themselves, so the patch matches nothing (only the Jobs get
+`Never`). It works anyway because `:dev` tags default to `IfNotPresent`, but a missing image
+would make minikube try a registry instead of failing fast. Fix: add the component label to the
+Deployments' metadata (or patch by name).
+
+### 18. MinIO image pins not verified; MinIO community edition in maintenance mode
+The stack and the cluster pin `minio/minio:RELEASE.2025-04-22T22-12-26Z` and
+`minio/mc:RELEASE.2025-04-16T18-13-26Z` (ADR 0009); the registry couldn't be reached when they
+were chosen, so the first `make stack-up` / `make k8s-up` confirms them (bump to the latest
+available release tags if either is missing). MinIO no longer publishes new community images;
+if that becomes a problem, any S3-compatible store works with the same `AVATAR_*` settings.
+
+### 19. Profile picture uploads aren't rate limited
+`PUT /users/me/avatar` decodes up to 25 MP per request in auth-service's worker threads; a
+logged-in person can make it do that repeatedly. Add a per-person limit (like the deletion
+limiter, needs Redis) if it shows up in CPU.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

@@ -67,10 +67,10 @@ def everyone_public(monkeypatch):
     """Treat everyone as public (named "<first 8 of id>"), for tests about rankings, not privacy."""
     from app.services import profiles
 
-    async def names(user_ids):
-        return {u: str(u)[:8] for u in user_ids}
+    async def public(user_ids):
+        return {u: profiles.PublicProfile(display_name=str(u)[:8]) for u in user_ids}
 
-    monkeypatch.setattr(profiles, "public_names", names)
+    monkeypatch.setattr(profiles, "public_profiles", public)
 
 
 @pytest.fixture(autouse=True)

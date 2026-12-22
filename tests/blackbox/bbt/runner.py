@@ -261,7 +261,10 @@ class Config:
 
 
 STEP_KEYS = {"name", "request", "expect", "capture", "retry", "verify", "xfail", "tags", "skip"}
-REQUEST_KEYS = {"method", "path", "url", "headers", "query", "json", "body", "form", "auth", "timeout", "cookies"}
+REQUEST_KEYS = {
+    "method", "path", "url", "headers", "query", "json", "body", "form", "files", "auth", "timeout", "cookies",
+}
+FILE_KEYS = {"path", "content_type", "filename"}
 
 
 def load_suite(path: Path) -> dict[str, Any]:
@@ -287,6 +290,13 @@ def _validate_step(step: Any, where: str) -> None:
     unknown = set(step["request"]) - REQUEST_KEYS
     if unknown:
         raise SuiteError(f"{where}: step {step.get('name')!r} request has unknown keys {sorted(unknown)}")
+    files = step["request"].get("files")
+    if files is not None:
+        if not isinstance(files, dict) or not all(isinstance(f, dict) and "path" in f for f in files.values()):
+            raise SuiteError(f"{where}: step {step.get('name')!r} files must map field names to {{path: ...}}")
+        for spec in files.values():
+            if set(spec) - FILE_KEYS:
+                raise SuiteError(f"{where}: step {step.get('name')!r} file has unknown keys {sorted(set(spec) - FILE_KEYS)}")
     for sub in step.get("verify") or []:
         _validate_step(sub, f"{where}:{step.get('name')}.verify")
 
@@ -308,11 +318,14 @@ class Runner:
         self.client = client or httpx.Client(
             base_url=config.base_url.rstrip("/"), timeout=config.timeout, verify=config.verify_tls
         )
+        # Where `files` paths are resolved from: the directory of the suite being run.
+        self._suite_dir = Path.cwd()
 
     # -- public ----------------------------------------------------------------------
 
     def run_suite(self, path: Path) -> SuiteResult:
         suite = load_suite(path)
+        self._suite_dir = path.resolve().parent
         result = SuiteResult(name=suite["name"], path=str(path))
         tags = set(suite.get("tags") or [])
         if not self._selected(tags):
@@ -456,8 +469,11 @@ class Runner:
             kwargs["json"] = req["json"]
         elif "body" in req:
             kwargs["content"] = req["body"] if isinstance(req["body"], (str, bytes)) else json.dumps(req["body"])
-        elif "form" in req:
-            kwargs["data"] = req["form"]
+        elif "form" in req or "files" in req:
+            if "form" in req:
+                kwargs["data"] = req["form"]
+            if "files" in req:
+                kwargs["files"] = self._files(req["files"])
         if "timeout" in req:
             kwargs["timeout"] = float(req["timeout"])
         try:
@@ -466,6 +482,21 @@ class Runner:
             # No cookie jar: a cookie one step received is never sent silently by a later one
             # (capture it with cookies.<name> and send it with request.cookies).
             self.client.cookies.clear()
+
+    def _files(self, files: dict[str, dict[str, Any]]) -> dict[str, tuple[str, bytes, str]]:
+        """``{field: {path, content_type?, filename?}}`` -> httpx multipart files. Paths are
+        relative to the suite file's directory."""
+        result: dict[str, tuple[str, bytes, str]] = {}
+        for field_name, spec in files.items():
+            file_path = (self._suite_dir / str(spec["path"])).resolve()
+            if not file_path.is_file():
+                raise SuiteError(f"file for {field_name!r} not found: {spec['path']}")
+            result[str(field_name)] = (
+                str(spec.get("filename") or file_path.name),
+                file_path.read_bytes(),
+                str(spec.get("content_type") or "application/octet-stream"),
+            )
+        return result
 
     @staticmethod
     def _body(response: httpx.Response) -> Any:
@@ -519,8 +550,17 @@ class Runner:
     @staticmethod
     def _describe(response: httpx.Response) -> str:
         request = response.request
-        req_body = request.content.decode("utf-8", "replace")[:1000] if request.content else ""
-        resp_body = response.text[:1500]
+        content_type = request.headers.get("content-type", "")
+        if content_type.startswith("multipart/"):
+            # Streamed by httpx, so not readable here: its size from the header.
+            req_body = f"<multipart body, {request.headers.get('content-length', '?')} bytes>"
+        else:
+            req_body = request.content.decode("utf-8", "replace")[:1000] if request.content else ""
+        resp_type = response.headers.get("content-type", "")
+        if resp_type.startswith(("image/", "application/octet-stream")):
+            resp_body = f"<{resp_type}, {len(response.content)} bytes>"
+        else:
+            resp_body = response.text[:1500]
         return (
             f"  > {request.method} {request.url}\n"
             + (f"  > {req_body}\n" if req_body else "")

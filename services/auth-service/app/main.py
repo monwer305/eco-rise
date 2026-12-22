@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from eco_common.errors import install_error_handlers
 from app.auth import routes as auth_routes
 from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
         logger.info("Shutdown complete: database pools disposed")
 
     app = FastAPI(title="Auth Service", version="1.0.0", lifespan=lifespan)
+    install_error_handlers(app)  # one error format for every service (eco_common.errors)
 
     app.add_middleware(
         CORSMiddleware,

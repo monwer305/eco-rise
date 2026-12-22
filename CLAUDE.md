@@ -79,6 +79,11 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - Roles come from `eco_common.enums.UserRole` (`user`, `org_admin`, `super_admin`). Don't
   hard-code role strings in new code.
 - Auth errors must stay generic (no "user not found" vs "wrong password" distinctions).
+- API shape (`docs/conventions.md#api-design`): errors use `eco_common.errors`
+  (`{"error": {"code", "message"}}`; never return a body of your own), lists return
+  `eco_common.pagination.Page`. The gateway's public API is `/v1`: after changing a gateway
+  route run `make openapi` and commit `services/api-gateway/openapi.json`; CI rejects breaking
+  changes to it (those need `/v2`).
 - New lifecycle hooks: use FastAPI `lifespan`, not the deprecated `@app.on_event`.
 
 **Database** (PostgreSQL 15, migrations with Flyway: see `docs/adr/0003-adopt-flyway.md`)

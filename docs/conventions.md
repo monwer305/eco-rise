@@ -36,7 +36,19 @@ existing structure in each service, not this template.
 - Roles: `eco_common.enums.UserRole`. Admin endpoints use the service's role dependency.
 - Service-to-service HTTP endpoints live under `/internal/` and require `X-Internal-Secret`.
 - Every service exposes a health endpoint (`/health`; auth-service uses `/status`).
-- Pagination: `limit` / `offset` query params.
+- **Errors** have one format everywhere (`eco_common.errors`, installed in each `create_app()`):
+  `{"error": {"code": "not_found", "message": "..."}}`, plus `fields: [{field, message}]` for
+  validation errors. Raise `HTTPException` as usual (the status picks the `code`), or
+  `api_error(status, code, message)` for a more specific code. `code` is a contract (apps
+  switch on it): don't change existing codes; `message` is for people.
+- **Lists** return one page shape (`eco_common.pagination`): `PageParams` (`limit` 1–200,
+  default 50; `offset`) and `Page[T]` = `{items, total, limit, offset}`. Order by something
+  unique (add the id as a tie-breaker), or pages overlap.
+- **Versioning:** the gateway serves the public API under `/v1` (health stays at the root). Its
+  `openapi.json` is the contract with the apps: regenerate it with `make openapi` after any
+  gateway route change and commit it. CI fails a pull request that breaks it (oasdiff); a
+  breaking change needs a new version (`/v2`) alongside `/v1`. The services behind the gateway
+  are internal and unversioned.
 
 ## Data and migrations
 

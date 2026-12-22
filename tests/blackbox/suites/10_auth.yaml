@@ -13,7 +13,7 @@ tests:
   - name: register a user
     request:
       method: POST
-      path: /auth/register
+      path: /v1/auth/register
       json: {email: "{{email}}", password: "{{user_password}}", display_name: "BBT {{run_id}}"}
     expect:
       status: 201
@@ -30,35 +30,35 @@ tests:
   - name: registering the same email again is refused, without saying why
     request:
       method: POST
-      path: /auth/register
+      path: /v1/auth/register
       json: {email: "{{email}}", password: "{{user_password}}"}
     expect:
       status: 409
-      body: {detail: Unable to process request}
+      body: {error.code: conflict, error.message: Unable to process request}
 
   - name: email is compared case-insensitively on register
     request:
       method: POST
-      path: /auth/register
+      path: /v1/auth/register
       json: {email: "BBT.AUTH.{{run_id}}@{{email_domain}}", password: "{{user_password}}"}
     expect: {status: [400, 409]}
 
   - name: password shorter than 8 characters is rejected
-    request: {method: POST, path: /auth/register, json: {email: "short.{{email}}", password: "Ab1!"}}
+    request: {method: POST, path: /v1/auth/register, json: {email: "short.{{email}}", password: "Ab1!"}}
     expect: {status: 422}
 
   - name: password that fails the policy is rejected generically
-    request: {method: POST, path: /auth/register, json: {email: "weak.{{email}}", password: "abcdefghijkl"}}
+    request: {method: POST, path: /v1/auth/register, json: {email: "weak.{{email}}", password: "abcdefghijkl"}}
     expect:
       status: 400
-      body: {detail: Unable to process request}
+      body: {error.code: bad_request, error.message: Unable to process request}
 
   - name: invalid email is rejected
-    request: {method: POST, path: /auth/register, json: {email: "not-an-email", password: "{{user_password}}"}}
+    request: {method: POST, path: /v1/auth/register, json: {email: "not-an-email", password: "{{user_password}}"}}
     expect: {status: 422}
 
   - name: log in
-    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
     expect:
       status: 200
       body:
@@ -68,87 +68,87 @@ tests:
     capture: {access_token: body.access_token, refresh_token: body.refresh_token}
 
   - name: wrong password gets the generic error
-    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "Wrong-Password-1!"}}
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "Wrong-Password-1!"}}
     expect:
       status: 401
-      body: {detail: Authentication failed}
+      body: {error.code: unauthorized, error.message: Authentication failed}
 
   - name: unknown email gets the same generic error
-    request: {method: POST, path: /auth/login, json: {email: "nobody.{{email}}", password: "{{user_password}}"}}
+    request: {method: POST, path: /v1/auth/login, json: {email: "nobody.{{email}}", password: "{{user_password}}"}}
     expect:
       status: 401
-      body: {detail: Authentication failed}
+      body: {error.code: unauthorized, error.message: Authentication failed}
 
   - name: my profile
-    request: {method: GET, path: /users/me, auth: "{{access_token}}"}
+    request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
     expect:
       status: 200
       body: {id: "{{user_id}}", email: "{{email}}", display_name: "BBT {{run_id}}"}
 
   - name: profile needs a token
-    request: {method: GET, path: /users/me}
+    request: {method: GET, path: /v1/users/me}
     expect: {status: 401}
 
   - name: a forged token is rejected
-    request: {method: GET, path: /users/me, auth: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"}
+    request: {method: GET, path: /v1/users/me, auth: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"}
     expect:
       status: 401
-      body: {detail: Authentication failed}
+      body: {error.code: unauthorized, error.message: Authentication failed}
 
   - name: update display name
-    request: {method: PATCH, path: /users/me, auth: "{{access_token}}", json: {display_name: "Renamed {{run_id}}"}}
+    request: {method: PATCH, path: /v1/users/me, auth: "{{access_token}}", json: {display_name: "Renamed {{run_id}}"}}
     expect: {status: 200}
     verify:
       - name: the change is visible
-        request: {method: GET, path: /users/me, auth: "{{access_token}}"}
+        request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
         expect: {status: 200, body: {display_name: "Renamed {{run_id}}"}}
 
   - name: refresh gives a new token pair
-    request: {method: POST, path: /auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
     expect:
       status: 200
       body: {access_token: {type: str}, refresh_token: {type: str, ne: "{{refresh_token}}"}}
     capture: {access_token: body.access_token, new_refresh_token: body.refresh_token}
     verify:
       - name: the new access token works
-        request: {method: GET, path: /users/me, auth: "{{access_token}}"}
+        request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
         expect: {status: 200}
 
   - name: a used refresh token can't be used again (rotation)
-    request: {method: POST, path: /auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
     expect: {status: 401}
 
   - name: an access token is not accepted as a refresh token
-    request: {method: POST, path: /auth/refresh, json: {refresh_token: "{{access_token}}"}}
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{access_token}}"}}
     expect: {status: 401}
 
   - name: change password
-    request: {method: PATCH, path: /users/me, auth: "{{access_token}}", json: {password: "{{new_password}}"}}
+    request: {method: PATCH, path: /v1/users/me, auth: "{{access_token}}", json: {password: "{{new_password}}"}}
     expect: {status: 200}
     verify:
       - name: old password no longer works
-        request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+        request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
         expect: {status: 401}
       - name: new password works
-        request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{new_password}}"}}
+        request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{new_password}}"}}
         expect: {status: 200}
 
   - name: forgot-password answers the same for unknown emails
-    request: {method: POST, path: /auth/forgot-password, json: {email: "unknown.{{email}}"}}
+    request: {method: POST, path: /v1/auth/forgot-password, json: {email: "unknown.{{email}}"}}
     expect: {status: 200, body: {message: {type: str}}}
     capture: {generic_message: body.message}
 
   - name: forgot-password for a real account gives the identical answer
-    request: {method: POST, path: /auth/forgot-password, json: {email: "{{email}}"}}
+    request: {method: POST, path: /v1/auth/forgot-password, json: {email: "{{email}}"}}
     expect: {status: 200, body: {message: "{{generic_message}}"}}
 
   - name: reset with an invalid token is refused
-    request: {method: POST, path: /auth/reset-password, json: {token: "not-a-token", new_password: "{{new_password}}"}}
+    request: {method: POST, path: /v1/auth/reset-password, json: {token: "not-a-token", new_password: "{{new_password}}"}}
     expect: {status: [400, 401]}
 
   - name: forgot-password is rate limited and says when to retry
     tags: [rate-limit]
-    request: {method: POST, path: /auth/forgot-password, json: {email: "limited.{{email}}"}}
+    request: {method: POST, path: /v1/auth/forgot-password, json: {email: "limited.{{email}}"}}
     expect:
       status: 429
       headers: {Retry-After: {regex: "^[0-9]+$"}}

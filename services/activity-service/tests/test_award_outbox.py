@@ -205,7 +205,7 @@ async def test_logged_activity_cannot_be_deleted_only_deactivated(
         app.dependency_overrides.clear()
 
     assert response.status_code == 409
-    assert "deactivate" in response.json()["detail"]
+    assert "deactivate" in response.json()["error"]["message"]
     async with session_factory() as session:
         assert await session.get(Activity, activity.id) is not None
         assert len((await session.scalars(select(UserActivity))).all()) == 1

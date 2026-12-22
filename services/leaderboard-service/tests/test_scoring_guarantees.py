@@ -113,12 +113,12 @@ def test_monthly_board_only_counts_current_month(client: TestClient) -> None:
     _post_score(client, this_month, 20)
 
     monthly = client.get("/leaderboard/monthly").json()
-    assert [e["user_id"] for e in monthly["results"]] == [str(this_month)]
+    assert [e["user_id"] for e in monthly["items"]] == [str(this_month)]
     assert monthly["total"] == 1
 
     global_board = client.get("/leaderboard/global").json()
-    assert [e["user_id"] for e in global_board["results"]] == [str(last_month_only), str(this_month)]
-    assert global_board["results"][0]["monthly_points"] == 0  # stale month shown as 0
+    assert [e["user_id"] for e in global_board["items"]] == [str(last_month_only), str(this_month)]
+    assert global_board["items"][0]["monthly_points"] == 0  # stale month shown as 0
 
 
 def test_me_has_no_monthly_rank_without_points_this_month(client: TestClient) -> None:

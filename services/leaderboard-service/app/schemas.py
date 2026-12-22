@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -12,11 +11,6 @@ class LeaderboardEntry(BaseModel):
     user_id: UUID
     total_points: int
     monthly_points: int
-
-
-class LeaderboardResponse(BaseModel):
-    results: List[LeaderboardEntry]
-    total: int
 
 
 class UserLeaderboardSummary(BaseModel):

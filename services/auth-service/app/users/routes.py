@@ -1,8 +1,9 @@
-from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
+
+from eco_common.pagination import Page, PageParams
 
 from app.auth.deps import get_current_user, require_role
 from app.db import get_db_session
@@ -80,22 +81,21 @@ def update_me(
     return MessageResponse(message="Profile updated")
 
 
-@admin_router.get("/users", response_model=List[UserOut])
+@admin_router.get("/users", response_model=Page[UserOut])
 def list_users(
     _: User = Depends(require_role(UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN)),
     db: Session = Depends(get_db_session),
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    page: PageParams = Depends(),
     email: str | None = Query(None),
     role: UserRole | None = Query(None),
-) -> List[UserOut]:
+) -> Page[UserOut]:
     """List all users (org_admin and super_admin only).
 
     Args:
         _ (User): Unused dependency ensuring the caller has sufficient role.
 
     Returns:
-        list[UserOut]: Collection of users in the system.
+        Page[UserOut]: One page of users, newest first, with the total matching.
     """
 
     query = db.query(User)
@@ -104,12 +104,13 @@ def list_users(
     if role:
         query = query.filter(User.role == role)
 
-    users = query.order_by(User.created_at.desc()).offset(offset).limit(limit).all()
+    total = query.count()
+    users = query.order_by(User.created_at.desc(), User.id).offset(page.offset).limit(page.limit).all()
     log.info(
         "Admin listing users",
-        extra={"count": len(users), "offset": offset, "limit": limit},
+        extra={"count": len(users), "offset": page.offset, "limit": page.limit},
     )
-    return [UserOut.model_validate(user, from_attributes=True) for user in users]
+    return Page.of([UserOut.model_validate(user, from_attributes=True) for user in users], total, page)
 
 
 @admin_router.patch(

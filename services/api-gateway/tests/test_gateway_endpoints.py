@@ -22,7 +22,7 @@ async def test_login_forwards_body_and_returns_downstream_response(client):
         return_value=Response(200, json={"access_token": "abc", "token_type": "bearer"})
     )
     body = {"email": "user@example.com", "password": "pwd"}
-    response = await client.post("/auth/login", json=body)
+    response = await client.post("/v1/auth/login", json=body)
 
     assert response.status_code == 200
     assert response.json()["access_token"] == "abc"
@@ -36,7 +36,7 @@ async def test_register_accepts_non_string_fields(client):
     route = respx.post(f"{AUTH}/auth/register").mock(return_value=Response(201, json={"id": "u1"}))
     body = {"email": "a@example.com", "password": "pwd", "display_name": None, "accept_terms": True}
 
-    response = await client.post("/auth/register", json=body)
+    response = await client.post("/v1/auth/register", json=body)
 
     assert response.status_code == 201
     assert json.loads(route.calls.last.request.content) == body
@@ -48,7 +48,7 @@ async def test_rate_limit_keeps_retry_after_header(client):
     respx.post(f"{AUTH}/auth/login").mock(
         return_value=Response(429, json={"detail": "Too many attempts"}, headers={"Retry-After": "42"})
     )
-    response = await client.post("/auth/login", json={})
+    response = await client.post("/v1/auth/login", json={})
 
     assert response.status_code == 429
     assert response.headers["Retry-After"] == "42"
@@ -60,7 +60,7 @@ async def test_rate_limit_keeps_retry_after_header(client):
 async def test_query_parameters_are_forwarded(client):
     route = respx.get(f"{LEADERBOARD}/leaderboard/global").mock(return_value=Response(200, json={"results": []}))
 
-    response = await client.get("/leaderboard/global", params={"limit": 5, "offset": 10})
+    response = await client.get("/v1/leaderboard/global", params={"limit": 5, "offset": 10})
 
     assert response.status_code == 200
     assert dict(route.calls.last.request.url.params) == {"limit": "5", "offset": "10"}
@@ -72,7 +72,7 @@ async def test_delete_returns_downstream_204(client):
     activity_id = uuid.uuid4()
     respx.delete(f"{ACTIVITY}/activities/{activity_id}").mock(return_value=Response(204))
 
-    response = await client.delete(f"/activities/{activity_id}", headers=BEARER)
+    response = await client.delete(f"/v1/activities/{activity_id}", headers=BEARER)
 
     assert response.status_code == 204
     assert response.content == b""
@@ -87,7 +87,7 @@ async def test_downstream_headers(client):
     route = respx.get(f"{AUTH}/users/me").mock(return_value=Response(200, json={"id": "u1"}))
 
     response = await client.get(
-        "/users/me",
+        "/v1/users/me",
         headers={**BEARER, "X-Forwarded-For": "6.6.6.6", "Cookie": "session=secret", "X-Request-ID": "req-123"},
     )
 
@@ -105,7 +105,7 @@ async def test_downstream_headers(client):
 async def test_request_id_generated_when_missing_or_unsafe(client):
     route = respx.get(f"{ACTIVITY}/activities/").mock(return_value=Response(200, json=[]))
 
-    response = await client.get("/activities/", headers={"X-Request-ID": "bad id\nwith newline"})
+    response = await client.get("/v1/activities/", headers={"X-Request-ID": "bad id\nwith newline"})
 
     generated = response.headers["X-Request-ID"]
     assert generated != "bad id\nwith newline" and len(generated) == 32
@@ -121,12 +121,12 @@ async def test_authenticated_routes_reject_missing_token_without_calling_downstr
     route = respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json={"id": "1"}))
 
     for headers in ({}, {"Authorization": "Basic abc"}, {"Authorization": "Bearer "}):
-        response = await client.post("/activities/log", json={"activity_id": "1"}, headers=headers)
+        response = await client.post("/v1/activities/log", json={"activity_id": "1"}, headers=headers)
         assert response.status_code == 401
-        assert response.json() == {"detail": "Not authenticated"}
+        assert response.json() == {"error": {"code": "unauthorized", "message": "Not authenticated"}}
     assert not route.called
 
-    response = await client.post("/activities/log", json={"activity_id": "1"}, headers=BEARER)
+    response = await client.post("/v1/activities/log", json={"activity_id": "1"}, headers=BEARER)
     assert response.status_code == 201
 
 
@@ -144,13 +144,13 @@ async def test_path_ids_must_be_uuids(client):
 @respx.mock
 async def test_fixed_paths_win_over_activity_id(client):
     route = respx.get(f"{ACTIVITY}/activities/my").mock(return_value=Response(200, json=[]))
-    response = await client.get("/activities/my", headers=BEARER)
+    response = await client.get("/v1/activities/my", headers=BEARER)
     assert response.status_code == 200 and route.called
 
 
 @pytest.mark.asyncio
 async def test_internal_endpoints_are_not_exposed(client):
-    response = await client.post("/internal/leaderboard/update", json={})
+    response = await client.post("/v1/internal/leaderboard/update", json={})
     assert response.status_code == 404
 
 
@@ -160,13 +160,36 @@ async def test_internal_endpoints_are_not_exposed(client):
 @pytest.mark.asyncio
 @respx.mock
 async def test_downstream_client_errors_pass_through_unwrapped(client):
-    """Regression: the downstream JSON body used to be re-wrapped as a string detail."""
-    respx.post(f"{ACTIVITY}/activities/log").mock(
-        return_value=Response(429, json={"detail": "Rate limit exceeded. Please try again later."})
-    )
-    response = await client.post("/activities/log", headers=BEARER, json={})
+    """4xx bodies (already in the shared error format) reach the client unchanged."""
+    body = {"error": {"code": "rate_limited", "message": "Rate limit exceeded. Please try again later."}}
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(429, json=body))
+    response = await client.post("/v1/activities/log", headers=BEARER, json={})
     assert response.status_code == 429
-    assert response.json() == {"detail": "Rate limit exceeded. Please try again later."}
+    assert response.json() == body
+
+
+@pytest.mark.parametrize(
+    "downstream, expected",
+    [
+        ({"error": {"code": "not_found", "message": "Nope"}}, {"error": {"code": "not_found", "message": "Nope"}}),
+        ({"detail": "Old style"}, {"error": {"code": "not_found", "message": "Old style"}}),
+    ],
+)
+def test_upstream_error_keeps_or_converts_the_body(downstream, expected):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.services.http_client import upstream_error
+    from eco_common.errors import install_error_handlers
+
+    app = FastAPI()
+    install_error_handlers(app)
+
+    @app.get("/x")
+    def x():
+        raise upstream_error(Response(404, json=downstream, request=httpx.Request("GET", "http://svc/x")))
+
+    assert TestClient(app).get("/x").json() == expected
 
 
 @pytest.mark.asyncio
@@ -175,16 +198,16 @@ async def test_downstream_failures_do_not_leak_internals(client):
     url = f"{ACTIVITY}/activities/log"
 
     respx.post(url).mock(return_value=Response(500, text="Traceback ..."))
-    response = await client.post("/activities/log", headers=BEARER, json={})
-    assert (response.status_code, response.json()) == (502, {"detail": "Upstream service error"})
+    response = await client.post("/v1/activities/log", headers=BEARER, json={})
+    assert (response.status_code, response.json()) == (502, {"error": {"code": "bad_gateway", "message": "Upstream service error"}})
 
     respx.post(url).mock(side_effect=httpx.ConnectError("refused"))
-    response = await client.post("/activities/log", headers=BEARER, json={})
-    assert (response.status_code, response.json()) == (503, {"detail": "Upstream service unavailable"})
+    response = await client.post("/v1/activities/log", headers=BEARER, json={})
+    assert (response.status_code, response.json()) == (503, {"error": {"code": "service_unavailable", "message": "Upstream service unavailable"}})
 
     respx.post(url).mock(side_effect=httpx.ReadTimeout("slow"))
-    response = await client.post("/activities/log", headers=BEARER, json={})
-    assert (response.status_code, response.json()) == (504, {"detail": "Upstream service timed out"})
+    response = await client.post("/v1/activities/log", headers=BEARER, json={})
+    assert (response.status_code, response.json()) == (504, {"error": {"code": "gateway_timeout", "message": "Upstream service timed out"}})
     assert "localhost" not in response.text
 
 
@@ -203,7 +226,7 @@ def _mock_summary(stats=None, rank=None, profile=None):
 @respx.mock
 async def test_summary_combines_services(client):
     _mock_summary()
-    response = await client.get("/me/summary", headers=BEARER)
+    response = await client.get("/v1/me/summary", headers=BEARER)
 
     assert response.status_code == status.HTTP_200_OK
     assert response.json() == {
@@ -218,7 +241,7 @@ async def test_summary_combines_services(client):
 @respx.mock
 async def test_summary_degrades_when_a_part_fails(client):
     _mock_summary(rank=Response(500))
-    response = await client.get("/me/summary", headers=BEARER)
+    response = await client.get("/v1/me/summary", headers=BEARER)
 
     assert response.status_code == 200
     body = response.json()
@@ -230,7 +253,7 @@ async def test_summary_degrades_when_a_part_fails(client):
 @respx.mock
 async def test_summary_user_without_rank_is_not_an_error(client):
     _mock_summary(rank=Response(404, json={"detail": "not found"}))
-    body = (await client.get("/me/summary", headers=BEARER)).json()
+    body = (await client.get("/v1/me/summary", headers=BEARER)).json()
     assert body["leaderboard"] is None and body["unavailable"] == []
 
 
@@ -238,7 +261,7 @@ async def test_summary_user_without_rank_is_not_an_error(client):
 @respx.mock
 async def test_summary_bad_token_is_401(client):
     _mock_summary(profile=Response(401, json={"detail": "Invalid credentials"}))
-    response = await client.get("/me/summary", headers=BEARER)
+    response = await client.get("/v1/me/summary", headers=BEARER)
     assert response.status_code == 401
 
 
@@ -277,16 +300,16 @@ async def test_downstream_connection_pool_is_reused(client):
     from app.services.registry import get_activity_client
 
     respx.get(f"{ACTIVITY}/activities/").mock(return_value=Response(200, json=[]))
-    await client.get("/activities/")
+    await client.get("/v1/activities/")
     first = get_activity_client()._http()  # pylint: disable=protected-access
-    await client.get("/activities/")
+    await client.get("/v1/activities/")
     assert get_activity_client()._http() is first  # pylint: disable=protected-access
 
 
 @pytest.mark.asyncio
 async def test_cors_disabled_by_default(client):
     response = await client.options(
-        "/auth/login", headers={"Origin": "http://evil.test", "Access-Control-Request-Method": "POST"}
+        "/v1/auth/login", headers={"Origin": "http://evil.test", "Access-Control-Request-Method": "POST"}
     )
     assert "access-control-allow-origin" not in response.headers
 
@@ -308,3 +331,29 @@ async def test_cors_allows_configured_origin(monkeypatch):
     assert "access-control-allow-origin" not in denied.headers
     monkeypatch.delenv("CORS_ALLOW_ORIGINS")
     create_app()  # restore settings for later tests
+
+
+# --- versioning ---
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_api_is_versioned_and_health_is_not(client):
+    respx.get(f"{ACTIVITY}/activities/").mock(return_value=Response(200, json={"items": [], "total": 0, "limit": 50, "offset": 0}))
+    assert (await client.get("/v1/activities/")).status_code == 200
+    old = await client.get("/activities/")
+    assert old.status_code == 404 and old.json()["error"]["code"] == "not_found"
+    assert (await client.get("/health")).status_code == 200
+    assert (await client.get("/v1/health")).status_code == 404
+
+
+def test_openapi_contract_is_up_to_date():
+    """openapi.json is the committed API contract; regenerate it with `make openapi`."""
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "openapi.py"
+    spec = importlib.util.spec_from_file_location("openapi_script", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.SPEC_PATH.read_text() == module.render(), "openapi.json is out of date: run `make openapi`"

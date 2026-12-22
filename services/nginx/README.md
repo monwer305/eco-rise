@@ -8,7 +8,7 @@ exposed through it (their `/internal/...` endpoints must stay internal).
 
 | Path | Goes to |
 | --- | --- |
-| `/api/...` | the gateway, with `/api` stripped: `/api/auth/login` → `/auth/login` |
+| `/api/...` | the gateway, with `/api` stripped: `/api/v1/auth/login` → `/v1/auth/login` |
 | `/health` | answered by nginx (liveness); the system's readiness is `/api/health/ready` |
 | anything else | `404` |
 

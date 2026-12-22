@@ -130,7 +130,11 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | gateway | every route above except `/auth/verify`, JWKS and `/internal/...`, plus `GET /me/summary` and `GET /health/ready` | as downstream |
 
 Clients only ever need the gateway: it exposes the public, user and admin routes of all three
-services (full list in [its README](services/api-gateway/README.md)). Every service serves
+services under `/v1` (`/v1/auth/login`, `/v1/activities/`, ...; full list in
+[its README](services/api-gateway/README.md)). Its committed `openapi.json` is the API contract,
+and CI blocks breaking changes to it. Errors look the same everywhere
+(`{"error": {"code", "message"}}`) and every list is a page (`{items, total, limit, offset}`):
+see [conventions](docs/conventions.md#api-design). Every service serves
 interactive OpenAPI docs at `http://localhost:<port>/docs`.
 
 ---
@@ -252,7 +256,7 @@ make k8s-start && make k8s-up  # or minikube: see infra/k8s/README.md
 Everything goes through the gateway, in the Docker stack and locally alike.
 
 ```bash
-GW=http://localhost:8080
+GW=http://localhost:8080/v1   # the public API is versioned
 
 # 1. As the super admin (SUPER_ADMIN_* in services/auth-service/config.yml), create an activity
 ADMIN_TOKEN=$(curl -s -X POST $GW/auth/login -H 'Content-Type: application/json' \

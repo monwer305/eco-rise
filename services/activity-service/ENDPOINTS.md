@@ -3,6 +3,8 @@
 Base URL (dev): `http://127.0.0.1:8004`
 
 Auth service access tokens are required for user/admin operations. All endpoints return JSON.
+Lists return `{items, total, limit, offset}`; errors return `{"error": {"code", "message"}}`
+(see `docs/conventions.md`). The catalogue (`GET /activities/`) is paged too, ordered by title.
 
 ---
 
@@ -65,7 +67,7 @@ Bearer token from `org_admin` or `super_admin` is required.
   - `offset` (default 0)
   - `user_id` (filter)
   - `activity_id` (filter)
-- Response includes `X-Total-Count` header with total records matching filters.
+- Returns a page: `{items, total, limit, offset}` (`total` = records matching the filters).
 - Body: array of user activity logs ordered by `created_at DESC`.
 
 ---
@@ -108,7 +110,7 @@ Require bearer token for the end user.
   fail the submission, and no award is lost if RabbitMQ or the leaderboard is down.
 
 ### `GET /activities/my`
-- Returns array of logs belonging to the current user (ordered by newest first).
+- Returns a page of the current user's logs, newest first: `{items, total, limit, offset}` (`limit` 1–200, default 50; `offset`).
 
 ### `GET /activities/my/stats`
 - Response:

@@ -6,11 +6,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from eco_common.errors import install_error_handlers
 from app.api.routes import activities, admin, auth, gateway, health, leaderboard
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger, setup_logging
 from app.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.services.registry import close_clients
+
+API_PREFIX = "/v1"
 
 
 @asynccontextmanager
@@ -26,6 +29,7 @@ def create_app() -> FastAPI:
     logger = get_gateway_logger(__name__)
 
     app = FastAPI(title=settings.APP_NAME, debug=settings.DEBUG, lifespan=lifespan)
+    install_error_handlers(app)  # one error format for every service (eco_common.errors)
 
     app.add_middleware(RequestContextMiddleware)
     if settings.CORS_ALLOW_ORIGINS:
@@ -39,8 +43,11 @@ def create_app() -> FastAPI:
             allow_credentials=False,  # bearer tokens, no cookies
         )
 
-    for module in (health, auth, activities, leaderboard, gateway, admin):
-        app.include_router(module.router)
+    # Health stays unversioned (probes, load balancers); the public API is versioned, so a
+    # breaking change can ship as /v2 while apps still on /v1 keep working.
+    app.include_router(health.router)
+    for module in (auth, activities, leaderboard, gateway, admin):
+        app.include_router(module.router, prefix=API_PREFIX)
 
     logger.info("API Gateway initialised", extra={"cors_origins": settings.CORS_ALLOW_ORIGINS})
     return app

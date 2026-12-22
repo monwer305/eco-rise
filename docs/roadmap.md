@@ -11,9 +11,10 @@ A backend that loses nothing, before anyone depends on it.
 - [x] No lost activities: leaderboard consumer retries its first RabbitMQ connection; an outbox
       in activity-service keeps unsent awards until delivered
 - [x] Small known bugs: deleting an activity with submissions (now `409`), negative points
-- [ ] Versioned public API (`/v1/...` on the gateway); its OpenAPI spec is the contract with the
-      apps, and CI fails on breaking changes
-- [ ] One error format (code, message, field errors); pagination on every list
+- [x] Versioned public API (`/v1/...` on the gateway); its OpenAPI spec is the contract with the
+      apps, and CI fails on breaking changes. (The gateway forwards bodies as-is, so the spec
+      lists paths and parameters but not body schemas yet: Phase 2's generated client needs them.)
+- [x] One error format (code, message, field errors); pagination on every list
 - [ ] Monitoring: error tracking and basic metrics (`monitoring/`)
 - [ ] Staging on Kubernetes: CI pushes images to a registry, deploys `develop`, runs the
       black-box suites against it
@@ -39,7 +40,8 @@ event, so counters, "others today" and cheers belong there.
       secure storage on mobile
 - [ ] Account deletion and data export, in the app (Apple requires deletion; GDPR requires both)
 - [ ] Profile picture and settings (notifications, units)
-- [ ] TypeScript API client generated from the OpenAPI spec
+- [ ] Request and response schemas for every gateway route in `openapi.json` (today it lists
+      paths and parameters only), then a TypeScript API client generated from it
 
 ## Phase 3: Web and mobile apps (first version)
 

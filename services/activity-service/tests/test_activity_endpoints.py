@@ -95,7 +95,7 @@ async def test_admin_cannot_create_duplicate_titles(client: AsyncClient, db_sess
     duplicate = await client.post("/activities/", json={**payload, "points": 30})
     app.dependency_overrides.clear()
     assert duplicate.status_code == 409
-    assert duplicate.json()["detail"] == "Activity title already exists"
+    assert duplicate.json()["error"]["message"] == "Activity title already exists"
 
 
 @pytest.mark.asyncio
@@ -166,7 +166,8 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
     app.dependency_overrides.clear()
 
     assert submissions_resp.status_code == 200
-    assert len(submissions_resp.json()) == 1
+    assert len(submissions_resp.json()["items"]) == 1
+    assert submissions_resp.json()["total"] == 1
     assert stats_resp.json()["total_points"] == 65
 
     result = await db_session.execute(select(UserActivity))
@@ -253,7 +254,7 @@ async def test_log_activity_validates_metadata_schema(client: AsyncClient, db_se
     response = await client.post("/activities/log", json=payload)
     app.dependency_overrides.clear()
     assert response.status_code == 422
-    assert "trees_planted" in response.json()["detail"]
+    assert "trees_planted" in response.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -353,17 +354,17 @@ async def test_admin_can_filter_submissions(client: AsyncClient, db_session: Asy
     app.dependency_overrides.clear()
 
     assert response.status_code == 200, response.text
-    assert response.headers.get("X-Total-Count") == "1"
     body = response.json()
-    assert len(body) == 1
-    assert body[0]["activity_id"] == str(activity_uuid)
+    assert (body["total"], body["limit"], body["offset"]) == (1, 50, 0)
+    assert len(body["items"]) == 1
+    assert body["items"][0]["activity_id"] == str(activity_uuid)
 
 
 @pytest.mark.asyncio
 async def test_requires_auth_for_protected_routes(client: AsyncClient):
     response = await client.post("/activities/log", json={"activity_id": str(uuid.uuid4())})
     assert response.status_code == 401
-    assert response.json()["detail"] == GENERIC_AUTH_REQUIRED
+    assert response.json()["error"]["message"] == GENERIC_AUTH_REQUIRED
 
 
 @pytest.mark.asyncio
@@ -391,8 +392,9 @@ async def test_public_activity_list_only_returns_active(client: AsyncClient, db_
     response = await client.get("/activities/")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 1
-    assert data[0]["title"] == "Community Garden"
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["title"] == "Community Garden"
 
 
 @pytest.mark.asyncio
@@ -549,9 +551,10 @@ async def test_log_activity_rejects_bad_proof_url(client: AsyncClient, db_sessio
     app.dependency_overrides.clear()
 
     assert response.status_code == 422
-    detail = response.json()["detail"]
-    assert isinstance(detail, list)
-    assert detail[0]["msg"] == "URL scheme should be 'http' or 'https'"
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["fields"][0]["field"] == "body.proof_url"
+    assert error["fields"][0]["message"] == "URL scheme should be 'http' or 'https'"
 
 
 @pytest.mark.asyncio
@@ -582,7 +585,7 @@ async def test_log_activity_invalid_user_id(client: AsyncClient, db_session: Asy
     app.dependency_overrides.clear()
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid user id"
+    assert response.json()["error"]["message"] == "Invalid user id"
 
 
 @pytest.mark.asyncio
@@ -600,7 +603,7 @@ async def test_log_activity_returns_404_for_missing_activity(client: AsyncClient
     app.dependency_overrides.clear()
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Activity not found"
+    assert response.json()["error"]["message"] == "Activity not found"
 
 
 @pytest.mark.asyncio
@@ -644,3 +647,20 @@ async def test_configured_rate_limit_applies_to_submissions(
     ]
     app.dependency_overrides.clear()
     assert statuses == [201, 201, 429]
+
+
+@pytest.mark.asyncio
+async def test_catalogue_pages_are_stable_and_complete(client: AsyncClient, db_session: AsyncSession):
+    admin_id = uuid.UUID(make_admin_user().id)
+    for n in range(5):
+        db_session.add(Activity(title=f"Paged {n}", category="OTHER", points=1, created_by=admin_id, updated_by=admin_id))
+    await db_session.commit()
+
+    seen = []
+    for offset in (0, 2, 4):
+        body = (await client.get(f"/activities/?limit=2&offset={offset}")).json()
+        assert body["total"] == 5 and body["limit"] == 2 and body["offset"] == offset
+        seen += [item["title"] for item in body["items"]]
+    assert seen == [f"Paged {n}" for n in range(5)]  # every item once, in order
+
+    assert (await client.get("/activities/?limit=500")).status_code == 422

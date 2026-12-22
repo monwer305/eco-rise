@@ -8,11 +8,6 @@ Last reviewed 2026-12-22. When you fix one, move it to "Fixed" in the same PR.
 `app/models/activity_log.py` and the table exist, but no code writes to them.
 Either wire it into the activity admin endpoints or drop it with a migration.
 
-### 3. No daily cap on repeat submissions
-Repeat submissions of the same activity are allowed by design (Alembic migration
-`c61ef9207f1f`, carried into Flyway `V1`). The only brake is the per-user rate limit
-(`RATE_LIMIT_SUBMISSION_PER_MINUTE`). Decide whether a per-activity daily cap is wanted.
-
 ### 4. Dev credentials in `config.yml`
 Fine for local use, but anything deployed must override them via env vars or SSM. This includes
 `INTERNAL_SECRET` (`change-me` / `local-internal-secret`) and the super-admin bootstrap password.
@@ -31,6 +26,16 @@ before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, t
 The shared counters (ADR 0005) group by UTC day, so for people far from UTC "today" starts and
 ends at the wrong hour. Fix later by keeping a time zone per user (or per place) and grouping by it.
 
+### 8. auth-service rate limits need Redis
+`app/utils/rate_limiter.py` returns "allowed" when `REDIS_URL` is unset or Redis is down, so
+login, forgot-password and verification-email limits are off without Redis (`ENDPOINTS.md` used
+to say there was an in-process fallback; there isn't). Every deployment must set `REDIS_URL`.
+
+### 9. Password reset links can be used more than once
+Reset tokens are stateless JWTs valid for 30 minutes; nothing records that one was used, so the
+same link works again until it expires. Fix with a `jti` stored on use (or a password-version
+claim checked at reset).
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -45,6 +50,14 @@ ends at the wrong hour. Fix later by keeping a time zone per user (or per place)
 - `services/frontend` and `monitoring/` are placeholders; `infra/` has no Terraform yet.
 
 ## Fixed
+
+- **leaderboard-service accepted any auth-service token** (refresh, reset, and the new email
+  verification tokens) as a login. It now requires `type: access`.
+- **Rate limiter logged raw emails** (login, forgot-password): identifiers are hashed in Redis
+  keys and logs.
+
+- **No daily cap on repeat submissions** (was #3): activities can set `daily_limit` and
+  `cooldown_seconds` (PR #11).
 
 On `feature/monitoring`:
 - **Nothing alerted on the leaderboard dead-letter queue.** leaderboard-service now reports the

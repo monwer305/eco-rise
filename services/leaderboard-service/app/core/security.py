@@ -39,7 +39,9 @@ async def get_token_payload(
         log.debug("JWT decode failed", extra={"error": str(exc)})
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
 
-    if not payload.get("sub"):
+    # auth-service signs several kinds of token with one key (access, refresh, reset,
+    # verify_email). Only an access token logs someone in; the others travel in emails and links.
+    if payload.get("type") != "access" or not payload.get("sub"):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
 
     return payload

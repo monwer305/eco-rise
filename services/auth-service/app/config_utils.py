@@ -59,6 +59,16 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     RATE_LIMIT_FORGOT_PASSWORD_REQUESTS: int = 3
     RATE_LIMIT_FORGOT_PASSWORD_WINDOW_SECONDS: int = 900
 
+    # Links in emails point at the app (web), e.g. {APP_URL}/verify-email?token=...
+    APP_URL: str = "http://localhost:8081"
+    EMAIL_VERIFICATION_EXPIRES_HOURS: int = 48
+    # Off by default (light trust): unverified people can use the app. On: login needs it.
+    REQUIRE_VERIFIED_EMAIL: bool = False
+    RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS: int = 3
+    RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS: int = 900
+    # Also per address alone, so rotating IPs can't flood one inbox
+    RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS: int = 5
+
     @property
     def database_uri(self) -> str:
         return (

@@ -124,6 +124,20 @@ def create_reset_token(subject: str, email: str, expires_minutes: int = 30) -> s
     return jwt.encode(payload, _private_key_str(), algorithm=ALGORITHM, headers=_token_headers())
 
 
+def create_email_verification_token(subject: str, email: str, expires_hours: int) -> str:
+    """Token for the link that proves someone owns ``email``; only valid while it's still theirs."""
+    now = datetime.datetime.now(timezone.utc)
+    payload = _base_claims(subject)
+    payload.update(
+        {
+            "email": email,
+            "type": "verify_email",
+            "exp": int((now + datetime.timedelta(hours=expires_hours)).timestamp()),
+        }
+    )
+    return jwt.encode(payload, _private_key_str(), algorithm=ALGORITHM, headers=_token_headers())
+
+
 def create_access_token(
     subject: str,
     email: str,

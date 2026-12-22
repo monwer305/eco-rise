@@ -36,7 +36,9 @@
 - Registration, login, refresh, forgot-password, reset-password flows with generic error messaging.
 - Role management (`user`, `org_admin`, `super_admin`), including admin endpoints for listing and updating users.
 - RS256 JWT signing, JWKS endpoint at `/.well-known/jwks.json`.
-- Redis-backed rate limiting for login and forgot-password; falls back gracefully if Redis absent.
+- Redis-backed rate limiting for login, forgot-password and verification emails; without Redis there is no limit (`docs/known-issues.md` #8).
+- Email verification: a link at registration, `users.email_verified_at`; login can require it (`REQUIRE_VERIFIED_EMAIL`).
+- Token types (claim `type`): `access`, `refresh`, `reset`, `verify_email`, all signed with the same key. Only `access` authenticates a request: auth-service and leaderboard-service both check it. Reset and verification tokens travel in email links.
 - Password policy enforcement, bcrypt hashing, configurable token lifetimes.
 - Audit trail (`audit_events`) for failed logins and reset attempts.
 - Internal provenance tracking via `created_by` / `updated_by` columns on `users`.
@@ -49,6 +51,8 @@
 | POST | `/auth/refresh` | Rotate refresh token | Public (refresh token) |
 | POST | `/auth/forgot-password` | Initiate reset email (generic success) | Public |
 | POST | `/auth/reset-password` | Set new password via token | Public |
+| POST | `/auth/verify-email` | Confirm the email address | Public (verification token) |
+| POST | `/auth/verify-email/resend` | Send the link again (generic response) | Public |
 | GET | `/auth/verify` | Resolve current user from access token | Bearer |
 | GET | `/users/me` | Fetch profile | Bearer |
 | PATCH | `/users/me` | Update display name/password | Bearer |

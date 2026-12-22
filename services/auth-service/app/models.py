@@ -52,6 +52,7 @@ class User(Base):
     )
     # eco_common.enums.Visibility: named to others, or counted only (the default)
     visibility = Column(String(16), nullable=False, default="anonymous", server_default="anonymous")
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)  # set by /auth/verify-email
     is_active = Column(Boolean, default=True, nullable=False)
     disabled = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -73,6 +74,10 @@ class User(Base):
         Index("ix_users_updated_by", "updated_by"),
         CheckConstraint("visibility IN ('anonymous', 'public')", name="ck_users_visibility"),
     )
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
 
     @property
     def roles(self) -> list[UserRole]:

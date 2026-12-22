@@ -906,6 +906,65 @@
         ]
       }
     },
+    "/v1/auth/verify-email": {
+      "post": {
+        "description": "Returns the profile with `email_verified: true`. 400 `invalid_verification_token` for an invalid or expired link.",
+        "operationId": "verify_email_v1_auth_verify_email_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Confirm an email address with the token from the link (`{token}`)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/verify-email/resend": {
+      "post": {
+        "operationId": "resend_verification_email_v1_auth_verify_email_resend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Send the confirmation link again (`{email}`; same answer whether or not it exists)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/community/activities": {
       "get": {
         "operationId": "activities_v1_community_activities_get",

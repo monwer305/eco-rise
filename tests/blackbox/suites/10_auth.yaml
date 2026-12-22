@@ -83,7 +83,20 @@ tests:
     request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
     expect:
       status: 200
-      body: {id: "{{user_id}}", email: "{{email}}", display_name: "BBT {{run_id}}", visibility: anonymous}
+      body: {id: "{{user_id}}", email: "{{email}}", display_name: "BBT {{run_id}}", visibility: anonymous, email_verified: false}
+
+  - name: a bad verification link is refused
+    request: {method: POST, path: /v1/auth/verify-email, json: {token: "not-a-token"}}
+    expect: {status: 400, body: {error.code: invalid_verification_token}}
+
+  - name: resending the link answers the same for an unknown address
+    request: {method: POST, path: /v1/auth/verify-email/resend, json: {email: "nobody.{{run_id}}@{{email_domain}}"}}
+    expect: {status: 200, body: {message: {contains: "If that account"}}}
+    capture: {generic_resend_reply: body.message}
+
+  - name: and for this account
+    request: {method: POST, path: /v1/auth/verify-email/resend, json: {email: "{{email}}"}}
+    expect: {status: 200, body: {message: "{{generic_resend_reply}}"}}
 
   - name: profile needs a token
     request: {method: GET, path: /v1/users/me}

@@ -1,8 +1,11 @@
+import datetime
 from typing import Tuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+
+from eco_common.errors import api_error
 
 from app.auth.deps import get_current_user
 from app.config_utils import Settings, get_settings
@@ -17,12 +20,15 @@ from app.schemas import (
     MessageResponse,
     RefreshRequest,
     ResetPasswordRequest,
+    ResendVerificationRequest,
     TokenResponse,
     UserOut,
+    VerifyEmailRequest,
 )
 from app.utils.audit import record_audit_event
 from app.utils.jwt import (
     create_access_token,
+    create_email_verification_token,
     create_refresh_token,
     create_reset_token,
     decode_token,
@@ -124,6 +130,7 @@ def _rotate_refresh_token(
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(
     payload: AuthRegisterRequest,
+    background_tasks: BackgroundTasks,
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db_session),
 ) -> UserOut:
@@ -178,8 +185,82 @@ def register(
     user.updated_by = user.id
     db.commit()
     db.refresh(user)
-    log.info("User registered", extra={"user_id": str(user.id), "email": user.email})
+    log.info("User registered", extra={"user_id": str(user.id)})
+    background_tasks.add_task(send_verification_email, str(user.id), user.email, settings)
     return UserOut.model_validate(user, from_attributes=True)
+
+
+def send_verification_email(user_id: str, email: str, settings: Settings) -> None:
+    """Email the link that confirms the address (after the response, never failing the request)."""
+    hours = settings.EMAIL_VERIFICATION_EXPIRES_HOURS
+    token = create_email_verification_token(user_id, email, hours)
+    link = f"{settings.APP_URL.rstrip('/')}/verify-email?token={token}"
+    body = (
+        "<p>Welcome to EcoRise!</p>"
+        "<p>Please confirm your email address, so you can always get back into your account:</p>"
+        f"<p><a href=\"{link}\">Confirm my email</a></p>"
+        f"<p>This link works for {hours} hours. If you didn't sign up, you can ignore this email.</p>"
+    )
+    send_email(email, "Confirm your email for EcoRise", body)
+
+
+@router.post("/verify-email", response_model=UserOut)
+def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db_session)) -> UserOut:
+    """Confirm an email address with the token from the link. Again with a valid token: no-op."""
+    invalid = api_error(400, "invalid_verification_token", "This link is invalid or has expired")
+    try:
+        claims = decode_token(payload.token)
+        user_id = UUID(str(claims.get("sub")))
+    except Exception as exc:  # pylint: disable=broad-except  # any bad token is the same answer
+        raise invalid from exc
+    if claims.get("type") != "verify_email":
+        raise invalid
+    user = db.query(User).filter(User.id == user_id).first()
+    # The token proves ownership of the address it names; useless once the account's email changed.
+    if user is None or user.email != claims.get("email"):
+        raise invalid
+    if user.email_verified_at is None:
+        user.email_verified_at = datetime.datetime.now(datetime.timezone.utc)
+        db.commit()
+        db.refresh(user)
+        log.info("Email verified", extra={"user_id": str(user.id)})
+    return UserOut.model_validate(user, from_attributes=True)
+
+
+@router.post("/verify-email/resend", response_model=MessageResponse)
+def resend_verification_email(
+    payload: ResendVerificationRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db_session),
+) -> MessageResponse:
+    """Send the confirmation link again. Needs no login (someone may be unable to log in without
+    it), and answers the same whether or not the account exists or is already verified."""
+    client_host = request.client.host if request.client else "unknown"
+    canonical_email = payload.email.strip().lower()
+    window = settings.RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS
+    ttl = check_rate_limit(
+        bucket="verify-email",
+        identifier=f"{client_host}:{canonical_email}",
+        limit=settings.RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS,
+        window_seconds=window,
+    ) or check_rate_limit(
+        bucket="verify-email-address",
+        identifier=canonical_email,
+        limit=settings.RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS,
+        window_seconds=window,
+    )
+    if ttl is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many verification emails. Please try again later.",
+            headers={"Retry-After": str(ttl)},
+        )
+    user = db.query(User).filter(User.email == canonical_email).first()
+    if user is not None and user.email_verified_at is None and user.is_active and not user.disabled:
+        background_tasks.add_task(send_verification_email, str(user.id), user.email, settings)
+    return MessageResponse(message="If that account needs confirming, we've sent the link")
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -251,6 +332,21 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_AUTH_ERROR,
+        )
+
+    if settings.REQUIRE_VERIFIED_EMAIL and user.email_verified_at is None:
+        # Only after the password matched, so it reveals nothing about other accounts.
+        record_audit_event(
+            AuditEventType.AUTH_LOGIN_FAILURE,
+            principal_id=user.id,
+            principal_email=canonical_email,
+            ip_address=client_host,
+            user_agent=user_agent,
+            success=False,
+            details={"reason": "email_not_verified"},
+        )
+        raise api_error(
+            403, "email_not_verified", "Please confirm your email address first; we can send the link again"
         )
 
     access_token = create_access_token(
@@ -411,7 +507,7 @@ def forgot_password(
         return MessageResponse(message="Reset link sent if email exists")
 
     token = create_reset_token(subject=str(user.id), email=user.email)
-    reset_link = f"https://frontend-app/reset-password?token={token}"
+    reset_link = f"{settings.APP_URL.rstrip('/')}/reset-password?token={token}"
     subject = "Password Reset Request"
     body = (
         f"<p>Hello {user.email},</p>"

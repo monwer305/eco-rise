@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import threading
 
 from redis import Redis
@@ -55,7 +56,9 @@ def check_rate_limit(
     if client is None:
         return None
 
-    key = f"rl:{bucket}:{identifier}"
+    # Identifiers often contain an email address: keep it out of Redis keys and logs.
+    hashed = hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:32]
+    key = f"rl:{bucket}:{hashed}"
 
     try:
         with client.pipeline() as pipe:
@@ -76,7 +79,7 @@ def check_rate_limit(
             "Rate limit exceeded",
             extra={
                 "bucket": bucket,
-                "identifier": identifier,
+                "identifier_hash": hashed,
                 "attempts": attempts_int,
                 "limit": limit,
                 "window": window_seconds,
@@ -88,6 +91,6 @@ def check_rate_limit(
     except RedisError as exc:
         log.warning(
             "Rate limiter unavailable; allowing request",
-            extra={"bucket": bucket, "identifier": identifier, "error": str(exc)},
+            extra={"bucket": bucket, "identifier_hash": hashed, "error": str(exc)},
         )
         return None

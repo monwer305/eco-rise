@@ -1,0 +1,119 @@
+# EcoRise — guide for AI coding agents
+
+EcoRise rewards users for environmental activities: users log activities, earn points,
+and climb a leaderboard. It is a Python monorepo of FastAPI microservices.
+
+Read this file first. Each service also has its own `CLAUDE.md` with service-specific rules,
+and `docs/` holds the longer reference material (start at `docs/README.md`).
+
+## Layout
+
+```
+services/
+  auth-service/         Identity provider: users, roles, RS256 JWTs, JWKS, refresh tokens, audit log
+  activity-service/     Activity catalogue + user submissions + scoring; awards points to leaderboard
+  leaderboard-service/  Global/monthly rankings, Redis cache, RabbitMQ consumer
+  api-gateway/          Thin aggregation/proxy layer in front of the three services
+  common/eco_common/    Shared lib: config loader, logging, DB pools, rate limiting, enums
+  nginx/                Optional edge reverse proxy
+  frontend/             Placeholder (no code yet)
+docs/                   Architecture, development, configuration, testing, conventions, ADRs
+infra/, monitoring/     Placeholders for k8s/Terraform and Prometheus/Grafana
+docker-compose.deps.yml Local Redis, RabbitMQ, MailHog
+docker-compose.yml      Full stack (currently broken, see docs/known-issues.md)
+Makefile                Entry point for common commands
+```
+
+Every service is an independent Poetry project (`pyproject.toml` + `poetry.lock`) that
+depends on `eco-common` via a local path (`../common`, `develop = true`).
+There is no root Python project: always run Python tooling from inside a service directory.
+
+## Commands
+
+Python 3.13 (pinned in `.python-version`) and Poetry 2.x are required. Lock files are `lock-version 2.1`; Poetry 1.x cannot read them.
+
+```bash
+make help                               # list targets
+make install SERVICE=auth-service       # poetry install --with dev
+make test    SERVICE=activity-service   # pytest
+make lint    SERVICE=leaderboard-service # ruff check app + pylint --errors-only (what CI runs)
+make format  SERVICE=api-gateway        # black + ruff --fix
+make migrate SERVICE=auth-service       # alembic upgrade head (CONFIG=config.yml)
+make run     SERVICE=auth-service       # uvicorn --reload on the conventional port
+make deps-up                            # Redis + RabbitMQ + MailHog in Docker
+```
+
+Equivalent raw commands, from inside `services/<name>/`:
+`poetry run pytest`, `poetry run pytest tests/test_x.py::test_name -x`,
+`poetry run ruff check app`, `CONFIG_FILE=config.yml poetry run alembic upgrade head`.
+
+Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
+
+## Rules
+
+**Scope and boundaries**
+- Each service owns its own database. Never import one service's `app` package from another
+  service, and never read another service's tables. Talk across services over HTTP or RabbitMQ.
+- Code shared by two or more services belongs in `services/common/eco_common`. A change there
+  affects every service: run the tests of all services that use the touched module.
+- Keep changes inside the service the task is about. Don't reformat unrelated files.
+
+**Code**
+- Python 3.13, type hints on all new functions, `from __future__ import annotations` at the top
+  of modules (existing convention).
+- FastAPI app is built by `create_app()` in `app/main.py`. Register routers there.
+- Settings: add new keys to the service's `Settings` model in `app/config_utils.py`, give them a
+  safe default where possible, and add them to `config.yml`, `config.ci.yml` and the tests'
+  config. Read settings via `ConfigMapper.get()`, never `os.environ` directly.
+- Logging: `get_logger(__name__)` from the service's `app/logging_config.py`. Pass context in
+  `extra={...}`; never log passwords, tokens or raw emails (the formatter redacts known keys,
+  don't rely on it).
+- Roles come from `eco_common.enums.UserRole` (`user`, `org_admin`, `super_admin`). Don't
+  hard-code role strings in new code.
+- Auth errors must stay generic (no "user not found" vs "wrong password" distinctions).
+- New lifecycle hooks: use FastAPI `lifespan`, not the deprecated `@app.on_event`.
+
+**Database**
+- Any model change needs an Alembic migration in that service:
+  `poetry run alembic revision --autogenerate -m "<what changed>"`, then read and fix the
+  generated file. Never edit a migration that has already been merged; add a new one.
+- Tests use SQLite; keep models portable (no Postgres-only types without a fallback).
+
+**Tests**
+- Every behaviour change needs a test in the service's `tests/`. Tests must not need network,
+  Postgres, Redis or RabbitMQ: use the fixtures in `tests/conftest.py`, and `respx` for HTTP
+  mocking in the gateway.
+- Run the service's tests and lint before saying a change is done. If you could not run them,
+  say so explicitly.
+
+**Security**
+- Never commit secrets, `.env` files or private keys. `config.yml` files hold dev-only values.
+- Don't print or paste the contents of `*.pem`, `.env`, or credential values from config.
+- Internal endpoints (`/internal/...`) must check the `X-Internal-Secret` header.
+
+**Docs**
+- When you change endpoints, update the service's `README.md` / `ENDPOINTS.md`.
+- When you change architecture or a cross-service contract, update `docs/architecture.md`
+  and consider adding an ADR in `docs/adr/`.
+- If you discover a bug outside the task's scope, add it to `docs/known-issues.md` instead of
+  silently fixing it.
+
+## Git
+
+- `develop` is the integration branch (PR target). Branch names: `feature/...`, `fix/...`, `chore/...`.
+- Small, focused commits with imperative messages (`auth: add email verification endpoint`).
+- CI (`.github/workflows/`) runs ruff, pylint (errors only) and pytest per service, the
+  `eco_common` tests, and an Alembic `upgrade head` smoke test. CI installs with
+  `poetry install --no-root`; imports work through `pythonpath = ["."]` in each pyproject.
+- Background work in request handlers: use FastAPI `BackgroundTasks`, not bare `asyncio.create_task`.
+
+## Gotchas
+
+- `config.yml` is resolved relative to the current directory, so run commands from the service
+  directory or set `CONFIG_FILE` to an absolute path.
+- Config precedence: YAML file < AWS SSM (if `CONFIG_SSM_PARAMETER_PATH` set) < env vars.
+- activity-service verifies tokens by calling auth-service `/auth/verify`; leaderboard-service
+  verifies locally with auth's public key (`keys/public.pem`). Regenerating auth keys means
+  copying the new public key to leaderboard-service.
+- Known broken things are listed in `docs/known-issues.md`. Check it before "fixing" something
+  that looks wrong.

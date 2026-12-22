@@ -7,7 +7,7 @@ on:
 
 env:
   PYTHON_VERSION: "3.13"
-  POETRY_VERSION: "1.8.3"
+  POETRY_VERSION: "2.4.3"
 
 jobs:
   tests:
@@ -21,6 +21,7 @@ jobs:
           - auth-service
           - leaderboard-service
           - api-gateway
+          - common
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,6 +31,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
+          cache-dependency-path: services/${{ matrix.service }}/poetry.lock
 
       - name: Install Poetry
         run: |
@@ -37,13 +39,13 @@ jobs:
           pip install poetry==$POETRY_VERSION
 
       - name: Install dependencies
-        working-directory: ${{ matrix.service }}
+        working-directory: services/${{ matrix.service }}
         run: |
           poetry config virtualenvs.in-project true
           poetry install --no-interaction --no-root
 
       - name: Run pytest
-        working-directory: ${{ matrix.service }}
+        working-directory: services/${{ matrix.service }}
         run: poetry run pytest
 
   migrations:
@@ -96,6 +98,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
+          cache-dependency-path: services/*/poetry.lock
 
       - name: Install Poetry
         run: |
@@ -103,37 +106,37 @@ jobs:
           pip install poetry==$POETRY_VERSION
 
       - name: Install Activity Service deps
-        working-directory: activity-service
+        working-directory: services/activity-service
         run: |
           poetry config virtualenvs.in-project true
           poetry install --no-interaction --no-root
 
       - name: Run Activity migrations
-        working-directory: activity-service
+        working-directory: services/activity-service
         env:
           CONFIG_FILE: config.ci.yml
         run: poetry run alembic upgrade head
 
       - name: Install Auth Service deps
-        working-directory: auth-service
+        working-directory: services/auth-service
         run: |
           poetry config virtualenvs.in-project true
           poetry install --no-interaction --no-root
 
       - name: Run Auth migrations
-        working-directory: auth-service
+        working-directory: services/auth-service
         env:
           CONFIG_FILE: config.ci.yml
         run: poetry run alembic upgrade head
 
       - name: Install Leaderboard Service deps
-        working-directory: leaderboard-service
+        working-directory: services/leaderboard-service
         run: |
           poetry config virtualenvs.in-project true
           poetry install --no-interaction --no-root
 
       - name: Run Leaderboard migrations
-        working-directory: leaderboard-service
+        working-directory: services/leaderboard-service
         env:
           CONFIG_FILE: config.ci.yml
         run: poetry run alembic upgrade head

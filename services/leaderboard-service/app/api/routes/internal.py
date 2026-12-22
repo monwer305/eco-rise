@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import asyncio
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config_utils import ConfigMapper
@@ -17,6 +16,7 @@ router = APIRouter(tags=["internal"])
 async def update_leaderboard(
     payload: ScoreUpdateRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_session),
 ) -> ScoreUpdateResponse:
     settings = ConfigMapper.get()
@@ -26,7 +26,9 @@ async def update_leaderboard(
 
     score = await increment_user_score(session, payload.user_id, payload.points)
 
-    asyncio.create_task(refresh_leaderboard_cache())
+    # Runs after the response is sent; FastAPI tracks it (a bare create_task could be
+    # garbage-collected, and its errors would be lost).
+    background_tasks.add_task(refresh_leaderboard_cache)
 
     return ScoreUpdateResponse(
         user_id=payload.user_id,

@@ -14,7 +14,7 @@ from app.utils.jwt import build_jwks
 def create_app() -> FastAPI:
     ConfigMapper.set()
     setup_logging()
-    settings = ConfigMapper.get()
+    ConfigMapper.get()
     logger = get_logger(__name__)
 
     app = FastAPI(title="Auth Service", version="1.0.0")

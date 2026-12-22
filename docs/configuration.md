@@ -1,0 +1,42 @@
+# Configuration
+
+All services load settings through `eco_common.config.SettingsManager`, wrapped by each
+service's `app/config_utils.py` (`Settings` pydantic model + `ConfigMapper`).
+
+## Load order (later wins)
+
+1. **YAML file**: `CONFIG_FILE` env var, default `config.yml`. A relative path is resolved
+   against the current directory first, so run services from their own directory.
+2. **AWS SSM Parameter Store**: only if `CONFIG_SSM_PARAMETER_PATH` is set. Parameters under
+   that path named after settings (e.g. `/eco-rise/auth-service/POSTGRES_PASSWORD`) override the
+   YAML. Region from `CONFIG_SSM_REGION`, `AWS_REGION` or `AWS_DEFAULT_REGION`.
+3. **Environment variables** named exactly like the setting (`DATABASE_URL`, `REDIS_URL`, ...).
+   List-typed settings accept comma-separated values.
+
+Only keys declared on the service's `Settings` model are read; unknown keys are ignored.
+
+## Files per service
+
+| File | Used by |
+| --- | --- |
+| `config.yml` | Local development (dev-only credentials, never real secrets) |
+| `config.ci.yml` | CI migration smoke test against the CI Postgres |
+| `tests/test_config.yml` | pytest (activity, leaderboard); auth builds its config inside `tests/conftest.py` |
+
+## Adding a setting
+
+1. Add the field to `Settings` in `app/config_utils.py` with a type and, if possible, a safe default.
+2. Add it to `config.yml`, `config.ci.yml` and the test config.
+3. Read it with `ConfigMapper.get().MY_SETTING`, never `os.environ`.
+4. Document it in the service README if operators need to know about it.
+
+## Key settings
+
+| Service | Settings |
+| --- | --- |
+| auth-service | `POSTGRES_*`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_KEY_ID`, `JWT_ISSUER`, `ACCESS_TOKEN_EXPIRES_MIN`, `REFRESH_TOKEN_EXPIRES_DAYS`, `PASSWORD_*`, `REDIS_URL`, `RATE_LIMIT_*`, `SMTP_*`, `SUPER_ADMIN_*` |
+| activity-service | `DATABASE_URL`, `AUTH_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `RATE_LIMIT_SUBMISSION_*`, `RATE_LIMIT_REDIS_URL`, `RABBITMQ_*`, `REQUEST_TIMEOUT_SECONDS` |
+| leaderboard-service | `DATABASE_URL`, `REDIS_URL`, `AUTH_PUBLIC_KEY_PATH`, `INTERNAL_SECRET`, `CACHE_TTL_SECONDS`, `LEADERBOARD_PAGE_SIZE`, `RABBITMQ_*` |
+| api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS` |
+
+Logging is controlled by `LOG_LEVEL` and `LOG_FORMAT` (console or JSON) in every service.

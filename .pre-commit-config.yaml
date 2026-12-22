@@ -1,0 +1,27 @@
+# Install once:  pipx install pre-commit && pre-commit install
+# Run on demand: pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: detect-private-key
+        exclude: ^services/.*/tests/
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.4.10 # keep in step with the ruff version in services' pyproject.toml
+    hooks:
+      - id: ruff
+        files: ^services/.*\.py$
+
+  - repo: https://github.com/psf/black
+    rev: 24.4.2
+    hooks:
+      - id: black
+        files: ^services/.*\.py$

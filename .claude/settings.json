@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make help)",
+      "Bash(make test:*)",
+      "Bash(make test-all)",
+      "Bash(make lint:*)",
+      "Bash(make lint-all)",
+      "Bash(poetry run pytest:*)",
+      "Bash(poetry run ruff check:*)",
+      "Bash(poetry run pylint:*)",
+      "Bash(poetry run black --check:*)",
+      "Bash(poetry show:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "deny": [
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Read(./**/private.pem)",
+      "Bash(cat:*private.pem*)",
+      "Bash(cat:*.env*)"
+    ]
+  }
+}

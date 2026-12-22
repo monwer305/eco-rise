@@ -196,7 +196,7 @@ async def get_my_stats(
         )
     )
     total_logs = await session.scalar(
-        select(func.count()).select_from(UserActivity).where(UserActivity.user_id == user_uuid)
+        select(func.count()).select_from(UserActivity).where(UserActivity.user_id == user_uuid)  # pylint: disable=not-callable
     )
 
     return UserStats(

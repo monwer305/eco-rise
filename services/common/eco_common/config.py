@@ -147,19 +147,18 @@ class SettingsManager(Generic[T]):
         self._lock = threading.Lock()
         self._settings: T | None = None
 
+    def _resolve(self, config_path: str | None) -> str:
+        # Explicit path > CONFIG_FILE env var > default. Without the env lookup here,
+        # callers that don't pass a path (e.g. Alembic env.py) silently ignore CONFIG_FILE.
+        return config_path or os.getenv("CONFIG_FILE") or self._default_config_path
+
     def set(self, config_path: str | None = None) -> T:
         with self._lock:
-            self._settings = load_settings(
-                self._settings_cls,
-                config_path or self._default_config_path,
-            )
+            self._settings = load_settings(self._settings_cls, self._resolve(config_path))
             return self._settings
 
     def get(self) -> T:
         with self._lock:
             if self._settings is None:
-                self._settings = load_settings(
-                    self._settings_cls,
-                    self._default_config_path,
-                )
+                self._settings = load_settings(self._settings_cls, self._resolve(None))
             return self._settings

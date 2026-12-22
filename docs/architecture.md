@@ -1,4 +1,6 @@
-# EcoRise Services – Functional & Technical Overview
+# EcoRise Architecture & System Overview
+
+> Moved from `services/SYSTEM_REPORT.md`. Paths below are relative to `services/`. Keep this file current when architecture or cross-service contracts change. Known defects are tracked in [known-issues.md](known-issues.md).
 
 ## 1. Platform Summary
 - **Architecture**: Distributed microservices built with FastAPI 0.110, Python 3.13, and shared `eco_common` utilities. Services communicate via HTTP and share conventions for configuration, logging, and database access.

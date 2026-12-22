@@ -205,3 +205,18 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# --- EcoRise additions ---
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+
+# Local databases created by tests and dev runs
+*.db
+*.sqlite
+*.sqlite3
+
+# Claude Code local (per-user) settings
+.claude/settings.local.json
+CLAUDE.local.md

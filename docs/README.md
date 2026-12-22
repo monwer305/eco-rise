@@ -1,0 +1,21 @@
+# EcoRise documentation
+
+| Doc | What it covers |
+| --- | --- |
+| [architecture.md](architecture.md) | Services, endpoints, data, integration points, security posture |
+| [development.md](development.md) | Local setup, running services, ports, dev dependencies |
+| [configuration.md](configuration.md) | How config is loaded, precedence, per-service settings |
+| [testing.md](testing.md) | Test layout, fixtures, how to run, what CI checks |
+| [conventions.md](conventions.md) | Code layout, style, logging, migrations, API rules |
+| [known-issues.md](known-issues.md) | Bugs and tech debt that are known but not fixed yet |
+| [adr/](adr/) | Architecture Decision Records |
+
+Service-level docs live next to the code:
+
+- `services/auth-service/README.md`, `ENDPOINTS.md`
+- `services/activity-service/README.md`, `ENDPOINTS.md`
+- `services/leaderboard-service/README.md`, `DESIGN.md`
+- `services/api-gateway/README.md`
+- `services/nginx/README.md`
+
+AI agents: start with [`/CLAUDE.md`](../CLAUDE.md).

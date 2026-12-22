@@ -60,8 +60,8 @@ async def my_leaderboard_position(
             UserScore.user_id.label("user_id"),
             UserScore.total_points.label("total_points"),
             UserScore.monthly_points.label("monthly_points"),
-            func.rank().over(order_by=desc(UserScore.total_points)).label("rank_global"),
-            func.rank().over(order_by=desc(UserScore.monthly_points)).label("rank_monthly"),
+            func.rank().over(order_by=desc(UserScore.total_points)).label("rank_global"),  # pylint: disable=not-callable
+            func.rank().over(order_by=desc(UserScore.monthly_points)).label("rank_monthly"),  # pylint: disable=not-callable
         )
     ).subquery()
 

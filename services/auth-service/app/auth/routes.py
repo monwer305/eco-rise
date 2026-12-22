@@ -341,7 +341,7 @@ def refresh(
             detail=GENERIC_AUTH_ERROR,
         )
 
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -465,7 +465,7 @@ def reset_password(
 
     try:
         token_payload = decode_token(payload.token)
-    except Exception as exc:
+    except Exception:
         record_audit_event(
             AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
             principal_email="unknown",

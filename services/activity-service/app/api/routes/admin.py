@@ -179,7 +179,7 @@ async def list_submissions(
     if activity_id:
         filters.append(UserActivity.activity_id == activity_id)
 
-    total_stmt = select(func.count()).select_from(UserActivity)
+    total_stmt = select(func.count()).select_from(UserActivity)  # pylint: disable=not-callable
     for condition in filters:
         total_stmt = total_stmt.where(condition)
     total = await session.scalar(total_stmt)

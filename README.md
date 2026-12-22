@@ -1,19 +1,322 @@
-# 🌍 EcoRise — Monorepo
+# 🌍 EcoRise
 
-Monorepo for EcoRise distributed system.
+EcoRise rewards people for environmental action. Users log activities such as planting trees,
+cycling instead of driving, or joining a clean-up. Each activity earns points under rules an admin
+defines, and users climb global and monthly leaderboards.
 
-## Structure
-- services/
-  - auth-service (RS256/JWKS enabled)
-  - activity-service
-  - leaderboard-service
-  - api-gateway
-  - frontend
-- infra/ (k8s, terraform, ci-cd)
-- monitoring/ (prometheus, grafana)
-- docker-compose.yml
+This repository is the backend: a Python monorepo of FastAPI microservices with a shared library.
 
-## Run (dev)
-```bash
-docker-compose up --build
+> **Status:** early development. Core auth, activity and leaderboard flows work and are tested.
+> Containerised deployment, frontend, infra and monitoring are not built yet.
+> See [docs/known-issues.md](docs/known-issues.md) before relying on anything in production.
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Services](#services)
+- [Tech stack](#tech-stack)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Try it: end-to-end walkthrough](#try-it-end-to-end-walkthrough)
+- [Configuration](#configuration)
+- [Testing and CI](#testing-and-ci)
+- [Working with AI coding agents](#working-with-ai-coding-agents)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+
+---
+
+## Features
+
+**Identity and access**
+- Registration, login, refresh-token rotation, forgot/reset password
+- RS256-signed JWTs with a public JWKS endpoint for other services
+- Roles: `user`, `org_admin`, `super_admin`
+- Password policy, bcrypt hashing, rate-limited login (Redis or in-memory), audit log of auth events
+
+**Activities and scoring**
+- An admin-curated catalogue of activities with categories, images and an on/off switch
+- Per-activity `metadata_schema`, so submissions carry structured data (e.g. `trees_planted`, `distance_km`)
+- Scoring rules: `fixed`, `linear` (field × multiplier with min/max caps), `formula`, and `jsonata` expressions
+- Submissions with optional proof URL and notes, per-user stats, and an admin review list with filters
+
+**Leaderboards**
+- Global (all-time) and monthly rankings with pagination
+- Rank lookup for the current user (`/leaderboard/me`)
+- Optional Redis cache for the top N, plus persisted snapshots
+- Takes in points from RabbitMQ events (`activity.completed`) or an internal HTTP endpoint
+
+**Gateway**
+- One public entry point for auth, the activity catalogue and logging
+- `GET /me/summary` combines profile, activity stats and leaderboard position in one call
+
+---
+
+## Architecture
+
 ```
+                         ┌─────────────────────┐
+     client / frontend ─▶│     api-gateway     │ :8080
+                         └──┬───────┬───────┬──┘
+              /auth/*       │       │       │   /me/summary fans out to all three
+            ┌───────────────┘       │       └────────────────┐
+            ▼                       ▼                        ▼
+   ┌─────────────────┐    ┌───────────────────┐    ┌──────────────────────┐
+   │  auth-service   │◀───│ activity-service  │───▶│ leaderboard-service  │
+   │     :8000       │    │      :8004        │    │       :8005          │
+   │ issues JWTs     │    │ verifies tokens   │    │ verifies JWTs with   │
+   │ JWKS endpoint   │    │ via /auth/verify  │    │ auth's public key    │
+   └────────┬────────┘    └─────────┬─────────┘    └──────────┬───────────┘
+        PostgreSQL              PostgreSQL               PostgreSQL + Redis
+                                    │                         ▲
+                                    └── RabbitMQ ─────────────┘
+                                  exchange eco.events
+                                  key activity.completed
+```
+
+Principles (see [ADR 0002](docs/adr/0002-service-per-database-and-shared-lib.md)):
+
+- **One database per service.** Services never read each other's tables.
+- **They communicate only over HTTP or RabbitMQ.** No service imports another's code.
+- **Shared plumbing lives in `eco_common`:** config, logging, DB pools, rate limiting and role enums.
+- **auth-service is the only token issuer.** The others verify its tokens.
+
+**How a submission flows:** a user logs in through auth (via the gateway) and gets an access
+token. They `POST /activities/log` with the activity's attributes. activity-service checks the
+token with auth, validates the attributes against the activity's schema, computes points with the
+scoring rule, and stores the submission. It then publishes `activity.completed`, and
+leaderboard-service consumes the event, updates the user's total and monthly scores, and refreshes
+its cache.
+
+Full detail: [docs/architecture.md](docs/architecture.md).
+
+---
+
+## Services
+
+| Service | Port | Database | Responsibilities | Docs |
+| --- | --- | --- | --- | --- |
+| [auth-service](services/auth-service) | 8000 | `auth_service_db` | Users, roles, JWT + JWKS, refresh tokens, password reset, audit | [README](services/auth-service/README.md) · [Endpoints](services/auth-service/ENDPOINTS.md) |
+| [activity-service](services/activity-service) | 8004 | `activity_service_db` | Activity catalogue, submissions, scoring, award events | [README](services/activity-service/README.md) · [Endpoints](services/activity-service/ENDPOINTS.md) |
+| [leaderboard-service](services/leaderboard-service) | 8005 | `leaderboard` | Score totals, rankings, cache, event consumer | [README](services/leaderboard-service/README.md) · [Design](services/leaderboard-service/DESIGN.md) |
+| [api-gateway](services/api-gateway) | 8080 | none | Public façade, aggregation | [README](services/api-gateway/README.md) |
+| [common](services/common) | none | none | `eco_common` shared library | [CLAUDE.md](services/common/CLAUDE.md) |
+| [nginx](services/nginx) | none | none | Optional edge reverse proxy | [README](services/nginx/README.md) |
+
+### Main endpoints
+
+| Service | Method & path | Who |
+| --- | --- | --- |
+| auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh` | public |
+| auth | `POST /auth/forgot-password`, `POST /auth/reset-password` | public |
+| auth | `GET /auth/verify`, `GET/PATCH /users/me` | user |
+| auth | `GET /admin/users`, `PATCH /admin/users/{id}/role(s)` | org_admin / super_admin |
+| auth | `GET /.well-known/jwks.json`, `GET /status` | public |
+| activity | `GET /activities/`, `GET /activities/{id}` | public |
+| activity | `POST /activities/log`, `GET /activities/my`, `GET /activities/my/stats` | user |
+| activity | `POST/PUT/DELETE /activities/...`, `PATCH /activities/{id}/activate`, `GET /activities/submissions` | admin |
+| leaderboard | `GET /leaderboard/global`, `GET /leaderboard/monthly` | public |
+| leaderboard | `GET /leaderboard/me` | user |
+| leaderboard | `POST /internal/leaderboard/update` | services (`X-Internal-Secret`) |
+| leaderboard | `POST /admin/leaderboard/recalculate` | super_admin |
+| gateway | `/auth/login`, `/auth/register`, `/auth/refresh`, `/activities/`, `/activities/log`, `/me/summary` | as downstream |
+
+Every service serves interactive OpenAPI docs at `http://localhost:<port>/docs`.
+
+---
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Language | Python 3.13 |
+| Web | FastAPI 0.110, Pydantic v2, Uvicorn |
+| Data | PostgreSQL 15, SQLAlchemy 2 (sync in auth, async elsewhere), Alembic |
+| Messaging | RabbitMQ (`aio-pika`) |
+| Cache / rate limits | Redis (optional; falls back to in-memory) |
+| Auth | PyJWT / python-jose, RS256, bcrypt |
+| Scoring | Schema-validated submission attributes, JSONata expressions |
+| Config | YAML + env vars + optional AWS SSM Parameter Store |
+| Tooling | Poetry, pytest, ruff, black, pylint, pre-commit, GitHub Actions |
+
+---
+
+## Repository layout
+
+```
+eco-rise/
+├── services/
+│   ├── auth-service/          each service: app/, alembic/, tests/, config.yml, pyproject.toml
+│   ├── activity-service/
+│   ├── leaderboard-service/
+│   ├── api-gateway/
+│   ├── common/eco_common/     shared library (path dependency of every service)
+│   ├── nginx/                 optional reverse proxy
+│   ├── frontend/              placeholder
+│   └── test.http              cross-service journey (VS Code REST Client)
+├── docs/                      architecture, development, configuration, testing, conventions, ADRs
+├── infra/  monitoring/        placeholders (k8s/Terraform, Prometheus/Grafana)
+├── .github/                   CI workflows, PR template
+├── .claude/                   Claude Code project settings and slash commands
+├── docker-compose.deps.yml    Redis, RabbitMQ, MailHog for local dev
+├── docker-compose.yml         full stack (not runnable yet, see known issues)
+├── Makefile                   common dev commands
+├── CLAUDE.md / AGENTS.md      rules for AI coding agents
+└── CONTRIBUTING.md
+```
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- Python **3.13** (e.g. `pyenv install 3.13`)
+- Poetry **2.x** (`pipx install poetry`; CI pins 2.4.3, and the lock files need 2.x)
+- Docker (for Redis, RabbitMQ, MailHog, and Postgres if you don't run it natively)
+- `make` and `openssl`
+
+### 1. Install dependencies
+
+```bash
+git clone git@github.com:monwer305/eco-rise.git && cd eco-rise
+make install-all          # runs poetry install --with dev in every service
+```
+
+### 2. Start infrastructure
+
+```bash
+make deps-up              # Redis :6379 · RabbitMQ :5672 (UI :15672, admin/admin) · MailHog :1025 (UI :8025)
+```
+
+Postgres is not in that compose file yet. Run one locally (or `docker run -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15`)
+and create the three databases and users listed in [docs/development.md](docs/development.md).
+
+### 3. Keys, migrations, super admin
+
+```bash
+make keys                                  # only if you need fresh JWT keys (won't overwrite)
+make migrate SERVICE=auth-service
+make migrate SERVICE=activity-service
+make migrate SERVICE=leaderboard-service
+cd services/auth-service && CONFIG_FILE=config.yml \
+  poetry run python -c "from app.bootstrap import bootstrap; bootstrap()" && cd -
+```
+
+The bootstrap creates the super admin from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` in `services/auth-service/config.yml`.
+
+### 4. Run the services (one terminal each)
+
+```bash
+make run SERVICE=auth-service          # http://localhost:8000/docs
+make run SERVICE=activity-service      # http://localhost:8004/docs
+make run SERVICE=leaderboard-service   # http://localhost:8005/docs
+make run SERVICE=api-gateway           # http://localhost:8080/docs
+```
+
+---
+
+## Try it: end-to-end walkthrough
+
+```bash
+GW=http://localhost:8080
+
+# Register and log in through the gateway
+curl -s -X POST $GW/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"ana@example.com","password":"Gr33n-Planet!x","display_name":"Ana"}'
+TOKEN=$(curl -s -X POST $GW/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ana@example.com","password":"Gr33n-Planet!x"}' | jq -r .access_token)
+
+# Browse the catalogue (an admin must have created activities first, see below)
+curl -s $GW/activities/ | jq
+
+# Log an activity
+curl -s -X POST $GW/activities/log -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"activity_id":"<id>","attributes":{"trees_planted":3},"notes":"Park clean-up"}'
+
+# See profile, stats and rank together
+curl -s $GW/me/summary -H "Authorization: Bearer $TOKEN" | jq
+curl -s http://localhost:8005/leaderboard/global | jq
+```
+
+Creating an activity (admin token, directly on activity-service):
+
+```bash
+curl -s -X POST http://localhost:8004/activities/ -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{
+    "title": "Plant trees", "category": "nature", "points": 10,
+    "metadata_schema": {"type":"object","properties":{"trees_planted":{"type":"integer","minimum":1}},"required":["trees_planted"]},
+    "scoring_rule": {"type":"linear","field":"trees_planted","multiplier":20,"max_points":200}
+  }'
+```
+
+For a fuller scripted journey, open `services/test.http` in VS Code with the REST Client extension.
+
+> The dev password policy (`services/auth-service/config.yml`) needs at least 12 characters with
+> upper, lower, digit and symbol. Leaderboard points arrive through RabbitMQ, so keep `make deps-up`
+> running (the HTTP fallback is a known bug).
+
+---
+
+## Configuration
+
+Each service reads `config.yml` (or the file named by `CONFIG_FILE`), then AWS SSM overrides
+(if `CONFIG_SSM_PARAMETER_PATH` is set), then environment variables. **Env vars win.**
+Logging is controlled with `LOG_LEVEL` and `LOG_FORMAT=console|json`.
+
+The `config.yml` files contain **development-only** credentials. Override them for any shared environment.
+Full reference: [docs/configuration.md](docs/configuration.md).
+
+---
+
+## Testing and CI
+
+```bash
+make test SERVICE=activity-service    # one service
+make test-all                         # everything
+make lint SERVICE=auth-service        # ruff + pylint --errors-only, same as CI
+```
+
+Tests are self-contained: SQLite instead of Postgres, no Redis, RabbitMQ or network calls.
+See [docs/testing.md](docs/testing.md).
+
+GitHub Actions ([.github/workflows](.github/workflows)):
+
+- **Develop CI** (push/PR to `develop`): lint and tests with coverage, per service.
+- **CI** (push to `main`, all PRs): tests per service, then an Alembic migration smoke test against Postgres 15.
+
+---
+
+## Working with AI coding agents
+
+The repo is set up for Claude Code and other agents:
+
+- [`CLAUDE.md`](CLAUDE.md): project rules, commands and gotchas, loaded automatically by Claude Code.
+  [`AGENTS.md`](AGENTS.md) points other tools to the same rules.
+- A `CLAUDE.md` in each service with that service's key files and rules.
+- `.claude/settings.json` pre-approves safe commands (tests, lint, git read-only) and blocks
+  reading secrets (`.env`, private keys).
+- Slash commands: `/check [service]` (lint + test), `/new-endpoint`, `/new-migration`.
+- [docs/known-issues.md](docs/known-issues.md) keeps agents from "fixing" known problems blindly,
+  and [docs/adr/](docs/adr/) records the decisions they shouldn't silently reverse.
+
+---
+
+## Roadmap
+
+- Dockerfiles for every service and a working full-stack `docker-compose.yml`
+- Fix the HTTP award path and replace `eval` in formula scoring ([known issues](docs/known-issues.md))
+- Reliable point delivery (outbox / retries) and idempotent consumption
+- Organisation-scoped and seasonal leaderboards, badges and streaks
+- Frontend client, Kubernetes/Terraform in `infra/`, Prometheus/Grafana in `monitoring/`
+
+---
+
+## Contributing
+
+Branch from `develop`, follow [docs/conventions.md](docs/conventions.md), and run lint and tests before
+opening a PR. Details in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -17,6 +17,7 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: activity-service, app.kubernetes.io/component: backend}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "9000", prometheus.io/path: /metrics}
     spec:
       securityContext:
         runAsNonRoot: true
@@ -46,8 +47,9 @@ spec:
       containers:
         - name: app
           image: ecorise/activity-service
-          ports: [{name: http, containerPort: 8000}]
+          ports: [{name: http, containerPort: 8000}, {name: metrics, containerPort: 9000}]
           env:
+            - {name: METRICS_PORT, value: "9000"}  # Prometheus; not in the Service, so never exposed
             - {name: FORWARDED_ALLOW_IPS, value: "*"}  # not exposed: trust the gateway's X-Forwarded-For
             - {name: DB_NAME, valueFrom: {secretKeyRef: {name: ecorise-db, key: ACTIVITY_DB_NAME}}}
             - {name: DB_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: ACTIVITY_DB_USER}}}

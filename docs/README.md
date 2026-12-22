@@ -3,6 +3,7 @@
 | Doc | What it covers |
 | --- | --- |
 | [product.md](product.md) | What EcoRise is for, its principles, how success is measured |
+| [operations.md](operations.md) | Metrics, alerts and what to do for each, error tracking |
 | [roadmap.md](roadmap.md) | The phased plan: groundwork, shared impact, apps, belonging, organisations, AI |
 | [architecture.md](architecture.md) | Services, endpoints, data, integration points, security posture |
 | [development.md](development.md) | Local setup, running services, ports, dev dependencies |

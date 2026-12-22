@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ecorise
+    folder: EcoRise
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

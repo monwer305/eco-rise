@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import os
 
-from pydantic import BaseModel
 
 from eco_common.config import SettingsManager
+from eco_common.observability import ObservabilitySettings
 from app.logging_config import get_logger
 
 log = get_logger(__name__)
 
 
-class Settings(BaseModel):
+class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.observability)
     ENVIRONMENT: str = "local"
     DEBUG: bool = False
 

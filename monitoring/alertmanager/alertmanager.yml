@@ -1,0 +1,22 @@
+# Alertmanager for the Docker stack: every alert is emailed to MailHog (http://localhost:8025),
+# so the whole path (metric → rule → Alertmanager → notification) can be tried locally.
+# For a real environment, replace the receiver with your team's channel, e.g.:
+#   slack_configs: [{api_url_file: /etc/alertmanager/slack-webhook, channel: "#ecorise-alerts"}]
+# keeping the webhook URL in a secret file, never in this file.
+global:
+  smtp_smarthost: smtp:1025
+  smtp_from: alerts@ecorise.local
+  smtp_require_tls: false
+
+route:
+  receiver: team
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: team
+    email_configs:
+      - to: team@ecorise.local
+        send_resolved: true

@@ -7,6 +7,7 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from eco_common.errors import install_error_handlers
+from eco_common.observability import init_error_tracking, install_metrics
 from app.auth import routes as auth_routes
 from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
@@ -27,8 +28,10 @@ def create_app() -> FastAPI:
         dispose_all_pools()
         logger.info("Shutdown complete: database pools disposed")
 
+    init_error_tracking("auth-service", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title="Auth Service", version="1.0.0", lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
+    install_metrics(app, "auth-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
 
     app.add_middleware(
         CORSMiddleware,

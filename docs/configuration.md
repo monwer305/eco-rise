@@ -39,6 +39,10 @@ Only keys declared on the service's `Settings` model are read; unknown keys are 
 | leaderboard-service | `DATABASE_URL`, `REDIS_URL`, `AUTH_PUBLIC_KEY_PATH`, `INTERNAL_SECRET`, `CACHE_TTL_SECONDS`, `LEADERBOARD_PAGE_SIZE`, `RABBITMQ_*` |
 | api-gateway | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`, `REQUEST_TIMEOUT_SECONDS`, `MAX_CONNECTIONS_PER_SERVICE`, `*_HEALTH_PATH`, `READINESS_TIMEOUT_SECONDS`, `CORS_ALLOW_ORIGINS` |
 
+Every service also has the observability settings (`eco_common.observability.ObservabilitySettings`,
+see [operations](operations.md)): `METRICS_PORT` (Prometheus metrics on their own port; unset = off),
+`SENTRY_DSN` (error tracking; unset = off) and `SENTRY_TRACES_SAMPLE_RATE` (default 0).
+
 Shared secret: `INTERNAL_SECRET` must be the same in activity-service and leaderboard-service,
 or HTTP awards get 401. Use a long random value outside local dev.
 
@@ -50,6 +54,7 @@ Not settings of a service, but read by the tooling:
 | `TEST_REDIS_URL` | `eco_common` Redis limiter tests | unset: those tests skip |
 | `POSTGRES_PORT` | `make deps-up`, `make migrate`, `make test` | `5432` |
 | `GATEWAY_PORT`, `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT` | `docker-compose.yml` | `8080`, `15672`, `8025` |
+| `PROMETHEUS_PORT`, `ALERTMANAGER_PORT`, `GRAFANA_PORT` | `docker-compose.yml` (profile `monitoring`) | `9090`, `9093`, `3001` |
 | `INTERNAL_SECRET`, `ACTIVITY_RABBITMQ_URL` | `docker-compose.yml` | `local-internal-secret`, the stack's RabbitMQ |
 | `GATEWAY_TRUSTED_PROXIES` | `docker-compose.yml`: the gateway's `FORWARDED_ALLOW_IPS` | `127.0.0.1` |
 | `GATEWAY_CORS_ALLOW_ORIGINS` | `docker-compose.yml`: the gateway's `CORS_ALLOW_ORIGINS` (comma-separated) | empty (CORS off) |

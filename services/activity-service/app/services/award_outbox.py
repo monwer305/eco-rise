@@ -14,7 +14,8 @@ import asyncio
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from prometheus_client import Counter, Gauge
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config_utils import ConfigMapper
@@ -28,6 +29,15 @@ from app.services import leaderboard_client, message_bus
 log = get_logger(__name__)
 
 _worker_task: asyncio.Task[None] | None = None
+
+PENDING = Gauge("ecorise_award_outbox_pending", "Awards waiting in the outbox to reach the leaderboard.")
+OLDEST_AGE = Gauge(
+    "ecorise_award_outbox_oldest_age_seconds",
+    "Age of the oldest award still waiting in the outbox (0 when empty).",
+)
+DELIVERIES = Counter(
+    "ecorise_award_deliveries_total", "Award delivery attempts, by result.", ["result"]  # delivered, failed
+)
 
 
 def _session():
@@ -106,6 +116,7 @@ async def deliver_pending(
             delay = _retry_delay(award.attempts)
             award.next_attempt_at = now + timedelta(seconds=delay)
             award.last_error = f"{type(exc).__name__}: {exc}"[:500]
+            DELIVERIES.labels("failed").inc()
             log.warning(
                 "Award not delivered, will retry",
                 extra={
@@ -118,7 +129,19 @@ async def deliver_pending(
         else:
             await session.delete(award)
             delivered += 1
+            DELIVERIES.labels("delivered").inc()
     return delivered
+
+
+async def refresh_outbox_metrics(session: AsyncSession) -> None:
+    """Update the backlog gauges (alerting watches the oldest award's age)."""
+    count, oldest = (
+        await session.execute(
+            select(func.count(), func.min(AwardOutbox.created_at))  # pylint: disable=not-callable
+        )
+    ).one()
+    PENDING.set(count)
+    OLDEST_AGE.set((utcnow() - oldest).total_seconds() if oldest else 0)
 
 
 async def deliver_award_now(submission_id: UUID) -> None:
@@ -140,6 +163,8 @@ async def _run_worker() -> None:
         try:
             async with _session() as session:
                 delivered = await deliver_pending(session)
+            async with _session() as session:
+                await refresh_outbox_metrics(session)
             if delivered:
                 log.info("Delivered awards from the outbox", extra={"count": delivered})
         except asyncio.CancelledError:

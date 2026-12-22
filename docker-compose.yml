@@ -82,6 +82,7 @@ services:
       # Not published: trust the gateway's X-Forwarded-For (it sends one address it resolved itself).
       FORWARDED_ALLOW_IPS: "*"
       HEALTH_PATH: /status
+      METRICS_PORT: "9000"  # Prometheus metrics, inside the network only (see monitoring/)
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       REDIS_URL: redis://redis:6379/2
@@ -112,6 +113,7 @@ services:
       args: { SERVICE: activity-service }
     environment:
       FORWARDED_ALLOW_IPS: "*"  # see auth-service
+      METRICS_PORT: "9000"
       DATABASE_URL: postgresql+psycopg://activity_user:activity_pass@postgres:5432/activity_service_db
       AUTH_SERVICE_URL: http://auth-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
@@ -130,6 +132,7 @@ services:
       args: { SERVICE: leaderboard-service }
     environment:
       FORWARDED_ALLOW_IPS: "*"  # see auth-service
+      METRICS_PORT: "9000"
       DATABASE_URL: postgresql+psycopg://leaderboard_user:leaderboard_pass@postgres:5432/leaderboard
       REDIS_URL: redis://redis:6379/1
       AUTH_PUBLIC_KEY_PATH: /app/keys/public.pem
@@ -149,6 +152,7 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8000
       ACTIVITY_SERVICE_URL: http://activity-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
+      METRICS_PORT: "9000"
       CORS_ALLOW_ORIGINS: ${GATEWAY_CORS_ALLOW_ORIGINS:-}
       # Published to the host, so callers' X-Forwarded-For is NOT trusted by default. Behind a
       # reverse proxy, set this to the proxy's address so the gateway sees real client IPs.
@@ -167,6 +171,36 @@ services:
       leaderboard-service: { condition: service_healthy }
       # Also makes `up --wait` accept the one-shot container exiting (otherwise it's an error).
       auth-bootstrap: { condition: service_completed_successfully }
+
+  # --- Monitoring (opt-in: `make monitoring-up`, or `docker compose --profile monitoring up`) ---
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: [monitoring]
+    volumes: ["./monitoring/prometheus:/etc/prometheus:ro"]
+    ports: ["${PROMETHEUS_PORT:-9090}:9090"]
+    depends_on: [alertmanager]
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.0
+    profiles: [monitoring]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes: ["./monitoring/alertmanager:/etc/alertmanager:ro"]
+    ports: ["${ALERTMANAGER_PORT:-9093}:9093"]
+    depends_on: [smtp]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: [monitoring]
+    environment:
+      # Local only: anonymous read-only viewing, no login.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ecorise-overview.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["${GRAFANA_PORT:-3001}:3000"]
+    depends_on: [prometheus]
 
 volumes:
   stack_pg_data:

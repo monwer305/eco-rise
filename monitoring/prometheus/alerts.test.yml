@@ -1,0 +1,112 @@
+# promtool test rules monitoring/prometheus/alerts.test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+
+tests:
+  - name: a dead-lettered score event pages after a minute, an empty queue never does
+    interval: 30s
+    input_series:
+      - series: 'ecorise_leaderboard_dead_letter_messages{service="leaderboard-service"}'
+        values: '0 0 2 2 2 2'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ScoreEventsDeadLettered
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: ScoreEventsDeadLettered
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "2 score event(s) in the leaderboard dead-letter queue"
+              description: >-
+                Points that could not be applied after a retry, so users' totals are missing them.
+                Look at the messages in leaderboard_queue.dead (RabbitMQ UI) and the
+                leaderboard-service logs ("Failed to apply leaderboard event"), fix the cause, then
+                move the messages back to leaderboard_queue. Replays are safe: duplicates are ignored.
+
+  - name: awards stuck for more than 10 minutes page; a short delay does not
+    interval: 1m
+    input_series:
+      - series: 'ecorise_award_outbox_oldest_age_seconds{service="activity-service"}'
+        values: '0 120 240 360 480 600 720 840 960 1080 1200 1320'
+      - series: 'ecorise_award_outbox_oldest_age_seconds{service="activity-service",instance="b"}'
+        values: '0x11'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AwardsStuckInOutbox
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AwardsStuckInOutbox
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "An award has waited 22m 0s to reach the leaderboard"
+              description: >-
+                activity-service can't deliver awards (RabbitMQ or leaderboard-service down or
+                refusing). Nothing is lost, they're retried, but users don't see their points.
+                Check the "Award not delivered" warnings in the activity-service logs.
+
+  - name: the consumer being down pages only when it is meant to run
+    interval: 1m
+    input_series:
+      - series: 'ecorise_leaderboard_consumer_enabled{instance="on"}'
+        values: '1x7'
+      - series: 'ecorise_leaderboard_consumer_up{instance="on"}'
+        values: '0x7'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: LeaderboardConsumerDown
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: "The leaderboard isn't consuming score events"
+              description: >-
+                leaderboard-service can't reach RabbitMQ and is retrying (/health shows
+                "consumer": "reconnecting"). Events wait in the queue; check RabbitMQ.
+
+  - name: RabbitMQ switched off on purpose is not an alert
+    interval: 1m
+    input_series:
+      - series: 'ecorise_leaderboard_consumer_enabled{instance="off"}'
+        values: '0x7'
+      - series: 'ecorise_leaderboard_consumer_up{instance="off"}'
+        values: '0x7'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: LeaderboardConsumerDown
+        exp_alerts: []
+
+  - name: a service that can't be scraped is down
+    interval: 1m
+    input_series:
+      - series: 'up{job="ecorise",service="activity-service",instance="activity-service:9000"}'
+        values: '1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: ecorise, service: activity-service, instance: "activity-service:9000"}
+            exp_annotations:
+              summary: "activity-service is down"
+              description: "Prometheus can't scrape activity-service (activity-service:9000) for 2 minutes."
+
+  - name: 5xx above 5% for 10 minutes warns; 1% does not
+    interval: 1m
+    input_series:
+      - series: 'ecorise_http_requests_total{service="api-gateway",status="200"}'
+        values: '0+90x20'
+      - series: 'ecorise_http_requests_total{service="api-gateway",status="502"}'
+        values: '0+10x20'
+      - series: 'ecorise_http_requests_total{service="auth-service",status="200"}'
+        values: '0+99x20'
+      - series: 'ecorise_http_requests_total{service="auth-service",status="500"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: HighServerErrorRate
+        exp_alerts:
+          - exp_labels: {severity: warning, service: api-gateway}
+            exp_annotations:
+              summary: "api-gateway: 10% of requests fail with 5xx"
+              description: "More than 5% server errors for 10 minutes. Check the service's logs and error tracking."

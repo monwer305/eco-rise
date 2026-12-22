@@ -19,6 +19,17 @@ class Settings(BaseModel):
     LEADERBOARD_SERVICE_URL: HttpUrl
 
     REQUEST_TIMEOUT_SECONDS: float = 10.0
+    # Connection pool per downstream service (kept open between requests).
+    MAX_CONNECTIONS_PER_SERVICE: int = 100
+
+    # Health endpoints of the downstream services, checked by GET /health/ready.
+    AUTH_HEALTH_PATH: str = "/status"
+    ACTIVITY_HEALTH_PATH: str = "/health"
+    LEADERBOARD_HEALTH_PATH: str = "/health"
+    READINESS_TIMEOUT_SECONDS: float = 2.0
+
+    # Browser origins allowed to call the gateway (CORS). Empty: CORS disabled.
+    CORS_ALLOW_ORIGINS: list[str] = []
 
     class Config:
         extra = "ignore"

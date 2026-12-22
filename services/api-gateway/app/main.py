@@ -1,10 +1,22 @@
 from __future__ import annotations
 
-from fastapi import FastAPI
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from app.api.routes import activities, auth, gateway
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import activities, admin, auth, gateway, health, leaderboard
 from app.config_utils import ConfigMapper
-from app.logging_config import setup_logging, get_gateway_logger
+from app.logging_config import get_gateway_logger, setup_logging
+from app.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.services.registry import close_clients
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    await close_clients()
 
 
 def create_app() -> FastAPI:
@@ -13,17 +25,24 @@ def create_app() -> FastAPI:
     settings = ConfigMapper.get()
     logger = get_gateway_logger(__name__)
 
-    app = FastAPI(title=settings.APP_NAME, debug=settings.DEBUG)
+    app = FastAPI(title=settings.APP_NAME, debug=settings.DEBUG, lifespan=lifespan)
 
-    app.include_router(auth.router)
-    app.include_router(activities.router)
-    app.include_router(gateway.router)
+    app.add_middleware(RequestContextMiddleware)
+    if settings.CORS_ALLOW_ORIGINS:
+        # Added last so it runs first: preflight requests are answered before anything else.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.CORS_ALLOW_ORIGINS,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
+            expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
+            allow_credentials=False,  # bearer tokens, no cookies
+        )
 
-    @app.get("/health", tags=["health"])
-    async def healthcheck() -> dict[str, str]:
-        return {"status": "ok"}
+    for module in (health, auth, activities, leaderboard, gateway, admin):
+        app.include_router(module.router)
 
-    logger.info("API Gateway initialised")
+    logger.info("API Gateway initialised", extra={"cors_origins": settings.CORS_ALLOW_ORIGINS})
     return app
 
 

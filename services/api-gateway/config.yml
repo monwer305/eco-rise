@@ -4,3 +4,10 @@ AUTH_SERVICE_URL: "http://localhost:8000"
 ACTIVITY_SERVICE_URL: "http://localhost:8004"
 LEADERBOARD_SERVICE_URL: "http://localhost:8005"
 REQUEST_TIMEOUT_SECONDS: 10.0
+MAX_CONNECTIONS_PER_SERVICE: 100
+AUTH_HEALTH_PATH: "/status"
+ACTIVITY_HEALTH_PATH: "/health"
+LEADERBOARD_HEALTH_PATH: "/health"
+READINESS_TIMEOUT_SECONDS: 2.0
+# Browser origins allowed to call the gateway, e.g. ["http://localhost:3000"]. Empty: CORS off.
+CORS_ALLOW_ORIGINS: []

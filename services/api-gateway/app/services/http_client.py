@@ -1,21 +1,35 @@
+"""HTTP plumbing shared by every downstream client.
+
+Each downstream service gets one pooled ``httpx.AsyncClient``, created on first use and closed
+at shutdown, instead of a new connection per request. ``forward()`` passes a request through
+unchanged (method, path, query, body, auth) and returns the downstream response as is;
+``upstream_error()`` maps a failed downstream response for the aggregation endpoints.
+"""
+
 from __future__ import annotations
 
 from typing import Any
 
 import httpx
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, Response, status
 
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger
+from app.request_context import get_request_id
 
 log = get_gateway_logger(__name__)
+
+# Request headers worth passing downstream; everything else (cookies, hop-by-hop headers,
+# the client's own X-Forwarded-For) is dropped.
+_FORWARDED_REQUEST_HEADERS = ("authorization", "content-type", "accept", "accept-language")
+# Downstream response headers the caller needs; the rest (server, date, content-length) are rebuilt.
+_FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location")
 
 
 def upstream_error(response: httpx.Response) -> HTTPException:
     """Map a failed downstream response to the gateway's own error.
 
-    4xx: pass the downstream status and its ``detail`` through unchanged (previously the whole
-    JSON body was re-wrapped as a string: ``{"detail": "{\\"detail\\": ...}"}``).
+    4xx: the downstream status and its ``detail`` pass through unchanged.
     5xx: a generic 502, without leaking internals.
     """
 
@@ -26,17 +40,56 @@ def upstream_error(response: httpx.Response) -> HTTPException:
         )
         return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Upstream service error")
     try:
-        detail: Any = response.json().get("detail", response.json())
-    except (ValueError, AttributeError):
+        body = response.json()
+        detail: Any = body.get("detail", body) if isinstance(body, dict) else body
+    except ValueError:
         detail = response.text or response.reason_phrase
-    return HTTPException(status_code=response.status_code, detail=detail)
+    headers = {k: v for k, v in response.headers.items() if k.lower() in _FORWARDED_RESPONSE_HEADERS}
+    return HTTPException(status_code=response.status_code, detail=detail, headers=headers or None)
+
+
+def downstream_headers(request: Request | None, extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Headers for a downstream call: request id, the caller's address, selected client headers."""
+
+    headers: dict[str, str] = {"X-Request-ID": get_request_id()}
+    if request is not None:
+        for name in _FORWARDED_REQUEST_HEADERS:
+            value = request.headers.get(name)
+            if value is not None:
+                headers[name] = value
+        # One address we resolved ourselves (uvicorn already applied any trusted proxy's
+        # X-Forwarded-For), never the client-supplied header: it could be spoofed.
+        if request.client is not None:
+            headers["X-Forwarded-For"] = request.client.host
+        headers["X-Forwarded-Proto"] = request.url.scheme
+    if extra:
+        headers.update(extra)
+    return headers
 
 
 class ServiceClient:
-    def __init__(self, base_url: str | Any) -> None:
+    def __init__(self, base_url: str | Any, name: str) -> None:
+        self.name = name
         self._base_url = str(base_url).rstrip("/")
-        settings = ConfigMapper.get()
-        self._timeout = settings.REQUEST_TIMEOUT_SECONDS
+        self._client: httpx.AsyncClient | None = None
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            settings = ConfigMapper.get()
+            self._client = httpx.AsyncClient(
+                base_url=self._base_url,
+                timeout=settings.REQUEST_TIMEOUT_SECONDS,
+                limits=httpx.Limits(
+                    max_connections=settings.MAX_CONNECTIONS_PER_SERVICE,
+                    max_keepalive_connections=settings.MAX_CONNECTIONS_PER_SERVICE,
+                ),
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     async def request(
         self,
@@ -44,28 +97,59 @@ class ServiceClient:
         path: str,
         headers: dict[str, str] | None = None,
         json: Any | None = None,
-        params: dict[str, Any] | None = None,
+        params: Any | None = None,
+        content: bytes | None = None,
+        timeout: float | None = None,
     ) -> httpx.Response:
         url = f"{self._base_url}/{path.lstrip('/')}"
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
-            try:
-                response = await client.request(
-                    method,
-                    url,
-                    headers=headers,
-                    json=json,
-                    params=params,
-                )
-            except httpx.TimeoutException as exc:
-                log.warning("Upstream service timed out", extra={"upstream_url": url})
-                raise HTTPException(
-                    status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                    detail="Upstream service timed out",
-                ) from exc
-            except httpx.HTTPError as exc:
-                log.warning("Upstream service unavailable", extra={"upstream_url": url, "error": str(exc)})
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Upstream service unavailable",
-                ) from exc
-        return response
+        kwargs: dict[str, Any] = {"headers": headers, "json": json, "params": params, "content": content}
+        if timeout is not None:
+            kwargs["timeout"] = timeout
+        try:
+            return await self._http().request(method, url, **kwargs)
+        except httpx.TimeoutException as exc:
+            log.warning("Upstream service timed out", extra={"service": self.name, "upstream_url": url})
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Upstream service timed out",
+            ) from exc
+        except httpx.HTTPError as exc:
+            log.warning(
+                "Upstream service unavailable",
+                extra={"service": self.name, "upstream_url": url, "error": str(exc)},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Upstream service unavailable",
+            ) from exc
+
+    async def forward(self, request: Request, path: str) -> Response:
+        """Pass ``request`` to ``path`` on this service and return the response unchanged.
+
+        ``path`` is built by the route from validated parameters, never from the raw URL, so
+        callers can only reach the endpoints the gateway declares.
+        """
+
+        response = await self.request(
+            request.method,
+            path,
+            headers=downstream_headers(request),
+            params=request.query_params,
+            content=await request.body() or None,
+        )
+        if response.status_code >= 500:
+            raise upstream_error(response)
+        headers = {k: v for k, v in response.headers.items() if k.lower() in _FORWARDED_RESPONSE_HEADERS}
+        return Response(
+            content=response.content,
+            status_code=response.status_code,
+            headers=headers,
+            media_type=response.headers.get("content-type"),
+        )
+
+    async def is_healthy(self, path: str, timeout: float) -> bool:
+        try:
+            response = await self.request("GET", path, headers=downstream_headers(None), timeout=timeout)
+        except HTTPException:
+            return False
+        return response.status_code == status.HTTP_200_OK

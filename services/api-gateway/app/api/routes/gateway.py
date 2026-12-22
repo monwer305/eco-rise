@@ -1,31 +1,55 @@
+"""Endpoints that combine several services."""
+
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+import asyncio
+from typing import Any
 
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.api.deps import require_bearer
+from app.logging_config import get_gateway_logger
 from app.services.activity import ActivityClient
 from app.services.auth import AuthClient
 from app.services.leaderboard import LeaderboardClient
+from app.services.registry import get_activity_client, get_auth_client, get_leaderboard_client
 
 router = APIRouter(tags=["gateway"])
-
-auth_client = AuthClient()
-activity_client = ActivityClient()
-leaderboard_client = LeaderboardClient()
+log = get_gateway_logger(__name__)
 
 
-def _require_token(authorization: str | None = Header(default=None)) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authorization header missing")
-    return authorization.split(" ", 1)[1]
+@router.get("/me/summary", dependencies=[Depends(require_bearer)], summary="Profile, stats and rank in one call")
+async def get_summary(
+    request: Request,
+    auth: AuthClient = Depends(get_auth_client),
+    activity: ActivityClient = Depends(get_activity_client),
+    leaderboard: LeaderboardClient = Depends(get_leaderboard_client),
+) -> dict[str, Any]:
+    """Calls the three services concurrently.
 
+    The profile is required: its error (e.g. 401 for a bad token) is the response. Stats and
+    rank are optional: if their service fails, the field is null and listed in ``unavailable``,
+    so one slow or broken service doesn't take the whole page down.
+    """
 
-@router.get("/me/summary")
-async def get_summary(token: str = Depends(_require_token)):
-    profile = await auth_client.verify(token)
-    stats = await activity_client.my_stats(token)
-    leaderboard = await leaderboard_client.me(token)
-    return {
-        "profile": profile,
-        "activity_stats": stats,
-        "leaderboard": leaderboard,
-    }
+    profile, stats, rank = await asyncio.gather(
+        auth.verify(request),
+        activity.my_stats(request),
+        leaderboard.me(request),
+        return_exceptions=True,
+    )
+    if isinstance(profile, BaseException):
+        raise profile
+
+    unavailable: list[str] = []
+    parts: dict[str, Any] = {}
+    for name, result in (("activity_stats", stats), ("leaderboard", rank)):
+        if isinstance(result, HTTPException):
+            log.warning("Summary part unavailable", extra={"part": name, "status": result.status_code})
+            unavailable.append(name)
+            parts[name] = None
+        elif isinstance(result, BaseException):
+            raise result
+        else:
+            parts[name] = result
+    return {"profile": profile, **parts, "unavailable": unavailable}

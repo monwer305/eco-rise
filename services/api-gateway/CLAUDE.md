@@ -1,18 +1,25 @@
 # api-gateway — agent notes
 
-Thin public façade over auth, activity and leaderboard. Read the root `CLAUDE.md` first.
+The single public entry point over auth, activity and leaderboard. Read the root `CLAUDE.md`
+first; the full route table and behaviour are in `README.md`.
 
-- Entry point: `app/main.py`; health at `GET /health`.
-- Routes: `app/api/routes/auth.py` (login/register/refresh pass-through),
-  `activities.py` (catalogue + log), `gateway.py` (`GET /me/summary` aggregation).
-- Downstream clients: `app/services/{auth,activity,leaderboard}.py` on top of `http_client.py`.
-  Base URLs come from `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`.
+- Entry point: `app/main.py` (`create_app()`); liveness `GET /health`, readiness `GET /health/ready`.
+- Routes: `app/api/routes/` — `auth.py` (also `/users/me`), `activities.py` (catalogue, logs,
+  activity admin), `leaderboard.py`, `admin.py` (auth and leaderboard admin), `gateway.py`
+  (`/me/summary`), `health.py`.
+- Downstream calls: `ServiceClient` in `app/services/http_client.py` (pooled client, `forward()`,
+  `upstream_error()`); one instance per service from `app/services/registry.py`.
+- Request id and access log: `app/request_context.py`.
 
 ## Rules specific to this service
-- No business logic and no database here: the gateway forwards, aggregates and maps errors.
-  If a feature needs state, it belongs in a backend service.
+- No business logic, no database, no authorization decisions: the gateway forwards, aggregates
+  and maps errors. Downstream services check tokens and roles.
+- Expose routes explicitly, one function each. Never add a catch-all proxy route, and never
+  expose `/internal/...` or `/auth/verify`. Type path ids as `UUID`.
+- Fixed paths must be declared before `/{id}` paths in the same router (FastAPI matches in order).
 - Forward the caller's `Authorization` header unchanged; don't re-sign or decode-and-trust tokens.
-- Map downstream failures to clear gateway errors (timeouts → 504, unreachable → 503) without leaking
-  internal URLs or stack traces.
-- `app/keys/` is not referenced by any code; don't build on it (see `docs/known-issues.md`).
-- Tests mock downstream services with `respx`; never call real services. Run `poetry run pytest`.
+- Set `X-Forwarded-For` only to `request.client.host`; never pass a client-supplied one through.
+- Map downstream failures without leaking internal URLs or stack traces (5xx → 502,
+  unreachable → 503, timeout → 504; 4xx pass through).
+- Tests mock downstream services with `respx`; never call real services. The `app` fixture
+  closes the pooled clients after each test. Run `make test SERVICE=api-gateway`.

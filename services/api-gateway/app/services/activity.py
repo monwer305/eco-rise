@@ -2,40 +2,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import status
+from fastapi import Request, status
 
 from app.config_utils import ConfigMapper
-from app.services.http_client import ServiceClient, upstream_error
+from app.services.http_client import ServiceClient, downstream_headers, upstream_error
 
 
 class ActivityClient(ServiceClient):
     def __init__(self) -> None:
-        settings = ConfigMapper.get()
-        super().__init__(settings.ACTIVITY_SERVICE_URL)
+        super().__init__(ConfigMapper.get().ACTIVITY_SERVICE_URL, name="activity")
 
-    async def list_public(self, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        response = await self.request("GET", "/activities/", params=params)
-        if response.status_code != status.HTTP_200_OK:
-            raise upstream_error(response)
-        return response.json()
-
-    async def log_activity(self, token: str, payload: dict[str, Any]) -> dict[str, Any]:
-        response = await self.request(
-            "POST",
-            "/activities/log",
-            headers={"Authorization": f"Bearer {token}"},
-            json=payload,
-        )
-        if response.status_code != status.HTTP_201_CREATED:
-            raise upstream_error(response)
-        return response.json()
-
-    async def my_stats(self, token: str) -> dict[str, Any]:
-        response = await self.request(
-            "GET",
-            "/activities/my/stats",
-            headers={"Authorization": f"Bearer {token}"},
-        )
+    async def my_stats(self, request: Request) -> dict[str, Any]:
+        response = await self.request("GET", "/activities/my/stats", headers=downstream_headers(request))
         if response.status_code != status.HTTP_200_OK:
             raise upstream_error(response)
         return response.json()

@@ -8,6 +8,8 @@
   - `auth-service`: Identity provider issuing RS256-signed JWTs, managing user lifecycle, and enforcing role-based access.
   - `activity-service`: Catalogues environmental activities, lets users log completions, and pushes point awards toward the leaderboard domain.
   - `leaderboard-service`: Aggregates point totals, ranks users, caches top results, and exposes leaderboard views.
+  - `api-gateway`: The single public entry point; passes requests through to the three services and aggregates `/me/summary`.
+  - `nginx` (optional): edge proxy in front of the gateway only.
 - **Shared library**: `common/eco_common` bundles logging, configuration, database pooling, enums, and rate-limiting primitives for reuse.
 
 ## 2. Tech Stack
@@ -135,6 +137,32 @@
 - Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.
+
+### 3.4 API Gateway (`services/api-gateway`)
+
+**Purpose**: The only service clients talk to. Stateless: it holds no data and makes no
+authorization decisions; each backend service verifies the token and role itself.
+
+**Behaviour**
+- Explicit pass-through routes for the public, user and admin endpoints of auth, activity and
+  leaderboard (route table in `api-gateway/README.md`). Method, query, body and
+  `Authorization` are forwarded unchanged; status, body and `Retry-After` come back unchanged.
+- Never exposed: `/internal/...`, `/auth/verify`, JWKS. Path ids are validated as UUIDs, so
+  requests can only reach declared downstream paths.
+- `GET /me/summary` calls auth, activity and leaderboard concurrently; stats and rank degrade
+  to `null` (listed in `unavailable`) if their service fails.
+- Errors: downstream 4xx pass through; 5xx → 502, unreachable → 503, timeout → 504, with no
+  internal URLs in the response.
+- One pooled HTTP client per downstream service; `GET /health` (liveness) and
+  `GET /health/ready` (all downstream health checks).
+
+**Cross-service contract (headers the gateway sends downstream)**
+- `X-Request-ID`: from the caller (or nginx) if valid, else generated; returned to the caller.
+- `X-Forwarded-For`: the caller's address as resolved by the gateway (one value, never a
+  client-supplied header). Backend services trust it via uvicorn's `FORWARDED_ALLOW_IPS`
+  (`*` in the Docker stack, where they aren't published), so rate limits and the audit log see
+  real users. The gateway itself only trusts its own proxy (`FORWARDED_ALLOW_IPS`, default
+  `127.0.0.1`).
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).

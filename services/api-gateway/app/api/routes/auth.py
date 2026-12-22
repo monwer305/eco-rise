@@ -1,30 +1,49 @@
+"""Public auth endpoints, passed through to auth-service."""
+
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, Request, Response
 
+from app.api.deps import require_bearer
+from app.api.routes._forwarding import JSON_BODY
 from app.services.auth import AuthClient
+from app.services.registry import get_auth_client
 
-router = APIRouter(prefix="/auth", tags=["auth"])
-
-auth_client = AuthClient()
-
-
-@router.post("/login")
-async def login(payload: dict[str, str]):
-    return await auth_client.login(payload)
+router = APIRouter(tags=["auth"])
 
 
-@router.post("/register", status_code=201)
-async def register(payload: dict[str, str]):
-    return await auth_client.register(payload)
+@router.post("/auth/register", status_code=201, openapi_extra=JSON_BODY, summary="Create an account")
+async def register(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/register")
 
 
-@router.post("/refresh")
-async def refresh(payload: dict[str, str]):
-    refresh_token = payload.get("refresh_token")
-    if not refresh_token:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="refresh_token missing",
-        )
-    return await auth_client.refresh(refresh_token)
+@router.post("/auth/login", openapi_extra=JSON_BODY, summary="Log in, get access and refresh tokens")
+async def login(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/login")
+
+
+@router.post("/auth/refresh", openapi_extra=JSON_BODY, summary="Exchange a refresh token")
+async def refresh(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/refresh")
+
+
+@router.post("/auth/forgot-password", openapi_extra=JSON_BODY, summary="Request a password reset email")
+async def forgot_password(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/forgot-password")
+
+
+@router.post("/auth/reset-password", openapi_extra=JSON_BODY, summary="Set a new password with a reset token")
+async def reset_password(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/reset-password")
+
+
+@router.get("/users/me", dependencies=[Depends(require_bearer)], summary="Current user's profile")
+async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/users/me")
+
+
+@router.patch(
+    "/users/me", dependencies=[Depends(require_bearer)], openapi_extra=JSON_BODY, summary="Update profile or password"
+)
+async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/users/me")

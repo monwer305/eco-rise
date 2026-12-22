@@ -7,7 +7,7 @@ defines, and users climb global and monthly leaderboards.
 This repository is the backend: a Python monorepo of FastAPI microservices with a shared library.
 
 > **Status:** early development. Core auth, activity and leaderboard flows work and are tested.
-> Containerised deployment, frontend, infra and monitoring are not built yet.
+> The frontend, cloud infrastructure (Terraform) and monitoring are not built yet.
 > See [docs/known-issues.md](docs/known-issues.md) before relying on anything in production.
 
 ---
@@ -164,7 +164,9 @@ eco-rise/
 │   └── test.http              cross-service journey (VS Code REST Client)
 ├── docs/                      architecture, development, configuration, testing, conventions, ADRs
 ├── infra/local/               Postgres init script (databases + logins per service)
-├── infra/  monitoring/        otherwise placeholders (k8s/Terraform, Prometheus/Grafana)
+├── infra/k8s/                 Kubernetes manifests (Kustomize), minikube overlay
+├── tests/blackbox/            Black-box API suites (YAML) and their runner
+├── monitoring/                placeholder (Prometheus/Grafana)
 ├── .github/                   CI workflows, PR template
 ├── .claude/                   Claude Code project settings and slash commands
 ├── docker-compose.deps.yml    Postgres, Redis, RabbitMQ, MailHog (+ Flyway) for local dev
@@ -230,6 +232,13 @@ make run SERVICE=auth-service          # http://localhost:8000/docs
 make run SERVICE=activity-service      # http://localhost:8004/docs
 make run SERVICE=leaderboard-service   # http://localhost:8005/docs
 make run SERVICE=api-gateway           # http://localhost:8080/docs
+```
+
+### Or run everything in containers
+
+```bash
+make keys && make stack-up     # Docker Compose, gateway on http://localhost:8080
+make k8s-start && make k8s-up  # or minikube: see infra/k8s/README.md
 ```
 
 ---
@@ -298,6 +307,8 @@ make lint SERVICE=auth-service        # ruff + pylint --errors-only, same as CI
 Tests run against a real Postgres database that `make test` rebuilds from the Flyway migrations
 each time (start it once with `make deps-up`). They need no Redis, RabbitMQ or network. A drift
 test in each service fails if the SQLAlchemy models and the migrated schema disagree.
+Black-box API suites check the running system end to end through the gateway (`make blackbox`,
+[tests/blackbox](tests/blackbox/README.md)); they run in CI against the Docker stack too.
 See [docs/testing.md](docs/testing.md).
 
 GitHub Actions ([.github/workflows](.github/workflows)):
@@ -328,7 +339,7 @@ The repo is set up for Claude Code and other agents:
 - Guaranteed point delivery: an outbox on the activity side ([known issues](docs/known-issues.md))
 - Alerting on the leaderboard dead-letter queue
 - Organisation-scoped and seasonal leaderboards, badges and streaks
-- Frontend client, Kubernetes/Terraform in `infra/`, Prometheus/Grafana in `monitoring/`
+- Frontend client, Terraform and production Kubernetes (registry, TLS, managed databases), Prometheus/Grafana in `monitoring/`
 
 ---
 

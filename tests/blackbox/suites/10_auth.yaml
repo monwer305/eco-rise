@@ -1,0 +1,155 @@
+name: Authentication and profile
+description: >
+  Registration, login, token refresh and rotation, profile updates, password change and
+  reset, and the generic error messages auth must keep. Registers one user per run
+  (users can't be deleted through the API, so they stay).
+tags: [auth]
+
+vars:
+  email: "bbt.auth.{{run_id}}@{{email_domain}}"
+  new_password: "Bbt-Changed-{{run_id}}!7"
+
+tests:
+  - name: register a user
+    request:
+      method: POST
+      path: /auth/register
+      json: {email: "{{email}}", password: "{{user_password}}", display_name: "BBT {{run_id}}"}
+    expect:
+      status: 201
+      body:
+        id: {type: uuid}
+        email: "{{email}}"
+        roles: [user]
+        is_active: true
+        created_at: {type: datetime}
+        password: {absent: true}
+        password_hash: {absent: true}
+    capture: {user_id: body.id}
+
+  - name: registering the same email again is refused, without saying why
+    request:
+      method: POST
+      path: /auth/register
+      json: {email: "{{email}}", password: "{{user_password}}"}
+    expect:
+      status: 409
+      body: {detail: Unable to process request}
+
+  - name: email is compared case-insensitively on register
+    request:
+      method: POST
+      path: /auth/register
+      json: {email: "BBT.AUTH.{{run_id}}@{{email_domain}}", password: "{{user_password}}"}
+    expect: {status: [400, 409]}
+
+  - name: password shorter than 8 characters is rejected
+    request: {method: POST, path: /auth/register, json: {email: "short.{{email}}", password: "Ab1!"}}
+    expect: {status: 422}
+
+  - name: password that fails the policy is rejected generically
+    request: {method: POST, path: /auth/register, json: {email: "weak.{{email}}", password: "abcdefghijkl"}}
+    expect:
+      status: 400
+      body: {detail: Unable to process request}
+
+  - name: invalid email is rejected
+    request: {method: POST, path: /auth/register, json: {email: "not-an-email", password: "{{user_password}}"}}
+    expect: {status: 422}
+
+  - name: log in
+    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect:
+      status: 200
+      body:
+        access_token: {type: str}
+        refresh_token: {type: str}
+        token_type: bearer
+    capture: {access_token: body.access_token, refresh_token: body.refresh_token}
+
+  - name: wrong password gets the generic error
+    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "Wrong-Password-1!"}}
+    expect:
+      status: 401
+      body: {detail: Authentication failed}
+
+  - name: unknown email gets the same generic error
+    request: {method: POST, path: /auth/login, json: {email: "nobody.{{email}}", password: "{{user_password}}"}}
+    expect:
+      status: 401
+      body: {detail: Authentication failed}
+
+  - name: my profile
+    request: {method: GET, path: /users/me, auth: "{{access_token}}"}
+    expect:
+      status: 200
+      body: {id: "{{user_id}}", email: "{{email}}", display_name: "BBT {{run_id}}"}
+
+  - name: profile needs a token
+    request: {method: GET, path: /users/me}
+    expect: {status: 401}
+
+  - name: a forged token is rejected
+    request: {method: GET, path: /users/me, auth: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"}
+    expect:
+      status: 401
+      body: {detail: Authentication failed}
+
+  - name: update display name
+    request: {method: PATCH, path: /users/me, auth: "{{access_token}}", json: {display_name: "Renamed {{run_id}}"}}
+    expect: {status: 200}
+    verify:
+      - name: the change is visible
+        request: {method: GET, path: /users/me, auth: "{{access_token}}"}
+        expect: {status: 200, body: {display_name: "Renamed {{run_id}}"}}
+
+  - name: refresh gives a new token pair
+    request: {method: POST, path: /auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
+    expect:
+      status: 200
+      body: {access_token: {type: str}, refresh_token: {type: str, ne: "{{refresh_token}}"}}
+    capture: {access_token: body.access_token, new_refresh_token: body.refresh_token}
+    verify:
+      - name: the new access token works
+        request: {method: GET, path: /users/me, auth: "{{access_token}}"}
+        expect: {status: 200}
+
+  - name: a used refresh token can't be used again (rotation)
+    request: {method: POST, path: /auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
+    expect: {status: 401}
+
+  - name: an access token is not accepted as a refresh token
+    request: {method: POST, path: /auth/refresh, json: {refresh_token: "{{access_token}}"}}
+    expect: {status: 401}
+
+  - name: change password
+    request: {method: PATCH, path: /users/me, auth: "{{access_token}}", json: {password: "{{new_password}}"}}
+    expect: {status: 200}
+    verify:
+      - name: old password no longer works
+        request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+        expect: {status: 401}
+      - name: new password works
+        request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{new_password}}"}}
+        expect: {status: 200}
+
+  - name: forgot-password answers the same for unknown emails
+    request: {method: POST, path: /auth/forgot-password, json: {email: "unknown.{{email}}"}}
+    expect: {status: 200, body: {message: {type: str}}}
+    capture: {generic_message: body.message}
+
+  - name: forgot-password for a real account gives the identical answer
+    request: {method: POST, path: /auth/forgot-password, json: {email: "{{email}}"}}
+    expect: {status: 200, body: {message: "{{generic_message}}"}}
+
+  - name: reset with an invalid token is refused
+    request: {method: POST, path: /auth/reset-password, json: {token: "not-a-token", new_password: "{{new_password}}"}}
+    expect: {status: [400, 401]}
+
+  - name: forgot-password is rate limited and says when to retry
+    tags: [rate-limit]
+    request: {method: POST, path: /auth/forgot-password, json: {email: "limited.{{email}}"}}
+    expect:
+      status: 429
+      headers: {Retry-After: {regex: "^[0-9]+$"}}
+    retry: {timeout: 10, interval: 0.2}

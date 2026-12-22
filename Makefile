@@ -30,11 +30,12 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .DEFAULT_GOAL := help
 .PHONY: help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
-        stack-up stack-down stack-logs keys
+        stack-up stack-down stack-logs keys blackbox blackbox-test \
+        k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
+	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 	@echo ""
 	@echo "  Services: $(SERVICES)"
 	@echo "  Example:  make test SERVICE=activity-service"
@@ -107,6 +108,72 @@ stack-down: ## Stop the full Docker stack (add ARGS=-v to delete its data)
 stack-logs: ## Follow logs of the full Docker stack
 	docker compose logs -f --tail=100
 
+# Black-box API tests. Defaults target the local stack with its dev super admin; for any other
+# environment set BBT_BASE_URL, BBT_ADMIN_EMAIL and BBT_ADMIN_PASSWORD in the environment.
+BBT_BASE_URL       ?= http://localhost:8080
+BBT_ADMIN_EMAIL    ?= superadmin@example.com
+BBT_ADMIN_PASSWORD ?= $(shell sed -n 's/^SUPER_ADMIN_PASSWORD: *"\(.*\)"/\1/p' services/auth-service/config.yml)
+export BBT_BASE_URL BBT_ADMIN_EMAIL BBT_ADMIN_PASSWORD
+
+blackbox: ## Run the black-box API suites (BBT_BASE_URL, BBT_ADMIN_*; ARGS="-k auth --tags smoke")
+	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run python -m bbt $(ARGS)
+
+blackbox-test: ## Unit-test the black-box runner itself
+	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run pytest -q && poetry run ruff check .
+
+# --- Kubernetes (minikube) ---------------------------------------------------------------------
+K8S_PROFILE ?= ecorise
+K8S_NS      ?= ecorise
+K8S_OVERLAY ?= infra/k8s/overlays/minikube
+K8S_PORT    ?= 8090
+K8S_APPS    := auth-service activity-service leaderboard-service api-gateway
+K8S_DBS     := auth-service activity-service leaderboard-service
+KUBECTL     := kubectl --context $(K8S_PROFILE)
+
+k8s-start: ## Start the minikube cluster (docker driver, ingress addon)
+	minikube start -p $(K8S_PROFILE) --driver=docker --cpus=4 --memory=6g --addons=ingress,metrics-server
+
+k8s-images: ## Build the service and migration images and load them into minikube
+	@set -e; for s in $(K8S_APPS); do \
+	  docker build -q -t ecorise/$$s:dev --build-arg SERVICE=$$s services; \
+	done; for s in $(K8S_DBS); do \
+	  docker build -q -t ecorise/$$s-migrations:dev -f services/Dockerfile.migrations --build-arg SERVICE=$$s services; \
+	done; for s in $(K8S_APPS); do echo "loading $$s"; minikube -p $(K8S_PROFILE) image load --overwrite ecorise/$$s:dev; done; \
+	for s in $(K8S_DBS); do echo "loading $$s-migrations"; minikube -p $(K8S_PROFILE) image load --overwrite ecorise/$$s-migrations:dev; done
+
+k8s-secrets: ## Create the Secrets in the cluster (random passwords, JWT keys from `make keys`)
+	KUBE_CONTEXT=$(K8S_PROFILE) infra/k8s/scripts/secrets.sh $(K8S_NS)
+
+k8s-deploy: ## Apply the manifests and wait until everything is ready
+	$(KUBECTL) -n $(K8S_NS) delete job -l app.kubernetes.io/part-of=ecorise --ignore-not-found --wait=true
+	$(KUBECTL) apply -k $(K8S_OVERLAY)
+	$(KUBECTL) -n $(K8S_NS) rollout restart deployment $(K8S_APPS)
+	$(KUBECTL) -n $(K8S_NS) wait --for=condition=complete job --all --timeout=600s
+	$(KUBECTL) -n $(K8S_NS) rollout status deployment --timeout=600s
+
+k8s-up: k8s-images k8s-secrets k8s-deploy ## Build, load, create Secrets and deploy (cluster must be running)
+
+k8s-status: ## Show pods, jobs and the ingress
+	$(KUBECTL) -n $(K8S_NS) get pods,jobs,ingress
+
+k8s-port-forward: ## Expose the ingress on localhost:$(K8S_PORT) (Ctrl-C to stop)
+	$(KUBECTL) -n ingress-nginx port-forward svc/ingress-nginx-controller $(K8S_PORT):80
+
+k8s-blackbox: ## Run the black-box suites against the cluster, through the ingress
+	@set -e; \
+	$(KUBECTL) -n ingress-nginx port-forward svc/ingress-nginx-controller $(K8S_PORT):80 >/dev/null 2>&1 & pf=$$!; \
+	trap "kill $$pf" EXIT; sleep 3; \
+	export BBT_BASE_URL=http://localhost:$(K8S_PORT); \
+	export BBT_ADMIN_EMAIL="$$($(KUBECTL) -n $(K8S_NS) get secret ecorise-app -o jsonpath='{.data.SUPER_ADMIN_EMAIL}' | base64 -d)"; \
+	export BBT_ADMIN_PASSWORD="$$($(KUBECTL) -n $(K8S_NS) get secret ecorise-app -o jsonpath='{.data.SUPER_ADMIN_PASSWORD}' | base64 -d)"; \
+	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run python -m bbt $(ARGS)
+
+k8s-delete: ## Delete everything EcoRise in the cluster, data and Secrets included
+	$(KUBECTL) delete namespace $(K8S_NS) --ignore-not-found
+
+k8s-stop: ## Stop the minikube cluster (keeps its state)
+	minikube stop -p $(K8S_PROFILE)
+
 keys: ## Generate the dev JWT key pair (auth signs, leaderboard verifies). FORCE=1 replaces existing keys
 	@if [ -f services/auth-service/keys/private.pem ] && [ -z "$(FORCE)" ]; then \
 	  echo "keys already exist; run 'make keys FORCE=1' to replace them"; exit 1; fi
@@ -114,3 +181,5 @@ keys: ## Generate the dev JWT key pair (auth signs, leaderboard verifies). FORCE
 	openssl genrsa -out services/auth-service/keys/private.pem 4096
 	openssl rsa -in services/auth-service/keys/private.pem -pubout -out services/auth-service/keys/public.pem
 	cp services/auth-service/keys/public.pem services/leaderboard-service/keys/public.pem
+	@# Dev-only keys: the containers run as uid 10001, not as you, and must be able to read them.
+	chmod 644 services/auth-service/keys/*.pem services/leaderboard-service/keys/public.pem

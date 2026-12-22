@@ -36,6 +36,28 @@ an existing queue with different arguments (`PRECONDITION_FAILED`), so on a brok
 has the old queue, delete it once (management UI or `rabbitmqadmin delete queue name=leaderboard_queue`)
 before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, the stack) are fine.
 
+### 7. Activities with submissions can't be deleted (500)
+`DELETE /activities/{id}` fails once anyone has logged the activity: the ORM sets
+`user_activities.activity_id` to NULL before deleting the activity, which violates `NOT NULL`
+(the database's `ON DELETE CASCADE` never gets the chance). Admins can only deactivate.
+Decide the intended behaviour before fixing: cascading would also erase users' submission
+history while their leaderboard points stay, so refusing with `409` (deactivate instead) is
+probably right. Black-box test: `40_scoring_and_leaderboard.yaml` (xfail).
+
+### 8. Activities accept negative points
+`POST /activities/` and `PUT /activities/{id}` accept `points: -5`. Scoring clamps earned
+points at 0, so it can't take points away, but the catalogue shows a negative value. Add
+`ge=0` to the schemas. Black-box test: `30_activities.yaml` (xfail).
+
+### 9. Leaderboard stops consuming if RabbitMQ isn't up when it starts
+`app/workers/rabbitmq.py` retries a connection that drops, but if the *first* connection is
+refused it logs `RabbitMQ consumer stopped unexpectedly` and never tries again, while the
+service keeps reporting healthy. Its queue is then never declared, so activity-service's
+score events are dropped and points never reach the leaderboard (HTTP fallback only covers
+a failed publish). Workarounds in place: Docker Compose waits for RabbitMQ's AMQP port, and
+on Kubernetes an init container does. Fix: retry the initial connect, and report the
+consumer's state in `/health`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -47,7 +69,7 @@ before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, t
 - `services/test.http` and the per-service `test.http` files call the services directly on their
   own ports, and `services/test.http` contains pasted (expired) tokens. Rewrite it against the
   gateway with request variables (`{{login.response.body.access_token}}`).
-- `services/frontend`, `infra/` (except `infra/local/`), `monitoring/` are placeholders.
+- `services/frontend` and `monitoring/` are placeholders; `infra/` has no Terraform yet.
 
 ## Fixed
 

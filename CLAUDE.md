@@ -18,7 +18,9 @@ services/
   nginx/                Optional edge reverse proxy
   frontend/             Placeholder (no code yet)
 docs/                   Architecture, development, configuration, testing, conventions, ADRs
-infra/, monitoring/     Placeholders for k8s/Terraform and Prometheus/Grafana
+infra/k8s/              Kubernetes manifests (Kustomize base + minikube overlay); infra/local/ Postgres init
+monitoring/             Placeholder for Prometheus/Grafana
+tests/blackbox/         Black-box API suites (YAML) run against any deployed environment
 docker-compose.deps.yml Local Redis, RabbitMQ, MailHog
 docker-compose.yml      Full stack (currently broken, see docs/known-issues.md)
 Makefile                Entry point for common commands
@@ -42,6 +44,8 @@ make format  SERVICE=api-gateway        # black + ruff --fix
 make migrate SERVICE=auth-service       # Flyway migrate the dev database (migrate-all, migrate-info)
 make run     SERVICE=auth-service       # uvicorn --reload on the conventional port
 make stack-up                           # whole system in Docker, gateway on :8080 (needs `make keys`)
+make blackbox                           # black-box API suites against the stack (tests/blackbox)
+make k8s-start && make k8s-up           # whole system on minikube (infra/k8s/README.md); make k8s-blackbox
 ```
 
 Equivalent raw commands, from inside `services/<name>/`:
@@ -91,6 +95,9 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
   Postgres test database built by Flyway (`make deps-up` once, then `make test`); tables are
   truncated between tests. They must not need Redis, RabbitMQ or the network: use the
   fixtures in `tests/conftest.py`, and `respx` for HTTP mocking.
+- A change to an endpoint's behaviour also needs its black-box suite in `tests/blackbox/suites/`
+  updated (YAML; see its README). Known bugs are marked `xfail` there; remove the marker when
+  fixing one (an xfail that passes is reported).
 - Run the service's tests and lint before saying a change is done. If you could not run them,
   say so explicitly.
 
@@ -125,6 +132,8 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
   copying the new public key to leaderboard-service.
 - Without `TEST_DATABASE_URL` the DB tests fail at setup with a message saying so: run them
   through `make test`, or export the URL yourself.
+- A new setting or service that needs a value in Kubernetes: add it to the manifests in
+  `infra/k8s/base/` (secret values go through `infra/k8s/scripts/secrets.sh`, never into YAML).
 - Leaderboard score events must carry `event_id` (the submission id); duplicates are no-ops.
 - Known broken things are listed in `docs/known-issues.md`. Check it before "fixing" something
   that looks wrong.

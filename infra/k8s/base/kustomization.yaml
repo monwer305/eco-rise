@@ -1,0 +1,26 @@
+# EcoRise base: every component, no environment-specific values. Overlays add the namespace,
+# the ecorise-db / ecorise-app Secrets and image tags; the jwt-keys Secret is created from the
+# key files (make k8s-keys), never from git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs: {app.kubernetes.io/part-of: ecorise}
+    includeSelectors: false
+
+resources:
+  - postgres.yaml
+  - redis.yaml
+  - rabbitmq.yaml
+  - mailhog.yaml
+  - migrations.yaml
+  - auth-bootstrap.yaml
+  - auth-service.yaml
+  - activity-service.yaml
+  - leaderboard-service.yaml
+  - api-gateway.yaml
+  - ingress.yaml
+
+configMapGenerator:
+  - name: postgres-init
+    files: [postgres-init.sh]

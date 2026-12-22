@@ -54,6 +54,14 @@ and the models in step. When it fails, fix the model or add a migration; never l
 - Concurrency matters for scoring: `leaderboard-service/tests/test_scoring_guarantees.py`
   shows how to fire concurrent requests against the real database.
 
+## Black-box tests
+
+`tests/blackbox/` checks a running system from the outside, through the gateway only: YAML
+suites of requests and expected responses (setup, tests with follow-up checks, cleanup), run
+against any base URL with admin credentials. `make blackbox` runs them against the local
+stack; see [its README](../tests/blackbox/README.md) for other environments and the format.
+The `smoke`/`readonly` tags are safe against production.
+
 ## CI
 
 `.github/workflows/ci.yml`, on pushes to `develop`/`main` and on every PR:
@@ -62,5 +70,6 @@ and the models in step. When it fails, fix the model or add a migration; never l
   databases from `infra/local/postgres-init.sql`, Flyway `migrate` on the test database, then
   `ruff check app`, `pylint app --errors-only` and `pytest --cov` (drift test included).
 - **eco_common**: pytest with a Redis service container.
+- **Black-box**: builds and starts the full Docker stack and runs every suite (JUnit report uploaded).
 - **Flyway migrations**: for each service, `migrate` on an empty database, `validate`, and a
   second `migrate` that must report the schema is up to date.

@@ -1,0 +1,39 @@
+name: Public leaderboards
+description: Shape, ordering and pagination of the public boards. Read-only.
+tags: [smoke, readonly, leaderboard]
+
+tests:
+  - name: global board
+    request: {method: GET, path: /leaderboard/global}
+    expect:
+      status: 200
+      body: {results: {type: list}, total: {type: int, gte: 0}}
+      max_ms: 3000
+
+  - name: monthly board
+    request: {method: GET, path: /leaderboard/monthly}
+    expect: {status: 200, body: {results: {type: list}, total: {type: int}}}
+
+  - name: limit is respected
+    request: {method: GET, path: /leaderboard/global, query: {limit: 2}}
+    expect: {status: 200, body: {results: {type: list, max_len: 2}}}
+
+  - name: offset pages through the board
+    request: {method: GET, path: /leaderboard/global, query: {limit: 1, offset: 1}}
+    expect: {status: 200, body: {results: {max_len: 1}}}
+
+  - name: limit 0 is rejected
+    request: {method: GET, path: /leaderboard/global, query: {limit: 0}}
+    expect: {status: 422}
+
+  - name: limit above 200 is rejected
+    request: {method: GET, path: /leaderboard/global, query: {limit: 1000}}
+    expect: {status: 422}
+
+  - name: negative offset is rejected
+    request: {method: GET, path: /leaderboard/global, query: {offset: -1}}
+    expect: {status: 422}
+
+  - name: my rank needs a token
+    request: {method: GET, path: /leaderboard/me}
+    expect: {status: 401}

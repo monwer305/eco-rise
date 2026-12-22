@@ -178,6 +178,7 @@ authorization decisions; each backend service verifies the token and role itself
 - Tests run on a Postgres database built by Flyway; tables are truncated between tests, and a drift test compares models with the migrated schema ([testing](testing.md)).
 - Rate limiting and background tasks covered implicitly through FastAPI `TestClient`.
 - Lints/formatters available via Poetry dev dependencies (`ruff`, `black`).
+- Black-box API suites (`tests/blackbox`) exercise a deployed system through the gateway only; CI runs them against the Docker stack, and `make k8s-blackbox` against minikube.
 
 ## 6. Observability & Logging
 - Consistent logger usage (`get_logger(__name__)`) across services.
@@ -193,6 +194,7 @@ authorization decisions; each backend service verifies the token and role itself
   - `DATABASE_URL`, Auth/Leaderboard service URLs, rate-limiter window & Redis URL, request timeout.
 - Migrations: `make migrate SERVICE=<name>` (Flyway in Docker); the Docker stack runs them before each service starts.
 - Default dev setup leverages Poetry virtual environments and `uvicorn --reload` for local runs.
+- Deployment targets: Docker Compose (`docker-compose.yml`) and Kubernetes (`infra/k8s`, Kustomize base + minikube overlay). On Kubernetes, migrations are Jobs (one per database), backends wait in an init container until `flyway validate` passes, secrets come from cluster Secrets, and only the gateway is routed by the ingress ([infra/k8s/README.md](../infra/k8s/README.md)).
 
 ## 8. Security Posture
 - Generic error messages for authentication/authorization failures prevent data leakage.

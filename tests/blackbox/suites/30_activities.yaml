@@ -1,0 +1,151 @@
+name: Activity catalogue lifecycle
+description: >
+  An admin creates, reads, updates, deactivates, reactivates and deletes an activity, and the
+  catalogue rejects invalid ones. Everything it creates is deleted in cleanup.
+tags: [activities]
+
+vars:
+  title: "BBT {{run_id}} Plant trees"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+
+tests:
+  - name: create an activity with a schema and a formula rule
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"
+      json:
+        title: "{{title}}"
+        description: Created by the black-box tests
+        category: OTHER
+        points: 10
+        metadata_schema:
+          type: object
+          properties: {trees: {type: integer, minimum: 1}}
+          required: [trees]
+        scoring_rule: {type: formula, expression: "min(trees * 20, 200)"}
+    expect:
+      status: 201
+      body:
+        id: {type: uuid}
+        title: "{{title}}"
+        points: 10
+        is_active: true
+        scoring_rule.type: formula
+        metadata_schema.required: [trees]
+    capture: {activity_id: body.id}
+
+  - name: it is in the public catalogue
+    request: {method: GET, path: /activities/}
+    expect: {status: 200, body: {$: {any_item: {id: "{{activity_id}}", title: "{{title}}"}}}}
+
+  - name: it can be read by id without a token
+    request: {method: GET, path: "/activities/{{activity_id}}"}
+    expect: {status: 200, body: {id: "{{activity_id}}", category: OTHER}}
+
+  - name: titles are unique regardless of case
+    request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {title: "bbt {{run_id}} PLANT TREES", category: OTHER, points: 1}}
+    expect: {status: 409}
+    capture: {duplicate_id: "?body.id"}
+
+  - name: a formula that tries to escape the evaluator is rejected
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} evil", category: OTHER, points: 1,
+             scoring_rule: {type: formula, expression: "().__class__.__mro__[1].__subclasses__()"}}
+    expect: {status: 422}
+    capture: {evil_id: "?body.id"}
+
+  - name: a formula calling an unknown function is rejected
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} open", category: OTHER, points: 1,
+             scoring_rule: {type: formula, expression: "open('/etc/passwd')"}}
+    expect: {status: 422}
+    capture: {open_id: "?body.id"}
+
+  - name: an unknown scoring rule type is rejected
+    request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} rule", category: OTHER, points: 1, scoring_rule: {type: nope}}}
+    expect: {status: 422}
+    capture: {rule_id: "?body.id"}
+
+  - name: a missing title is rejected
+    request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {category: OTHER, points: 1}}
+    expect: {status: 422}
+
+  - name: negative points are rejected
+    xfail: "known issue: activity-service accepts negative points (docs/known-issues.md)"
+    request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} negative", category: OTHER, points: -5}}
+    expect: {status: 422}
+    capture: {negative_id: "?body.id"}
+
+  - name: update the points
+    request: {method: PUT, path: "/activities/{{activity_id}}", auth: "{{admin_token}}", json: {points: 15}}
+    expect: {status: 200, body: {points: 15, title: "{{title}}"}}
+    verify:
+      - name: the update is visible
+        request: {method: GET, path: "/activities/{{activity_id}}"}
+        expect: {status: 200, body: {points: 15}}
+
+  - name: deactivate
+    request: {method: PATCH, path: "/activities/{{activity_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    expect: {status: 200, body: {is_active: false}}
+    verify:
+      - name: hidden from the catalogue
+        request: {method: GET, path: /activities/}
+        expect: {status: 200, body: {$: {no_item: {id: "{{activity_id}}"}}}}
+      - name: not readable by id
+        request: {method: GET, path: "/activities/{{activity_id}}"}
+        expect: {status: 404}
+
+  - name: reactivate
+    request: {method: PATCH, path: "/activities/{{activity_id}}/activate", auth: "{{admin_token}}", query: {is_active: "true"}}
+    expect: {status: 200, body: {is_active: true}}
+    verify:
+      - name: back in the catalogue
+        request: {method: GET, path: "/activities/{{activity_id}}"}
+        expect: {status: 200}
+
+  - name: an unknown id is 404
+    request: {method: GET, path: "/activities/{{uuid()}}"}
+    expect: {status: 404}
+
+  - name: delete
+    request: {method: DELETE, path: "/activities/{{activity_id}}", auth: "{{admin_token}}"}
+    expect: {status: 204, body: null}
+    verify:
+      - name: gone
+        request: {method: GET, path: "/activities/{{activity_id}}"}
+        expect: {status: 404}
+      - name: deleting again is 404
+        request: {method: DELETE, path: "/activities/{{activity_id}}", auth: "{{admin_token}}"}
+        expect: {status: 404}
+
+cleanup:
+  - name: remove the main activity if a test stopped before deleting it
+    request: {method: DELETE, path: "/activities/{{activity_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove the negative-points activity if it was created
+    request: {method: DELETE, path: "/activities/{{negative_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove anything a rejected create made by mistake (duplicate)
+    request: {method: DELETE, path: "/activities/{{duplicate_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove anything a rejected create made by mistake (unsafe formula)
+    request: {method: DELETE, path: "/activities/{{evil_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove anything a rejected create made by mistake (open)
+    request: {method: DELETE, path: "/activities/{{open_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove anything a rejected create made by mistake (rule)
+    request: {method: DELETE, path: "/activities/{{rule_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}

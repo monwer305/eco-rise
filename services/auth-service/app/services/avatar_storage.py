@@ -1,4 +1,4 @@
-"""Object storage for profile pictures (ADR 0009): S3-compatible (MinIO locally, S3 elsewhere).
+"""Object storage for profile pictures (ADR 0009): S3-compatible (SeaweedFS locally, S3 elsewhere).
 
 Objects live at ``avatars/<user_id>/<random uuid>.webp`` in ``AVATAR_BUCKET``; the bucket allows
 anonymous reads of ``avatars/`` only, so the URL (``AVATAR_PUBLIC_BASE_URL`` + key) is the
@@ -6,7 +6,7 @@ picture's address and its random part is what makes it unguessable. Only re-enco
 are ever stored (``app.services.avatars``).
 
 Everything else talks to the ``AvatarStorage`` protocol, so tests use an in-memory fake (no
-MinIO). Any storage failure is ``StorageUnavailable``, whose message never contains endpoint
+SeaweedFS). Any storage failure is ``StorageUnavailable``, whose message never contains endpoint
 URLs or credentials.
 """
 
@@ -123,7 +123,7 @@ def get_avatar_storage() -> AvatarStorage | None:
             aws_secret_access_key=settings.AVATAR_STORAGE_SECRET_ACCESS_KEY or None,
             config=Config(
                 signature_version="s3v4",
-                s3={"addressing_style": "path"},  # MinIO; works with S3 too
+                s3={"addressing_style": "path"},  # SeaweedFS needs it; works with S3 too
                 connect_timeout=settings.AVATAR_STORAGE_TIMEOUT_SECONDS,
                 read_timeout=settings.AVATAR_STORAGE_TIMEOUT_SECONDS,
                 retries={"max_attempts": 2, "mode": "standard"},

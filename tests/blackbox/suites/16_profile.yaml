@@ -5,7 +5,7 @@ description: >
   invalid time zone or an unknown key. They upload a profile picture (multipart `file`): it is
   stored re-encoded as WebP at an unguessable URL that serves it; a file that isn't a picture is
   415. Once public and on the board, the leaderboard shows their picture. Removing it clears it.
-  The `media` steps fetch the picture from object storage directly (MinIO on the local stack);
+  The `media` steps fetch the picture from object storage directly (SeaweedFS's S3 port on the local stack, :8333);
   leave them out with `--skip-tags media` where that URL isn't reachable from the runner.
   Cleanup deactivates the run's activity and deletes the account (which deletes the picture).
 tags: [profile, privacy]

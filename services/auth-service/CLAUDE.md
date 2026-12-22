@@ -17,7 +17,7 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
   setting: `users.visibility` (ADR 0006).
 - Settings and profile picture (ADR 0009): `app/user_settings.py` (Pydantic model, merge, defaults),
   `GET/PATCH /users/me/settings`, `PUT/DELETE /users/me/avatar` in `app/users/routes.py`;
-  re-encoding in `app/services/avatars.py`, S3/MinIO in `app/services/avatar_storage.py`.
+  re-encoding in `app/services/avatars.py`, S3 (SeaweedFS locally) in `app/services/avatar_storage.py`.
 - Account deletion and export (ADR 0007): `DELETE /users/me`, `GET /users/me/export` in
   `app/users/routes.py`; `app/services/account_deletion.py` deletes the account and runs the
   `account_deletions` outbox worker (started in the lifespan) that asks activity- and

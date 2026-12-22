@@ -137,7 +137,9 @@ only, 1 MB elsewhere.
   paths must be UUIDs, so a crafted URL can't reach anything else.
 - **Early 401.** Routes marked "user" or "admin" reject a request without a bearer token
   before calling any service. The token is still verified downstream.
-- **Errors.** Downstream 4xx: passed through as is. 5xx: `502 Upstream service error`.
+- **Errors.** Downstream 4xx: passed through as is. 5xx: `502 Upstream service error`, except
+  auth-service's own `503 avatars_unavailable` on `PUT`/`DELETE /users/me/avatar`, passed through
+  as is (only a 503 with an error body in the shared format; see "Profile pictures").
   Unreachable: `503`. Timeout (`REQUEST_TIMEOUT_SECONDS`): `504`. Internal URLs and stack
   traces never reach the caller.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;

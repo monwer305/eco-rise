@@ -1,5 +1,5 @@
 # Public entry point: everything goes to the gateway; the services are never routed here
-# (profile pictures, read from MinIO, are the one exception: below).
+# (profile pictures, read from SeaweedFS's S3 port, are the one exception: below).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -34,8 +34,8 @@ spec:
             backend:
               service: {name: api-gateway, port: {name: http}}
 ---
-# Profile pictures themselves, read straight from MinIO: only object reads under avatars/ are
-# routed (the bucket's anonymous policy allows GetObject there and nothing else).
+# Profile pictures themselves, read straight from SeaweedFS's S3 port: only paths under
+# /ecorise-avatars/avatars/ are routed, and the anonymous identity may only read objects.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -50,4 +50,4 @@ spec:
           - path: /ecorise-avatars/avatars/
             pathType: Prefix
             backend:
-              service: {name: minio, port: {name: s3}}
+              service: {name: seaweedfs, port: {name: s3}}

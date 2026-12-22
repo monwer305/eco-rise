@@ -85,7 +85,7 @@ retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
 2. `... answered 401`: `INTERNAL_SECRET` differs between auth-service and that service.
    `ConnectError` / `not configured`: the service is down, or auth-service's
    `ACTIVITY_SERVICE_URL` / `LEADERBOARD_SERVICE_URL` is wrong or unset.
-   `StorageUnavailable: avatar storage failed` / `avatar storage is not configured`: MinIO/S3 is
+   `StorageUnavailable: avatar storage failed` / `avatar storage is not configured`: SeaweedFS/S3 is
    down, auth-service's key was refused, or `AVATAR_BUCKET` / `AVATAR_PUBLIC_BASE_URL` was unset
    after the person had uploaded a picture (see "Object storage" below; the error log line
    `Avatar storage failed` has the S3 error code).
@@ -106,29 +106,38 @@ More than 5% of a service's requests return 5xx for 10 minutes. Check its logs a
 ## Object storage (profile pictures)
 
 Profile pictures ([ADR 0009](adr/0009-profile-pictures.md)) live in S3-compatible object
-storage: MinIO in the Docker stack (`minio`, S3 API on the host at :9000, console at :9001) and
-on Kubernetes (`infra/k8s/base/minio.yaml`, a Deployment with the `minio-data` PVC), any S3 in
-other environments.
+storage: SeaweedFS (`chrislusf/seaweedfs`, its S3 gateway) in the Docker stack (`seaweedfs`, S3
+on the host at :8333) and on Kubernetes (`infra/k8s/base/seaweedfs.yaml`, a Deployment with the
+`seaweedfs-data` PVC), any S3 in other environments.
 
-- **Bucket** `ecorise-avatars`, created by the one-shot `minio-init` (compose service and
-  Kubernetes Job, `infra/k8s/base/minio-init.sh`, idempotent): anonymous `GetObject` on
-  `avatars/*` only (no listing), and auth-service's own key with read/write/delete on this bucket
-  only. Credentials: `MINIO_ROOT_*` and `AVATAR_STORAGE_*` (compose: dev defaults; Kubernetes:
-  the `ecorise-storage` Secret from `infra/k8s/scripts/secrets.sh`). auth-service never uses the
-  root login.
+- **Start-up** (`infra/k8s/base/seaweedfs-start.sh`, used by both): writes the S3 identities
+  from the environment into `/tmp/seaweedfs/s3.json` (mode 0600, never committed), starts
+  `weed server -s3`, then creates the bucket `ecorise-avatars` (idempotent) and marks itself
+  ready (`/tmp/seaweedfs/ready`: the compose healthcheck and the readiness probe wait for it;
+  auth-service starts after it in compose).
+- **Access**: two identities. `anonymous` has `Read` on the bucket: anyone can GET an object by
+  its key, but listing the bucket, listing buckets, PUT and DELETE are 403. `auth-service` has
+  `Read`, `Write`, `List` on that bucket only (its key, `AVATAR_STORAGE_*`: compose dev
+  defaults; Kubernetes: the `ecorise-storage` Secret from `infra/k8s/scripts/secrets.sh`). The
+  bucket must hold nothing but pictures: anonymous reads cover all of it. SeaweedFS's master,
+  volume and filer listen on 127.0.0.1 inside the container (their APIs have no
+  authentication); only the S3 port is reachable. To rotate the key, change it and restart both
+  `seaweedfs` and auth-service.
 - **Objects**: `avatars/<user_id>/<uuid>.webp`, 256x256 re-encoded WebP (about 5-30 KB each),
   never changed in place. `users.avatar_url` in the auth database points at each.
-- **Back up** the bucket (or the MinIO volume) together with the auth database: a restored
-  database whose URLs point at missing objects shows broken pictures (people can upload again),
-  and objects without a user are orphans. It holds personal data: backups must expire within
-  the retention promised for deleted accounts, like database backups.
+- **Back up** the SeaweedFS volume (`/data`: master, volume and filer metadata together; stop
+  the container or snapshot the volume) together with the auth database: a restored database
+  whose URLs point at missing objects shows broken pictures (people can upload again), and
+  objects without a user are orphans. It holds personal data: backups must expire within the
+  retention promised for deleted accounts, like database backups.
 - **Down**: uploads and removals answer `503 avatars_unavailable`; everything else works, and
   pictures already uploaded stay visible while the S3 endpoint itself serves reads. Account
   deletions wait for storage in the outbox (`AccountDeletionsStuck` after an hour).
 - **Orphans** (a replaced picture whose deletion failed) are swept by the person's next upload,
   removal or account deletion, which delete the whole `avatars/<user_id>/` prefix except the
-  current picture. To list them: `mc ls --recursive local/ecorise-avatars/avatars/` against the
-  `avatar_url`s in the database.
+  current picture. To list them, list `avatars/` with auth-service's key (any S3 client, e.g.
+  `aws s3 ls --recursive --endpoint-url http://localhost:8333 s3://ecorise-avatars/avatars/`) and
+  compare with the `avatar_url`s in the database.
 - **Changing `AVATAR_PUBLIC_BASE_URL`** (a CDN, a new domain): existing `avatar_url`s keep the old
   prefix; update them in one statement (`UPDATE users SET avatar_url = replace(avatar_url, old, new)`).
 

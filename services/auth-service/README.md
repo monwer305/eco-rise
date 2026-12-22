@@ -16,7 +16,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
   that has activity- and leaderboard-service delete the person's data too (ADR 0007).
 - App settings (units, time zone, language, notifications; preferences only for now) and a
   profile picture, re-encoded to a 256x256 WebP without metadata and stored in S3-compatible
-  object storage (MinIO locally), shown to others only for public people (ADR 0009).
+  object storage (SeaweedFS locally), shown to others only for public people (ADR 0009).
 
 ## Setup
 1. **Install dependencies**
@@ -81,9 +81,9 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 
 ## Profile pictures (object storage)
 Settings `AVATAR_*` (`app/config_utils.py`, `docs/configuration.md`). Off unless `AVATAR_BUCKET`
-and `AVATAR_PUBLIC_BASE_URL` are set (uploads then answer 503). `config.yml` points at a MinIO on
-`localhost:9000`, which `make deps-up` doesn't start: run the full stack (`make stack-up`, which
-creates the bucket and auth-service's key) or set `AVATAR_STORAGE_ACCESS_KEY_ID` /
+and `AVATAR_PUBLIC_BASE_URL` are set (uploads then answer 503). `config.yml` points at SeaweedFS's S3 on
+`localhost:8333`, which `make deps-up` doesn't start: run the full stack (`make stack-up`, which
+creates the bucket and auth-service's identity) or set `AVATAR_STORAGE_ACCESS_KEY_ID` /
 `AVATAR_STORAGE_SECRET_ACCESS_KEY` for your own. Tests never touch storage: the `avatar_store`
 fixture is an in-memory `AvatarStorage` (`app/services/avatar_storage.py`).
 

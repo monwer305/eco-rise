@@ -11,7 +11,7 @@ labels:
 resources:
   - postgres.yaml
   - redis.yaml
-  - minio.yaml
+  - seaweedfs.yaml
   - rabbitmq.yaml
   - mailhog.yaml
   - migrations.yaml
@@ -25,5 +25,5 @@ resources:
 configMapGenerator:
   - name: postgres-init
     files: [postgres-init.sh]
-  - name: minio-init
-    files: [minio-init.sh]
+  - name: seaweedfs-start
+    files: [seaweedfs-start.sh]

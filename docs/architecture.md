@@ -22,7 +22,7 @@
 | ORM / Migrations | SQLAlchemy 2.0 (sync in auth, async elsewhere); Flyway SQL migrations per service ([ADR 0003](adr/0003-adopt-flyway.md)) |
 | Auth / Security | RS256 JWT (private/public key pair), bcrypt password hashing, JWT key rotation via JWKS |
 | HTTP Clients | `httpx` (sync/async) for inter-service calls |
-| Object storage | S3-compatible (MinIO locally and on the cluster) for profile pictures, via boto3; images re-encoded with Pillow ([ADR 0009](adr/0009-profile-pictures.md)) |
+| Object storage | S3-compatible (SeaweedFS's S3 gateway locally and on the cluster) for profile pictures, via boto3; images re-encoded with Pillow ([ADR 0009](adr/0009-profile-pictures.md)) |
 | Rate Limiting | Sliding-window limiter with optional Redis backend (`redis>=5`). In-memory fallback for local/dev |
 | Configuration | YAML driven via `eco_common.config.SettingsManager`; overrides through env vars or AWS SSM Parameter Store |
 | Logging | Structured logging with console/JSON formatters, sensitive field redaction, consistent logger acquisition via `eco_common.logging` |
@@ -78,7 +78,7 @@
 **Persistence**
 - `users` table (UUID PK, hashed credentials, role enum, audit fields, `settings` JSONB, `avatar_url`).
 - Object storage bucket `AVATAR_BUCKET` (`avatars/<user_id>/...`): profile pictures only, written by
-  auth-service alone with a bucket-only key; anonymous `GetObject` on `avatars/*`, no listing.
+  auth-service alone with a bucket-only key; anonymous reads of objects by key, no listing (SeaweedFS S3 identities).
 - `refresh_tokens` (hashed token storage with rotation support).
 - `audit_events` (audit log; a deleted person's events stay with id, email, IP and user agent cleared).
 - `account_deletions` (outbox: deleted accounts whose data other services, and object storage, still have to delete).
@@ -241,7 +241,7 @@ authorization decisions; each backend service verifies the token and role itself
   - `DATABASE_URL`, Auth/Leaderboard service URLs, rate-limiter window & Redis URL, request timeout.
 - Migrations: `make migrate SERVICE=<name>` (Flyway in Docker); the Docker stack runs them before each service starts.
 - Default dev setup leverages Poetry virtual environments and `uvicorn --reload` for local runs.
-- Deployment targets: Docker Compose (`docker-compose.yml`) and Kubernetes (`infra/k8s`, Kustomize base + minikube overlay). On Kubernetes, migrations are Jobs (one per database), backends wait in an init container until `flyway validate` passes, secrets come from cluster Secrets, and only the gateway is routed by the ingress, plus object reads under `/ecorise-avatars/avatars/` from MinIO ([infra/k8s/README.md](../infra/k8s/README.md)).
+- Deployment targets: Docker Compose (`docker-compose.yml`) and Kubernetes (`infra/k8s`, Kustomize base + minikube overlay). On Kubernetes, migrations are Jobs (one per database), backends wait in an init container until `flyway validate` passes, secrets come from cluster Secrets, and only the gateway is routed by the ingress, plus object reads under `/ecorise-avatars/avatars/` from SeaweedFS's S3 port ([infra/k8s/README.md](../infra/k8s/README.md)).
 
 ## 8. Security Posture
 - Generic error messages for authentication/authorization failures prevent data leakage.

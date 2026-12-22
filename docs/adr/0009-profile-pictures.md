@@ -24,7 +24,8 @@ are stored; the rest are defaults, so a changed default reaches everyone who nev
 no notification sender exists yet, and `time_zone` will later fix known issue #7.
 
 **Pictures**
-- Stored in S3-compatible object storage (MinIO locally and on the cluster, any S3 elsewhere),
+- Stored in S3-compatible object storage (SeaweedFS's S3 gateway locally and on the cluster, any
+  S3 elsewhere),
   bucket `AVATAR_BUCKET`, through boto3 with an endpoint URL setting. Services never share it:
   only auth-service writes, with its own bucket-only key.
 - `PUT /users/me/avatar`, multipart `file`, at most `AVATAR_MAX_BYTES` (2 MB). The type comes
@@ -36,7 +37,7 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   file survives: no EXIF/GPS, ICC profile, comments or trailing payload, and what is served is
   always a small, well-formed WebP whatever was sent. Alpha is kept.
 - Key `avatars/<user_id>/<random uuid>.webp`, a new one per upload. The bucket allows anonymous
-  `GetObject` on `avatars/*` only (no listing), and `users.avatar_url` is
+  reads of objects by key only (no listing, no writes), and `users.avatar_url` is
   `AVATAR_PUBLIC_BASE_URL` + key. Older objects under the person's prefix are deleted after a
   successful upload; `DELETE /users/me/avatar` deletes the prefix.
 - **Public unguessable URLs, not signed URLs.** A picture is shown on every board page, in
@@ -61,7 +62,7 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   allow 3 MB on that path only (1 MB everywhere else).
 
 ## Consequences
-- Pictures load without auth-service or the gateway in the path; MinIO (or S3) is a new
+- Pictures load without auth-service or the gateway in the path; SeaweedFS (or S3) is a new
   stateful component to run and back up (`docs/operations.md`).
 - Someone who once saw a public person's picture URL can keep loading it until it changes, even
   after the person goes anonymous. Acceptable: it is the picture they chose to show, the URL
@@ -71,5 +72,9 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   needs a one-off update of `users.avatar_url`.
 - Uploads are decoded in auth-service's worker threads (a 2 MB, 25 MP image takes well under a
   second); a flood of uploads costs CPU there. Rate limiting uploads waits until it's needed.
-- MinIO's community edition is in maintenance mode (no new release images); the stack pins an
-  April 2025 image. Any S3-compatible store works with the same settings if it has to be replaced.
+- SeaweedFS, not MinIO: MinIO's community images can no longer be pulled (Docker Hub repository
+  gone, quay.io needs a login). SeaweedFS (Apache-2.0, `chrislusf/seaweedfs:4.59`) has an S3
+  gateway with per-bucket identities: anonymous `Read` serves objects by key without allowing
+  listing, which is exactly the "public but unguessable" rule above. Its anonymous access is per
+  bucket, not per prefix, so the bucket holds pictures only. Any S3-compatible store works with
+  the same settings if it has to be replaced again.

@@ -23,7 +23,7 @@ patches:
   - target: {kind: Deployment, labelSelector: "app.kubernetes.io/component in (backend,gateway)"}
     patch: |-
       - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never}
-  - target: {kind: Job, labelSelector: "app.kubernetes.io/component!=storage"}  # minio-init pulls minio/mc
+  - target: {kind: Job}
     patch: |-
       - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never}
   # minikube's ingress is plain http: browsers never store or send a Secure cookie there, so

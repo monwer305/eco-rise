@@ -89,7 +89,7 @@ def test_settings(tmp_path_factory):
         "ACCOUNT_DELETION_BATCH_SIZE": 50,
         "ACCOUNT_DELETION_RETRY_MAX_SECONDS": 600,
         "ACCOUNT_DELETION_TIMEOUT_SECONDS": 5,
-        # Profile pictures: tests use the in-memory fake (avatar_store fixture), never MinIO.
+        # Profile pictures: tests use the in-memory fake (avatar_store fixture), never real storage.
         "AVATAR_BUCKET": "test-avatars",
         "AVATAR_PUBLIC_BASE_URL": "https://media.test/test-avatars",
         "AVATAR_STORAGE_ENDPOINT_URL": None,
@@ -225,7 +225,7 @@ class InMemoryAvatarStorage:
 
 @pytest.fixture(autouse=True)
 def avatar_store(monkeypatch) -> InMemoryAvatarStorage:
-    """Object storage for profile pictures, in memory (no MinIO in tests)."""
+    """Object storage for profile pictures, in memory (no SeaweedFS in tests)."""
     from app.services import avatar_storage
 
     store = InMemoryAvatarStorage()

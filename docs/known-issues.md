@@ -79,12 +79,14 @@ templates, not on the Deployments themselves, so the patch matches nothing (only
 would make minikube try a registry instead of failing fast. Fix: add the component label to the
 Deployments' metadata (or patch by name).
 
-### 18. MinIO image pins not verified; MinIO community edition in maintenance mode
-The stack and the cluster pin `minio/minio:RELEASE.2025-04-22T22-12-26Z` and
-`minio/mc:RELEASE.2025-04-16T18-13-26Z` (ADR 0009); the registry couldn't be reached when they
-were chosen, so the first `make stack-up` / `make k8s-up` confirms them (bump to the latest
-available release tags if either is missing). MinIO no longer publishes new community images;
-if that becomes a problem, any S3-compatible store works with the same `AVATAR_*` settings.
+### 18. Object storage is a single SeaweedFS node
+Profile pictures (ADR 0009) are in one SeaweedFS container (`chrislusf/seaweedfs:4.59`, master,
+volume, filer and S3 in one `weed server`) with one volume and no replication, in the stack and
+on Kubernetes alike. Losing the volume loses the pictures (people can upload again; the URLs in
+`users.avatar_url` then 404). Fine for now; for production use a managed S3 bucket (same
+`AVATAR_*` settings) or a replicated SeaweedFS, and back the volume up meanwhile
+(`docs/operations.md`). Anonymous read access is per bucket, not per prefix, so the bucket must
+hold nothing but pictures.
 
 ### 19. Profile picture uploads aren't rate limited
 `PUT /users/me/avatar` decodes up to 25 MP per request in auth-service's worker threads; a

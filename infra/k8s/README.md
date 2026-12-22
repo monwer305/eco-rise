@@ -7,15 +7,15 @@ Tested on minikube; the base has no minikube-specific settings.
 base/                  every component, no environment values
   postgres.yaml        StatefulSet, one database + login per service (postgres-init.sh)
   redis.yaml           cache / rate limits, no persistence
-  minio.yaml           object storage for profile pictures (Deployment + PVC) and the minio-init Job
-                       (bucket, read-only policy for avatars/*, auth-service's key; minio-init.sh)
+  seaweedfs.yaml       object storage for profile pictures: SeaweedFS S3 (Deployment + PVC);
+                       seaweedfs-start.sh writes the S3 identities from the Secret and creates the bucket
   rabbitmq.yaml        StatefulSet, score events
   mailhog.yaml         catches outgoing email (Service name `smtp`)
   migrations.yaml      one Flyway Job per database
   auth-bootstrap.yaml  Job that creates the super admin (idempotent)
   *-service.yaml       Deployment + Service per backend; api-gateway.yaml the same
   ingress.yaml         everything public goes to the gateway; picture reads under
-                       /ecorise-avatars/avatars/ go to MinIO; the avatar upload path allows 3m
+                       /ecorise-avatars/avatars/ go to SeaweedFS (S3 port); the avatar upload path allows 3m
 overlays/minikube/     namespace `ecorise`, `:dev` images loaded locally (never pulled), web session
                        cookie not Secure (the ingress is plain http; ADR 0008)
 scripts/secrets.sh     creates the Secrets in the cluster
@@ -70,7 +70,7 @@ are never written to disk:
 | --- | --- |
 | `ecorise-db` | Postgres superuser password; name, login and password of each service's database |
 | `ecorise-app` | RabbitMQ login, `INTERNAL_SECRET` (activity → leaderboard), super admin email and password |
-| `ecorise-storage` | MinIO root login; auth-service's bucket-only key (`AVATAR_STORAGE_*`) |
+| `ecorise-storage` | auth-service's S3 key for SeaweedFS, valid for the avatar bucket only (`AVATAR_STORAGE_*`) |
 | `jwt-keys` | `private.pem` / `public.pem` from `services/auth-service/keys` (auth mounts both, leaderboard only the public key) |
 
 Existing Secrets are kept, so re-running is safe. To rotate one, delete it and run

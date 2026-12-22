@@ -43,18 +43,6 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
-        # Workaround: the consumer gives up if RabbitMQ refuses its first connection
-        # (docs/known-issues.md). The rabbitmq Service has endpoints only once AMQP is ready.
-        - name: wait-for-rabbitmq
-          image: ecorise/leaderboard-service
-          command: ["python", "-c", "import socket, time\nwhile True:\n    try:\n        socket.create_connection(('rabbitmq', 5672), 2).close(); break\n    except OSError:\n        print('waiting for rabbitmq', flush=True); time.sleep(2)"]
-          resources:
-            requests: {cpu: 10m, memory: 32Mi}
-            limits: {memory: 128Mi}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
       containers:
         - name: app
           image: ecorise/leaderboard-service

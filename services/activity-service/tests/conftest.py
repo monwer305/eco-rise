@@ -61,6 +61,27 @@ async def clear_tables() -> None:
 
 
 @pytest.fixture(autouse=True)
+def outbox_uses_test_database(monkeypatch):
+    """The award outbox opens its own sessions; point them at the test database."""
+    from contextlib import asynccontextmanager
+
+    from app.services import award_outbox
+
+    @asynccontextmanager
+    async def _session():
+        assert _SessionLocal is not None
+        async with _SessionLocal() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    monkeypatch.setattr(award_outbox, "_session", _session)
+
+
+@pytest.fixture(autouse=True)
 def reset_rate_limiter(monkeypatch):
     limiter = SlidingWindowRateLimiter(limit=1000, window_seconds=0.1)
     monkeypatch.setattr(rate_limit_module, "submission_rate_limiter", limiter)

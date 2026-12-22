@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user, AuthenticatedUser, GENERIC_AUTH_REQUIRED
-from app.api.routes import submissions
+from app.api.routes import submissions  # noqa: F401
+from app.services import leaderboard_client as leaderboard_client_module
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.api.deps import get_session as get_session_dep
@@ -134,7 +135,7 @@ async def test_user_log_activity_and_stats(client: AsyncClient, db_session: Asyn
             self.calls.append((user_id, points, event_id))
 
     stub = StubLeaderboard()
-    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
+    monkeypatch.setattr(leaderboard_client_module, "get_leaderboard_client", lambda: stub)
 
     app = _get_app(client)
     user = make_regular_user()
@@ -194,7 +195,7 @@ async def test_user_can_log_activity_multiple_times(client: AsyncClient, db_sess
             self.calls.append((kwargs["user_id"], kwargs["points"], kwargs["event_id"]))
 
     stub = Stub()
-    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
+    monkeypatch.setattr(leaderboard_client_module, "get_leaderboard_client", lambda: stub)
 
     app = _get_app(client)
     user = make_regular_user()
@@ -289,7 +290,7 @@ async def test_log_activity_dynamic_scoring(client: AsyncClient, db_session: Asy
             self.calls.append((kwargs["user_id"], kwargs["points"], kwargs["event_id"]))
 
     stub = Stub()
-    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: stub)
+    monkeypatch.setattr(leaderboard_client_module, "get_leaderboard_client", lambda: stub)
 
     app = _get_app(client)
     user = make_regular_user()
@@ -627,7 +628,7 @@ async def test_configured_rate_limit_applies_to_submissions(
         async def award_points(self, **kwargs) -> None:
             return None
 
-    monkeypatch.setattr(submissions, "get_leaderboard_client", lambda: NoopLeaderboard())
+    monkeypatch.setattr(leaderboard_client_module, "get_leaderboard_client", lambda: NoopLeaderboard())
     app = _get_app(client)
     user = make_regular_user()
 

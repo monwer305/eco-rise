@@ -11,15 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.core.security import AuthenticatedUser, get_current_user
-from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.schemas.submission import UserActivityCreate, UserActivityOut, UserStats
 from app.utils.rate_limit import get_submission_rate_limiter
 from app.utils.s3 import validate_proof_url
-from app.services.leaderboard_client import get_leaderboard_client
-from app.services.message_bus import publish_activity_completed
+from app.services.award_outbox import deliver_award_now, enqueue_award
 from app.services.scoring import score_submission
 
 router = APIRouter(tags=["submissions"])
@@ -146,28 +144,12 @@ async def log_activity(
         },
     )
 
-    settings = ConfigMapper.get()
-    points = submission.earned_points or 0
-    occurred_at = submission.created_at.isoformat()
-    if points <= 0:
-        log.debug("No points to award", extra={"submission_id": str(submission.id)})
-    elif settings.RABBITMQ_URL:
-        background_tasks.add_task(
-            publish_activity_completed,
-            event_id=str(submission.id),
-            user_id=str(user_uuid),
-            activity_id=str(payload.activity_id),
-            points=points,
-            timestamp=occurred_at,
-        )
+    # Saved with the submission (same transaction), so the award can't be lost; sent right
+    # after the response, and retried by the outbox worker until the leaderboard has it.
+    if enqueue_award(session, submission):
+        background_tasks.add_task(deliver_award_now, submission.id)
     else:
-        background_tasks.add_task(
-            _award_points_async,
-            str(submission.id),
-            str(user_uuid),
-            points,
-            occurred_at,
-        )
+        log.debug("No points to award", extra={"submission_id": str(submission.id)})
 
     return UserActivityOut.model_validate(submission, from_attributes=True)
 
@@ -209,33 +191,3 @@ async def get_my_stats(
         total_points=int(total_points or 0),
         total_logs=int(total_logs or 0),
     )
-
-
-async def _award_points_async(
-    submission_id: str, user_id: str, points: int, occurred_at: str
-) -> None:
-    leaderboard_client = get_leaderboard_client()
-    try:
-        await leaderboard_client.award_points(
-            event_id=submission_id,
-            user_id=user_id,
-            points=points,
-            occurred_at=occurred_at,
-        )
-        log.debug(
-            "Leaderboard updated",
-            extra={
-                "submission_id": submission_id,
-                "user_id": user_id,
-                "points": points,
-            },
-        )
-    except HTTPException:
-        log.warning(
-            "Failed to update leaderboard",
-            extra={
-                "submission_id": submission_id,
-                "user_id": user_id,
-            },
-            exc_info=True,
-        )

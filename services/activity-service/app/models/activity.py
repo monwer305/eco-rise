@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from enum import Enum
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index, func
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Integer, String, Index, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 
 from app.models.base import Base, utcnow
@@ -46,4 +46,5 @@ class Activity(Base):
         Index("ix_activities_created_by", "created_by"),
         Index("ix_activities_updated_by", "updated_by"),
         Index("uq_activities_title_lower", func.lower(title), unique=True),
+        CheckConstraint("points >= 0", name="ck_activities_points_non_negative"),
     )

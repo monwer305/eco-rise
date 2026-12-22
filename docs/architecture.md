@@ -102,7 +102,7 @@
 
 **Integration Points**
 - Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
-- After the submission is committed, sends the points with `event_id` = submission id: publishes `activity.completed` to RabbitMQ (persistent) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Sending is best effort; there is no outbox yet (known issue 1).
+- Saves each award in `award_outbox` in the same transaction as the submission (transactional outbox), then sends it with `event_id` = submission id right after the response and from a worker until delivered: publishes `activity.completed` to RabbitMQ (persistent, `mandatory`, publisher confirms) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Delivery is at-least-once; the leaderboard's `score_events` makes repeats no-ops.
 - `formula` scoring rules are evaluated by a whitelisting AST evaluator (`app/services/safe_expression.py`), validated when the activity is saved.
 - Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
 
@@ -134,7 +134,7 @@
 
 **Integration Points**
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
-- Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`.
+- Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`. The consumer reconnects on any failure, including a refused first connection; `/health` reports its state.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.
 

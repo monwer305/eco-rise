@@ -8,9 +8,9 @@ ones before. Update this file as work lands.
 
 A backend that loses nothing, before anyone depends on it.
 
-- [ ] No lost activities: leaderboard consumer retries its first RabbitMQ connection; an outbox
-      in activity-service keeps unsent awards until delivered ([known issues](known-issues.md) 1, 9)
-- [ ] Small known bugs: deleting an activity with submissions (500), negative points (7, 8)
+- [x] No lost activities: leaderboard consumer retries its first RabbitMQ connection; an outbox
+      in activity-service keeps unsent awards until delivered
+- [x] Small known bugs: deleting an activity with submissions (now `409`), negative points
 - [ ] Versioned public API (`/v1/...` on the gateway); its OpenAPI spec is the contract with the
       apps, and CI fails on breaking changes
 - [ ] One error format (code, message, field errors); pagination on every list

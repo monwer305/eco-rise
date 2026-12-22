@@ -174,14 +174,18 @@ tests:
         leaderboard.total_points: "{{total_points}}"
         unavailable: []
 
-  - name: an activity that users have logged can be deleted
-    xfail: "known issue: deleting an activity with submissions fails with 500 (docs/known-issues.md)"
+  - name: an activity that users have logged can't be deleted, only deactivated
     request: {method: DELETE, path: "/activities/{{fixed_id}}", auth: "{{admin_token}}"}
-    expect: {status: 204}
+    expect:
+      status: 409
+      body: {detail: {contains: "deactivate"}}
+    verify:
+      - name: it is still there, with its submission
+        request: {method: GET, path: "/activities/{{fixed_id}}"}
+        expect: {status: 200}
 
 cleanup:
-  # Deactivate first: it always works and takes the activities out of the catalogue even
-  # while deleting them is broken (see the xfail above). Then try to delete them.
+  # Logged activities can't be deleted (that would erase people's history), so deactivate them.
   - name: deactivate the formula activity
     request: {method: PATCH, path: "/activities/{{formula_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
     expect: {status: [200, 404]}

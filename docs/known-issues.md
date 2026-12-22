@@ -4,14 +4,9 @@ Last reviewed 2026-12-22. When you fix one, move it to "Fixed" in the same PR.
 
 ## Open
 
-### 1. Awards can still be lost between activity and leaderboard (no outbox)
-activity-service commits the submission, then publishes the event (or calls the leaderboard
-over HTTP) in a background task. If RabbitMQ or the leaderboard is down at that moment the
-failure is logged and the points never arrive. The receiving side is now safe to replay
-(`score_events` keyed by `event_id`), so the fix is on the sending side: a transactional
-outbox table in activity-service, or a periodic job that re-sends recent submissions.
-Messages that reach the leaderboard but can't be processed go to `leaderboard_queue.dead`;
-nothing alerts on that queue yet.
+### 1. Nothing alerts on the leaderboard dead-letter queue
+Messages that reach the leaderboard but can't be processed go to `leaderboard_queue.dead`
+(retried once first). Nobody is told when that happens.
 
 ### 2. `activity_logs` table is unused
 `app/models/activity_log.py` and the table exist, but no code writes to them.
@@ -36,28 +31,6 @@ an existing queue with different arguments (`PRECONDITION_FAILED`), so on a brok
 has the old queue, delete it once (management UI or `rabbitmqadmin delete queue name=leaderboard_queue`)
 before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, the stack) are fine.
 
-### 7. Activities with submissions can't be deleted (500)
-`DELETE /activities/{id}` fails once anyone has logged the activity: the ORM sets
-`user_activities.activity_id` to NULL before deleting the activity, which violates `NOT NULL`
-(the database's `ON DELETE CASCADE` never gets the chance). Admins can only deactivate.
-Decide the intended behaviour before fixing: cascading would also erase users' submission
-history while their leaderboard points stay, so refusing with `409` (deactivate instead) is
-probably right. Black-box test: `40_scoring_and_leaderboard.yaml` (xfail).
-
-### 8. Activities accept negative points
-`POST /activities/` and `PUT /activities/{id}` accept `points: -5`. Scoring clamps earned
-points at 0, so it can't take points away, but the catalogue shows a negative value. Add
-`ge=0` to the schemas. Black-box test: `30_activities.yaml` (xfail).
-
-### 9. Leaderboard stops consuming if RabbitMQ isn't up when it starts
-`app/workers/rabbitmq.py` retries a connection that drops, but if the *first* connection is
-refused it logs `RabbitMQ consumer stopped unexpectedly` and never tries again, while the
-service keeps reporting healthy. Its queue is then never declared, so activity-service's
-score events are dropped and points never reach the leaderboard (HTTP fallback only covers
-a failed publish). Workarounds in place: Docker Compose waits for RabbitMQ's AMQP port, and
-on Kubernetes an init container does. Fix: retry the initial connect, and report the
-consumer's state in `/health`.
-
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -72,6 +45,24 @@ consumer's state in `/health`.
 - `services/frontend` and `monitoring/` are placeholders; `infra/` has no Terraform yet.
 
 ## Fixed
+
+On `fix/no-lost-activities`:
+- **Awards could be lost between activity and leaderboard.** activity-service sent each award
+  once, after the submission was saved; if RabbitMQ or the leaderboard was down, the failure
+  was logged and the points never arrived. Awards now go through a transactional outbox
+  (`award_outbox`, written with the submission), sent right away and retried by a worker until
+  delivered. RabbitMQ publishes are `mandatory` on a channel with `on_return_raises`: before,
+  the broker confirmed and then dropped a message no queue was bound to receive (e.g. before
+  the leaderboard had declared its queue). Awards lost before this change can't be recovered
+  automatically.
+- **The leaderboard consumer stopped for good** if RabbitMQ refused its first connection, while
+  the service kept reporting healthy. It now retries with a growing delay, and `/health`
+  reports `consumer`: `connecting`, `consuming`, `reconnecting` or `disabled`. The Kubernetes
+  init container that worked around it is gone.
+- **Deleting an activity that people had logged failed with 500.** It now returns `409`:
+  deleting would erase people's history, so a logged activity can only be deactivated.
+- **Activities accepted negative points.** The API rejects them (`422`), and a database check
+  enforces it (existing negative values were set to 0).
 
 On `feature/gateway-improvements`:
 - **The gateway exposed only 6 endpoints**: the leaderboards, password reset, profile, activity

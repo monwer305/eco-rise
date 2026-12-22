@@ -83,7 +83,6 @@ tests:
     expect: {status: 422}
 
   - name: negative points are rejected
-    xfail: "known issue: activity-service accepts negative points (docs/known-issues.md)"
     request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} negative", category: OTHER, points: -5}}
     expect: {status: 422}
     capture: {negative_id: "?body.id"}

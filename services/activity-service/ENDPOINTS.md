@@ -44,7 +44,7 @@ Bearer token from `org_admin` or `super_admin` is required.
 | `POST` | `/activities/` | Create new activity |
 | `PUT` | `/activities/{id}` | Update existing activity |
 | `PATCH` | `/activities/{id}/activate` | Toggle active status |
-| `DELETE` | `/activities/{id}` | Delete activity |
+| `DELETE` | `/activities/{id}` | Delete activity (`409` once anyone has logged it: deactivate it instead) |
 | `GET` | `/activities/submissions` | Review logged activities with filters |
 
 ### `POST /activities/`
@@ -69,6 +69,8 @@ Bearer token from `org_admin` or `super_admin` is required.
 - Body: array of user activity logs ordered by `created_at DESC`.
 
 ---
+
+`points` must be 0 or more (`422` otherwise).
 
 ## User Endpoints
 
@@ -100,8 +102,10 @@ Require bearer token for the end user.
     "created_at": "2025-10-11T22:40:58.455768"
   }
   ```
-- Duplicate submissions (same `user_id` and `activity_id`) -> `409 Conflict`.
-- On success, a background task attempts to notify the leaderboard service; failures are logged but do not block the response.
+- Logging the same activity again is allowed (each submission earns points).
+- The award is saved in the `award_outbox` table together with the submission, then sent to the
+  leaderboard right after the response and retried until delivered. Delivery problems never
+  fail the submission, and no award is lost if RabbitMQ or the leaderboard is down.
 
 ### `GET /activities/my`
 - Returns array of logs belonging to the current user (ordered by newest first).
@@ -128,7 +132,11 @@ Require bearer token for the end user.
 
 ## Integration Notes
 - Activity service depends on Auth service for token verification and uses the same RS256 trust chain.
-- Leaderboard notifications use `httpx.AsyncClient` to call the configured `LEADERBOARD_SERVICE_URL`.
+- Awards reach the leaderboard through a transactional outbox (`app/services/award_outbox.py`):
+  published to RabbitMQ when `RABBITMQ_URL` is set, otherwise `POST
+  /internal/leaderboard/update` on `LEADERBOARD_SERVICE_URL` with `X-Internal-Secret`. Each award
+  carries `event_id` = the submission id, so delivering it twice is harmless. Worker settings:
+  `OUTBOX_POLL_SECONDS`, `OUTBOX_BATCH_SIZE`, `OUTBOX_RETRY_MAX_SECONDS`, `OUTBOX_WORKER_ENABLED`.
 - Logging and configuration share the `eco_common` utilities, ensuring consistent structured logs and sensitive-field redaction.
 
 ---
@@ -138,4 +146,4 @@ Require bearer token for the end user.
 2. **End user** logs in through auth service, then hits `/activities/log` to record completions.
 3. Users retrieve personal history (`/activities/my`) or stats (`/activities/my/stats`).
 4. Admin reviews logs via `/activities/submissions`, applying filters/pagination as needed.
-5. Leaderboard service (future) consumes award notifications emitted through the background task.
+5. The leaderboard receives each award from the outbox (RabbitMQ or HTTP).

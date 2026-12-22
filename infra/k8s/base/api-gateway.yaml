@@ -37,6 +37,10 @@ spec:
             - {name: AUTH_SERVICE_URL, value: "http://auth-service:8000"}
             - {name: ACTIVITY_SERVICE_URL, value: "http://activity-service:8000"}
             - {name: LEADERBOARD_SERVICE_URL, value: "http://leaderboard-service:8000"}
+            # Web session cookie (ADR 0008): https only. Set CORS_ALLOW_ORIGINS to the web app's
+            # exact origin(s) (never "*") in an overlay when the web app is deployed.
+            - {name: REFRESH_COOKIE_SECURE, value: "true"}
+            - {name: REFRESH_COOKIE_NAME, value: "ecorise_refresh"}
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 5

@@ -53,6 +53,8 @@
 | POST | `/auth/register` | Create standard user | Public |
 | POST | `/auth/login` | Issue access + refresh tokens | Public |
 | POST | `/auth/refresh` | Rotate refresh token | Public (refresh token) |
+| POST | `/auth/logout` | Revoke that refresh token (always 204) | Public (refresh token) |
+| POST | `/auth/logout-all` | Revoke all of the caller's refresh tokens | Bearer |
 | POST | `/auth/forgot-password` | Initiate reset email (generic success) | Public |
 | POST | `/auth/reset-password` | Set new password via token | Public |
 | POST | `/auth/verify-email` | Confirm the email address | Public (verification token) |
@@ -169,6 +171,13 @@ authorization decisions; each backend service verifies the token and role itself
 - Explicit pass-through routes for the public, user and admin endpoints of auth, activity and
   leaderboard (route table in `api-gateway/README.md`). Method, query, body and
   `Authorization` are forwarded unchanged; status, body and `Retry-After` come back unchanged.
+- Web sessions ([ADR 0008](adr/0008-web-session-cookie.md)): with `X-Session-Mode: cookie` on
+  login/refresh/logout the gateway keeps the refresh token in an httpOnly, Secure,
+  `SameSite=Strict` cookie on `Path=/v1/auth` instead of the JSON body, and reads it back on
+  refresh/logout (only with that header and an allowed `Origin`; else 403 `csrf_rejected`).
+  auth-service is unaware: it always gets and returns `{refresh_token}` bodies. Mobile clients
+  keep the body tokens in secure storage. CORS allows credentials, so only an explicit origin
+  list (never `*`).
 - Never exposed: `/internal/...`, `/auth/verify`, JWKS. Path ids are validated as UUIDs, so
   requests can only reach declared downstream paths.
 - `GET /me/summary` calls auth, activity and leaderboard concurrently; stats and rank degrade
@@ -224,6 +233,10 @@ authorization decisions; each backend service verifies the token and role itself
 - Generic error messages for authentication/authorization failures prevent data leakage.
 - Passwords hashed using bcrypt; enforced policy ensures entropy.
 - Access tokens restricted to 15 minutes (configurable), refresh tokens 7 days; hashed and rotated to deter replay.
+- Logout revokes the refresh token (`/auth/logout`, or every one with `/auth/logout-all`); access
+  tokens are not revocable and stay valid until they expire. On the web the refresh token is in
+  an httpOnly cookie JavaScript can't read (XSS can't steal it), on mobile in Keychain/Keystore
+  ([ADR 0008](adr/0008-web-session-cookie.md)).
 - Activity logs require valid JWTs; admin endpoints require `org_admin`/`super_admin` roles enforced via dependencies.
 - Logging sanitization limits exposure of PII/secrets in logs.
 - Account deletion needs the password again; afterwards login, refresh and every token checked by

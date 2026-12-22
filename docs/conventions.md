@@ -33,6 +33,13 @@ existing structure in each service, not this template.
 
 - JSON everywhere; Pydantic schemas for every request and response body.
 - Auth: `Authorization: Bearer <access token>` issued by auth-service.
+- **Sessions** ([ADR 0008](adr/0008-web-session-cookie.md)): mobile apps keep the refresh token
+  from the body in Keychain/Keystore; web apps send `X-Session-Mode: cookie` and never see it
+  (httpOnly cookie set by the gateway). Cookies are never an authentication mechanism for API
+  calls: only the gateway's `/v1/auth/refresh` and `/v1/auth/logout` read the refresh cookie, only
+  with that header and an allowed `Origin` (CSRF). Every other route takes the bearer token only.
+  CORS origins are an explicit list (credentials are allowed), never `*`. Logout revokes refresh
+  tokens; access tokens stay valid until they expire.
 - Roles: `eco_common.enums.UserRole`. Admin endpoints use the service's role dependency.
 - Service-to-service HTTP endpoints live under `/internal/` and require `X-Internal-Secret`.
 - Every service exposes a health endpoint (`/health`; auth-service uses `/status`).

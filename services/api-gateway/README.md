@@ -20,7 +20,9 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 
 | Path | Method | Goes to | Auth |
 | --- | --- | --- | --- |
-| `/auth/register`, `/auth/login`, `/auth/refresh` | POST | auth | public |
+| `/auth/register`, `/auth/login`, `/auth/refresh` | POST | auth | public (login/refresh: `X-Session-Mode: cookie` for web, below) |
+| `/auth/logout` (`{refresh_token}` or the web cookie) | POST | auth (204, always) | public (the refresh token) |
+| `/auth/logout-all` | POST | auth (204) | user |
 | `/auth/forgot-password`, `/auth/reset-password` | POST | auth | public |
 | `/auth/verify-email`, `/auth/verify-email/resend` | POST | auth | public |
 | `/users/me` | GET, PATCH | auth | user |
@@ -56,6 +58,45 @@ succeeds.
 The gateway passes `Idempotency-Key` down and `Idempotent-Replayed` and `Retry-After` back, so
 apps can retry a log safely and show a light-limit refusal (`429 daily_limit_reached` /
 `cooldown_active`) with its message.
+
+## Sessions on web and mobile
+
+Login returns a short-lived access token (15 min) and a refresh token (7 days, rotated on every
+refresh: the old one stops working). Where the refresh token lives depends on the platform
+([ADR 0008](../../docs/adr/0008-web-session-cookie.md)):
+
+**Mobile (and any non-browser client): in the body, in secure storage.** Unchanged:
+`POST /v1/auth/login` and `/v1/auth/refresh` return `{access_token, refresh_token, token_type}`.
+Keep the refresh token in the iOS Keychain / Android Keystore (Expo: `expo-secure-store`), never
+in AsyncStorage or plain files; keep the access token in memory. Refresh with
+`{"refresh_token": ...}` and store the new one each time.
+
+**Web: in an httpOnly cookie, never visible to JavaScript.** Send `X-Session-Mode: cookie` on
+login, refresh and logout, with credentials (`fetch(url, {credentials: "include", headers:
+{"X-Session-Mode": "cookie"}})`), from an origin listed in `CORS_ALLOW_ORIGINS`.
+
+- Login / refresh: on a 200 the gateway moves `refresh_token` out of the body into
+  `Set-Cookie: ecorise_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/v1/auth; Max-Age=<the
+  token's remaining lifetime>` (+ `Domain` if `REFRESH_COOKIE_DOMAIN` is set). The body is
+  `{access_token, token_type}`. Keep the access token in memory and refresh on page load.
+- Refresh with an empty body: the gateway sends the cookie's token to auth-service and sets the
+  rotated one. A token in the body wins (so a mobile client sending both still works). No
+  cookie, or auth-service's 401: a generic 401 that also clears the cookie.
+- Max-Age is read from the token's `exp` claim, decoded without verifying (it only sizes the
+  cookie; auth-service checks the token); if it can't be read, `REFRESH_COOKIE_MAX_AGE_SECONDS`.
+- `SameSite=Strict` means the web app must be on the same site as the gateway (e.g.
+  `app.ecorise.org` and `api.ecorise.org`, or `localhost:8081` and `localhost:8080`).
+- CSRF: the cookie is read only by `/v1/auth/refresh` and `/v1/auth/logout`, only with the
+  `X-Session-Mode: cookie` header (a custom header forces a CORS preflight, which other origins
+  fail), and a request whose `Origin` isn't in `CORS_ALLOW_ORIGINS` is `403 csrf_rejected` (with
+  CORS off, any `Origin` is). Without the header the cookie is ignored.
+
+**Logout (all platforms).** `POST /v1/auth/logout` revokes this session's refresh token: the
+body's `{refresh_token}`, or with the header the cookie's. Always 204 (an unknown or already
+revoked token too), and the response always clears the cookie (`Max-Age=0`, same path and
+domain). `POST /v1/auth/logout-all` (bearer) revokes all of the person's refresh tokens, on every
+device, and clears this browser's cookie. Access tokens already issued stay valid until they
+expire (at most 15 minutes): drop yours from memory.
 
 ## How requests are handled
 
@@ -96,7 +137,11 @@ apps can retry a log safely and show a light-limit refusal (`429 daily_limit_rea
 | `MAX_CONNECTIONS_PER_SERVICE` | `100` | connection pool size |
 | `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/status`, `/health`, `/health` | used by `/health/ready` |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
-| `CORS_ALLOW_ORIGINS` | `[]` (off) | browser origins, e.g. `["http://localhost:3000"]`; env: comma-separated |
+| `CORS_ALLOW_ORIGINS` | `[]` (off) | browser origins, e.g. `["http://localhost:8081"]`; env: comma-separated. Credentials (cookies) are allowed, so `"*"` is refused at startup |
+| `REFRESH_COOKIE_NAME` | `ecorise_refresh` | the web session cookie |
+| `REFRESH_COOKIE_SECURE` | `true` | `false` only for a local http stack (the Docker stack sets it) |
+| `REFRESH_COOKIE_DOMAIN` | none (host-only) | set only to share the cookie across subdomains |
+| `REFRESH_COOKIE_MAX_AGE_SECONDS` | `604800` (7 days) | Max-Age when the token's `exp` can't be read |
 
 Plus uvicorn's own `FORWARDED_ALLOW_IPS` (default `127.0.0.1`), see above.
 
@@ -114,6 +159,7 @@ app/
   main.py                 create_app(): middleware, CORS, routers; lifespan closes the HTTP pools
   request_context.py      X-Request-ID + access log middleware
   api/deps.py             require_bearer
+  api/session_cookie.py   web sessions: X-Session-Mode, the refresh cookie, origin check
   api/routes/             one module per area: auth (+ /users), activities, leaderboard, admin,
                           gateway (/me/summary), health
   services/http_client.py ServiceClient: pooled httpx client, forward(), error mapping

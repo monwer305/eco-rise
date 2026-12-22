@@ -41,8 +41,9 @@ event, so counters, "others today" and cheers belong there.
 
 - [x] Email verification (optional at login: `REQUIRE_VERIFIED_EMAIL`)
 - [ ] Sign in with Google and Apple (Apple's rules require it once another social login exists)
-- [ ] Tokens per platform: httpOnly refresh cookie on the web (CORS for the app's domain),
-      secure storage on mobile
+- [x] Tokens per platform: httpOnly refresh cookie on the web (CORS for the app's domain),
+      secure storage on mobile; logout and logout everywhere
+      ([ADR 0008](adr/0008-web-session-cookie.md))
 - [x] Account deletion and data export, in the app (Apple requires deletion; GDPR requires both):
       `DELETE /v1/users/me`, `GET /v1/me/export` ([ADR 0007](adr/0007-account-deletion.md))
 - [ ] Profile picture and settings (notifications, units)

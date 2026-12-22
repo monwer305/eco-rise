@@ -32,7 +32,16 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     TOGETHER_TIMEOUT_SECONDS: float = 1.0
 
     # Browser origins allowed to call the gateway (CORS). Empty: CORS disabled.
+    # With origins set, credentials (cookies) are allowed, so "*" is refused at startup.
     CORS_ALLOW_ORIGINS: list[str] = []
+
+    # Web sessions (X-Session-Mode: cookie, ADR 0008): the refresh token travels in this
+    # httpOnly cookie instead of the JSON body. Secure must stay true outside local http.
+    REFRESH_COOKIE_NAME: str = "ecorise_refresh"
+    REFRESH_COOKIE_SECURE: bool = True
+    REFRESH_COOKIE_DOMAIN: str | None = None  # none: host-only cookie (safest)
+    # Max-Age when the token's own exp claim can't be read (it normally can).
+    REFRESH_COOKIE_MAX_AGE_SECONDS: int = 7 * 24 * 3600
 
     class Config:
         extra = "ignore"

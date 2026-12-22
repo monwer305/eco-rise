@@ -55,6 +55,17 @@ The gateway doesn't forward `User-Agent`, so auth-service records the gateway's 
 (`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
 header (it isn't personal beyond what the audit log already keeps) or drop the column.
 
+### 13. A disabled account can still refresh
+`POST /auth/refresh` only checks `users.is_active`, not `users.disabled` (login and
+`get_current_user` check both). A disabled person keeps getting new access tokens; auth- and
+activity-service reject them, but leaderboard-service verifies locally and accepts them until
+they expire. Check `disabled` in refresh too (and consider revoking the refresh tokens when an
+admin disables an account, as `/auth/logout-all` does).
+
+### 14. auth-service login logs raw emails
+`app/auth/routes.py` `login` puts `email` in `extra` on failure and success. The formatter
+redacts the `email` key today, but the rule is not to rely on it: log the user id (or nothing).
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

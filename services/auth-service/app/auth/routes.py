@@ -2,7 +2,7 @@ import datetime
 from typing import Tuple
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from eco_common.errors import api_error
@@ -17,6 +17,7 @@ from app.schemas import (
     AuthLoginRequest,
     AuthRegisterRequest,
     ForgotPasswordRequest,
+    LogoutRequest,
     MessageResponse,
     RefreshRequest,
     ResetPasswordRequest,
@@ -453,6 +454,52 @@ def refresh(
         extra={"user_id": str(user_id), "old_jti": jti},
     )
     return TokenResponse(access_token=access_token, refresh_token=new_refresh)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(payload: LogoutRequest, db: Session = Depends(get_db_session)) -> Response:
+    """Revoke one refresh token (this device's session).
+
+    Always 204: an unknown, invalid, expired or already revoked token gets the same answer, so
+    the endpoint reveals nothing about tokens. The access token stays valid until it expires.
+    """
+
+    try:
+        token_payload = decode_token(payload.refresh_token)
+        user_id = UUID(str(token_payload.get("sub")))
+    except Exception:  # pylint: disable=broad-except  # any bad token is the same answer
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    if token_payload.get("type") != "refresh":
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    rt = (
+        db.query(RefreshToken)
+        .filter(RefreshToken.jti == token_payload.get("jti"), RefreshToken.user_id == user_id)
+        .first()
+    )
+    if rt is not None and not rt.revoked and rt.token_hash == hash_token(payload.refresh_token):
+        rt.revoked = True
+        db.commit()
+        log.info("Refresh token revoked (logout)", extra={"user_id": str(user_id), "jti": rt.jti})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+def logout_all(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> Response:
+    """Revoke every refresh token of the caller (log out on all devices). Needs an access token;
+    access tokens already issued stay valid until they expire."""
+
+    revoked = (
+        db.query(RefreshToken)
+        .filter(RefreshToken.user_id == current_user.id, RefreshToken.revoked.is_(False))
+        .update({RefreshToken.revoked: True}, synchronize_session=False)
+    )
+    db.commit()
+    log.info("All refresh tokens revoked", extra={"user_id": str(current_user.id), "revoked": revoked})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/forgot-password", response_model=MessageResponse)

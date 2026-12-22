@@ -8,3 +8,7 @@ from typing import Any
 JSON_BODY: dict[str, Any] = {
     "requestBody": {"required": True, "content": {"application/json": {"schema": {"type": "object"}}}}
 }
+# Same, for routes whose body may be left out (web sessions send the token in a cookie).
+OPTIONAL_JSON_BODY: dict[str, Any] = {
+    "requestBody": {"required": False, "content": {"application/json": {"schema": {"type": "object"}}}}
+}

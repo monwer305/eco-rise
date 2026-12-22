@@ -1,0 +1,196 @@
+name: Submissions, scoring and leaderboard
+description: >
+  A user logs activities scored by fixed, linear, formula and JSONata rules; bad submissions
+  are rejected; the points reach the user's stats, the leaderboard (asynchronously) and
+  /me/summary. Cleanup deactivates the activities; the user, their submissions and their
+  leaderboard points stay (there is no API to delete them).
+tags: [scoring, leaderboard]
+
+vars:
+  email: "bbt.score.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: formula activity (20 per tree, at most 200)
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"
+      json:
+        title: "BBT {{run_id}} Trees"
+        category: OTHER
+        points: 10
+        metadata_schema: {type: object, properties: {trees: {type: integer, minimum: 1}}, required: [trees]}
+        scoring_rule: {type: formula, expression: "min(trees * 20, 200)"}
+    expect: {status: 201}
+    capture: {formula_id: body.id}
+  - name: linear activity (5 per km, at most 100)
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"
+      json:
+        title: "BBT {{run_id}} Cycling"
+        category: ENERGY
+        points: 1
+        metadata_schema: {type: object, properties: {distance_km: {type: number, minimum: 0}}, required: [distance_km]}
+        scoring_rule: {type: linear, field: distance_km, multiplier: 5, max_points: 100}
+    expect: {status: 201}
+    capture: {linear_id: body.id}
+  - name: JSONata activity (base + 5 per attendee)
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"
+      json:
+        title: "BBT {{run_id}} Workshop"
+        category: EDUCATION
+        points: 50
+        metadata_schema: {type: object, properties: {attendees: {type: integer, minimum: 1}}, required: [attendees]}
+        scoring_rule: {type: jsonata, expression: "default_points + (attendees * 5)", default: 50}
+    expect: {status: 201}
+    capture: {jsonata_id: body.id}
+  - name: fixed-points activity
+    request: {method: POST, path: /activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Recycling", category: RECYCLING, points: 25}}
+    expect: {status: 201}
+    capture: {fixed_id: body.id}
+  - name: register the user
+    request: {method: POST, path: /auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+    capture: {user_id: body.id}
+  - name: user logs in
+    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {user_token: body.access_token}
+
+tests:
+  - name: a new user has no points
+    request: {method: GET, path: /activities/my/stats, auth: "{{user_token}}"}
+    expect: {status: 200, body: {total_points: 0, total_logs: 0}}
+
+  - name: formula - 3 trees earn 60
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 3}, notes: "bbt {{run_id}}"}}
+    expect:
+      status: 201
+      body: {id: {type: uuid}, user_id: "{{user_id}}", activity_id: "{{formula_id}}", earned_points: 60, attributes: {trees: 3}}
+    capture: {submission_id: body.id}
+
+  - name: formula - 50 trees are capped at 200
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 50}}}
+    expect: {status: 201, body: {earned_points: 200}}
+
+  - name: linear - 30 km capped at 100
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{linear_id}}", attributes: {distance_km: 30}}}
+    expect: {status: 201, body: {earned_points: 100}}
+
+  - name: linear - 2.5 km earn 12 or 13 (rounding)
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{linear_id}}", attributes: {distance_km: 2.5}}}
+    expect: {status: 201, body: {earned_points: {one_of: [12, 13]}}}
+    capture: {rounded_points: body.earned_points}
+
+  - name: jsonata - 4 attendees earn 70
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{jsonata_id}}", attributes: {attendees: 4}}}
+    expect: {status: 201, body: {earned_points: 70}}
+
+  - name: fixed - earns the activity's points
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{fixed_id}}"}}
+    expect: {status: 201, body: {earned_points: 25}}
+
+  - name: a required attribute is missing
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {}}}
+    expect: {status: 422}
+  - name: a boolean is not an integer
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: true}}}
+    expect: {status: 422}
+  - name: a string is not an integer
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: "3"}}}
+    expect: {status: 422}
+  - name: below the schema minimum
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{formula_id}}", attributes: {trees: 0}}}
+    expect: {status: 422}
+  - name: an invalid proof URL
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{fixed_id}}", proof_url: "not a url"}}
+    expect: {status: 422}
+  - name: an unknown activity
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "{{uuid()}}"}}
+    expect: {status: 404}
+  - name: a malformed activity id
+    request: {method: POST, path: /activities/log, auth: "{{user_token}}", json: {activity_id: "nope"}}
+    expect: {status: 422}
+
+  - name: my submissions list the accepted ones only
+    request: {method: GET, path: /activities/my, auth: "{{user_token}}"}
+    expect: {status: 200, body: {$: {len: 6, any_item: {id: "{{submission_id}}", earned_points: 60}}}}
+
+  - name: my stats add up
+    request: {method: GET, path: /activities/my/stats, auth: "{{user_token}}"}
+    expect:
+      status: 200
+      # 60 + 200 + 100 + rounded + 70 + 25
+      body: {total_logs: 6, total_points: {one_of: [467, 468]}}
+    capture: {total_points: body.total_points}
+
+  - name: admin sees the submissions per activity
+    request: {method: GET, path: /activities/submissions, auth: "{{admin_token}}", query: {activity_id: "{{formula_id}}"}}
+    expect: {status: 200, body: {$: {len: 2}}}
+
+  - name: points reach the leaderboard (asynchronous)
+    request: {method: GET, path: /leaderboard/me, auth: "{{user_token}}"}
+    retry: {timeout: 30, interval: 0.5}
+    expect:
+      status: 200
+      body:
+        user_id: "{{user_id}}"
+        total_points: "{{total_points}}"
+        monthly_points: "{{total_points}}"
+        rank_global: {type: int, gte: 1}
+        rank_monthly: {type: int, gte: 1}
+
+  - name: the user is on the global board, ranked from 1
+    request: {method: GET, path: /leaderboard/global, query: {limit: 200}}
+    expect:
+      status: 200
+      body:
+        results: {any_item: {user_id: "{{user_id}}", total_points: "{{total_points}}"}}
+        results.0.rank: 1
+        results.0.total_points: {type: int, gte: "{{total_points}}"}
+        total: {type: int, gte: 1}
+
+  - name: and on this month's board
+    request: {method: GET, path: /leaderboard/monthly, query: {limit: 200}}
+    expect: {status: 200, body: {results: {any_item: {user_id: "{{user_id}}", monthly_points: "{{total_points}}"}}}}
+
+  - name: the summary combines profile, stats and rank
+    request: {method: GET, path: /me/summary, auth: "{{user_token}}"}
+    expect:
+      status: 200
+      body:
+        profile.id: "{{user_id}}"
+        profile.email: "{{email}}"
+        activity_stats.total_points: "{{total_points}}"
+        leaderboard.total_points: "{{total_points}}"
+        unavailable: []
+
+  - name: an activity that users have logged can be deleted
+    xfail: "known issue: deleting an activity with submissions fails with 500 (docs/known-issues.md)"
+    request: {method: DELETE, path: "/activities/{{fixed_id}}", auth: "{{admin_token}}"}
+    expect: {status: 204}
+
+cleanup:
+  # Deactivate first: it always works and takes the activities out of the catalogue even
+  # while deleting them is broken (see the xfail above). Then try to delete them.
+  - name: deactivate the formula activity
+    request: {method: PATCH, path: "/activities/{{formula_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    expect: {status: [200, 404]}
+  - name: deactivate the linear activity
+    request: {method: PATCH, path: "/activities/{{linear_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    expect: {status: [200, 404]}
+  - name: deactivate the JSONata activity
+    request: {method: PATCH, path: "/activities/{{jsonata_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    expect: {status: [200, 404]}
+  - name: deactivate the fixed activity
+    request: {method: PATCH, path: "/activities/{{fixed_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}
+    expect: {status: [200, 404]}

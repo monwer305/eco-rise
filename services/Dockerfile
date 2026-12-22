@@ -41,8 +41,9 @@ WORKDIR /app
 COPY ${SERVICE}/app ./app
 COPY ${SERVICE}/config.yml ./config.yml
 
-RUN useradd --system --no-create-home app
-USER app
+# Fixed numeric uid so Kubernetes can enforce runAsNonRoot.
+RUN useradd --system --uid 10001 --no-create-home app
+USER 10001
 
 EXPOSE 8000
 HEALTHCHECK --interval=5s --timeout=3s --retries=20 \

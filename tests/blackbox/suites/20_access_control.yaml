@@ -1,0 +1,96 @@
+name: Access control
+description: >
+  Who may call what. Anonymous callers get 401, plain users 403 on admin routes, admins get
+  through. Also promotes a test user to org_admin and back.
+tags: [security]
+
+vars:
+  email: "bbt.rbac.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: register a plain user
+    request: {method: POST, path: /auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+    capture: {user_id: body.id}
+  - name: user logs in
+    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {user_token: body.access_token}
+
+tests:
+  # anonymous
+  - name: anonymous can't log an activity
+    request: {method: POST, path: /activities/log, json: {activity_id: "{{uuid()}}"}}
+    expect: {status: 401, headers: {WWW-Authenticate: {regex: "(?i)bearer"}}}
+  - name: anonymous can't see own submissions
+    request: {method: GET, path: /activities/my}
+    expect: {status: 401}
+  - name: anonymous can't read the summary
+    request: {method: GET, path: /me/summary}
+    expect: {status: 401}
+  - name: anonymous can't create activities
+    request: {method: POST, path: /activities/, json: {title: x, category: OTHER, points: 1}}
+    expect: {status: 401}
+  - name: anonymous can't list users
+    request: {method: GET, path: /admin/users}
+    expect: {status: 401}
+  - name: a non-bearer Authorization header is refused
+    request: {method: GET, path: /users/me, headers: {Authorization: "Basic dXNlcjpwYXNz"}}
+    expect: {status: 401}
+
+  # plain user
+  - name: user can't create activities
+    request: {method: POST, path: /activities/, auth: "{{user_token}}", json: {title: "rbac {{run_id}}", category: OTHER, points: 1}}
+    expect: {status: 403, body: {detail: Access denied}}
+  - name: user can't review submissions
+    request: {method: GET, path: /activities/submissions, auth: "{{user_token}}"}
+    expect: {status: 403}
+  - name: user can't list users
+    request: {method: GET, path: /admin/users, auth: "{{user_token}}"}
+    expect: {status: 403}
+  - name: user can't change roles, not even their own
+    request: {method: PATCH, path: "/admin/users/{{user_id}}/roles", auth: "{{user_token}}", json: {roles: [super_admin]}}
+    expect: {status: 403}
+  - name: user can't trigger a leaderboard rebuild
+    request: {method: POST, path: /admin/leaderboard/recalculate, auth: "{{user_token}}"}
+    expect: {status: 403}
+
+  # admin
+  - name: admin finds the user
+    request: {method: GET, path: /admin/users, auth: "{{admin_token}}", query: {email: "{{email}}"}}
+    expect:
+      status: 200
+      body: {$: {any_item: {id: "{{user_id}}", roles: [user]}}}
+  - name: admin list is paginated
+    request: {method: GET, path: /admin/users, auth: "{{admin_token}}", query: {limit: 1}}
+    expect: {status: 200, body: {$: {len: 1}}}
+  - name: admin promotes the user to org_admin
+    request: {method: PATCH, path: "/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: [org_admin]}}
+    expect: {status: 200}
+    verify:
+      - name: the user list shows the new role
+        request: {method: GET, path: /admin/users, auth: "{{admin_token}}", query: {email: "{{email}}"}}
+        expect: {status: 200, body: {$: {any_item: {id: "{{user_id}}", roles: [org_admin]}}}}
+  - name: after logging in again the org_admin can review submissions
+    request: {method: POST, path: /auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {org_admin_token: body.access_token}
+    verify:
+      - name: submissions review is allowed
+        request: {method: GET, path: /activities/submissions, auth: "{{org_admin_token}}", query: {limit: 1}}
+        expect: {status: 200}
+  - name: an invalid role is rejected
+    request: {method: PATCH, path: "/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: [emperor]}}
+    expect: {status: 422}
+  - name: an empty role list is rejected
+    request: {method: PATCH, path: "/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: []}}
+    expect: {status: 422}
+
+cleanup:
+  - name: demote the test user back to user
+    request: {method: PATCH, path: "/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: [user]}}
+    expect: {status: 200}

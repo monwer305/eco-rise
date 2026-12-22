@@ -1,0 +1,10 @@
+# Flyway plus one service's migrations, for running them where the repo isn't mounted
+# (Kubernetes Jobs). Build context is services/:
+#   docker build -f services/Dockerfile.migrations --build-arg SERVICE=auth-service services
+FROM flyway/flyway:11
+
+ARG SERVICE
+RUN test -n "$SERVICE" || (echo "--build-arg SERVICE=<name> is required" && exit 1)
+# db/flyway.toml + db/migrations/; FLYWAY_URL/USER/PASSWORD override the toml's dev values.
+COPY ${SERVICE}/db /flyway/project
+WORKDIR /flyway/project

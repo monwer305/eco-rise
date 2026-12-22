@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+spec:
+  selector: {app.kubernetes.io/name: auth-service}
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: auth-service}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: auth-service, app.kubernetes.io/component: backend}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # Start only once the migration Job has brought the schema to the latest version
+        # (flyway validate fails while migrations are pending).
+        - name: wait-for-schema
+          image: ecorise/auth-service-migrations
+          command: ["sh", "-c", "until flyway -q validate; do echo 'waiting for migrations'; sleep 3; done"]
+          env:
+            - {name: DB_NAME, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_NAME}}}
+            - {name: FLYWAY_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_USER}}}
+            - {name: FLYWAY_PASSWORD, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_PASSWORD}}}
+            - {name: FLYWAY_URL, value: "jdbc:postgresql://postgres:5432/$(DB_NAME)"}
+            - {name: FLYWAY_DB_HOST, value: postgres}
+            - {name: FLYWAY_CONNECT_RETRIES, value: "60"}
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: app
+          image: ecorise/auth-service
+          ports: [{name: http, containerPort: 8000}]
+          env:
+            - {name: FORWARDED_ALLOW_IPS, value: "*"}  # not exposed: trust the gateway's X-Forwarded-For
+            - {name: POSTGRES_DB, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_NAME}}}
+            - {name: POSTGRES_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_USER}}}
+            - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_PASSWORD}}}
+            - {name: POSTGRES_HOST, value: postgres}
+            - {name: POSTGRES_PORT, value: "5432"}
+            - {name: REDIS_URL, value: "redis://redis:6379/2"}
+            - {name: SMTP_HOST, value: smtp}
+            - {name: SMTP_PORT, value: "1025"}
+            - {name: JWT_PRIVATE_KEY_PATH, value: /app/keys/private.pem}
+            - {name: JWT_PUBLIC_KEY_PATH, value: /app/keys/public.pem}
+          readinessProbe:
+            httpGet: {path: /status, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /status, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: jwt-keys, mountPath: /app/keys, readOnly: true}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: jwt-keys, secret: {secretName: jwt-keys, defaultMode: 0440}}

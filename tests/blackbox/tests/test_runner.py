@@ -1,0 +1,269 @@
+"""Tests for the runner itself (no live API: respx mocks every request)."""
+
+from __future__ import annotations
+
+import textwrap
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import httpx
+import pytest
+import respx
+
+from bbt.cli import main, write_junit
+from bbt.runner import MISSING, Config, Runner, SuiteError, Variables, check, redact, resolve
+
+BASE = "http://api.test"
+
+
+def make_suite(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "suite.yaml"
+    path.write_text(textwrap.dedent(body))
+    return path
+
+
+def run(tmp_path: Path, body: str, **variables) -> list[tuple[str, str, str]]:
+    runner = Runner(Config(base_url=BASE, variables={"run_id": "r1", **variables}))
+    result = runner.run_suite(make_suite(tmp_path, body))
+    return [(s.phase, s.name, s.outcome) for s in result.steps]
+
+
+# --- variables and matching -------------------------------------------------------------
+
+
+def test_render_keeps_type_of_single_placeholder_and_interpolates_strings():
+    v = Variables({"n": 3, "name": "ana"})
+    assert v.render("{{n}}") == 3
+    assert v.render("user-{{name}}-{{n}}") == "user-ana-3"
+    assert v.render({"a": ["{{name}}"]}) == {"a": ["ana"]}
+    assert len(v.render("{{uuid()}}")) == 36
+    with pytest.raises(SuiteError, match="Undefined variable"):
+        v.render("{{missing}}")
+
+
+def test_resolve_paths():
+    data = {"results": [{"rank": 1}, {"rank": 2}], "total": 2}
+    assert resolve(data, "results.1.rank") == 2
+    assert resolve(data, "results.-1.rank") == 2
+    assert resolve(data, "$") is data
+    assert resolve(data, "results.5") is MISSING
+    assert resolve(data, "nope.x") is MISSING
+
+
+@pytest.mark.parametrize(
+    "matcher, value, ok",
+    [
+        ({"type": "uuid"}, "0b1f8a6e-3c1e-4a8e-9b1a-1d2e3f4a5b6c", True),
+        ({"type": "int"}, True, False),  # bool is not an int
+        ({"any_item": {"id": 2}}, [{"id": 1}, {"id": 2, "x": 1}], True),
+        ({"no_item": {"id": 2}}, [{"id": 1}], True),
+        ({"contains": "user"}, ["user", "admin"], True),
+        ({"gte": 5, "lt": 10}, 7, True),
+        ({"gte": 5, "lt": 10}, 10, False),
+        ({"regex": "^[0-9]+$"}, "42", True),
+        ({"max_len": 2}, [1, 2, 3], False),
+        ({"absent": True}, MISSING, True),
+        ({"absent": True}, "x", False),
+        ({"one_of": [1, 2]}, 3, False),
+        ("literal", "literal", True),
+        ({"plain": "dict"}, {"plain": "dict"}, True),  # not operators: compared for equality
+    ],
+)
+def test_matchers(matcher, value, ok):
+    assert (check(matcher, value, "x") == []) is ok
+
+
+def test_redact_hides_secrets_tokens_and_password_fields():
+    text = 'pw=Secret-123 Authorization: Bearer abc.def.ghi {"password": "x", "access_token": "t"}'
+    out = redact(text, ["Secret-123"])
+    assert "Secret-123" not in out and "abc.def" not in out
+    assert '"password": "***"' in out and '"access_token": "***"' in out
+
+
+# --- phases --------------------------------------------------------------------------------
+
+
+@respx.mock
+def test_capture_flows_between_steps_and_verify_runs(tmp_path):
+    respx.post(f"{BASE}/items").mock(return_value=httpx.Response(201, json={"id": "abc"}))
+    get = respx.get(f"{BASE}/items/abc").mock(return_value=httpx.Response(200, json={"id": "abc"}))
+    steps = run(
+        tmp_path,
+        """
+        name: s
+        tests:
+          - name: create
+            request: {method: POST, path: /items, json: {run: "{{run_id}}"}}
+            expect: {status: 201}
+            capture: {item: body.id}
+            verify:
+              - request: {method: GET, path: "/items/{{item}}"}
+                expect: {status: 200, body: {id: "{{item}}"}}
+        """,
+    )
+    assert steps == [("tests", "create", "passed")]
+    assert get.called
+
+
+@respx.mock
+def test_setup_failure_skips_tests_but_cleanup_runs(tmp_path):
+    respx.post(f"{BASE}/login").mock(return_value=httpx.Response(401))
+    cleanup = respx.delete(f"{BASE}/things").mock(return_value=httpx.Response(204))
+    steps = run(
+        tmp_path,
+        """
+        name: s
+        setup:
+          - name: login
+            request: {method: POST, path: /login}
+            expect: {status: 200}
+        tests:
+          - name: t1
+            request: {path: /x}
+        cleanup:
+          - name: tidy
+            request: {method: DELETE, path: /things}
+            expect: {status: 204}
+        """,
+    )
+    assert steps == [("setup", "login", "failed"), ("tests", "t1", "skipped"), ("cleanup", "tidy", "passed")]
+    assert cleanup.called
+
+
+@respx.mock
+def test_failing_test_does_not_stop_the_next_and_cleanup_failure_is_a_warning(tmp_path):
+    respx.get(f"{BASE}/a").mock(return_value=httpx.Response(500))
+    respx.get(f"{BASE}/b").mock(return_value=httpx.Response(200))
+    steps = run(
+        tmp_path,
+        """
+        name: s
+        tests:
+          - {name: a, request: {path: /a}, expect: {status: 200}}
+          - {name: b, request: {path: /b}, expect: {status: 200}}
+        cleanup:
+          - {name: c, request: {path: /a}, expect: {status: 200}}
+        """,
+    )
+    assert steps == [("tests", "a", "failed"), ("tests", "b", "passed"), ("cleanup", "c", "warning")]
+
+
+@respx.mock
+def test_xfail_and_xpass(tmp_path):
+    respx.get(f"{BASE}/bug").mock(return_value=httpx.Response(500))
+    respx.get(f"{BASE}/fixed").mock(return_value=httpx.Response(200))
+    steps = run(
+        tmp_path,
+        """
+        name: s
+        tests:
+          - {name: still broken, xfail: known, request: {path: /bug}, expect: {status: 200}}
+          - {name: now fixed, xfail: known, request: {path: /fixed}, expect: {status: 200}}
+        """,
+    )
+    # An xfail that passes is reported, so the marker gets removed once the bug is fixed.
+    assert steps == [("tests", "still broken", "xfailed"), ("tests", "now fixed", "xpassed")]
+
+
+@respx.mock
+def test_retry_polls_until_the_expectation_holds(tmp_path):
+    route = respx.get(f"{BASE}/score").mock(
+        side_effect=[httpx.Response(200, json={"p": 0}), httpx.Response(200, json={"p": 0}), httpx.Response(200, json={"p": 5})]
+    )
+    steps = run(
+        tmp_path,
+        """
+        name: s
+        tests:
+          - name: eventually
+            request: {path: /score}
+            expect: {body: {p: 5}}
+            retry: {timeout: 5, interval: 0.01}
+        """,
+    )
+    assert steps == [("tests", "eventually", "passed")] and route.call_count == 3
+
+
+@respx.mock
+def test_optional_capture_and_cleanup_of_never_created_things(tmp_path):
+    respx.post(f"{BASE}/items").mock(return_value=httpx.Response(409, json={"detail": "exists"}))
+    steps = run(
+        tmp_path,
+        """
+        name: s
+        tests:
+          - name: rejected
+            request: {method: POST, path: /items}
+            expect: {status: 409}
+            capture: {item: "?body.id"}
+        cleanup:
+          - name: delete it if it exists
+            request: {method: DELETE, path: "/items/{{item}}"}
+        """,
+    )
+    assert steps == [("tests", "rejected", "passed"), ("cleanup", "delete it if it exists", "skipped")]
+
+
+@respx.mock
+def test_auth_shortcut_and_query(tmp_path):
+    route = respx.get(f"{BASE}/me").mock(return_value=httpx.Response(200))
+    run(tmp_path, """
+        name: s
+        tests:
+          - {name: me, request: {path: /me, auth: "{{admin_token}}", query: {limit: 2}}, expect: {status: 200}}
+        """, admin_token="tok")
+    sent = route.calls.last.request
+    assert sent.headers["authorization"] == "Bearer tok" and sent.url.params["limit"] == "2"
+
+
+def test_invalid_suites_are_reported(tmp_path):
+    runner = Runner(Config(base_url=BASE, variables={}))
+    with pytest.raises(SuiteError, match="unknown keys"):
+        runner.run_suite(make_suite(tmp_path, "name: s\ntests:\n  - {request: {path: /}, expct: {}}\n"))
+    with pytest.raises(SuiteError, match="needs a 'request'"):
+        runner.run_suite(make_suite(tmp_path, "name: s\ntests:\n  - {name: x}\n"))
+
+
+@respx.mock
+def test_tags_select_suites_and_steps(tmp_path):
+    respx.get(f"{BASE}/x").mock(return_value=httpx.Response(200))
+    body = """
+        name: s
+        tags: [readonly]
+        tests:
+          - {name: a, request: {path: /x}}
+          - {name: b, tags: [slow], request: {path: /x}}
+        """
+    path = make_suite(tmp_path, body)
+    only_write = Runner(Config(base_url=BASE, variables={}, include_tags={"writes"})).run_suite(path)
+    assert [s.outcome for s in only_write.steps] == ["skipped"]
+    no_slow = Runner(Config(base_url=BASE, variables={}, exclude_tags={"slow"})).run_suite(path)
+    assert [(s.name, s.outcome) for s in no_slow.steps] == [("a", "passed"), ("b", "skipped")]
+
+
+# --- CLI --------------------------------------------------------------------------------------
+
+
+@respx.mock
+def test_cli_exit_code_junit_and_no_secret_in_output(tmp_path, capsys):
+    respx.post(f"{BASE}/auth/login").mock(return_value=httpx.Response(401, json={"detail": "nope"}))
+    suite = make_suite(tmp_path, """
+        name: login
+        tests:
+          - name: admin login
+            request: {method: POST, path: /auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+            expect: {status: 200}
+        """)
+    junit = tmp_path / "report.xml"
+    code = main(["--base-url", BASE, "--suites", str(suite), "--admin-email", "a@x.io",
+                 "--admin-password", "Very-Secret-99", "--junit", str(junit)])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Very-Secret-99" not in out and "FAIL" in out
+    failures = ET.parse(junit).getroot().findall(".//failure")
+    assert len(failures) == 1 and "Very-Secret-99" not in (failures[0].text or "")
+
+
+def test_write_junit_handles_empty(tmp_path):
+    write_junit([], str(tmp_path / "r.xml"))
+    assert ET.parse(tmp_path / "r.xml").getroot().tag == "testsuites"

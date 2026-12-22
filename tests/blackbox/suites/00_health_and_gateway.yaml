@@ -1,0 +1,69 @@
+name: Health and gateway boundaries
+description: >
+  Liveness, readiness, request ids, and what the gateway must never expose. Read-only:
+  safe against any environment, including production.
+tags: [smoke, readonly]
+
+tests:
+  - name: liveness
+    request: {method: GET, path: /health}
+    expect:
+      status: 200
+      body: {status: ok}
+      max_ms: 2000
+
+  - name: readiness - every downstream service answers
+    request: {method: GET, path: /health/ready}
+    expect:
+      status: 200
+      body:
+        status: ok
+        services.auth: ok
+        services.activity: ok
+        services.leaderboard: ok
+
+  - name: request id from the caller is echoed back
+    request:
+      method: GET
+      path: /health
+      headers: {X-Request-ID: "bbt-{{run_id}}"}
+    expect:
+      status: 200
+      headers: {X-Request-ID: "bbt-{{run_id}}"}
+
+  - name: unsafe request id is replaced, not echoed
+    request:
+      method: GET
+      path: /health
+      headers: {X-Request-ID: "a b <script>"}
+    expect:
+      status: 200
+      headers: {X-Request-ID: {regex: "^[0-9a-f]{32}$"}}
+
+  - name: internal score endpoint is not exposed
+    request: {method: POST, path: /internal/leaderboard/update, json: {}}
+    expect: {status: 404}
+
+  - name: token verification endpoint is not exposed
+    request: {method: GET, path: /auth/verify}
+    expect: {status: 404}
+
+  - name: JWKS is not exposed through the gateway
+    request: {method: GET, path: /.well-known/jwks.json}
+    expect: {status: 404}
+
+  - name: path ids must be UUIDs
+    request: {method: GET, path: /activities/not-a-uuid}
+    expect: {status: 422}
+
+  - name: unknown path is 404
+    request: {method: GET, path: /definitely/not/here}
+    expect: {status: 404}
+
+  - name: OpenAPI document is served
+    request: {method: GET, path: /openapi.json}
+    expect:
+      status: 200
+      body:
+        openapi: {type: str}
+        paths./me/summary: {exists: true}

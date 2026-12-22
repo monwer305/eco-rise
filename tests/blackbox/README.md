@@ -1,0 +1,155 @@
+# Black-box API tests
+
+End-to-end checks of a running EcoRise system, from the outside: every request goes to one
+base URL (the gateway, or nginx's `/api`), exactly as a client would send it. No access to
+code, databases or internal ports. Point it at the local Docker stack, minikube, staging or,
+with the read-only tags, production.
+
+Test cases are YAML files in `suites/`, much like a Postman collection: each step is a
+request (method, path, headers, body) and what the response must look like.
+
+## Running
+
+```bash
+make stack-up                       # or any other running environment
+make blackbox                       # all suites against http://localhost:8080, dev super admin
+make blackbox ARGS="-k auth -v"     # one suite, showing every request/response
+make blackbox ARGS="--tags smoke"   # quick, read-only checks
+```
+
+Against another environment (credentials from the environment, never on the command line):
+
+```bash
+export BBT_BASE_URL=https://staging.example.org/api
+export BBT_ADMIN_EMAIL=admin@example.org
+read -rs BBT_ADMIN_PASSWORD && export BBT_ADMIN_PASSWORD
+make blackbox ARGS="--junit report.xml"
+```
+
+Or directly: `cd tests/blackbox && poetry run python -m bbt --help`.
+
+| Option | Env | |
+| --- | --- | --- |
+| `--base-url` | `BBT_BASE_URL` | gateway URL (default `http://localhost:8080`) |
+| `--admin-email`, `--admin-password` | `BBT_ADMIN_EMAIL`, `BBT_ADMIN_PASSWORD` | a `super_admin` account |
+| `--email-domain` | `BBT_EMAIL_DOMAIN` | domain of the test users a run registers (default `example.com`) |
+| `-k TEXT` | | only suites whose file name contains TEXT |
+| `--tags`, `--skip-tags` | `BBT_TAGS`, `BBT_SKIP_TAGS` | select suites/steps by tag |
+| `--var NAME=VALUE` | | extra variables for the suites |
+| `--junit FILE` | `BBT_JUNIT` | JUnit XML report (CI uploads it) |
+| `--timeout`, `--insecure`, `-v`, `--list` | | per-request timeout, skip TLS checks, verbose, list steps |
+
+Exit code: 0 when nothing failed, 1 when a test failed, 2 for an invalid suite.
+
+### What runs where
+
+| Tag | Suites | Writes data? |
+| --- | --- | --- |
+| `smoke`, `readonly` | health and gateway boundaries, public leaderboards | no: safe anywhere |
+| `auth` | registration, login, refresh rotation, profile, password change/reset | registers 1 user |
+| `security` | anonymous / user / admin access to every protected route, role changes | registers 1 user, changes its role and back |
+| `activities` | catalogue create/read/update/deactivate/delete, invalid activities | creates and deletes activities |
+| `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
+| `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
+
+Each run uses a unique `run_id`, so runs never collide. The API has no way to delete users,
+submissions or points, so those stay; test users are named `bbt.*.<run_id>@<email-domain>`.
+Don't run the writing suites against production.
+
+## Writing suites
+
+```yaml
+name: Activity lifecycle            # required
+description: what and why
+tags: [activities]                  # for --tags / --skip-tags
+vars:                               # suite variables, can use other variables
+  title: "BBT {{run_id}} Plant trees"
+
+setup:     # runs first; a failing step stops the suite (cleanup still runs)
+  - name: admin logs in
+    request: {method: POST, path: /auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+
+tests:     # a failing step is reported, the next one still runs
+  - name: create
+    request:
+      method: POST
+      path: /activities/
+      auth: "{{admin_token}}"          # shortcut for Authorization: Bearer ...
+      headers: {X-Request-ID: "bbt-{{run_id}}"}
+      query: {limit: 10}
+      json: {title: "{{title}}", category: OTHER, points: 10}
+    expect:
+      status: 201                      # or a list: [200, 201]
+      headers: {X-Request-ID: {exists: true}}
+      body:                            # path -> value or matcher
+        id: {type: uuid}
+        title: "{{title}}"
+      max_ms: 2000                     # response time limit
+    capture: {activity_id: body.id}    # later steps use {{activity_id}}
+    verify:                            # follow-up requests that check the effect
+      - name: readable
+        request: {method: GET, path: "/activities/{{activity_id}}"}
+        expect: {status: 200}
+
+  - name: points arrive asynchronously
+    request: {method: GET, path: /leaderboard/me, auth: "{{user_token}}"}
+    retry: {timeout: 30, interval: 0.5}   # poll until expect passes
+    expect: {body: {total_points: 60}}
+
+  - name: known bug
+    xfail: "link or reason"             # expected to fail; reported XPASS once it passes
+    request: {method: POST, path: /activities/, json: {points: -5}}
+    expect: {status: 422}
+
+cleanup:   # always runs; failures are warnings, never fail the run
+  - name: delete it
+    request: {method: DELETE, path: "/activities/{{activity_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+```
+
+**Request:** `method` (default GET), `path` (relative to the base URL) or `url` (absolute),
+`headers`, `query`, `auth`, and one of `json`, `body` (raw string) or `form`; `timeout`.
+
+**Variables:** `{{name}}` anywhere in a request or expectation. A value that is exactly one
+placeholder keeps its type (`"{{points}}"` stays a number). Built-ins: `run_id`, `base_url`,
+`admin_email`, `admin_password`, `user_password` (a fresh password meeting the policy),
+`email_domain`, `{{uuid()}}`, `{{now()}}`. Variables named like `*password*`, `*token*`,
+`*secret*` are never printed, and Bearer tokens and password fields are masked in all output.
+
+**Capture:** `body` / `body.<path>`, `headers.<name>`, `status`. Prefix the path with `?` to make
+it optional (`"?body.id"`): useful to remember something a rejected request might still have
+created, so cleanup can remove it. A cleanup step that uses a variable no step captured is
+skipped.
+
+**Paths:** dotted, with list indexes: `results.0.rank`, `results.-1`; `$` is the whole body
+(`body: {$: {len: 2}}` for a list response).
+
+**Matchers** (a dict whose keys are all matchers; anything else must be equal):
+
+| Matcher | |
+| --- | --- |
+| `type` | `str`, `int`, `number`, `bool`, `list`, `dict`, `null`, `uuid`, `datetime` |
+| `exists`, `absent` | the path is there / isn't |
+| `eq`, `ne`, `one_of` | equality, inequality, one of a list |
+| `gt`, `gte`, `lt`, `lte` | comparisons |
+| `len`, `min_len`, `max_len` | length of a list or string |
+| `contains`, `not_contains` | item in a list, substring in a string |
+| `regex` | the string matches |
+| `subset` | every key given has that value (nested) |
+| `any_item`, `no_item` | some / no item of a list is a `subset` match |
+
+Matchers combine: `{type: int, gte: 1}`.
+
+## Layout
+
+```
+bbt/runner.py   suite loading, templating, HTTP, matchers, phases
+bbt/cli.py      options, console report, JUnit XML
+suites/         the test cases, run in file-name order
+tests/          unit tests of the runner (make blackbox-test)
+```
+
+CI (`.github/workflows/ci.yml`, job `blackbox`) starts the full Docker stack, runs every suite
+and uploads the JUnit report.

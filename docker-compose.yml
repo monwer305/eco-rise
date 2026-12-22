@@ -45,7 +45,8 @@ services:
     ports:
       - "${RABBITMQ_UI_PORT:-15672}:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # `ping` passes before AMQP accepts connections; check the listener itself.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -164,6 +165,8 @@ services:
       auth-service: { condition: service_healthy }
       activity-service: { condition: service_healthy }
       leaderboard-service: { condition: service_healthy }
+      # Also makes `up --wait` accept the one-shot container exiting (otherwise it's an error).
+      auth-bootstrap: { condition: service_completed_successfully }
 
 volumes:
   stack_pg_data:

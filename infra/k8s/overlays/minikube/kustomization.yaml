@@ -1,0 +1,28 @@
+# Local cluster: everything in the `ecorise` namespace, images built on this machine and
+# loaded into minikube (make k8s-images), never pulled.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ecorise
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+images:
+  - {name: ecorise/auth-service, newTag: dev}
+  - {name: ecorise/activity-service, newTag: dev}
+  - {name: ecorise/leaderboard-service, newTag: dev}
+  - {name: ecorise/api-gateway, newTag: dev}
+  - {name: ecorise/auth-service-migrations, newTag: dev}
+  - {name: ecorise/activity-service-migrations, newTag: dev}
+  - {name: ecorise/leaderboard-service-migrations, newTag: dev}
+
+patches:
+  # Images exist only inside minikube: fail fast instead of trying a registry.
+  - target: {kind: Deployment, labelSelector: "app.kubernetes.io/component in (backend,gateway)"}
+    patch: |-
+      - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never}
+  - target: {kind: Job}
+    patch: |-
+      - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never}

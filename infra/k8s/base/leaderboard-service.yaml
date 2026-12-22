@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: leaderboard-service
+spec:
+  selector: {app.kubernetes.io/name: leaderboard-service}
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leaderboard-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: leaderboard-service}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: leaderboard-service, app.kubernetes.io/component: backend}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # Start only once the migration Job has brought the schema to the latest version
+        # (flyway validate fails while migrations are pending).
+        - name: wait-for-schema
+          image: ecorise/leaderboard-service-migrations
+          command: ["sh", "-c", "until flyway -q validate; do echo 'waiting for migrations'; sleep 3; done"]
+          env:
+            - {name: DB_NAME, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_NAME}}}
+            - {name: FLYWAY_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_USER}}}
+            - {name: FLYWAY_PASSWORD, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_PASSWORD}}}
+            - {name: FLYWAY_URL, value: "jdbc:postgresql://postgres:5432/$(DB_NAME)"}
+            - {name: FLYWAY_DB_HOST, value: postgres}
+            - {name: FLYWAY_CONNECT_RETRIES, value: "60"}
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+        # Workaround: the consumer gives up if RabbitMQ refuses its first connection
+        # (docs/known-issues.md). The rabbitmq Service has endpoints only once AMQP is ready.
+        - name: wait-for-rabbitmq
+          image: ecorise/leaderboard-service
+          command: ["python", "-c", "import socket, time\nwhile True:\n    try:\n        socket.create_connection(('rabbitmq', 5672), 2).close(); break\n    except OSError:\n        print('waiting for rabbitmq', flush=True); time.sleep(2)"]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: app
+          image: ecorise/leaderboard-service
+          ports: [{name: http, containerPort: 8000}]
+          env:
+            - {name: FORWARDED_ALLOW_IPS, value: "*"}  # not exposed: trust the gateway's X-Forwarded-For
+            - {name: DB_NAME, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_NAME}}}
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_USER}}}
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_PASSWORD}}}
+            - {name: DATABASE_URL, value: "postgresql+psycopg://$(DB_USER):$(DB_PASSWORD)@postgres:5432/$(DB_NAME)"}
+            - {name: RABBITMQ_USER, valueFrom: {secretKeyRef: {name: ecorise-app, key: RABBITMQ_USER}}}
+            - {name: RABBITMQ_PASSWORD, valueFrom: {secretKeyRef: {name: ecorise-app, key: RABBITMQ_PASSWORD}}}
+            - {name: RABBITMQ_URL, value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"}
+            - {name: INTERNAL_SECRET, valueFrom: {secretKeyRef: {name: ecorise-app, key: INTERNAL_SECRET}}}
+            - {name: REDIS_URL, value: "redis://redis:6379/1"}
+            - {name: AUTH_PUBLIC_KEY_PATH, value: /app/keys/public.pem}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: jwt-public-key, mountPath: /app/keys, readOnly: true}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: jwt-public-key, secret: {secretName: jwt-keys, defaultMode: 0440, items: [{key: public.pem, path: public.pem}]}}

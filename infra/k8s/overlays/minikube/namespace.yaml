@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecorise
+  labels:
+    # Every EcoRise pod must pass the "restricted" Pod Security Standard...
+    pod-security.kubernetes.io/warn: restricted
+    # ...but the third-party images (postgres, rabbitmq) run as root, so only warn for now.
+    pod-security.kubernetes.io/enforce: baseline

@@ -42,6 +42,10 @@ no Prometheus in the minikube setup itself.
 | `ecorise_award_outbox_pending` | | Awards waiting to reach the leaderboard (activity-service) |
 | `ecorise_award_outbox_oldest_age_seconds` | | Age of the oldest waiting award; 0 when empty |
 | `ecorise_award_deliveries_total` | result (`delivered`, `failed`) | Outbox delivery attempts |
+| `ecorise_account_deletions_pending` | | Deleted accounts whose data activity- or leaderboard-service still has to delete (auth-service) |
+| `ecorise_account_deletions_oldest_age_seconds` | | Age of the oldest waiting deletion; 0 when empty |
+| `ecorise_account_deletions_requested_total` | | Accounts deleted by their owner |
+| `ecorise_account_deletion_attempts_total` | service (`activity`, `leaderboard`), result (`done`, `failed`) | Calls asking a service to delete a person's data |
 | `ecorise_leaderboard_consumer_enabled` | | 1 when `RABBITMQ_URL` is set |
 | `ecorise_leaderboard_consumer_up` | | 1 while consuming from RabbitMQ |
 | `ecorise_leaderboard_dead_letter_messages` | | Messages in `leaderboard_queue.dead` (read every 30 s) |
@@ -68,6 +72,21 @@ An award has waited more than 10 minutes in activity-service's outbox. Nothing i
 retried, with backoff up to `OUTBOX_RETRY_MAX_SECONDS`), but people don't see their points.
 Look for `Award not delivered, will retry` in the activity-service logs: usually RabbitMQ or
 leaderboard-service is down, or `INTERNAL_SECRET` differs between the two services.
+
+### AccountDeletionsStuck (warning)
+Someone deleted their account more than an hour ago (10 minutes in a row), but activity-service
+or leaderboard-service still has their data: their logs, points or cheers. The account itself
+is gone; this is a privacy promise (and GDPR) we're late on, not an outage. auth-service keeps
+retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
+1. Look for `Account data not deleted everywhere yet, will retry` in the auth-service logs, or
+   at the table: `SELECT user_id, requested_at, attempts, last_error, activity_done_at,
+   leaderboard_done_at FROM account_deletions ORDER BY requested_at;` (auth database).
+2. `... answered 401`: `INTERNAL_SECRET` differs between auth-service and that service.
+   `ConnectError` / `not configured`: the service is down, or auth-service's
+   `ACTIVITY_SERVICE_URL` / `LEADERBOARD_SERVICE_URL` is wrong or unset.
+3. Once fixed, the next attempt finishes it; to retry at once, set `next_attempt_at = now()`
+   for the row. Both internal endpoints are idempotent, so retrying is always safe. Never
+   delete a row by hand unless both `*_done_at` columns are set.
 
 ### LeaderboardConsumerDown (page)
 leaderboard-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`

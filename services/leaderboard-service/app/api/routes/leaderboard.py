@@ -9,9 +9,10 @@ from eco_common.pagination import Page, PageParams
 
 from app.core.security import GENERIC_AUTH_ERROR, get_token_payload
 from app.db import get_session
-from app.schemas import LeaderboardEntry, UserLeaderboardSummary
+from app.schemas import CommunityExport, LeaderboardEntry, UserLeaderboardSummary
 from app.services.profiles import with_names
 from app.services.leaderboard import get_leaderboard, get_user_position
+from app.services.user_data import export_user_data
 
 router = APIRouter(tags=["leaderboard"])
 
@@ -54,3 +55,17 @@ async def my_leaderboard_position(
         total_points=position.total_points,
         monthly_points=position.monthly_points,
     )
+
+
+@router.get("/me/export", response_model=CommunityExport)
+async def export_my_data(
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> CommunityExport:
+    """Everything kept here about the caller (GDPR export): their score row, every score event,
+    the days and activities they were counted in, and their cheers."""
+    try:
+        user_id = uuid.UUID(str(payload.get("sub")))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
+    return CommunityExport.model_validate(await export_user_data(session, user_id), from_attributes=True)

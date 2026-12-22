@@ -95,6 +95,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 | `GET` | `/auth/verify` | Resolve access token to current user (used by other services) |
 | `GET` | `/users/me` | Return authenticated user profile |
 | `PATCH` | `/users/me` | Update display name and/or password |
+| `DELETE` | `/users/me` | Delete the account (password again) |
+| `GET` | `/users/me/export` | Profile and own audit events (data export) |
 
 ### `PATCH /users/me`
 ```json
@@ -108,6 +110,36 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - `visibility` (privacy setting): `anonymous` (the default for everyone: counted in shared
   numbers, never named) or `public` (may be shown by `display_name`, e.g. on leaderboards).
   `GET /users/me` returns it. `display_name` is at most 80 characters.
+
+### `DELETE /users/me` (account deletion, ADR 0007)
+```json
+{ "password": "Sup3rS3cret!" }
+```
+- **202 Accepted** – `{ "message": "Your account has been deleted. ..." }`. In one transaction:
+  the user row is deleted (refresh tokens with it), their audit events are kept with
+  `principal_id`, `principal_email`, `ip_address` and `user_agent` cleared, and a row is added to
+  the `account_deletions` outbox. From then on login, refresh, `/users/me` and `/auth/verify`
+  are 401, and the email can be registered again (as a new person).
+- Their data in activity-service and leaderboard-service is deleted right after the response
+  and, if that fails, by the outbox worker (`ACCOUNT_DELETION_*` settings): it calls
+  `DELETE /internal/users/{id}` on `ACTIVITY_SERVICE_URL`, then on `LEADERBOARD_SERVICE_URL`,
+  with `X-Internal-Secret`, retrying with a growing delay until both answer 2xx. Alert:
+  `AccountDeletionsStuck` (`docs/operations.md`).
+- leaderboard-service checks tokens itself, so an access token still works there until it
+  expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
+- Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **422**
+  without `password`; **429** with `Retry-After` past the login rate limit (per account; needs Redis).
+
+### `GET /users/me/export` (data export)
+- **200 OK** – everything this service keeps about the caller; never password or token hashes:
+  ```json
+  {"id": "UUID", "email": "user@example.com", "display_name": "Mira", "visibility": "anonymous",
+   "role": "user", "email_verified": false, "created_at": "...", "updated_at": "...",
+   "audit_events": [{"event_type": "auth.login.failure", "success": false, "ip_address": "203.0.113.7",
+                     "user_agent": "...", "details": {"reason": "invalid_credentials"}, "created_at": "..."}]}
+  ```
+- `audit_events`: events recorded with the person's id or email, oldest first. The gateway's
+  `GET /v1/me/export` combines this with the other services' exports.
 
 ### `GET /internal/users/profiles?ids=<uuid>&ids=<uuid>` (internal)
 - For leaderboard-service; requires `X-Internal-Secret` (`INTERNAL_SECRET`), never exposed by the
@@ -152,4 +184,5 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - Rate limiting: login, forgot-password and verification emails use Redis (`REDIS_URL`); without it they are not limited (see `docs/known-issues.md`).
 - Error responses deliberately generic to avoid leaking sensitive state (`"Authentication failed"`, `"Access denied"`, `"Unable to process request"`).
 - Password resets require SMTP configuration; response stays generic even when email absent.
-- Audit events are recorded for failed login and reset attempts; not exposed via API.
+- Audit events are recorded for failed login and reset attempts; a person sees their own in
+  `GET /users/me/export`, nobody else's.

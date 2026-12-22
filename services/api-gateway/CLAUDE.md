@@ -6,7 +6,7 @@ first; the full route table and behaviour are in `README.md`.
 - Entry point: `app/main.py` (`create_app()`); liveness `GET /health`, readiness `GET /health/ready`.
 - Routes: `app/api/routes/` — `auth.py` (also `/users/me`), `activities.py` (catalogue, logs,
   activity admin), `leaderboard.py`, `admin.py` (auth and leaderboard admin), `gateway.py`
-  (`/me/summary`), `health.py`.
+  (`/me/summary`, `/me/export`), `health.py`.
 - Downstream calls: `ServiceClient` in `app/services/http_client.py` (pooled client, `forward()`,
   `upstream_error()`); one instance per service from `app/services/registry.py`.
 - Request id and access log: `app/request_context.py`.

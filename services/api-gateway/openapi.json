@@ -1242,6 +1242,54 @@
         ]
       }
     },
+    "/v1/me/export": {
+      "get": {
+        "description": "`{exported_at, profile, activities, community}`, as an attachment. Complete or nothing: if any service can't answer, 503 `export_unavailable` (try again later).",
+        "operationId": "export_me_v1_me_export_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download everything EcoRise keeps about me (one JSON file)",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
     "/v1/me/summary": {
       "get": {
         "description": "Calls the three services concurrently.\n\nThe profile is required: its error (e.g. 401 for a bad token) is the response. Stats and\nrank are optional: if their service fails, the field is null and listed in ``unavailable``,\nso one slow or broken service doesn't take the whole page down.",
@@ -1295,6 +1343,62 @@
       }
     },
     "/v1/users/me": {
+      "delete": {
+        "description": "Needs the password again (wrong: the generic 401). 202: the account is gone at once; activities, points and cheers are removed within minutes.",
+        "operationId": "delete_me_v1_users_me_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete my account (`{password}`)",
+        "tags": [
+          "auth"
+        ]
+      },
       "get": {
         "operationId": "get_me_v1_users_me_get",
         "parameters": [

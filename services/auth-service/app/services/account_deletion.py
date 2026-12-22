@@ -1,0 +1,229 @@
+"""Account deletion (ADR 0007): delete a person here at once, then everywhere else.
+
+``delete_account`` deletes the user row (refresh tokens cascade), keeps their audit events with
+the personal fields cleared, and adds a row to the ``account_deletions`` outbox, all in the
+caller's transaction. The outbox is then worked off right after the request (a background task)
+and, as a safety net, by a worker that runs every ACCOUNT_DELETION_POLL_SECONDS: it asks
+activity-service, then leaderboard-service, to delete the person's data
+(``DELETE /internal/users/{id}``, with ``X-Internal-Secret``). Activity goes first so that no
+award still waiting in its outbox can reach the leaderboard after the leaderboard has deleted
+the person. Both endpoints are idempotent, so asking twice is harmless. A row is deleted once
+both have answered 2xx; a failure is retried with a growing delay (rows are claimed with
+SKIP LOCKED, so several replicas can run the worker).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from uuid import UUID
+
+import httpx
+from prometheus_client import Counter, Gauge
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.config_utils import ConfigMapper
+from app.db import get_db
+from app.logging_config import get_logger
+from app.models import AccountDeletion, AuditEvent, User, utcnow
+
+log = get_logger(__name__)
+
+INTERNAL_USERS_PATH = "/internal/users/{user_id}"
+
+PENDING = Gauge(
+    "ecorise_account_deletions_pending",
+    "Deleted accounts whose data activity- or leaderboard-service still has to delete.",
+)
+OLDEST_AGE = Gauge(
+    "ecorise_account_deletions_oldest_age_seconds",
+    "Age of the oldest account deletion still waiting in the outbox (0 when empty).",
+)
+REQUESTED = Counter("ecorise_account_deletions_requested_total", "Accounts deleted by their owner.")
+ATTEMPTS = Counter(
+    "ecorise_account_deletion_attempts_total",
+    "Calls to other services to delete a person's data, by service and result.",
+    ["service", "result"],  # service: activity, leaderboard; result: done, failed
+)
+
+_worker_task: asyncio.Task[None] | None = None
+
+
+def _http_client() -> httpx.Client:
+    """Its own function so tests can swap the transport (they never call real services)."""
+    return httpx.Client(timeout=ConfigMapper.get().ACCOUNT_DELETION_TIMEOUT_SECONDS)
+
+
+def _session():
+    """A session that commits on exit."""
+    return get_db(ConfigMapper.get().database_uri)
+
+
+def delete_account(db: Session, user: User) -> None:
+    """Delete the account and queue the deletion of its data elsewhere (the caller commits).
+
+    Audit events stay, so security history remains countable, but nothing in them points at
+    the person any more: id, email, IP address and user agent are cleared.
+    """
+    user_id = user.id
+    db.query(AuditEvent).filter(
+        or_(AuditEvent.principal_id == user_id, AuditEvent.principal_email == user.email)
+    ).update(
+        {
+            AuditEvent.principal_id: None,
+            AuditEvent.principal_email: None,
+            AuditEvent.ip_address: None,
+            AuditEvent.user_agent: None,
+        },
+        synchronize_session=False,
+    )
+    db.delete(user)
+    db.add(AccountDeletion(user_id=user_id))
+    REQUESTED.inc()
+
+
+def _retry_delay(attempts: int) -> float:
+    settings = ConfigMapper.get()
+    return min(
+        settings.ACCOUNT_DELETION_POLL_SECONDS * 2 ** (attempts - 1),
+        settings.ACCOUNT_DELETION_RETRY_MAX_SECONDS,
+    )
+
+
+def _ask(client: httpx.Client, service: str, base_url: str | None, user_id: UUID) -> None:
+    """Ask one service to delete the person's data; raises unless it answered 2xx."""
+    if not base_url:
+        raise RuntimeError(f"{service} service URL is not configured")
+    settings = ConfigMapper.get()
+    response = client.delete(
+        base_url.rstrip("/") + INTERNAL_USERS_PATH.format(user_id=user_id),
+        headers={"X-Internal-Secret": settings.INTERNAL_SECRET},
+    )
+    if not response.is_success:
+        raise RuntimeError(f"{service} service answered {response.status_code}")
+
+
+def _work_on(client: httpx.Client, deletion: AccountDeletion) -> bool:
+    """Take one deletion as far as it goes; True once both services have done it."""
+    settings = ConfigMapper.get()
+    steps = (
+        ("activity", settings.ACTIVITY_SERVICE_URL, "activity_done_at"),
+        ("leaderboard", settings.LEADERBOARD_SERVICE_URL, "leaderboard_done_at"),
+    )
+    for service, base_url, done_column in steps:
+        if getattr(deletion, done_column) is not None:
+            continue
+        try:
+            _ask(client, service, base_url, deletion.user_id)
+        except Exception:
+            ATTEMPTS.labels(service, "failed").inc()
+            raise
+        ATTEMPTS.labels(service, "done").inc()
+        setattr(deletion, done_column, utcnow())
+    return True
+
+
+def process_due_deletions(
+    db: Session, client: httpx.Client, *, user_id: UUID | None = None, limit: int | None = None
+) -> int:
+    """Work off the deletions that are due (or just one, by user id). Returns how many finished.
+
+    The caller commits: finished rows are deleted; the others keep the steps that succeeded and
+    get their next attempt time.
+    """
+    settings = ConfigMapper.get()
+    now = utcnow()
+    query = (
+        select(AccountDeletion)
+        .where(AccountDeletion.next_attempt_at <= now)
+        .order_by(AccountDeletion.next_attempt_at)
+        .limit(limit or settings.ACCOUNT_DELETION_BATCH_SIZE)
+        .with_for_update(skip_locked=True)
+    )
+    if user_id is not None:
+        query = query.where(AccountDeletion.user_id == user_id)
+
+    finished = 0
+    for deletion in db.scalars(query).all():
+        try:
+            _work_on(client, deletion)
+        except Exception as exc:  # pylint: disable=broad-except
+            deletion.attempts += 1
+            delay = _retry_delay(deletion.attempts)
+            deletion.next_attempt_at = now + timedelta(seconds=delay)
+            deletion.last_error = f"{type(exc).__name__}: {exc}"[:500]
+            log.warning(
+                "Account data not deleted everywhere yet, will retry",
+                extra={
+                    "user_id": str(deletion.user_id),
+                    "attempts": deletion.attempts,
+                    "retry_in_seconds": delay,
+                    "error": deletion.last_error,
+                },
+            )
+        else:
+            db.delete(deletion)
+            finished += 1
+            log.info("Account data deleted everywhere", extra={"user_id": str(deletion.user_id)})
+    return finished
+
+
+def refresh_metrics(db: Session) -> None:
+    """Update the backlog gauges (alerting watches the oldest deletion's age)."""
+    count, oldest = db.execute(
+        select(func.count(), func.min(AccountDeletion.requested_at))  # pylint: disable=not-callable
+    ).one()
+    PENDING.set(count)
+    OLDEST_AGE.set((utcnow() - oldest).total_seconds() if oldest else 0)
+
+
+def process_deletion_now(user_id: UUID) -> None:
+    """Background task after a deletion: try it right away (the worker is the safety net)."""
+    try:
+        with _http_client() as client, _session() as db:
+            process_due_deletions(db, client, user_id=user_id)
+    except Exception as exc:  # pylint: disable=broad-except
+        log.warning("Immediate account data deletion failed", extra={"user_id": str(user_id), "error": str(exc)})
+
+
+def run_once() -> int:
+    """One worker pass: due deletions, then the gauges."""
+    with _http_client() as client, _session() as db:
+        finished = process_due_deletions(db, client)
+    with _session() as db:
+        refresh_metrics(db)
+    return finished
+
+
+async def _run_worker() -> None:
+    settings = ConfigMapper.get()
+    while True:
+        try:
+            finished = await asyncio.to_thread(run_once)
+            if finished:
+                log.info("Finished account deletions from the outbox", extra={"count": finished})
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # pylint: disable=broad-except
+            log.error("Account deletion outbox run failed", extra={"error": str(exc)})
+        await asyncio.sleep(settings.ACCOUNT_DELETION_POLL_SECONDS)
+
+
+def start_deletion_worker() -> None:
+    global _worker_task
+    if not ConfigMapper.get().ACCOUNT_DELETION_WORKER_ENABLED:
+        return
+    if _worker_task is None or _worker_task.done():
+        _worker_task = asyncio.create_task(_run_worker())
+
+
+async def stop_deletion_worker() -> None:
+    global _worker_task
+    if _worker_task is not None:
+        _worker_task.cancel()
+        try:
+            await _worker_task
+        except asyncio.CancelledError:
+            pass
+        _worker_task = None

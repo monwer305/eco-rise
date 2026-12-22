@@ -17,7 +17,13 @@ from app.core.security import AuthenticatedUser, get_current_user
 from app.logging_config import get_logger
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
-from app.schemas.submission import UserActivityCreate, UserActivityOut, UserStats
+from app.schemas.submission import (
+    ActivitiesExport,
+    SubmissionExport,
+    UserActivityCreate,
+    UserActivityOut,
+    UserStats,
+)
 from app.utils.rate_limit import get_submission_rate_limiter
 from app.utils.s3 import validate_proof_url
 from app.services.award_outbox import deliver_award_now, enqueue_award
@@ -214,13 +220,7 @@ async def list_my_submissions(
     return Page.of([UserActivityOut.model_validate(s, from_attributes=True) for s in submissions], total or 0, page)
 
 
-@router.get("/my/stats", response_model=UserStats)
-async def get_my_stats(
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> UserStats:
-    user_uuid = _parse_user_uuid(current_user)
-
+async def _stats(session: AsyncSession, user_uuid: UUID) -> UserStats:
     total_points = await session.scalar(
         select(func.coalesce(func.sum(UserActivity.earned_points), 0)).where(
             UserActivity.user_id == user_uuid
@@ -246,3 +246,43 @@ async def get_my_stats(
         total_logs=int(total_logs or 0),
         impact={m: round(float(v), 3) for m, v in impact_sums._mapping.items() if v},
     )
+
+
+@router.get("/my/stats", response_model=UserStats)
+async def get_my_stats(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> UserStats:
+    return await _stats(session, _parse_user_uuid(current_user))
+
+
+@router.get("/my/export", response_model=ActivitiesExport)
+async def export_my_submissions(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ActivitiesExport:
+    """Every log of the caller's, oldest first, with all its fields, and their totals (GDPR export).
+
+    Not paginated on purpose: an export is one complete document.
+    """
+    user_uuid = _parse_user_uuid(current_user)
+    rows = (
+        await session.execute(
+            select(UserActivity, Activity.title)
+            .join(Activity, Activity.id == UserActivity.activity_id, isouter=True)
+            .where(UserActivity.user_id == user_uuid)
+            .order_by(UserActivity.created_at, UserActivity.id)
+        )
+    ).all()
+    submissions = [
+        SubmissionExport.model_validate(
+            {
+                **UserActivityOut.model_validate(submission, from_attributes=True).model_dump(),
+                "activity_title": title,
+                "idempotency_key": submission.idempotency_key,
+            }
+        )
+        for submission, title in rows
+    ]
+    log.info("Submissions exported", extra={"user_id": str(user_uuid), "count": len(submissions)})
+    return ActivitiesExport(submissions=submissions, stats=await _stats(session, user_uuid))

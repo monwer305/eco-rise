@@ -137,6 +137,7 @@ Uses `sub` claim from JWT.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `POST` | `/internal/leaderboard/update` | Apply one score event |
+| `DELETE` | `/internal/users/{user_id}` | Delete a deleted account's data (ADR 0007): 204, idempotent |
 
 - Authentication: header `X-Internal-Secret` (constant-time comparison).
 - Payload:

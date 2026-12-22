@@ -88,3 +88,36 @@ class AdminCreateUserRequest(BaseModel):
 
 class AdminRoleUpdateRequest(BaseModel):
     roles: list[UserRole] = Field(min_length=1)
+
+
+class AccountDeletionRequest(BaseModel):
+    """Deleting the account needs the password again, so a stolen session alone can't do it."""
+
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class AuditEventExport(BaseModel):
+    """One security event about the person (failed logins, password resets)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    event_type: str
+    success: bool
+    ip_address: str | None = None
+    user_agent: str | None = None
+    details: dict | None = None
+    created_at: datetime
+
+
+class ProfileExport(BaseModel):
+    """Everything auth-service keeps about a person (never password or token hashes)."""
+
+    id: UUID
+    email: EmailStr
+    display_name: str | None = None
+    visibility: Visibility
+    role: UserRole
+    email_verified: bool
+    created_at: datetime
+    updated_at: datetime
+    audit_events: list[AuditEventExport] = Field(default_factory=list)

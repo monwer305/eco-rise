@@ -69,6 +69,18 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     # Also per address alone, so rotating IPs can't flood one inbox
     RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS: int = 5
 
+    # Account deletion (ADR 0007): after deleting an account, the worker asks these services to
+    # delete the person's data there (DELETE /internal/users/{id}, with INTERNAL_SECRET) until
+    # both have. Unset: nothing is sent and deletions wait in the outbox (AccountDeletionsStuck).
+    ACTIVITY_SERVICE_URL: str | None = None
+    LEADERBOARD_SERVICE_URL: str | None = None
+    ACCOUNT_DELETION_WORKER_ENABLED: bool = True
+    ACCOUNT_DELETION_POLL_SECONDS: float = 10.0
+    ACCOUNT_DELETION_BATCH_SIZE: int = 50
+    # Longest wait between retries of one deletion (it doubles from ACCOUNT_DELETION_POLL_SECONDS)
+    ACCOUNT_DELETION_RETRY_MAX_SECONDS: float = 600.0
+    ACCOUNT_DELETION_TIMEOUT_SECONDS: float = 10.0
+
     @property
     def database_uri(self) -> str:
         return (

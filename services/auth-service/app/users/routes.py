@@ -1,22 +1,29 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from eco_common.pagination import Page, PageParams
 
-from app.auth.deps import get_current_user, require_role
+from app.auth.deps import GENERIC_AUTH_ERROR, get_current_user, require_role
+from app.config_utils import Settings, get_settings
 from app.db import get_db_session
-from app.enums import UserRole
+from app.enums import UserRole, Visibility
 from app.logging_config import get_logger
-from app.models import User
+from app.models import AuditEvent, User
 from app.schemas import (
+    AccountDeletionRequest,
     AdminRoleUpdateRequest,
+    AuditEventExport,
     MessageResponse,
+    ProfileExport,
     UserOut,
     UserProfileUpdate,
 )
-from app.utils.security import enforce_password_policy, hash_password
+from app.services.account_deletion import delete_account, process_deletion_now
+from app.utils.rate_limiter import check_rate_limit
+from app.utils.security import enforce_password_policy, hash_password, verify_password
 
 log = get_logger(__name__)
 
@@ -81,6 +88,83 @@ def update_me(
 
     log.info("Profile updated", extra={"user_id": str(user.id)})
     return MessageResponse(message="Profile updated")
+
+
+@router.get("/me/export", response_model=ProfileExport)
+def export_me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ProfileExport:
+    """Everything this service keeps about the caller (data export, GDPR).
+
+    The profile plus the person's own audit events. Never the password hash or refresh tokens.
+    """
+
+    events = (
+        db.query(AuditEvent)
+        .filter(
+            or_(
+                AuditEvent.principal_id == current_user.id,
+                AuditEvent.principal_email == current_user.email,
+            )
+        )
+        .order_by(AuditEvent.created_at, AuditEvent.id)
+        .all()
+    )
+    log.info("Profile exported", extra={"user_id": str(current_user.id), "audit_events": len(events)})
+    return ProfileExport(
+        id=current_user.id,
+        email=current_user.email,
+        display_name=current_user.display_name,
+        visibility=Visibility(current_user.visibility),
+        role=current_user.roles[0] if current_user.roles else UserRole.USER,
+        email_verified=current_user.email_verified,
+        created_at=current_user.created_at,
+        updated_at=current_user.updated_at,
+        audit_events=[AuditEventExport.model_validate(e, from_attributes=True) for e in events],
+    )
+
+
+@router.delete("/me", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)
+def delete_me(
+    payload: AccountDeletionRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db_session),
+) -> MessageResponse:
+    """Delete the caller's account (ADR 0007). Needs the password again.
+
+    The account is gone at once (login, refresh and every token checked here stop working);
+    the person's activities and leaderboard data are deleted by those services shortly after,
+    through the ``account_deletions`` outbox. A wrong password is the generic 401.
+    """
+
+    ttl = check_rate_limit(
+        bucket="delete_account",
+        identifier=str(current_user.id),
+        limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
+        window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+    )
+    if ttl is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many attempts. Please try again later.",
+            headers={"Retry-After": str(ttl)},
+        )
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
+
+    user_id = current_user.id
+    delete_account(db, current_user)
+    db.commit()
+    log.info("Account deleted", extra={"user_id": str(user_id)})
+
+    # Right after the response; the outbox worker retries until both services have done it.
+    background_tasks.add_task(process_deletion_now, user_id)
+    return MessageResponse(
+        message="Your account has been deleted. Your activities and points will be removed within minutes."
+    )
 
 
 @admin_router.get("/users", response_model=Page[UserOut])

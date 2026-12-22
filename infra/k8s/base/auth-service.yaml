@@ -64,6 +64,9 @@ spec:
             - {name: INTERNAL_SECRET, valueFrom: {secretKeyRef: {name: ecorise-app, key: INTERNAL_SECRET}}}
             - {name: APP_URL, value: "http://localhost:8081"}  # links in emails; set the app's real URL per environment
             - {name: REQUIRE_VERIFIED_EMAIL, value: "false"}
+            # Account deletion (ADR 0007): where a deleted person's data is deleted (/internal/users/{id})
+            - {name: ACTIVITY_SERVICE_URL, value: "http://activity-service:8000"}
+            - {name: LEADERBOARD_SERVICE_URL, value: "http://leaderboard-service:8000"}
           readinessProbe:
             httpGet: {path: /status, port: http}
             periodSeconds: 5

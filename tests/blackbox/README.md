@@ -51,9 +51,10 @@ Exit code: 0 when nothing failed, 1 when a test failed, 2 for an invalid suite.
 | `activities` | catalogue create/read/update/deactivate/delete, invalid activities | creates and deletes activities |
 | `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
 | `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
+| `account`, `privacy` | data export, account deletion with password re-confirm, the person's data gone from every service while shared counts stay | 1 user (deletes itself), 1 activity (deactivated) |
 
-Each run uses a unique `run_id`, so runs never collide. The API has no way to delete users,
-submissions or points, so those stay; test users are named `bbt.*.<run_id>@<email-domain>`.
+Each run uses a unique `run_id`, so runs never collide. Most suites' users, submissions and points stay
+(only `80_account` deletes its user); test users are named `bbt.*.<run_id>@<email-domain>`.
 Don't run the writing suites against production.
 
 ## Writing suites

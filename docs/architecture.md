@@ -42,6 +42,10 @@
 - Password policy enforcement, bcrypt hashing, configurable token lifetimes.
 - Audit trail (`audit_events`) for failed logins and reset attempts.
 - Internal provenance tracking via `created_by` / `updated_by` columns on `users`.
+- Data export and account deletion ([ADR 0007](adr/0007-account-deletion.md)): `GET /users/me/export`
+  (profile and the person's own audit events); `DELETE /users/me` (password again) deletes the account
+  at once, anonymises their audit events, and queues the deletion of their data in activity- and
+  leaderboard-service in the `account_deletions` outbox, which a worker in the lifespan works off.
 
 **Major Endpoints**
 | Method | Path | Purpose | Auth |
@@ -56,6 +60,8 @@
 | GET | `/auth/verify` | Resolve current user from access token | Bearer |
 | GET | `/users/me` | Fetch profile | Bearer |
 | PATCH | `/users/me` | Update display name/password | Bearer |
+| DELETE | `/users/me` | Delete the account (`{password}`), 202 | Bearer |
+| GET | `/users/me/export` | Profile and own audit events (data export) | Bearer |
 | GET | `/admin/users` | List users (pagination/filter) | `org_admin` + |
 | PATCH | `/admin/users/{id}/roles` | Replace user roles | `super_admin` |
 | GET | `/.well-known/jwks.json` | JWKS for downstream verifiers | Public |
@@ -63,13 +69,16 @@
 **Persistence**
 - `users` table (UUID PK, hashed credentials, role enum, audit fields).
 - `refresh_tokens` (hashed token storage with rotation support).
-- `audit_events` (immutable audit log).
+- `audit_events` (audit log; a deleted person's events stay with id, email, IP and user agent cleared).
+- `account_deletions` (outbox: deleted accounts whose data other services still have to delete).
 - Flyway migrations in `auth-service/db/migrations/`.
 
 **Integration Points**
 - Optional Redis (`REDIS_URL`) for distributed limiter.
 - Optional AWS SSM Parameter Store for secure configuration overrides.
 - SMTP credentials required externally for real password reset emails.
+- Account deletion: calls activity-service, then leaderboard-service, `DELETE /internal/users/{id}`
+  (`X-Internal-Secret`) until both answer 2xx (`ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`).
 
 ### 3.2 Activity Service (`services/activity-service`)
 **Purpose**: Activity catalogue and logging API. Admins curate activities; end users log completions to earn points. Awards reported to leaderboard client asynchronously.
@@ -96,6 +105,8 @@
 | POST | `/activities/log` | Log activity completion | User JWT |
 | GET | `/activities/my` | User’s activity logs | User JWT |
 | GET | `/activities/my/stats` | Aggregate stats (points/logs) | User JWT |
+| GET | `/activities/my/export` | Every log of theirs, all fields, plus stats (not paginated) | User JWT |
+| DELETE | `/internal/users/{id}` | Delete a deleted account's logs and unsent awards (idempotent) | Internal secret |
 | GET | `/activities/submissions` | Admin review (limit/offset/user/activity filters) | Admin |
 | GET | `/health` | Liveness check | Public |
 
@@ -128,7 +139,9 @@
 | GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
+| GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers (data export) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
+| DELETE | `/internal/users/{id}` | Delete a deleted account's score, events, cheers; pseudonymise their counted days | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
 
 **Persistence**
@@ -159,6 +172,8 @@ authorization decisions; each backend service verifies the token and role itself
   requests can only reach declared downstream paths.
 - `GET /me/summary` calls auth, activity and leaderboard concurrently; stats and rank degrade
   to `null` (listed in `unavailable`) if their service fails.
+- `GET /me/export` calls each service's export with the caller's token and returns one JSON
+  file; unlike the summary it is never partial (any failure: 503 `export_unavailable`).
 - Errors: downstream 4xx pass through; 5xx → 502, unreachable → 503, timeout → 504, with no
   internal URLs in the response.
 - One pooled HTTP client per downstream service; `GET /health` (liveness) and
@@ -210,6 +225,10 @@ authorization decisions; each backend service verifies the token and role itself
 - Access tokens restricted to 15 minutes (configurable), refresh tokens 7 days; hashed and rotated to deter replay.
 - Activity logs require valid JWTs; admin endpoints require `org_admin`/`super_admin` roles enforced via dependencies.
 - Logging sanitization limits exposure of PII/secrets in logs.
+- Account deletion needs the password again; afterwards login, refresh and every token checked by
+  auth-service or activity-service stop at once. leaderboard-service checks tokens locally, so an
+  access token keeps working there until it expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it
+  then finds no data ([ADR 0007](adr/0007-account-deletion.md)).
 
 ## 9. Recent Enhancements
 - Introduced Redis-backed sliding window limiter + graceful fallback logic.

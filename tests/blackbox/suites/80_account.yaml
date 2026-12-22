@@ -1,0 +1,152 @@
+name: Data export and account deletion
+description: >
+  Phase 2 (ADR 0007). A person logs an activity and cheers, downloads everything EcoRise keeps
+  about them (one JSON file), then deletes their account: a wrong password changes nothing, the
+  right one deletes the account at once, and shortly after their activities, points and cheers
+  are gone from every service, while the shared "N people did this" count stays true. Uses an
+  activity created for this run, so its counters start at zero even on a shared environment.
+  Cleanup deactivates it and deletes the account signed up again with the same email.
+tags: [account, privacy]
+
+vars:
+  email: "bbt.account.{{run_id}}@{{email_domain}}"
+  name: "BBT {{run_id}} Leaving"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: an activity just for this run
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Refill a bottle", category: OTHER, points: 15, impact: {waste_kg: 0.05}}
+    expect: {status: 201}
+    capture: {activity_id: body.id}
+  - name: register
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}", display_name: "{{name}}"}}
+    expect: {status: 201}
+    capture: {user_id: body.id}
+  - name: log in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {user_token: body.access_token, refresh_token: body.refresh_token}
+  - name: be shown by name, so the board would show them
+    request: {method: PATCH, path: /v1/users/me, auth: "{{user_token}}", json: {visibility: public}}
+    expect: {status: 200}
+
+tests:
+  - name: log the activity
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{activity_id}}", notes: "BBT {{run_id}} note"}}
+    expect: {status: 201, body: {earned_points: 15}}
+    capture: {submission_id: body.id}
+
+  - name: the log reaches the leaderboard (asynchronous)
+    request: {method: GET, path: /v1/leaderboard/me, auth: "{{user_token}}"}
+    retry: {timeout: 30, interval: 0.5}
+    expect: {status: 200, body: {total_points: 15}}
+
+  - name: cheer everyone who refilled a bottle today
+    request: {method: POST, path: "/v1/community/activities/{{activity_id}}/cheers", auth: "{{user_token}}"}
+    expect: {status: 200, body: {people: 1, cheers: 1, cheered: true}}
+
+  - name: the export needs a login
+    request: {method: GET, path: /v1/me/export}
+    expect: {status: 401}
+
+  - name: the export is one file with everything about them
+    request: {method: GET, path: /v1/me/export, auth: "{{user_token}}"}
+    expect:
+      status: 200
+      headers: {Content-Disposition: 'attachment; filename="ecorise-export.json"'}
+      body:
+        exported_at: {type: datetime}
+        profile.id: "{{user_id}}"
+        profile.email: "{{email}}"
+        profile.display_name: "{{name}}"
+        profile.visibility: public
+        profile.role: user
+        profile.audit_events: {type: list}
+        profile.password_hash: {absent: true}
+        activities.submissions:
+          any_item: {id: "{{submission_id}}", activity_id: "{{activity_id}}", notes: "BBT {{run_id}} note", earned_points: 15, activity_title: "BBT {{run_id}} Refill a bottle", created_at: {type: datetime}}
+        activities.stats: {total_points: 15, total_logs: 1, impact: {waste_kg: 0.05}}
+        community.user_id: "{{user_id}}"
+        community.score.total_points: 15
+        community.score_events: {any_item: {event_id: "{{submission_id}}", points: 15, activity_id: "{{activity_id}}"}}
+        community.counted_in: {any_item: {activity_id: "{{activity_id}}", day: {type: str}}}
+        community.cheers: {any_item: {activity_id: "{{activity_id}}"}}
+
+  - name: deleting needs a login
+    request: {method: DELETE, path: /v1/users/me, json: {password: "{{user_password}}"}}
+    expect: {status: 401}
+
+  - name: a wrong password is refused and deletes nothing
+    request: {method: DELETE, path: /v1/users/me, auth: "{{user_token}}", json: {password: "Not-the-password-1!"}}
+    expect: {status: 401, body: {error.code: unauthorized}}
+    verify:
+      - name: still there
+        request: {method: GET, path: /v1/users/me, auth: "{{user_token}}"}
+        expect: {status: 200, body: {id: "{{user_id}}"}}
+
+  - name: delete the account with the password
+    request: {method: DELETE, path: /v1/users/me, auth: "{{user_token}}", json: {password: "{{user_password}}"}}
+    expect: {status: 202, body: {message: {type: str}}}
+
+  - name: logging in no longer works
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 401}
+
+  - name: neither does the refresh token
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{refresh_token}}"}}
+    expect: {status: 401}
+
+  - name: the profile is gone at once
+    request: {method: GET, path: /v1/users/me, auth: "{{user_token}}"}
+    expect: {status: 401}
+
+  - name: the export no longer finds them
+    request: {method: GET, path: /v1/me/export, auth: "{{user_token}}"}
+    expect: {status: 401}
+
+  - name: their activities are deleted (asynchronous)
+    request: {method: GET, path: /v1/activities/submissions, auth: "{{admin_token}}", query: {activity_id: "{{activity_id}}"}}
+    retry: {timeout: 60, interval: 1}
+    expect: {status: 200, body: {items: {len: 0}, total: 0}}
+
+  - name: their points are deleted (asynchronous)
+    # leaderboard-service checks tokens locally, so the old access token still reads until it
+    # expires (ADR 0007); it now finds nothing.
+    request: {method: GET, path: /v1/leaderboard/me, auth: "{{user_token}}"}
+    retry: {timeout: 60, interval: 1}
+    expect: {status: 200, body: {total_points: 0, rank_global: null}}
+
+  - name: they're off the leaderboard
+    request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
+    retry: {timeout: 45, interval: 1}
+    expect: {status: 200, body: {items: {no_item: {user_id: "{{user_id}}"}}}}
+
+  - name: they're still counted among the people who did it; their cheer is gone
+    request: {method: GET, path: "/v1/community/activities/{{activity_id}}", query: {period: today}}
+    retry: {timeout: 30, interval: 0.5}
+    expect: {status: 200, body: {people: 1, logs: 1, impact: {waste_kg: 0.05}, cheers: 0}}
+
+  - name: the same email can sign up again, as a new person
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 201, body: {id: {ne: "{{user_id}}"}}}
+    capture: {new_user_id: body.id}
+    verify:
+      - name: and log in to it
+        request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+        expect: {status: 200}
+        capture: {new_token: body.access_token}
+
+cleanup:
+  - name: the new account deletes itself too
+    request: {method: DELETE, path: /v1/users/me, auth: "{{new_token}}", json: {password: "{{user_password}}"}}
+    expect: {status: [202, 401]}
+  - name: deactivate the activity
+    request: {method: PATCH, path: "/v1/activities/{{activity_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}

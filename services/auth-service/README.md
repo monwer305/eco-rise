@@ -12,6 +12,8 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 - Email verification (link at registration; optional requirement at login).
 - Optional AWS SSM Parameter Store integration for secret overrides.
 - Audit trail for failed logins and password reset workflows.
+- Data export (`GET /users/me/export`) and account deletion (`DELETE /users/me`), with an outbox
+  that has activity- and leaderboard-service delete the person's data too (ADR 0007).
 
 ## Setup
 1. **Install dependencies**
@@ -63,6 +65,8 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | POST | `/auth/verify-email/resend` | Send the link again (generic response) | Public |
 | GET | `/users/me` | Fetch current user profile (`visibility`, `email_verified`) | Bearer access token |
 | PATCH | `/users/me` | Update display name, password, visibility | Bearer access token |
+| DELETE | `/users/me` | Delete the account (`{"password"}`), 202 | Bearer access token |
+| GET | `/users/me/export` | Profile and own audit events (data export) | Bearer access token |
 | GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
 | PATCH | `/admin/users/{user_id}/role` | Change a user's role | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |

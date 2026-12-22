@@ -81,6 +81,14 @@ def test_settings(tmp_path_factory):
         "RATE_LIMIT_VERIFICATION_EMAIL_REQUESTS": 3,
         "RATE_LIMIT_VERIFICATION_EMAIL_WINDOW_SECONDS": 900,
         "RATE_LIMIT_VERIFICATION_EMAIL_PER_ADDRESS": 5,
+        "INTERNAL_SECRET": "test-internal-secret",
+        "ACTIVITY_SERVICE_URL": "http://activity.test",
+        "LEADERBOARD_SERVICE_URL": "http://leaderboard.test",
+        "ACCOUNT_DELETION_WORKER_ENABLED": False,  # tests drive the worker directly
+        "ACCOUNT_DELETION_POLL_SECONDS": 10,
+        "ACCOUNT_DELETION_BATCH_SIZE": 50,
+        "ACCOUNT_DELETION_RETRY_MAX_SECONDS": 600,
+        "ACCOUNT_DELETION_TIMEOUT_SECONDS": 5,
     }
 
     ConfigMapper._instance = None
@@ -147,3 +155,36 @@ def sent_emails(monkeypatch):
     outbox: list[tuple[str, str, str]] = []
     monkeypatch.setattr("app.auth.routes.send_email", lambda to, subject, body: outbox.append((to, subject, body)))
     return outbox
+
+
+@pytest.fixture(autouse=True)
+def downstream_services(monkeypatch):
+    """Calls the deletion worker makes to other services; unreachable unless a test says otherwise.
+
+    ``downstream_services.handler`` decides each response (an ``httpx.Request`` -> ``httpx.Response``
+    function); ``downstream_services.requests`` lists every request made. Nothing touches the network.
+    """
+    import httpx
+
+    from app.services import account_deletion
+
+    class Downstream:
+        def __init__(self) -> None:
+            self.requests: list[httpx.Request] = []
+            self.handler = self.unreachable
+
+        @staticmethod
+        def unreachable(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("unreachable in tests", request=request)
+
+        def _handle(self, request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            return self.handler(request)
+
+    downstream = Downstream()
+    monkeypatch.setattr(
+        account_deletion,
+        "_http_client",
+        lambda: httpx.Client(transport=httpx.MockTransport(downstream._handle), timeout=5),
+    )
+    return downstream

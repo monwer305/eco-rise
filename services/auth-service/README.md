@@ -19,17 +19,15 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
    ```
    > Offline environments require updating `poetry.lock` once network access is available.
 
-2. **Provision PostgreSQL**
-   ```sql
-   psql -f init.sql
-   ```
-
-3. **Apply database migrations**
+2. **Start PostgreSQL and apply migrations** (from the repo root; creates the database and login)
    ```bash
-   CONFIG_FILE=config.yml poetry run alembic upgrade head
+   make deps-up
+   make migrate SERVICE=auth-service
    ```
 
-4. **Bootstrap database schema and super admin**
+3. **Generate keys** (from the repo root): `make keys`. Skip step 5 if you use it.
+
+4. **Bootstrap the super admin**
    ```bash
    CONFIG_FILE=config.yml poetry run python -c "from app.bootstrap import bootstrap; bootstrap()"
    ```

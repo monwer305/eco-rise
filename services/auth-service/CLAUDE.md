@@ -8,7 +8,9 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - JWT signing/verification: `app/utils/jwt.py` (RS256, key paths from `JWT_PRIVATE_KEY_PATH` / `JWT_PUBLIC_KEY_PATH`).
 - Password hashing and policy: `app/utils/security.py`. Rate limiting: `app/utils/rate_limiter.py`. Audit: `app/utils/audit.py`.
 - Models in `app/models.py`, schemas in `app/schemas.py`, sync SQLAlchemy sessions via `app/db.py`.
-- Super-admin bootstrap: `app/bootstrap.py`. `manage.py` is stale (imports names that no longer exist); don't use or extend it.
+- Super-admin bootstrap: `app/bootstrap.py` (seeds the super admin; the schema comes from Flyway).
+- Migrations: `db/migrations/` (Flyway, see `/new-migration`). The `user_role` enum stores the
+  lowercase `UserRole` values; the model maps it with `values_callable`, keep it that way.
 - Endpoint reference: `ENDPOINTS.md`; manual requests: `test.http`.
 
 ## Rules specific to this service
@@ -18,5 +20,6 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Keep all auth failure messages generic, and keep `/auth/forgot-password` returning success
   whether or not the email exists.
 - Refresh tokens are stored hashed and rotated on use; never store or log a raw token.
-- Tests generate their own key pair and SQLite DB in `tests/conftest.py`; don't make tests depend on `keys/`.
-- Run: `poetry run pytest` (from this directory).
+- Tests generate their own key pair in `tests/conftest.py` and use the Postgres test database
+  (`TEST_DATABASE_URL`); don't make tests depend on `keys/`.
+- Run: `make test SERVICE=auth-service` (from the repo root).

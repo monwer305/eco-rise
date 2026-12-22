@@ -2,141 +2,152 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["develop", "main"]
   pull_request:
 
 env:
   PYTHON_VERSION: "3.13"
   POETRY_VERSION: "2.4.3"
+  FLYWAY_IMAGE: "flyway/flyway:11"
 
 jobs:
-  tests:
-    name: Unit tests (${{ matrix.service }})
+  lint-and-test:
+    name: ${{ matrix.service }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - activity-service
-          - auth-service
-          - leaderboard-service
-          - api-gateway
-          - common
+        include:
+          # Test database for TEST_DATABASE_URL (Flyway's own settings: services/<svc>/db/flyway.toml)
+          - service: auth-service
+            db: auth_service_test
+            db_user: auth_user1
+            db_password: Auth123
+          - service: activity-service
+            db: activity_service_test
+            db_user: activity_user
+            db_password: activity_pass
+          - service: leaderboard-service
+            db: leaderboard_test
+            db_user: leaderboard_user
+            db_password: leaderboard_pass
+          - service: api-gateway
+            db: ""
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Create databases and logins
+        if: matrix.db != ''
+        working-directory: .
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f infra/local/postgres-init.sql
+
+      - name: Build test schema with Flyway
+        if: matrix.db != ''
+        working-directory: .
+        run: >
+          docker run --rm --network host -e FLYWAY_DB_HOST=localhost
+          -v "$GITHUB_WORKSPACE/services/${{ matrix.service }}/db:/flyway/project:ro" -w /flyway/project
+          $FLYWAY_IMAGE -environment=test migrate
+
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
           cache-dependency-path: services/${{ matrix.service }}/poetry.lock
 
-      - name: Install Poetry
+      - name: Install Poetry and dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install poetry==$POETRY_VERSION
-
-      - name: Install dependencies
-        working-directory: services/${{ matrix.service }}
-        run: |
+          pip install "poetry==${POETRY_VERSION}"
           poetry config virtualenvs.in-project true
-          poetry install --no-interaction --no-root
+          poetry install --no-interaction --no-root --with dev
 
-      - name: Run pytest
-        working-directory: services/${{ matrix.service }}
+      - name: Lint
+        run: |
+          poetry run ruff check app
+          poetry run pylint app --errors-only
+
+      - name: Tests (incl. models-vs-migrations drift test)
+        env:
+          TEST_DATABASE_URL: ${{ matrix.db != '' && format('postgresql+psycopg://{0}:{1}@localhost:5432/{2}', matrix.db_user, matrix.db_password, matrix.db) || '' }}
+        run: poetry run pytest --cov=app --cov-report=term --cov-report=xml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: services/${{ matrix.service }}/coverage.xml
+
+  common:
+    name: eco_common
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: services/common
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: services/common/poetry.lock
+      - name: Install Poetry and dependencies
+        run: |
+          pip install "poetry==${POETRY_VERSION}"
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --no-root --with dev
+      - name: Tests
+        env:
+          TEST_REDIS_URL: redis://localhost:6379/0
         run: poetry run pytest
 
   migrations:
-    name: Migration smoke test
-    needs: tests
+    name: Flyway migrations (fresh database, then re-run is a no-op)
     runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:15
-        ports:
-          - 5432:5432
         env:
           POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
         options: >-
-          --health-cmd="pg_isready -U postgres"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-service, activity-service, leaderboard-service]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Postgres client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
-
-      - name: Wait for Postgres
-        run: |
-          for i in {1..20}; do
-            if pg_isready -h localhost -p 5432 -U postgres; then
-              exit 0
-            fi
-            sleep 3
-          done
-          exit 1
+      - uses: actions/checkout@v4
+      - name: Create databases and logins
         env:
           PGPASSWORD: postgres
-
-      - name: Create databases
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f infra/local/postgres-init.sql
+      - name: migrate, validate, migrate again (dev environment of db/flyway.toml)
         run: |
-          psql -h localhost -U postgres -c "CREATE DATABASE auth_service_db;"
-          psql -h localhost -U postgres -c "CREATE DATABASE activity_service_db;"
-          psql -h localhost -U postgres -c "CREATE DATABASE leaderboard_service_db;"
-        env:
-          PGPASSWORD: postgres
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: "pip"
-          cache-dependency-path: services/*/poetry.lock
-
-      - name: Install Poetry
-        run: |
-          python -m pip install --upgrade pip
-          pip install poetry==$POETRY_VERSION
-
-      - name: Install Activity Service deps
-        working-directory: services/activity-service
-        run: |
-          poetry config virtualenvs.in-project true
-          poetry install --no-interaction --no-root
-
-      - name: Run Activity migrations
-        working-directory: services/activity-service
-        env:
-          CONFIG_FILE: config.ci.yml
-        run: poetry run alembic upgrade head
-
-      - name: Install Auth Service deps
-        working-directory: services/auth-service
-        run: |
-          poetry config virtualenvs.in-project true
-          poetry install --no-interaction --no-root
-
-      - name: Run Auth migrations
-        working-directory: services/auth-service
-        env:
-          CONFIG_FILE: config.ci.yml
-        run: poetry run alembic upgrade head
-
-      - name: Install Leaderboard Service deps
-        working-directory: services/leaderboard-service
-        run: |
-          poetry config virtualenvs.in-project true
-          poetry install --no-interaction --no-root
-
-      - name: Run Leaderboard migrations
-        working-directory: services/leaderboard-service
-        env:
-          CONFIG_FILE: config.ci.yml
-        run: poetry run alembic upgrade head
+          flyway() {
+            docker run --rm --network host -e FLYWAY_DB_HOST=localhost \
+              -v "$GITHUB_WORKSPACE/services/${{ matrix.service }}/db:/flyway/project:ro" -w /flyway/project \
+              "$FLYWAY_IMAGE" "$@"
+          }
+          flyway migrate
+          flyway validate
+          flyway migrate | tee second-run.log
+          grep -q "Schema \"public\" is up to date" second-run.log
+          flyway info

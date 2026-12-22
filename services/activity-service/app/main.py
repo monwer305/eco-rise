@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.api.routes import activities, admin, submissions
@@ -22,7 +25,14 @@ def create_app() -> FastAPI:
         settings.RATE_LIMIT_REDIS_URL,
     )
 
-    app = FastAPI(title=settings.APP_NAME)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        await close_message_bus()
+        await dispose_all_pools()
+        logger.info("Shutdown complete: database pools disposed")
+
+    app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 
     prefix = settings.API_V1_PREFIX.rstrip("/")
     app.include_router(submissions.router, prefix=prefix)
@@ -32,12 +42,6 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["health"])
     async def healthcheck() -> dict[str, str]:
         return {"status": "ok"}
-
-    @app.on_event("shutdown")
-    async def on_shutdown() -> None:
-        await close_message_bus()
-        await dispose_all_pools()
-        logger.info("Shutdown complete: database pools disposed")
 
     logger.info("Activity service application configured", extra={"prefix": prefix})
     return app

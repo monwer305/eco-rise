@@ -87,9 +87,10 @@ Principles (see [ADR 0002](docs/adr/0002-service-per-database-and-shared-lib.md)
 **How a submission flows:** a user logs in through auth (via the gateway) and gets an access
 token. They `POST /activities/log` with the activity's attributes. activity-service checks the
 token with auth, validates the attributes against the activity's schema, computes points with the
-scoring rule, and stores the submission. It then publishes `activity.completed`, and
-leaderboard-service consumes the event, updates the user's total and monthly scores, and refreshes
-its cache.
+scoring rule, and stores the submission. It then publishes `activity.completed` (or, without
+RabbitMQ, calls the leaderboard's internal endpoint) with the submission id as `event_id`.
+leaderboard-service records the event once, so a redelivered message never counts twice, and
+updates the user's total and monthly scores in a single atomic statement.
 
 Full detail: [docs/architecture.md](docs/architecture.md).
 
@@ -134,11 +135,12 @@ Every service serves interactive OpenAPI docs at `http://localhost:<port>/docs`.
 | --- | --- |
 | Language | Python 3.13 |
 | Web | FastAPI 0.110, Pydantic v2, Uvicorn |
-| Data | PostgreSQL 15, SQLAlchemy 2 (sync in auth, async elsewhere), Alembic |
+| Data | PostgreSQL 15 (one database per service), SQLAlchemy 2.0 (sync in auth, async elsewhere) |
+| Migrations | Flyway (plain SQL, run from Docker) + a models-vs-schema drift test |
 | Messaging | RabbitMQ (`aio-pika`) |
 | Cache / rate limits | Redis (optional; falls back to in-memory) |
 | Auth | PyJWT / python-jose, RS256, bcrypt |
-| Scoring | Schema-validated submission attributes, JSONata expressions |
+| Scoring | Schema-validated submission attributes, safe arithmetic formulas, JSONata expressions |
 | Config | YAML + env vars + optional AWS SSM Parameter Store |
 | Tooling | Poetry, pytest, ruff, black, pylint, pre-commit, GitHub Actions |
 
@@ -149,20 +151,22 @@ Every service serves interactive OpenAPI docs at `http://localhost:<port>/docs`.
 ```
 eco-rise/
 ├── services/
-│   ├── auth-service/          each service: app/, alembic/, tests/, config.yml, pyproject.toml
+│   ├── auth-service/          each service: app/, db/ (flyway.toml + migrations/), tests/, config.yml, pyproject.toml
 │   ├── activity-service/
 │   ├── leaderboard-service/
 │   ├── api-gateway/
 │   ├── common/eco_common/     shared library (path dependency of every service)
+│   ├── Dockerfile             one image definition for every service (--build-arg SERVICE=...)
 │   ├── nginx/                 optional reverse proxy
 │   ├── frontend/              placeholder
 │   └── test.http              cross-service journey (VS Code REST Client)
 ├── docs/                      architecture, development, configuration, testing, conventions, ADRs
-├── infra/  monitoring/        placeholders (k8s/Terraform, Prometheus/Grafana)
+├── infra/local/               Postgres init script (databases + logins per service)
+├── infra/  monitoring/        otherwise placeholders (k8s/Terraform, Prometheus/Grafana)
 ├── .github/                   CI workflows, PR template
 ├── .claude/                   Claude Code project settings and slash commands
-├── docker-compose.deps.yml    Redis, RabbitMQ, MailHog for local dev
-├── docker-compose.yml         full stack (not runnable yet, see known issues)
+├── docker-compose.deps.yml    Postgres, Redis, RabbitMQ, MailHog (+ Flyway) for local dev
+├── docker-compose.yml         the whole system in Docker (make stack-up)
 ├── Makefile                   common dev commands
 ├── CLAUDE.md / AGENTS.md      rules for AI coding agents
 └── CONTRIBUTING.md
@@ -176,8 +180,19 @@ eco-rise/
 
 - Python **3.13** (e.g. `pyenv install 3.13`)
 - Poetry **2.x** (`pipx install poetry`; CI pins 2.4.3, and the lock files need 2.x)
-- Docker (for Redis, RabbitMQ, MailHog, and Postgres if you don't run it natively)
+- Docker (Postgres, Redis, RabbitMQ, MailHog and Flyway all run in containers)
 - `make` and `openssl`
+
+### Fastest: everything in Docker
+
+```bash
+make keys        # dev JWT key pair (never committed)
+make stack-up    # builds the services, migrates every database, starts it all
+```
+
+The gateway is on http://localhost:8080 (RabbitMQ UI :15672, MailHog UI :8025); jump to the
+walkthrough below. `make stack-down` stops it (`ARGS=-v` also deletes its data). For day-to-day
+development with hot reload, run the services on your machine instead:
 
 ### 1. Install dependencies
 
@@ -189,19 +204,17 @@ make install-all          # runs poetry install --with dev in every service
 ### 2. Start infrastructure
 
 ```bash
-make deps-up              # Redis :6379 · RabbitMQ :5672 (UI :15672, admin/admin) · MailHog :1025 (UI :8025)
+make deps-up              # Postgres :5432 · Redis :6379 · RabbitMQ :5672 (UI :15672) · MailHog :1025 (UI :8025)
 ```
 
-Postgres is not in that compose file yet. Run one locally (or `docker run -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15`)
-and create the three databases and users listed in [docs/development.md](docs/development.md).
+Postgres creates a database and login per service on first start, plus a test database for each
+(see [docs/development.md](docs/development.md)). A port already in use? `POSTGRES_PORT=55432 make deps-up`.
 
 ### 3. Keys, migrations, super admin
 
 ```bash
-make keys                                  # only if you need fresh JWT keys (won't overwrite)
-make migrate SERVICE=auth-service
-make migrate SERVICE=activity-service
-make migrate SERVICE=leaderboard-service
+make keys                                  # dev JWT key pair (won't overwrite existing keys)
+make migrate-all                           # Flyway: migrate the three dev databases
 cd services/auth-service && CONFIG_FILE=config.yml \
   poetry run python -c "from app.bootstrap import bootstrap; bootstrap()" && cd -
 ```
@@ -248,17 +261,21 @@ Creating an activity (admin token, directly on activity-service):
 ```bash
 curl -s -X POST http://localhost:8004/activities/ -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' -d '{
-    "title": "Plant trees", "category": "nature", "points": 10,
+    "title": "Plant trees", "category": "OTHER", "points": 10,
     "metadata_schema": {"type":"object","properties":{"trees_planted":{"type":"integer","minimum":1}},"required":["trees_planted"]},
     "scoring_rule": {"type":"linear","field":"trees_planted","multiplier":20,"max_points":200}
   }'
 ```
 
+In the Docker stack only the gateway is published. Run the two direct calls above (ports 8004
+and 8005) from inside it instead, e.g.
+`docker compose exec api-gateway python -c "import httpx; print(httpx.get('http://leaderboard-service:8000/leaderboard/global').text)"`.
+
 For a fuller scripted journey, open `services/test.http` in VS Code with the REST Client extension.
 
 > The dev password policy (`services/auth-service/config.yml`) needs at least 12 characters with
-> upper, lower, digit and symbol. Leaderboard points arrive through RabbitMQ, so keep `make deps-up`
-> running (the HTTP fallback is a known bug).
+> upper, lower, digit and symbol. Points reach the leaderboard through RabbitMQ when it's running,
+> otherwise over HTTP; either way it takes a moment, so poll `/me/summary` if it still shows 0.
 
 ---
 
@@ -281,13 +298,16 @@ make test-all                         # everything
 make lint SERVICE=auth-service        # ruff + pylint --errors-only, same as CI
 ```
 
-Tests are self-contained: SQLite instead of Postgres, no Redis, RabbitMQ or network calls.
+Tests run against a real Postgres database that `make test` rebuilds from the Flyway migrations
+each time (start it once with `make deps-up`). They need no Redis, RabbitMQ or network. A drift
+test in each service fails if the SQLAlchemy models and the migrated schema disagree.
 See [docs/testing.md](docs/testing.md).
 
 GitHub Actions ([.github/workflows](.github/workflows)):
 
-- **Develop CI** (push/PR to `develop`): lint and tests with coverage, per service.
-- **CI** (push to `main`, all PRs): tests per service, then an Alembic migration smoke test against Postgres 15.
+- **Per service** (every PR, pushes to `develop`/`main`): Postgres 15 + Flyway, then ruff, pylint and pytest with coverage.
+- **eco_common**: shared-library tests, with Redis for the rate limiter.
+- **Flyway migrations**: each service's migrations on an empty database, `validate`, then a re-run that must be a no-op.
 
 ---
 
@@ -308,9 +328,8 @@ The repo is set up for Claude Code and other agents:
 
 ## Roadmap
 
-- Dockerfiles for every service and a working full-stack `docker-compose.yml`
-- Fix the HTTP award path and replace `eval` in formula scoring ([known issues](docs/known-issues.md))
-- Reliable point delivery (outbox / retries) and idempotent consumption
+- Guaranteed point delivery: an outbox on the activity side ([known issues](docs/known-issues.md))
+- Alerting on the leaderboard dead-letter queue
 - Organisation-scoped and seasonal leaderboards, badges and streaks
 - Frontend client, Kubernetes/Terraform in `infra/`, Prometheus/Grafana in `monitoring/`
 

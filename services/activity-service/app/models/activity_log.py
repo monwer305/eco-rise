@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import uuid
 from enum import Enum
 
 from sqlalchemy import Column, DateTime, Enum as SAEnum, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 
-from app.models.base import Base
+from app.models.base import Base, utcnow
 
 
 class LogAction(str, Enum):
@@ -29,4 +28,4 @@ class ActivityLog(Base):
     action = Column(SAEnum(LogAction, name="logaction"), nullable=False)
     actor_id = Column(UUID(as_uuid=True), nullable=False)
     comment = Column(String, nullable=True)
-    timestamp = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
+    timestamp = Column(DateTime(timezone=True), default=utcnow, nullable=False)

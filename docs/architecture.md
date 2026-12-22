@@ -16,8 +16,8 @@
 | Language | Python 3.13 |
 | Framework | FastAPI (web), Pydantic v2 (schemas), Starlette (ASGI) |
 | Web Server | Uvicorn (`uvicorn[standard]`) |
-| Database | PostgreSQL (SQLAlchemy ORM + Alembic migrations); SQLite used in tests |
-| ORM / Migrations | SQLAlchemy 2.x with asynchronous and synchronous helpers, Alembic for schema evolution |
+| Database | PostgreSQL 15, one database per service; tests run on Postgres too |
+| ORM / Migrations | SQLAlchemy 2.0 (sync in auth, async elsewhere); Flyway SQL migrations per service ([ADR 0003](adr/0003-adopt-flyway.md)) |
 | Auth / Security | RS256 JWT (private/public key pair), bcrypt password hashing, JWT key rotation via JWKS |
 | HTTP Clients | `httpx` (sync/async) for inter-service calls |
 | Rate Limiting | Sliding-window limiter with optional Redis backend (`redis>=5`). In-memory fallback for local/dev |
@@ -58,7 +58,7 @@
 - `users` table (UUID PK, hashed credentials, role enum, audit fields).
 - `refresh_tokens` (hashed token storage with rotation support).
 - `audit_events` (immutable audit log).
-- Alembic migrations located in `auth-service/alembic/versions/`.
+- Flyway migrations in `auth-service/db/migrations/`.
 
 **Integration Points**
 - Optional Redis (`REDIS_URL`) for distributed limiter.
@@ -70,7 +70,7 @@
 
 **Key Features**
 - Activity CRUD operations with admin role checks (uses Auth Service tokens).
-- User activity logging with duplicate prevention, optional proof URLs, auto-approved submissions.
+- User activity logging (repeat submissions allowed, limited per user per minute), optional proof URLs, auto-approved submissions.
 - Background task to call leaderboard service upon log creation (gracefully handles remote failures).
 - Pagination/filtering for admin review endpoint (`/activities/submissions`).
 - Submission stats (`total_points`, `total_logs`) per user.
@@ -94,12 +94,14 @@
 
 **Persistence**
 - `activities` (UUID PK, metadata, created/updated by).
-- `user_activities` (UUID PK, earned points, proof/notes, unique `(user_id, activity_id)`, indexes for review).
-- Alembic migrations under `activity-service/alembic/versions/`.
+- `user_activities` (UUID PK, earned points, proof/notes, indexes for review). The same activity can be logged repeatedly.
+- `activity_logs` (admin audit trail; table exists, not written yet).
+- Flyway migrations in `activity-service/db/migrations/`.
 
 **Integration Points**
 - Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
-- Notifies leaderboard service via HTTP client (`LEADERBOARD_SERVICE_URL`) or publishes `activity.completed` events to RabbitMQ when `RABBITMQ_URL` is set.
+- After the submission is committed, sends the points with `event_id` = submission id: publishes `activity.completed` to RabbitMQ (persistent) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Sending is best effort; there is no outbox yet (known issue 1).
+- `formula` scoring rules are evaluated by a whitelisting AST evaluator (`app/services/safe_expression.py`), validated when the activity is saved.
 - Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
 
 ### 3.3 Leaderboard Service (`services/leaderboard-service`)
@@ -123,14 +125,16 @@
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
 
 **Persistence**
-- `user_scores` (UUID PK, total/monthly points, timestamps).
-- `leaderboard_snapshots` (JSON snapshots of top-N data with period metadata).
-- Alembic migrations in `leaderboard-service/alembic/versions/`.
+- `score_events`: one row per applied award, keyed by `event_id`. Replays are no-ops ([ADR 0004](adr/0004-idempotent-score-ledger.md)).
+- `user_scores` (user id PK, total points, `monthly_points` for `monthly_period`, timestamps). Updated with one atomic upsert per event; the monthly count restarts each month.
+- `leaderboard_snapshots` (JSONB snapshots of top-N data, written by the admin recalculate endpoint).
+- Flyway migrations in `leaderboard-service/db/migrations/`.
 
 **Integration Points**
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
-- Consumes score updates from Activity service via shared secret header or RabbitMQ (`RABBITMQ_URL`).
-- Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly` for fast reads.
+- Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`.
+- `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
+- Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).
@@ -143,7 +147,7 @@
 
 ## 5. Testing & Quality
 - Unit/integration tests with `pytest` (e.g., `auth-service/tests/test_auth_endpoints.py` verifies all flows).
-- SQLite used in tests via session fixtures for isolation.
+- Tests run on a Postgres database built by Flyway; tables are truncated between tests, and a drift test compares models with the migrated schema ([testing](testing.md)).
 - Rate limiting and background tasks covered implicitly through FastAPI `TestClient`.
 - Lints/formatters available via Poetry dev dependencies (`ruff`, `black`).
 
@@ -159,7 +163,7 @@
   - Database credentials (`POSTGRES_*`), JWT key paths (`JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`), Redis URL, SMTP settings, AWS SSM path overrides.
 - Activity service config highlights:
   - `DATABASE_URL`, Auth/Leaderboard service URLs, rate-limiter window & Redis URL, request timeout.
-- Both services provide Alembic upgrade commands (`CONFIG_FILE=config.yml poetry run alembic upgrade head`).
+- Migrations: `make migrate SERVICE=<name>` (Flyway in Docker); the Docker stack runs them before each service starts.
 - Default dev setup leverages Poetry virtual environments and `uvicorn --reload` for local runs.
 
 ## 8. Security Posture
@@ -171,16 +175,15 @@
 
 ## 9. Recent Enhancements
 - Introduced Redis-backed sliding window limiter + graceful fallback logic.
-- Added `created_by` / `updated_by` provenance to both activity and auth user models (with Alembic migrations).
+- Added `created_by` / `updated_by` provenance to both activity and auth user models.
 - Adjusted API responses to generic phrasing; tests updated accordingly.
 - Activity logging auto-approves submissions, queues leaderboard updates via FastAPI background tasks, and adds paginated admin review filters.
 - Updated `.http` request collections to match new endpoints and token capture flows.
 
 ## 10. Next Steps & Considerations
 - Deploy Redis in non-dev environments to enforce distributed rate limits.
-- Transition FastAPI lifecycle hooks from deprecated `@app.on_event` to Lifespan handlers.
 - Expand automated test coverage for new admin filters/background job outcomes.
-- Implement durable outbox or message queue for leaderboard integration to guarantee delivery at scale.
+- Add an outbox (or re-send job) on the activity side; the leaderboard already de-duplicates by `event_id`.
 - Consider centralised observability stack (metrics, traces) as services grow.
 
 ---

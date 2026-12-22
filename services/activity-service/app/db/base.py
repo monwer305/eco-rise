@@ -1,4 +1,4 @@
-"""Import models for Alembic's autogenerate."""
+"""Import every model so Base.metadata is complete (used by the schema drift test)."""
 
 from app.models.activity import Activity  # noqa: F401
 from app.models.activity_log import ActivityLog  # noqa: F401

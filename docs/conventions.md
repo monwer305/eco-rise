@@ -12,7 +12,8 @@ services/<name>/
     core/security.py   auth dependencies
     services/          business logic and clients for other services
     models / schemas   SQLAlchemy models, Pydantic request/response models
-  alembic/             migrations (versions/)
+  db/flyway.toml       Flyway settings (environments dev, test)
+  db/migrations/       Flyway SQL migrations (V<n>__<description>.sql)
   tests/
   config.yml, config.ci.yml, pyproject.toml, poetry.lock
   README.md, ENDPOINTS.md (or DESIGN.md), CLAUDE.md, test.http
@@ -41,13 +42,17 @@ existing structure in each service, not this template.
 
 - UUID primary keys; `created_at` / `updated_at` timestamps; `created_by` / `updated_by` where provenance matters.
 - One database per service. No cross-service foreign keys or queries.
-- Every model change ships with an Alembic migration. Merged migrations are never edited.
+- Every model change ships with a Flyway migration in the same PR. Merged migrations are never
+  edited; the drift test (`tests/test_schema_drift.py`) keeps models and migrations in step.
+- Timestamps are `timestamptz`, stored in UTC; JSON columns are `jsonb`.
+- Name indexes and constraints explicitly: `ix_`, `uq_`, `ck_`, `fk_` + table + columns.
 
 ## Events
 
 - Exchange `eco.events`, routing key `activity.completed`, published by activity-service and
   consumed by leaderboard-service (`leaderboard_queue`).
-- Consumers must tolerate duplicates and out-of-order messages.
+- Consumers must tolerate duplicates and out-of-order messages. Every event carries a stable
+  `event_id`; consumers record it and ignore repeats (see [ADR 0004](adr/0004-idempotent-score-ledger.md)).
 
 ## Commits and PRs
 

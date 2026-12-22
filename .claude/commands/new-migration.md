@@ -1,16 +1,22 @@
 ---
-description: Create and review an Alembic migration for a service
+description: Write and check a Flyway migration for a service
 argument-hint: "<service> <short description>"
 ---
 
 Create a migration: `$ARGUMENTS`
 
-1. Confirm that the model change is already in the service's models.
-2. From `services/<service>/`, run `CONFIG_FILE=config.yml poetry run alembic revision --autogenerate -m "<description>"`.
-   If no database is reachable, write the migration by hand from the model diff and say so.
-3. Read the generated file and fix it: remove unrelated autogenerate noise, check `server_default`s for
-   new non-null columns on tables that already have rows, name indexes and constraints explicitly,
-   and implement `downgrade()`.
-4. Keep it portable to SQLite (the tests use it), or guard dialect-specific parts.
-5. Never edit an existing migration that's already on `develop`.
-6. Run the service's tests and report.
+1. Look at `services/<service>/db/migrations/` and take the next version number. Name the file
+   `V<n>__<snake_case_description>.sql`. Never edit, rename or delete an existing file that is
+   already on `develop`: Flyway checksums applied migrations and refuses to run if one changed.
+2. Write plain PostgreSQL. For a change to a table that already has rows:
+   - new `NOT NULL` column: add it with a `DEFAULT` (or add nullable, backfill, then `SET NOT NULL`);
+   - type changes: give an explicit `USING` clause;
+   - name every index and constraint explicitly (`ix_<table>_<cols>`, `uq_...`, `ck_...`, `fk_...`);
+   - big tables: `CREATE INDEX CONCURRENTLY` can't run inside Flyway's transaction; put it in
+     its own migration with `-- flyway:executeInTransaction=false` on the first line.
+3. Update the SQLAlchemy model in `app/models*` so it matches the new schema exactly.
+4. Run `make test SERVICE=<service>`. It rebuilds the test database from all migrations; the
+   drift test (`tests/test_schema_drift.py`) fails if the model and the schema disagree. Fix the
+   model or the SQL until it passes; never change the drift test.
+5. `make migrate SERVICE=<service>` applies it to the local dev database.
+6. Report the file name, what it changes, and anything risky for existing data.

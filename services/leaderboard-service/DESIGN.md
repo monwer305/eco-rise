@@ -50,8 +50,24 @@ Tracks cumulative and monthly totals per user.
 | --- | --- | --- |
 | `user_id` | UUID | Primary key |
 | `total_points` | INT | `NOT NULL DEFAULT 0` |
-| `monthly_points` | INT | `NOT NULL DEFAULT 0` |
-| `last_updated` | TIMESTAMP | `NOT NULL DEFAULT NOW()` |
+| `monthly_points` | INT | `NOT NULL DEFAULT 0`; points earned in `monthly_period` |
+| `monthly_period` | DATE | `NOT NULL`; first day of the month `monthly_points` belongs to |
+| `last_updated` | TIMESTAMPTZ | `NOT NULL DEFAULT NOW()` |
+
+`CHECK (total_points >= 0 AND monthly_points >= 0)`. Indexes: `total_points`,
+`(monthly_period, monthly_points)`.
+
+### `score_events`
+One row per applied award; the idempotency key and audit trail.
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `event_id` | UUID | Primary key (the activity submission id) |
+| `user_id` | UUID | `NOT NULL`, indexed |
+| `points` | INT | `NOT NULL`, `CHECK (points > 0)` |
+| `source` | VARCHAR(64) | e.g. `activity` |
+| `occurred_at` | TIMESTAMPTZ | when the activity happened; decides the month |
+| `received_at` | TIMESTAMPTZ | `DEFAULT NOW()` |
 
 ### `leaderboard_snapshots`
 Stores cached top-N results for auditing/analytics.
@@ -63,9 +79,9 @@ Stores cached top-N results for auditing/analytics.
 | `period_end` | DATE | Snapshot end |
 | `snapshot_type` | VARCHAR | e.g. `global`, `monthly` |
 | `data` | JSONB | Array of `{user_id, points, rank}` |
-| `created_at` | TIMESTAMP | Insertion timestamp |
+| `created_at` | TIMESTAMPTZ | Insertion timestamp |
 
-Indexes should support ordering by `total_points`, `monthly_points`, and filtering by `user_id`.
+The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 
 ---
 
@@ -120,19 +136,22 @@ Uses `sub` claim from JWT.
 ### 🔹 Internal Service Endpoint
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/internal/leaderboard/update` | Increment a user’s scores |
+| `POST` | `/internal/leaderboard/update` | Apply one score event |
 
-- Authentication: header `X-Internal-Secret`.
+- Authentication: header `X-Internal-Secret` (constant-time comparison).
 - Payload:
   ```json
-  { "user_id": "UUID", "points": 50 }
+  { "event_id": "UUID", "user_id": "UUID", "points": 50,
+    "occurred_at": "2026-12-22T12:00:00Z", "source": "activity" }
   ```
-- Behaviour:
-  - Insert or update `user_scores` row.
-  - Increment `total_points` and `monthly_points`.
-  - Update `last_updated`.
-  - Queue background cache refresh.
-  - Response `201 Created` with new totals.
+  `event_id` is required (the activity submission id); `occurred_at` and `source` are optional.
+- Behaviour (one transaction, see [ADR 0004](../../docs/adr/0004-idempotent-score-ledger.md)):
+  - Insert the event into `score_events`; if `event_id` already exists, stop: `200 OK`,
+    `applied: false`, current totals unchanged.
+  - Otherwise upsert `user_scores` in one statement: add to `total_points`; add to
+    `monthly_points` if the event is in the row's `monthly_period`, restart it if the event is
+    in a newer month, leave it alone for a late event from an older month.
+  - Invalidate the cache in the background. Response `201 Created`, `applied: true`, new totals.
 
 ### 🔹 Admin Endpoint
 | Method | Path | Purpose |
@@ -153,8 +172,9 @@ Uses `sub` claim from JWT.
          RANK() OVER (ORDER BY total_points DESC) AS rank_global
   FROM user_scores;
   ```
-- Monthly ranks swap `total_points` for `monthly_points`.
-- Redis cache keys: `leaderboard:global`, `leaderboard:monthly` storing top-N results (expires per `CACHE_TTL_SECONDS`).
+- Monthly ranks swap `total_points` for `monthly_points` and only include rows whose
+  `monthly_period` is the current month, so nobody needs to reset anything at month end.
+- Redis cache keys: `leaderboard:global`, `leaderboard:monthly:<YYYY-MM-01>` storing top-N results (expires per `CACHE_TTL_SECONDS`; invalidated after each applied event).
 
 ### RabbitMQ Integration
 - When `RABBITMQ_URL` is supplied the service declares/consumes:
@@ -164,23 +184,28 @@ Uses `sub` claim from JWT.
   ```json
   {
     "event": "activity.completed",
+    "event_id": "UUID",
     "user_id": "UUID",
     "activity_id": "UUID",
     "points": 50,
     "timestamp": "2025-10-11T23:15:03Z"
   }
   ```
-- Handler behaviour: parse payload, invoke `process_score_update`, refresh caches, ack message. Parsing errors are logged and message is acknowledged (broker-level DLQ/requeue policy may supplement if needed).
+- Handler behaviour: parse payload, invoke `process_score_update` (idempotent on `event_id`), ack.
+  Malformed messages are rejected straight to the dead-letter queue; a processing error is
+  requeued once, then dead-lettered (`<exchange>.dlx` → `<queue>.dead`). Messages without
+  `event_id` (older producers) get a deterministic UUIDv5 from their content.
 - If `RABBITMQ_URL` is unset the consumer is not started and the HTTP ingestion endpoint remains active.
 
 ---
 
 ## 7. Background Jobs
-- `refresh_cache()` – triggered after updates and periodically:
-  1. Query top-N global/monthly leaders.
-  2. Write to Redis.
-  3. Persist snapshot to `leaderboard_snapshots`.
-- `reset_monthly_points()` – future scheduled job resetting monthly totals at period boundaries.
+- Cache invalidation – after each applied event, the global and current-month keys are deleted.
+- `refresh_leaderboard_cache(snapshot=True)` – run by `POST /admin/leaderboard/recalculate`:
+  query the top-N global/monthly leaders, write them to Redis, persist a snapshot to
+  `leaderboard_snapshots`.
+- No monthly reset job is needed: `monthly_period` makes the monthly count restart on the
+  first event of a new month.
 - `consume_activity_events()` – long-running RabbitMQ task when MQ mode enabled.
 - Implementation can start with FastAPI background tasks; migrate to Celery/RQ if throughput demands.
 
@@ -202,13 +227,15 @@ Errors should remain generic, logging provides diagnostic detail.
 ## 9. Integration Flow
 ### HTTP mode
 1. User completes an activity.
-2. Activity Service issues `POST /internal/leaderboard/update` with `{user_id, points}`.
-3. Leaderboard Service updates scores and refreshes cache snapshots.
+2. Activity Service issues `POST /internal/leaderboard/update` with `{event_id, user_id, points, occurred_at}`.
+3. Leaderboard Service records the event once and updates scores; the cache is invalidated.
 
 ### RabbitMQ mode
 1. Activity Service publishes `activity.completed` event.
 2. RabbitMQ routes the message to the configured queue.
-3. Leaderboard consumer processes the message, updates scores, refreshes cache snapshots.
+3. Leaderboard consumer applies the event exactly as the HTTP endpoint does (duplicates are
+   acknowledged and ignored). A failing message is retried once, then dead-lettered to
+   `leaderboard_queue.dead`.
 
 ### Frontend queries
 - `/leaderboard/me` for personal rank.
@@ -266,7 +293,7 @@ services:
 | --- | --- |
 | Language | Python 3.11+ |
 | Framework | FastAPI |
-| ORM | SQLAlchemy (async) + Alembic |
+| ORM | SQLAlchemy (async); Flyway SQL migrations |
 | DB | PostgreSQL |
 | Cache | Redis (optional) |
 | Message bus | RabbitMQ (optional via `aio-pika`) |

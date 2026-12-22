@@ -29,3 +29,13 @@ def configure_submission_rate_limiter(
         )
     else:
         submission_rate_limiter = SlidingWindowRateLimiter(limit=limit, window_seconds=window_seconds)
+
+
+def get_submission_rate_limiter() -> Union[SlidingWindowRateLimiter, RedisSlidingWindowRateLimiter]:
+    """The limiter configured at startup.
+
+    Always call this instead of importing ``submission_rate_limiter`` directly: a
+    ``from ... import submission_rate_limiter`` keeps the 1-per-minute default forever,
+    because configure_submission_rate_limiter() rebinds the module attribute.
+    """
+    return submission_rate_limiter

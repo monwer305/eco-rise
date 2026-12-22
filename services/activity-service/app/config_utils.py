@@ -24,6 +24,8 @@ class Settings(BaseModel):
     DB_POOL_RECYCLE: int = 3600
     AUTH_SERVICE_URL: str
     LEADERBOARD_SERVICE_URL: str
+    # Shared with leaderboard-service; sent as X-Internal-Secret on the HTTP award path.
+    INTERNAL_SECRET: str | None = None
 
     RATE_LIMIT_SUBMISSION_PER_MINUTE: int = 1
     RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: int = 60

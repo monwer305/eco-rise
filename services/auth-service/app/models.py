@@ -1,15 +1,20 @@
 import datetime
 import uuid
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Index
+from sqlalchemy import Boolean, Column, DateTime, Index
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import ForeignKey, String, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import declarative_base, relationship
 
 from app.enums import UserRole
 
 Base = declarative_base()
+
+
+def utcnow() -> datetime.datetime:
+    """Timezone-aware 'now' for timestamptz columns."""
+    return datetime.datetime.now(datetime.UTC)
 
 
 class User(Base):
@@ -35,17 +40,23 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     display_name = Column(String(255), nullable=True)
     role = Column(
-        SAEnum(UserRole, name="user_role"),
+        # Postgres enum labels are the lowercase values ('user', ...), not the member names.
+        SAEnum(
+            UserRole,
+            name="user_role",
+            values_callable=lambda enum: [member.value for member in enum],
+            create_type=False,
+        ),
         default=UserRole.USER,
         nullable=False,
     )
-    is_active = Column(Boolean, default=True)
-    disabled = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    disabled = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(
-        DateTime,
-        default=datetime.datetime.utcnow,
-        onupdate=datetime.datetime.utcnow,
+        DateTime(timezone=True),
+        default=utcnow,
+        onupdate=utcnow,
         nullable=False,
     )
     created_by = Column(UUID(as_uuid=True), nullable=True)
@@ -101,14 +112,14 @@ class RefreshToken(Base):
 
     __tablename__ = "refresh_tokens"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    jti = Column(String(64), nullable=False, unique=True, index=True)  # JWT ID
+    jti = Column(String(64), nullable=False)  # JWT ID; unique via uq_refresh_jti
     token_hash = Column(String(255), nullable=False)
-    revoked = Column(Boolean, default=False)
+    revoked = Column(Boolean, default=False, nullable=False)
     user_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
-    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
 
     user = relationship("User", back_populates="refresh_tokens")
     __table_args__ = (UniqueConstraint("jti", name="uq_refresh_jti"),)
@@ -120,14 +131,14 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    event_type = Column(String(64), nullable=False)
+    event_type = Column(String(64), nullable=False, index=True)
     principal_id = Column(UUID(as_uuid=True), nullable=True)
     principal_email = Column(String(255), nullable=True, index=True)
     ip_address = Column(String(64), nullable=True)
     user_agent = Column(String(255), nullable=True)
     success = Column(Boolean, nullable=False, default=False)
-    details = Column(JSON, nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    details = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return (

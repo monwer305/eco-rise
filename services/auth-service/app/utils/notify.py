@@ -37,6 +37,6 @@ def send_email(to_email: str, subject: str, body: str) -> None:
             if settings.SMTP_USE_AUTH and settings.SMTP_USER:
                 server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.sendmail(sender, to_email, msg.as_string())
-            log.info("SMTP email sent", extra={"to": to_email})
+            log.info("SMTP email sent", extra={"to_email": to_email})
     except Exception:
-        log.exception("Failed to send email", extra={"to": to_email, "subject": subject})
+        log.exception("Failed to send email", extra={"to_email": to_email, "subject": subject})

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List
+from typing import Any
 
 from redis.asyncio import Redis
 
@@ -12,7 +12,7 @@ from app.logging_config import get_logger
 log = get_logger(__name__)
 
 _redis_client: Redis | None = None
-_memory_cache: dict[str, tuple[float, List[Dict[str, Any]]]] = {}
+_memory_cache: dict[str, tuple[float, Any]] = {}
 
 
 async def get_cache_client() -> Redis | None:
@@ -41,7 +41,7 @@ async def get_cache_client() -> Redis | None:
     return _redis_client
 
 
-async def cache_set(key: str, value: List[Dict[str, Any]], ttl: int) -> None:
+async def cache_set(key: str, value: Any, ttl: int) -> None:
     client = await get_cache_client()
     if client:
         await client.set(key, json.dumps(value), ex=ttl)
@@ -49,7 +49,7 @@ async def cache_set(key: str, value: List[Dict[str, Any]], ttl: int) -> None:
         _memory_cache[key] = (time.monotonic() + ttl, value)
 
 
-async def cache_get(key: str) -> List[Dict[str, Any]] | None:
+async def cache_get(key: str) -> Any | None:
     client = await get_cache_client()
     if client:
         payload = await client.get(key)

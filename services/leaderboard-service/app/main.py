@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.api import router
@@ -15,18 +18,16 @@ def create_app() -> FastAPI:
     settings = ConfigMapper.get()
     logger = get_logger(__name__)
 
-    app = FastAPI(title="Leaderboard Service", version="0.1.0", debug=settings.DEBUG)
-    app.include_router(router)
-
-    @app.on_event("startup")
-    async def on_startup() -> None:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await start_consumer()
-
-    @app.on_event("shutdown")
-    async def on_shutdown() -> None:
+        yield
+        await stop_consumer()  # stop consuming before the database goes away
         await dispose_engine()
-        await stop_consumer()
         logger.info("Shutdown complete: database engine disposed")
+
+    app = FastAPI(title="Leaderboard Service", version="0.1.0", debug=settings.DEBUG, lifespan=lifespan)
+    app.include_router(router)
 
     logger.info("Leaderboard service configured")
     return app

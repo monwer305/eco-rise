@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -17,7 +20,13 @@ def create_app() -> FastAPI:
     ConfigMapper.get()
     logger = get_logger(__name__)
 
-    app = FastAPI(title="Auth Service", version="1.0.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        dispose_all_pools()
+        logger.info("Shutdown complete: database pools disposed")
+
+    app = FastAPI(title="Auth Service", version="1.0.0", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
@@ -31,11 +40,6 @@ def create_app() -> FastAPI:
     app.include_router(user_routes.admin_router)
 
     logger.info("FastAPI application configured")
-
-    @app.on_event("shutdown")
-    def shutdown_event() -> None:
-        dispose_all_pools()
-        logger.info("Shutdown complete: database pools disposed")
 
     @app.get("/status", status_code=status.HTTP_200_OK)
     def health() -> dict[str, str]:

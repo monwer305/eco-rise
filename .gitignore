@@ -220,3 +220,6 @@ Thumbs.db
 # Claude Code local (per-user) settings
 .claude/settings.local.json
 CLAUDE.local.md
+
+# JWT signing keys: generate locally with `make keys`, never commit
+services/*/keys/*.pem

@@ -22,7 +22,7 @@ JWT_KEY_ID: "auth-service-key"
 JWT_ISSUER: "auth-service"
 
 APP_HOST: "0.0.0.0"
-APP_PORT: 8004
+APP_PORT: 8000
 
 SMTP_HOST: "localhost"
 SMTP_PORT: 1025

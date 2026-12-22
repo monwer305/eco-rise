@@ -13,15 +13,27 @@ from app.config_utils import ConfigMapper
 INTERNAL_SECRET = "test-secret"
 
 
-def _post_score(client: TestClient, user_id: uuid.UUID, points: int) -> None:
+def _post_score(
+    client: TestClient,
+    user_id: uuid.UUID,
+    points: int,
+    *,
+    event_id: uuid.UUID | None = None,
+    occurred_at: str | None = None,
+    expected_status: int = 201,
+) -> dict:
     settings = ConfigMapper.get()
     assert settings.INTERNAL_SECRET == INTERNAL_SECRET
+    body = {"event_id": str(event_id or uuid.uuid4()), "user_id": str(user_id), "points": points}
+    if occurred_at:
+        body["occurred_at"] = occurred_at
     response = client.post(
         "/internal/leaderboard/update",
         headers={"X-Internal-Secret": INTERNAL_SECRET},
-        json={"user_id": str(user_id), "points": points},
+        json=body,
     )
-    assert response.status_code == 201, response.text
+    assert response.status_code == expected_status, response.text
+    return response.json()
 
 
 def test_global_leaderboard_initially_empty(client: TestClient) -> None:

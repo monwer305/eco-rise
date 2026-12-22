@@ -1,54 +1,155 @@
-version: "3.9"
+# Full EcoRise stack in containers:  make keys && make stack-up
+# Only the gateway and the admin UIs are published on the host; services talk on the
+# compose network. Dev-only credentials; never use this file for a shared environment.
+name: eco-rise
+
+x-service: &service
+  build:
+    context: ./services
+    dockerfile: Dockerfile
+  restart: unless-stopped
+
+# Flyway reads services/<svc>/db/flyway.toml (environment "dev") from /flyway/project.
+x-flyway: &flyway
+  image: flyway/flyway:11
+  working_dir: /flyway/project
+  environment:
+    FLYWAY_DB_HOST: postgres
+  depends_on:
+    postgres:
+      condition: service_healthy
+
 services:
-  db-auth:
+  postgres:
     image: postgres:15
     environment:
-      POSTGRES_USER: auth_user
-      POSTGRES_PASSWORD: auth_pass
-      POSTGRES_DB: auth_db
-    ports: ["5433:5432"]
-    volumes: [ "pgdata_auth:/var/lib/postgresql/data" ]
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - stack_pg_data:/var/lib/postgresql/data
+      - ./infra/local/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
+  redis:
+    image: redis:7
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    ports:
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  smtp:
+    image: mailhog/mailhog:latest
+    ports:
+      - "${MAILHOG_UI_PORT:-8025}:8025"
+
+  # --- schema migrations (one-shot) ---------------------------------------------------------
+  migrate-auth:
+    <<: *flyway
+    volumes: ["./services/auth-service/db:/flyway/project:ro"]
+    command: migrate
+
+  migrate-activity:
+    <<: *flyway
+    volumes: ["./services/activity-service/db:/flyway/project:ro"]
+    command: migrate
+
+  migrate-leaderboard:
+    <<: *flyway
+    volumes: ["./services/leaderboard-service/db:/flyway/project:ro"]
+    command: migrate
+
+  # --- services -------------------------------------------------------------------------------
   auth-service:
-    build: ./services/auth-service
-    env_file: ./services/auth-service/.env
-    depends_on: [db-auth]
-    ports: ["8001:8000"]
+    <<: *service
+    build:
+      context: ./services
+      args: { SERVICE: auth-service }
+    environment: &auth-env
+      HEALTH_PATH: /status
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/2
+      SMTP_HOST: smtp
+      SMTP_PORT: "1025"
+      JWT_PRIVATE_KEY_PATH: /app/keys/private.pem
+      JWT_PUBLIC_KEY_PATH: /app/keys/public.pem
+    volumes: ["./services/auth-service/keys:/app/keys:ro"]
+    depends_on:
+      migrate-auth: { condition: service_completed_successfully }
+      redis: { condition: service_started }
 
-  db-activity:
-    image: postgres:15
-    environment:
-      POSTGRES_USER: act_user
-      POSTGRES_PASSWORD: act_pass
-      POSTGRES_DB: activity_db
-    ports: ["5434:5432"]
-    volumes: [ "pgdata_activity:/var/lib/postgresql/data" ]
+  # Creates the super admin from auth-service/config.yml (idempotent).
+  auth-bootstrap:
+    build:
+      context: ./services
+      args: { SERVICE: auth-service }
+    environment: *auth-env
+    volumes: ["./services/auth-service/keys:/app/keys:ro"]
+    command: ["python", "-c", "from app.bootstrap import bootstrap; bootstrap()"]
+    depends_on:
+      migrate-auth: { condition: service_completed_successfully }
 
   activity-service:
-    build: ./services/activity-service
+    <<: *service
+    build:
+      context: ./services
+      args: { SERVICE: activity-service }
     environment:
-      DATABASE_URL: postgresql+psycopg2://act_user:act_pass@db-activity:5432/activity_db
-      JWT_JWKS_URL: http://auth-service:8000/.well-known/jwks.json
-    depends_on: [db-activity, auth-service]
-    ports: ["8002:8000"]
+      DATABASE_URL: postgresql+psycopg://activity_user:activity_pass@postgres:5432/activity_service_db
+      AUTH_SERVICE_URL: http://auth-service:8000
+      LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
+      RATE_LIMIT_REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: ${ACTIVITY_RABBITMQ_URL-amqp://admin:admin@rabbitmq:5672/}
+    depends_on:
+      migrate-activity: { condition: service_completed_successfully }
+      auth-service: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   leaderboard-service:
-    build: ./services/leaderboard-service
+    <<: *service
+    build:
+      context: ./services
+      args: { SERVICE: leaderboard-service }
     environment:
-      ACTIVITY_DATABASE_URL: postgresql+psycopg2://act_user:act_pass@db-activity:5432/activity_db
-      JWT_JWKS_URL: http://auth-service:8000/.well-known/jwks.json
-    depends_on: [db-activity, auth-service]
-    ports: ["8003:8000"]
+      DATABASE_URL: postgresql+psycopg://leaderboard_user:leaderboard_pass@postgres:5432/leaderboard
+      REDIS_URL: redis://redis:6379/1
+      AUTH_PUBLIC_KEY_PATH: /app/keys/public.pem
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
+      RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672/
+    volumes: ["./services/leaderboard-service/keys:/app/keys:ro"]
+    depends_on:
+      migrate-leaderboard: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
 
   api-gateway:
-    build: ./services/api-gateway
+    <<: *service
+    build:
+      context: ./services
+      args: { SERVICE: api-gateway }
     environment:
-      AUTH_BASE: http://auth-service:8000
-      ACTIVITY_BASE: http://activity-service:8000
-      LEADERBOARD_BASE: http://leaderboard-service:8000
-    depends_on: [auth-service, activity-service, leaderboard-service]
-    ports: ["8000:8000"]
+      AUTH_SERVICE_URL: http://auth-service:8000
+      ACTIVITY_SERVICE_URL: http://activity-service:8000
+      LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
+    ports:
+      - "${GATEWAY_PORT:-8080}:8000"
+    depends_on:
+      auth-service: { condition: service_healthy }
+      activity-service: { condition: service_healthy }
+      leaderboard-service: { condition: service_healthy }
 
 volumes:
-  pgdata_auth: {}
-  pgdata_activity: {}
+  stack_pg_data:

@@ -1,4 +1,26 @@
+name: eco-rise-deps
+
+# Local infrastructure for running services on the host (make deps-up).
+# Postgres databases and logins are created by infra/local/postgres-init.sql on first start;
+# delete the volume (make deps-reset) to re-run it.
 services:
+  postgres:
+    image: postgres:15
+    container_name: gp_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infra/local/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   redis:
     image: redis:7
     container_name: gp_redis
@@ -24,5 +46,19 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # Schema migrations. Not started by `up`; the Makefile runs it per service:
+  #   make migrate SERVICE=auth-service
+  # Used by the Makefile: mounts services/<svc>/db (flyway.toml + migrations/) at /flyway/project.
+  flyway:
+    image: flyway/flyway:11
+    profiles: ["tools"]
+    working_dir: /flyway/project
+    environment:
+      FLYWAY_DB_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
+  pg_data:
   redis_data:

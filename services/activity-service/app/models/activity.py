@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import uuid
 from enum import Enum
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index, func, JSON
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Index, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 
-from app.models.base import Base
+from app.models.base import Base, utcnow
 
 
 class ActivityCategory(str, Enum):
@@ -32,13 +31,13 @@ class Activity(Base):
     created_by = Column(UUID(as_uuid=True), nullable=False)
     updated_by = Column(UUID(as_uuid=True), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
-    metadata_schema = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
-    scoring_rule = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
-    created_at = Column(DateTime, default=dt.datetime.utcnow, nullable=False)
+    metadata_schema = Column(JSONB, nullable=True)
+    scoring_rule = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(
-        DateTime,
-        default=dt.datetime.utcnow,
-        onupdate=dt.datetime.utcnow,
+        DateTime(timezone=True),
+        default=utcnow,
+        onupdate=utcnow,
         nullable=False,
     )
 

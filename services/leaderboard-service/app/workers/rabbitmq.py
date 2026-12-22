@@ -23,6 +23,7 @@ from typing import Any, Dict
 
 import aio_pika
 from aio_pika import ExchangeType
+from prometheus_client import Counter, Gauge
 
 from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
@@ -38,6 +39,25 @@ _state = "disabled"
 # once the consumer has connected again. Module-level so tests can shorten them.
 RECONNECT_INITIAL_DELAY = 1.0
 RECONNECT_MAX_DELAY = 30.0
+# How often the dead-letter queue's depth is read for the metric (and so for the alert).
+DEAD_LETTER_CHECK_SECONDS = 30.0
+
+CONSUMER_UP = Gauge(
+    "ecorise_leaderboard_consumer_up", "1 while the RabbitMQ consumer is connected and consuming."
+)
+CONSUMER_ENABLED = Gauge(
+    "ecorise_leaderboard_consumer_enabled",
+    "1 when RABBITMQ_URL is set, i.e. the consumer is meant to run (alerts only fire then).",
+)
+DEAD_LETTER_MESSAGES = Gauge(
+    "ecorise_leaderboard_dead_letter_messages",
+    "Messages waiting in the dead-letter queue: score events that could not be applied.",
+)
+EVENTS = Counter(
+    "ecorise_leaderboard_events_total",
+    "Score events received from RabbitMQ, by outcome.",
+    ["outcome"],  # applied, duplicate, retried, dead_lettered, invalid
+)
 
 # Messages from before event ids existed: derive a stable id from the body, so an exact
 # redelivery of the same message is still deduplicated.
@@ -91,10 +111,11 @@ async def _handle_message(message: aio_pika.abc.AbstractIncomingMessage) -> None
     except InvalidMessage as exc:
         log.error("Dead-lettering invalid leaderboard message", extra={"error": str(exc)})
         await message.reject(requeue=False)
+        EVENTS.labels("invalid").inc()
         return
 
     try:
-        await process_score_update(
+        result = await process_score_update(
             event_id=event.event_id,
             user_id=event.user_id,
             points=event.points,
@@ -107,9 +128,24 @@ async def _handle_message(message: aio_pika.abc.AbstractIncomingMessage) -> None
             extra={"event_id": str(event.event_id), "error": str(exc), "will_retry": retry},
         )
         await message.nack(requeue=retry)
+        EVENTS.labels("retried" if retry else "dead_lettered").inc()
         return
 
     await message.ack()
+    EVENTS.labels("applied" if getattr(result, "applied", True) else "duplicate").inc()
+
+
+async def _watch_dead_letters(channel: aio_pika.abc.AbstractChannel, queue_name: str) -> None:
+    """Keep DEAD_LETTER_MESSAGES current: a passive declare reads the queue's message count."""
+    while True:
+        try:
+            queue = await channel.declare_queue(queue_name, passive=True)
+            DEAD_LETTER_MESSAGES.set(queue.declaration_result.message_count or 0)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # pylint: disable=broad-except
+            log.warning("Could not read the dead-letter queue depth", extra={"error": str(exc)})
+        await asyncio.sleep(DEAD_LETTER_CHECK_SECONDS)
 
 
 async def _consume(settings) -> None:
@@ -150,7 +186,12 @@ async def _consume(settings) -> None:
 
         await queue.consume(_handle_message)
         _set_state("consuming")
-        await asyncio.Future()  # run forever
+        # Its own channel: a failed passive declare closes the channel it ran on.
+        watcher = asyncio.create_task(_watch_dead_letters(await connection.channel(), dead_letter_queue.name))
+        try:
+            await asyncio.Future()  # run forever
+        finally:
+            watcher.cancel()
     finally:
         await connection.close()
 
@@ -158,6 +199,8 @@ async def _consume(settings) -> None:
 def _set_state(state: str) -> None:
     global _state
     _state = state
+    CONSUMER_UP.set(1 if state == "consuming" else 0)
+    CONSUMER_ENABLED.set(0 if state == "disabled" else 1)
 
 
 def consumer_state() -> str:

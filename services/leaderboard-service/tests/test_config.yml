@@ -12,3 +12,8 @@ RABBITMQ_EXCHANGE: "eco.events"
 RABBITMQ_QUEUE: "leaderboard_queue"
 RABBITMQ_ROUTING_KEY: "activity.completed"
 REQUEST_TIMEOUT_SECONDS: 5.0
+
+# Observability (eco_common.observability): Prometheus metrics port, Sentry (off when unset)
+METRICS_PORT: null
+SENTRY_DSN: null
+SENTRY_TRACES_SAMPLE_RATE: 0.0

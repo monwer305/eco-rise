@@ -8,10 +8,14 @@ Shared library used by every service through a Poetry path dependency. Read the 
 - `db.py`: thread-safe sync/async engine and session pools keyed by database URL.
 - `rate_limit.py`: in-memory and Redis sliding-window limiters.
 - `enums.py`: `UserRole`, `AuditEventType`.
+- `errors.py` / `pagination.py`: the one error body and the `Page[T]` list shape for every API.
+- `observability.py`: `ObservabilitySettings` (base of every service's `Settings`), Prometheus
+  request metrics (`install_metrics`, on `METRICS_PORT`) and Sentry (`init_error_tracking`, only with `SENTRY_DSN`).
 
 ## Rules
 - Only put code here when at least two services need it. No service-specific settings or models.
 - Treat the public API as stable: services import these names directly. If you change a
   signature, update every caller in the same change.
 - After any change, run the test suites of all four services, not just one.
-- Keep dependencies minimal (pydantic, pyyaml, redis). Optional extras (boto3) must stay lazily imported.
+- Keep dependencies minimal (pydantic, pyyaml, redis, prometheus-client, sentry-sdk). Optional
+  extras (boto3, and sentry-sdk at runtime) must stay lazily imported.

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from eco_common.errors import install_error_handlers
+from eco_common.observability import init_error_tracking, install_metrics
 from app.api.routes import activities, admin, auth, gateway, health, leaderboard
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger, setup_logging
@@ -28,8 +29,10 @@ def create_app() -> FastAPI:
     settings = ConfigMapper.get()
     logger = get_gateway_logger(__name__)
 
+    init_error_tracking("api-gateway", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title=settings.APP_NAME, debug=settings.DEBUG, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
+    install_metrics(app, "api-gateway", ConfigMapper.get())  # Prometheus, on METRICS_PORT
 
     app.add_middleware(RequestContextMiddleware)
     if settings.CORS_ALLOW_ORIGINS:

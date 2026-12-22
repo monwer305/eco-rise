@@ -258,3 +258,32 @@ async def test_publisher_channel_raises_on_unroutable_messages(monkeypatch):
     await message_bus._ensure_connection()
 
     assert opened == {"publisher_confirms": True, "on_return_raises": True}
+
+
+@pytest.mark.asyncio
+async def test_outbox_metrics_show_the_backlog_until_it_is_delivered(
+    client, db_session, session_factory, monkeypatch
+):
+    leaderboard = FlakyLeaderboard(down=True)
+    monkeypatch.setattr(leaderboard_client, "get_leaderboard_client", lambda: leaderboard)
+    failed_before = award_outbox.DELIVERIES.labels("failed")._value.get()
+
+    await _log(client, session_factory, await _activity(db_session), make_regular_user())
+
+    async with session_factory() as session:
+        await award_outbox.refresh_outbox_metrics(session)
+    assert award_outbox.PENDING._value.get() == 1
+    assert award_outbox.OLDEST_AGE._value.get() >= 0
+    assert award_outbox.DELIVERIES.labels("failed")._value.get() == failed_before + 1
+
+    leaderboard.down = False
+    async with session_factory() as session:
+        await session.execute(update(AwardOutbox).values(next_attempt_at=utcnow() - timedelta(seconds=1)))
+        await session.commit()
+    async with session_factory() as session:
+        await award_outbox.deliver_pending(session)
+        await session.commit()
+    async with session_factory() as session:
+        await award_outbox.refresh_outbox_metrics(session)
+    assert award_outbox.PENDING._value.get() == 0
+    assert award_outbox.OLDEST_AGE._value.get() == 0

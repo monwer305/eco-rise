@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from eco_common.errors import install_error_handlers
+from eco_common.observability import init_error_tracking, install_metrics
 from app.api import router
 from app.config_utils import ConfigMapper
 from app.db import dispose_engine
@@ -27,8 +28,10 @@ def create_app() -> FastAPI:
         await dispose_engine()
         logger.info("Shutdown complete: database engine disposed")
 
+    init_error_tracking("leaderboard-service", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title="Leaderboard Service", version="0.1.0", debug=settings.DEBUG, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
+    install_metrics(app, "leaderboard-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
     app.include_router(router)
 
     logger.info("Leaderboard service configured")

@@ -1,0 +1,59 @@
+# EcoRise alerts. Each one says what it means and what to do; see docs/operations.md.
+# Tested with promtool: monitoring/prometheus/alerts.test.yml (make monitoring-check, CI).
+groups:
+  - name: ecorise-awards
+    rules:
+      - alert: ScoreEventsDeadLettered
+        # The point of this alert: a score event the leaderboard couldn't apply is parked in
+        # the dead-letter queue, so someone's points are missing until a person acts.
+        expr: max(ecorise_leaderboard_dead_letter_messages) > 0
+        for: 1m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $value }} score event(s) in the leaderboard dead-letter queue"
+          description: >-
+            Points that could not be applied after a retry, so users' totals are missing them.
+            Look at the messages in leaderboard_queue.dead (RabbitMQ UI) and the
+            leaderboard-service logs ("Failed to apply leaderboard event"), fix the cause, then
+            move the messages back to leaderboard_queue. Replays are safe: duplicates are ignored.
+
+      - alert: AwardsStuckInOutbox
+        expr: max(ecorise_award_outbox_oldest_age_seconds) > 600
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "An award has waited {{ $value | humanizeDuration }} to reach the leaderboard"
+          description: >-
+            activity-service can't deliver awards (RabbitMQ or leaderboard-service down or
+            refusing). Nothing is lost, they're retried, but users don't see their points.
+            Check the "Award not delivered" warnings in the activity-service logs.
+
+      - alert: LeaderboardConsumerDown
+        expr: max(ecorise_leaderboard_consumer_enabled) == 1 and max(ecorise_leaderboard_consumer_up) == 0
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "The leaderboard isn't consuming score events"
+          description: >-
+            leaderboard-service can't reach RabbitMQ and is retrying (/health shows
+            "consumer": "reconnecting"). Events wait in the queue; check RabbitMQ.
+
+  - name: ecorise-services
+    rules:
+      - alert: ServiceDown
+        expr: up{job="ecorise"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "Prometheus can't scrape {{ $labels.service }} ({{ $labels.instance }}) for 2 minutes."
+
+      - alert: HighServerErrorRate
+        expr: >-
+          sum by (service) (rate(ecorise_http_requests_total{status=~"5.."}[5m]))
+          / sum by (service) (rate(ecorise_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }}: {{ $value | humanizePercentage }} of requests fail with 5xx"
+          description: "More than 5% server errors for 10 minutes. Check the service's logs and error tracking."

@@ -11,3 +11,8 @@ LEADERBOARD_HEALTH_PATH: "/health"
 READINESS_TIMEOUT_SECONDS: 2.0
 # Browser origins allowed to call the gateway, e.g. ["http://localhost:3000"]. Empty: CORS off.
 CORS_ALLOW_ORIGINS: []
+
+# Observability (eco_common.observability): Prometheus metrics port, Sentry (off when unset)
+METRICS_PORT: null
+SENTRY_DSN: null
+SENTRY_TRACES_SAMPLE_RATE: 0.0

@@ -11,7 +11,7 @@ Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
 
 > **Status:** early development. Core auth, activity and leaderboard flows work and are tested.
 > Today it has activities, points and leaderboards; the shared-impact features are next.
-> The apps, cloud infrastructure (Terraform) and monitoring are not built yet.
+> The apps and cloud infrastructure (Terraform) are not built yet.
 > See [docs/known-issues.md](docs/known-issues.md) before relying on anything in production.
 
 ---
@@ -174,7 +174,7 @@ eco-rise/
 ├── infra/local/               Postgres init script (databases + logins per service)
 ├── infra/k8s/                 Kubernetes manifests (Kustomize), minikube overlay
 ├── tests/blackbox/            Black-box API suites (YAML) and their runner
-├── monitoring/                placeholder (Prometheus/Grafana)
+├── monitoring/                Prometheus alert rules, Alertmanager, Grafana dashboard
 ├── .github/                   CI workflows, PR template
 ├── .claude/                   Claude Code project settings and slash commands
 ├── docker-compose.deps.yml    Postgres, Redis, RabbitMQ, MailHog (+ Flyway) for local dev
@@ -200,6 +200,7 @@ eco-rise/
 ```bash
 make keys        # dev JWT key pair (never committed)
 make stack-up    # builds the services, migrates every database, starts it all
+make monitoring-up   # optional: Prometheus, Alertmanager (alerts to MailHog) and Grafana on :3001
 ```
 
 The gateway is on http://localhost:8080 (RabbitMQ UI :15672, MailHog UI :8025); jump to the

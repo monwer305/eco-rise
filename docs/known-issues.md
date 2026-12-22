@@ -4,10 +4,6 @@ Last reviewed 2026-12-22. When you fix one, move it to "Fixed" in the same PR.
 
 ## Open
 
-### 1. Nothing alerts on the leaderboard dead-letter queue
-Messages that reach the leaderboard but can't be processed go to `leaderboard_queue.dead`
-(retried once first). Nobody is told when that happens.
-
 ### 2. `activity_logs` table is unused
 `app/models/activity_log.py` and the table exist, but no code writes to them.
 Either wire it into the activity admin endpoints or drop it with a migration.
@@ -45,6 +41,11 @@ before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, t
 - `services/frontend` and `monitoring/` are placeholders; `infra/` has no Terraform yet.
 
 ## Fixed
+
+On `feature/monitoring`:
+- **Nothing alerted on the leaderboard dead-letter queue.** leaderboard-service now reports the
+  queue's depth as a metric, and `ScoreEventsDeadLettered` pages when it's above 0 for a minute
+  (`monitoring/prometheus/alerts.yml`; runbook in `docs/operations.md`).
 
 On `fix/no-lost-activities`:
 - **Awards could be lost between activity and leaderboard.** activity-service sent each award

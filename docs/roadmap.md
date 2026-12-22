@@ -15,7 +15,8 @@ A backend that loses nothing, before anyone depends on it.
       apps, and CI fails on breaking changes. (The gateway forwards bodies as-is, so the spec
       lists paths and parameters but not body schemas yet: Phase 2's generated client needs them.)
 - [x] One error format (code, message, field errors); pagination on every list
-- [ ] Monitoring: error tracking and basic metrics (`monitoring/`)
+- [x] Monitoring: error tracking and basic metrics (`monitoring/`, `docs/operations.md`), with
+      alerts on dead-lettered and stuck awards
 - [ ] Staging on Kubernetes: CI pushes images to a registry, deploys `develop`, runs the
       black-box suites against it
 

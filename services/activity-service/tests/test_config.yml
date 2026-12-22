@@ -22,3 +22,8 @@ OUTBOX_POLL_SECONDS: 5
 OUTBOX_BATCH_SIZE: 100
 OUTBOX_RETRY_MAX_SECONDS: 300
 REQUEST_TIMEOUT_SECONDS: 5.0
+
+# Observability (eco_common.observability): Prometheus metrics port, Sentry (off when unset)
+METRICS_PORT: null
+SENTRY_DSN: null
+SENTRY_TRACES_SAMPLE_RATE: 0.0

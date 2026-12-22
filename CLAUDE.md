@@ -22,7 +22,7 @@ services/
   frontend/             Placeholder (no code yet)
 docs/                   Architecture, development, configuration, testing, conventions, ADRs
 infra/k8s/              Kubernetes manifests (Kustomize base + minikube overlay); infra/local/ Postgres init
-monitoring/             Placeholder for Prometheus/Grafana
+monitoring/             Prometheus alert rules (+ tests), Alertmanager, Grafana; see docs/operations.md
 tests/blackbox/         Black-box API suites (YAML) run against any deployed environment
 docker-compose.deps.yml Local Redis, RabbitMQ, MailHog
 docker-compose.yml      Full stack (currently broken, see docs/known-issues.md)
@@ -48,6 +48,8 @@ make migrate SERVICE=auth-service       # Flyway migrate the dev database (migra
 make run     SERVICE=auth-service       # uvicorn --reload on the conventional port
 make stack-up                           # whole system in Docker, gateway on :8080 (needs `make keys`)
 make blackbox                           # black-box API suites against the stack (tests/blackbox)
+make monitoring-up                      # Prometheus :9090, Alertmanager :9093, Grafana :3001 (docs/operations.md)
+make monitoring-check                   # validate monitoring configs, unit-test alert rules
 make k8s-start && make k8s-up           # whole system on minikube (infra/k8s/README.md); make k8s-blackbox
 ```
 
@@ -73,6 +75,9 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - Settings: add new keys to the service's `Settings` model in `app/config_utils.py`, give them a
   safe default where possible, and add them to `config.yml`, `config.ci.yml` and the tests'
   config. Read settings via `ConfigMapper.get()`, never `os.environ` directly.
+- Metrics: `prometheus_client` counters/gauges named `ecorise_<what>_<unit>`, with no per-user
+  label values; a new alert needs a test in `monitoring/prometheus/alerts.test.yml` and a runbook
+  entry in `docs/operations.md`.
 - Logging: `get_logger(__name__)` from the service's `app/logging_config.py`. Pass context in
   `extra={...}`; never log passwords, tokens or raw emails (the formatter redacts known keys,
   don't rely on it).

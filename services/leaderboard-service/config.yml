@@ -11,3 +11,8 @@ RABBITMQ_ROUTING_KEY: "activity.completed"
 
 # Optional settings
 REQUEST_TIMEOUT_SECONDS: 10.0
+
+# Observability (eco_common.observability): Prometheus metrics port, Sentry (off when unset)
+METRICS_PORT: null
+SENTRY_DSN: null
+SENTRY_TRACES_SAMPLE_RATE: 0.0

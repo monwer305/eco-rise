@@ -179,6 +179,15 @@ jobs:
           docker run --rm -v /tmp/specs:/specs:ro "$OASDIFF_IMAGE" \
             breaking /specs/base.json /specs/head.json --fail-on ERR
 
+  monitoring:
+    # Alert rules are code: a broken rule would fail silently in production, so CI checks the
+    # Prometheus and Alertmanager configs and runs the rules' unit tests (alerts.test.yml).
+    name: Monitoring config and alert rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make monitoring-check
+
   blackbox:
     name: Black-box API tests (full Docker stack)
     runs-on: ubuntu-latest

@@ -17,6 +17,7 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: api-gateway, app.kubernetes.io/component: gateway}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "9000", prometheus.io/path: /metrics}
     spec:
       securityContext:
         runAsNonRoot: true
@@ -27,8 +28,9 @@ spec:
       containers:
         - name: app
           image: ecorise/api-gateway
-          ports: [{name: http, containerPort: 8000}]
+          ports: [{name: http, containerPort: 8000}, {name: metrics, containerPort: 9000}]
           env:
+            - {name: METRICS_PORT, value: "9000"}  # Prometheus; not in the Service, so never exposed
             # Only reachable through the ingress controller, which replaces X-Forwarded-For with
             # the client address (ingress-nginx default), so trusting it is safe here.
             - {name: FORWARDED_ALLOW_IPS, value: "*"}

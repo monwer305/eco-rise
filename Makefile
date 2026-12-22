@@ -28,7 +28,7 @@ flyway         = $(DEPS_COMPOSE) run --rm -T -v "$(CURDIR)/$(SVC_DIR)/db:/flyway
 TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@localhost:$(POSTGRES_PORT)/$(call db_field,1)
 
 .DEFAULT_GOAL := help
-.PHONY: help require-service require-db-service install install-all test test-all lint lint-all \
+.PHONY: monitoring-up monitoring-check help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
         stack-up stack-down stack-logs keys blackbox blackbox-test openapi \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
@@ -102,11 +102,22 @@ stack-up: ## Build and run the full stack in Docker (gateway on :8080). Needs `m
 	@test -f services/auth-service/keys/private.pem || (echo "No JWT keys: run 'make keys' first" && exit 1)
 	docker compose up -d --build --wait
 
-stack-down: ## Stop the full Docker stack (add ARGS=-v to delete its data)
-	docker compose down $(ARGS)
+stack-down: ## Stop the full Docker stack and its monitoring (add ARGS=-v to delete its data)
+	docker compose --profile monitoring down $(ARGS)
+
+monitoring-up: ## Add Prometheus (:9090), Alertmanager (:9093) and Grafana (:3001) to the running stack
+	docker compose --profile monitoring up -d prometheus alertmanager grafana
+
+monitoring-check: ## Validate the Prometheus config and unit-test the alert rules (promtool)
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus $(PROMETHEUS_IMAGE) check config prometheus.yml
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus $(PROMETHEUS_IMAGE) test rules alerts.test.yml
+	docker run --rm --entrypoint amtool -v "$(CURDIR)/monitoring/alertmanager:/etc/alertmanager:ro" $(ALERTMANAGER_IMAGE) check-config /etc/alertmanager/alertmanager.yml
 
 stack-logs: ## Follow logs of the full Docker stack
 	docker compose logs -f --tail=100
+
+PROMETHEUS_IMAGE   ?= prom/prometheus:v3.1.0
+ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.28.0
 
 openapi: ## Regenerate the gateway's OpenAPI contract (services/api-gateway/openapi.json)
 	cd services/api-gateway && poetry run python scripts/openapi.py

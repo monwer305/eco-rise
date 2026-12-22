@@ -12,6 +12,8 @@ pyyaml = "^6.0.0"
 redis = "^5.0.4"
 sqlalchemy = {version = ">=2.0.30,<2.1", extras = ["asyncio"]}  # 2.1 has breaking changes; upgrade all services together
 fastapi = "^0.110.0"
+prometheus-client = "^0.21.0"
+sentry-sdk = "^2.19.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.2.0"

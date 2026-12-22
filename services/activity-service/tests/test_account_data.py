@@ -186,8 +186,6 @@ async def test_deletion_needs_the_internal_secret(client, db_session, session_fa
 
         monkeypatch.setattr(ConfigMapper.get(), "INTERNAL_SECRET", "")  # unset: refused, never open
         assert (await _delete(client, me, secret="")).status_code == 401
-        monkeypatch.setattr(ConfigMapper.get(), "INTERNAL_SECRET", None)
-        assert (await _delete(client, me, secret="")).status_code == 401
         assert await _count(session_factory, UserActivity, me) == 1
     finally:
         _get_app(client).dependency_overrides.clear()

@@ -22,7 +22,7 @@ log = get_logger(__name__)
 
 
 def require_internal_secret(request: Request) -> None:
-    expected = ConfigMapper.get().INTERNAL_SECRET or ""
+    expected = ConfigMapper.get().INTERNAL_SECRET
     given = request.headers.get("X-Internal-Secret", "")
     # Unset secret: always refused, never open.
     if not expected or not hmac.compare_digest(given, expected):

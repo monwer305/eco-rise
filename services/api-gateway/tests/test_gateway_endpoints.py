@@ -333,6 +333,35 @@ async def test_cors_allows_configured_origin(monkeypatch):
     create_app()  # restore settings for later tests
 
 
+@pytest.mark.asyncio
+@respx.mock
+async def test_cors_lets_browser_apps_retry_logs_safely(monkeypatch):
+    from app.main import create_app
+
+    respx.post(f"{ACTIVITY}/activities/log").mock(
+        return_value=Response(201, json={"id": "x"}, headers={"Idempotent-Replayed": "true"})
+    )
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", "http://localhost:3000")
+    application = create_app()
+    origin = {"Origin": "http://localhost:3000"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=application), base_url="http://gw") as c:
+        preflight = await c.options(
+            "/v1/activities/log",
+            headers={**origin, "Access-Control-Request-Method": "POST",
+                     "Access-Control-Request-Headers": "authorization, content-type, idempotency-key"},
+        )
+        logged = await c.post(
+            "/v1/activities/log", headers={**origin, **BEARER, "Idempotency-Key": "k1"}, json={"activity_id": "x"}
+        )
+    assert preflight.status_code == 200
+    assert "idempotency-key" in preflight.headers["access-control-allow-headers"].lower()
+    exposed = logged.headers["access-control-expose-headers"].lower()
+    for header in ("idempotent-replayed", "retry-after", "x-request-id", "content-disposition"):
+        assert header in exposed
+    monkeypatch.delenv("CORS_ALLOW_ORIGINS")
+    create_app()  # restore settings for later tests
+
+
 # --- versioning ---
 
 

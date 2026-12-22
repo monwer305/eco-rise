@@ -68,7 +68,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | DELETE | `/users/me` | Delete the account (`{"password"}`), 202 | Bearer access token |
 | GET | `/users/me/export` | Profile and own audit events (data export) | Bearer access token |
 | GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
-| PATCH | `/admin/users/{user_id}/role` | Change a user's role | `super_admin` |
+| PATCH | `/admin/users/{user_id}/roles` | Change a user's role | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
 
 ## Security Defaults

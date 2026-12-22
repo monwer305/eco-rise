@@ -241,7 +241,6 @@ authorization decisions; each backend service verifies the token and role itself
 ## 10. Next Steps & Considerations
 - Deploy Redis in non-dev environments to enforce distributed rate limits.
 - Expand automated test coverage for new admin filters/background job outcomes.
-- Add an outbox (or re-send job) on the activity side; the leaderboard already de-duplicates by `event_id`.
 - Consider centralised observability stack (metrics, traces) as services grow.
 
 ---

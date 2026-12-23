@@ -1,5 +1,5 @@
-// A visible focus ring for keyboard users (web, and hardware keyboards on tablets): a 2 px ink
-// outline around the control, which reads on every surface in both themes.
+// A visible focus ring for keyboard users (web, and hardware keyboards on tablets): a 2 px deep
+// green outline around the control, 3:1 or more against every surface in both themes.
 import { useCallback, useState } from "react";
 
 export function useFocusRing(): {
@@ -15,5 +15,5 @@ export function useFocusRing(): {
   const onBlur = useCallback(() => {
     setFocused(false);
   }, []);
-  return { focused, onFocus, onBlur, ringClass: focused ? "border-2 border-ink" : "border-2 border-transparent" };
+  return { focused, onFocus, onBlur, ringClass: focused ? "border-2 border-accent" : "border-2 border-transparent" };
 }

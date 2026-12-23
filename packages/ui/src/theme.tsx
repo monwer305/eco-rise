@@ -4,14 +4,16 @@
 import { vars } from "nativewind";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useColorScheme, View } from "react-native";
-import { colorVariables, colors, type ColorScheme, type ColorTokens } from "./tokens";
+import { colorVariables, colors, shadows, type ColorScheme, type ColorTokens } from "./tokens";
 
 interface Theme {
   scheme: ColorScheme;
   colors: ColorTokens;
+  /** The scheme's box shadows (card, raised). */
+  shadows: (typeof shadows)[ColorScheme];
 }
 
-const ThemeContext = createContext<Theme>({ scheme: "light", colors: colors.light });
+const ThemeContext = createContext<Theme>({ scheme: "light", colors: colors.light, shadows: shadows.light });
 
 const variableStyles: Record<ColorScheme, ReturnType<typeof vars>> = {
   light: vars(colorVariables("light")),
@@ -27,7 +29,7 @@ export interface ThemeProviderProps {
 export function ThemeProvider({ children, scheme: forced }: ThemeProviderProps) {
   const system = useColorScheme();
   const scheme: ColorScheme = forced ?? (system === "dark" ? "dark" : "light");
-  const theme = useMemo(() => ({ scheme, colors: colors[scheme] }), [scheme]);
+  const theme = useMemo(() => ({ scheme, colors: colors[scheme], shadows: shadows[scheme] }), [scheme]);
   return (
     <ThemeContext.Provider value={theme}>
       <View style={variableStyles[scheme]} className="flex-1 bg-surface">

@@ -13,12 +13,22 @@ type ColorName =
   | "ink-muted"
   | "accent"
   | "accent-soft"
-  | "on-accent"
+  | "primary"
+  | "on-primary"
   | "success"
   | "warning"
   | "danger"
   | "on-danger"
-  | "info";
+  | "info"
+  | "sky"
+  | "sky-soft"
+  | "sun"
+  | "sun-soft"
+  | "leaf"
+  | "leaf-soft"
+  | "field-from"
+  | "field-to"
+  | "shadow";
 
 /** Class-name colour (`bg-surface`, `text-ink-muted`) to token role. */
 export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
@@ -31,12 +41,22 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "ink-muted": "textMuted",
   accent: "accent",
   "accent-soft": "accentSoft",
-  "on-accent": "onAccent",
+  primary: "primary",
+  "on-primary": "onPrimary",
   success: "success",
   warning: "warning",
   danger: "danger",
   "on-danger": "onDanger",
   info: "info",
+  sky: "sky",
+  "sky-soft": "skySoft",
+  sun: "sun",
+  "sun-soft": "sunSoft",
+  leaf: "leaf",
+  "leaf-soft": "leafSoft",
+  "field-from": "fieldFrom",
+  "field-to": "fieldTo",
+  shadow: "shadow",
 };
 
 function px(value: number): string {
@@ -69,7 +89,7 @@ export const ecoRisePreset = {
     fontSize,
     fontFamily: {
       display: [fonts.display],
-      "display-regular": [fonts.displayRegular],
+      heading: [fonts.heading],
       sans: [fonts.body],
       medium: [fonts.bodyMedium],
       semibold: [fonts.bodySemibold],
@@ -77,7 +97,7 @@ export const ecoRisePreset = {
     extend: {
       minHeight: { touch: px(sizes.touch) },
       minWidth: { touch: px(sizes.touch) },
-      maxWidth: { content: px(sizes.content) },
+      maxWidth: { content: px(sizes.content), page: px(sizes.page) },
       borderWidth: { hairline: "1px" },
     },
   },

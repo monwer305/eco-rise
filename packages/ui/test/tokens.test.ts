@@ -1,6 +1,6 @@
 import { contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { avatarPalette, colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, type ColorScheme } from "../src/tokens";
+import { colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -21,9 +21,9 @@ describe.each(schemes)("%s theme", (scheme) => {
     },
   );
 
-  it("gives every initials colour AA text", () => {
-    for (const { background, foreground } of avatarPalette[scheme]) {
-      expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  it("checks text over the soft colour field at both ends of its gradient", () => {
+    for (const background of ["fieldFrom", "fieldTo"] as const) {
+      expect(contrastPairs.some((pair) => pair.foreground === "text" && pair.background === background)).toBe(true);
     }
   });
 

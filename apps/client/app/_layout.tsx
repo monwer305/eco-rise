@@ -4,8 +4,13 @@
 // The navigator mounts only once the first restore has an answer, so a reload on /me stays on
 // /me (no redirect while we don't know yet); later restores keep the last known answer.
 import "../global.css";
-import { Fraunces_400Regular, Fraunces_600SemiBold } from "@expo-google-fonts/fraunces";
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from "@expo-google-fonts/plus-jakarta-sans";
 import { Button, LoadingRegion, Screen, Skeleton, Text, ThemeProvider, typeScale, useTheme } from "@ecorise/ui";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
@@ -23,11 +28,11 @@ import { createAppSession, SessionProvider, useSession, useSessionState } from "
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Fraunces_400Regular,
-    Fraunces_600SemiBold,
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
   });
   const [session] = useState(createAppSession);
   const [queryClient] = useState(createQueryClient);

@@ -55,6 +55,16 @@ class ForgotPasswordRequest(BaseModel):
     email: Email
 
 
+class PasswordPolicy(BaseModel):
+    """What a new password must have. A symbol is any character but a letter or a number (a space
+    too); letters and numbers are Unicode-aware."""
+
+    min_length: int = Field(description="Characters at least (shorter than 8 is always a 422)")
+    requires: list[Literal["upper", "lower", "digit", "symbol"]] = Field(
+        description="Each needs at least one such character"
+    )
+
+
 class ResetPasswordRequest(BaseModel):
     token: str = Field(description="From the reset email")
     new_password: str = Field(min_length=8)

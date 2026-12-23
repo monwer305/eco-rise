@@ -296,6 +296,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/password-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The password rules (public)
+         * @description Exactly what register, reset-password and PATCH /v1/users/me check; a refused password is 400 `weak_password`, its message listing the rules it misses.
+         */
+        get: operations["password_policy_v1_auth_password_policy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -1339,6 +1359,23 @@ export interface components {
              * @default null
              */
             weekly_story?: boolean | null;
+        };
+        /**
+         * PasswordPolicy
+         * @description What a new password must have. A symbol is any character but a letter or a number (a space
+         *     too); letters and numbers are Unicode-aware.
+         */
+        PasswordPolicy: {
+            /**
+             * Min Length
+             * @description Characters at least (shorter than 8 is always a 422)
+             */
+            min_length: number;
+            /**
+             * Requires
+             * @description Each needs at least one such character
+             */
+            requires: ("upper" | "lower" | "digit" | "symbol")[];
         };
         /**
          * Period
@@ -3180,6 +3217,39 @@ export interface operations {
             };
         };
     };
+    password_policy_v1_auth_password_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a new password must have */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordPolicy"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     refresh_v1_auth_refresh_post: {
         parameters: {
             query?: never;
@@ -3279,7 +3349,7 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
-            /** @description The request can't be done (`bad_request`); deliberately unspecific */
+            /** @description `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them; or `bad_request`: the request can't be done (deliberately unspecific) */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -3362,7 +3432,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description Any bad token: invalid, expired, already used (a link works once, and only until the password changes) or for an account that no longer exists; or a password the policy refuses (`bad_request`) */
+            /** @description `bad_request`: any bad token: invalid, expired, already used (a link works once, and only until the password changes) or for an account that no longer exists. Or `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them (checked first) */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -4224,7 +4294,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description A password the policy refuses (`bad_request`) */
+            /** @description `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

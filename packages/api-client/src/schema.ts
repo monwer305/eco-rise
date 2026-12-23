@@ -70,7 +70,7 @@ export interface paths {
         put?: never;
         /**
          * Log an activity
-         * @description The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "you and 213 others did this today". `together` is null when the counters are unavailable; the log itself has still succeeded.
+         * @description The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "you and 213 others did this today". When `together.includes_this_log` is true (normally), `people`, `logs` and `impact` include this log and your earlier ones today, however soon you ask; `others`, `others_logs` and `others_impact` are everyone but you. `today` is your own day for this activity (this log included). `together` is null when the counters are unavailable; the log itself has still succeeded.
          *
          *     An activity can have light limits (`daily_limit`, `cooldown_seconds`): logging past one is a 429 with code `daily_limit_reached` or `cooldown_active`, a kind message to show as is, and `Retry-After`.
          */
@@ -862,6 +862,11 @@ export interface components {
             impact: {
                 [key: string]: number;
             };
+            /**
+             * Includes This Log
+             * @description Only in a new log's `together` (POST /v1/activities/log). True (normally): `people`, `logs` and `impact` include this log and your earlier ones today, however soon after logging. False when they couldn't be combined (e.g. around UTC midnight): the counters are then as the community counters had them and may not include it yet
+             */
+            includes_this_log?: boolean | null;
             /** Logs */
             logs: number;
             /**
@@ -869,6 +874,18 @@ export interface components {
              * @description People other than the caller ("you and 213 others"); null without a token
              */
             others: number | null;
+            /**
+             * Others Impact
+             * @description What everyone but the caller added up to over the period; null without a token
+             */
+            others_impact: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Others Logs
+             * @description Logs by everyone but the caller over the period; null without a token
+             */
+            others_logs: number | null;
             /**
              * People
              * @description Different people who logged something
@@ -1038,6 +1055,11 @@ export interface components {
             impact: {
                 [key: string]: number;
             };
+            /**
+             * Includes This Log
+             * @description Only in a new log's `together` (POST /v1/activities/log). True (normally): `people`, `logs` and `impact` include this log and your earlier ones today, however soon after logging. False when they couldn't be combined (e.g. around UTC midnight): the counters are then as the community counters had them and may not include it yet
+             */
+            includes_this_log?: boolean | null;
             /** Logs */
             logs: number;
             /**
@@ -1045,6 +1067,18 @@ export interface components {
              * @description People other than the caller ("you and 213 others"); null without a token
              */
             others: number | null;
+            /**
+             * Others Impact
+             * @description What everyone but the caller added up to over the period; null without a token
+             */
+            others_impact: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Others Logs
+             * @description Logs by everyone but the caller over the period; null without a token
+             */
+            others_logs: number | null;
             /**
              * People
              * @description Different people who logged something
@@ -1281,6 +1315,7 @@ export interface components {
             } | null;
             /**
              * Notes
+             * @description Up to 500 characters (longer is a 422)
              * @default null
              */
             notes?: string | null;
@@ -1327,7 +1362,9 @@ export interface components {
             notes: string | null;
             /** Proof Url */
             proof_url: string | null;
-            /** @description Today's counters for this activity (`others` = everyone but you); null when unavailable */
+            /** @description Your own day for this activity, this log included */
+            today: components["schemas"]["MyDayForActivity"];
+            /** @description Today's counters for this activity: `people` = you and `others` (everyone but you), see `includes_this_log`; null when unavailable */
             together: components["schemas"]["ActivityTogether"] | null;
             /**
              * User Id
@@ -1364,6 +1401,30 @@ export interface components {
         Message: {
             /** Message */
             message: string;
+        };
+        /**
+         * MyDayForActivity
+         * @description The caller's own logs of one activity on one UTC day, the new one included.
+         */
+        MyDayForActivity: {
+            /**
+             * Day
+             * Format: date
+             * @description The UTC day of the new log
+             */
+            day: string;
+            /**
+             * Impact
+             * @description What they added up to, per metric
+             */
+            impact: {
+                [key: string]: number;
+            };
+            /**
+             * Logs
+             * @description Your logs of this activity that day, this one included
+             */
+            logs: number;
         };
         /**
          * MyProfile

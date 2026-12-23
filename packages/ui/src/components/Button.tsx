@@ -1,6 +1,6 @@
 // The one button. At least 44 pt tall; while `loading` it is disabled and says so, so a form
 // can't be sent twice. Shrinks slightly when pressed unless the system asks for less motion.
-import { ActivityIndicator, Pressable, View, type PressableProps } from "react-native";
+import { ActivityIndicator, Platform, Pressable, View, type PressableProps } from "react-native";
 import { useReducedMotion } from "../motion";
 import { useTheme } from "../theme";
 import { motion } from "../tokens";
@@ -30,6 +30,8 @@ export interface ButtonProps extends Omit<PressableProps, "children" | "style"> 
   loading?: boolean;
   /** Stretch to the container's width (forms on phones). */
   block?: boolean;
+  /** A toggle button, on or off: `aria-pressed` on web, "selected" on iOS and Android. */
+  pressed?: boolean | undefined;
   className?: string;
 }
 
@@ -38,6 +40,7 @@ export function Button({
   variant = "primary",
   loading = false,
   block = false,
+  pressed,
   disabled,
   className,
   onFocus,
@@ -48,6 +51,8 @@ export function Button({
   const { colors } = useTheme();
   const ring = useFocusRing();
   const inactive = disabled === true || loading;
+  // aria-pressed isn't in React Native's types; react-native-web renders it.
+  const toggle: object = pressed === undefined ? {} : Platform.OS === "web" ? { "aria-pressed": pressed } : { "aria-selected": pressed };
   const spinnerColour = variant === "primary" ? colors.onAccent : variant === "danger" ? colors.onDanger : colors.accent;
   return (
     <View className={`rounded-md ${ring.ringClass} ${block ? "self-stretch" : "self-start"} ${className ?? ""}`}>
@@ -56,6 +61,7 @@ export function Button({
         accessibilityLabel={label}
         aria-disabled={inactive}
         aria-busy={loading}
+        {...toggle}
         disabled={inactive}
         onFocus={(event) => {
           ring.onFocus();

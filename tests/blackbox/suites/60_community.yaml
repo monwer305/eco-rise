@@ -90,6 +90,11 @@ tests:
     retry: {timeout: 30, interval: 0.5}
     expect: {status: 200, body: {people: 2, logs: 2, impact: {co2_kg: 8.82}}}
 
+  - name: the feed names the activity (title and category, no extra call per row)
+    request: {method: GET, path: "/v1/community/activities/{{bike_id}}", query: {period: today}}
+    retry: {timeout: 15, interval: 1}   # a new activity: the gateway's name cache refreshes within seconds
+    expect: {status: 200, body: {title: "BBT {{run_id}} Cycle instead of drive", category: ENERGY}}
+
   - name: with a token, others leaves the caller out
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}", auth: "{{bob_token}}"}
     expect: {status: 200, body: {people: 2, others: 1}}
@@ -141,7 +146,7 @@ tests:
       status: 200
       body:
         total: {gte: 2}
-        items: {any_item: {activity_id: "{{bike_id}}", people: 2}}
+        items: {any_item: {activity_id: "{{bike_id}}", people: 2, title: "BBT {{run_id}} Cycle instead of drive", category: ENERGY}}
 
   - name: everyone together this week
     request: {method: GET, path: /v1/community/impact, query: {period: week}}

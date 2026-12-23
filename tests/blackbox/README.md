@@ -86,6 +86,7 @@ the rule, never the value (bodies carry tokens and passwords); formats include `
 | `security` | anonymous / user / admin access to every protected route, role changes, the last super admin (409) | registers 1 user, changes its role and back |
 | `single-super-admin` | the only super admin can't be demoted or deleted: tried only after checking the admin is the only one (else the step fails before trying); skip it where there are several | no (both refused) |
 | `activities` | catalogue create/read/update/deactivate/delete, invalid activities | creates and deletes activities |
+| `favourites` | favourite activities: order, limits, unknown/paused activities, export | 1 user, 3 activities (deactivated afterwards) |
 | `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
 | `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
 | `account`, `privacy` | data export, account deletion with password re-confirm, the person's data gone from every service while shared counts stay | 1 user (deletes itself), 1 activity (deactivated) |

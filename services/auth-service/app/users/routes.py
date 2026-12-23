@@ -30,6 +30,7 @@ from app.schemas import (
 )
 from app.services import avatar_storage, avatars
 from app.services.account_deletion import delete_account, process_deletion_now
+from app.services.super_admins import ensure_not_last_super_admin
 from app.user_settings import UserSettings, UserSettingsPatch, effective_settings, merge_settings
 from app.utils.rate_limiter import check_rate_limit
 from app.utils.security import enforce_password_policy, hash_password, verify_password
@@ -358,7 +359,8 @@ def delete_me(
 
     The account is gone at once (login, refresh and every token checked here stop working);
     the person's activities and leaderboard data are deleted by those services shortly after,
-    through the ``account_deletions`` outbox. A wrong password is the generic 401.
+    through the ``account_deletions`` outbox. A wrong password is the generic 401; the only
+    active super admin gets 409 ``last_super_admin``.
     """
 
     ttl = check_rate_limit(
@@ -377,6 +379,8 @@ def delete_me(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
 
     user_id = current_user.id
+    # 409 last_super_admin; locks the super admins' rows until the commit (known issue #10).
+    ensure_not_last_super_admin(db, user_id)
     delete_account(db, current_user)
     db.commit()
     log.info("Account deleted", extra={"user_id": str(user_id)})
@@ -433,6 +437,9 @@ def update_user_role(
 ) -> MessageResponse:
     """Elevate or reduce a user's role (super_admin only).
 
+    Taking the role away from the only active super admin (themselves included) is 409
+    ``last_super_admin``.
+
     Args:
         user_id (UUID): Identifier of the user whose role changes.
         payload (AdminRoleUpdateRequest): Requested role update.
@@ -448,7 +455,11 @@ def update_user_role(
             detail="Roles list required",
         )
 
-    user = db.query(User).filter(User.id == user_id).first()
+    if payload.roles[0] != UserRole.SUPER_ADMIN:
+        # 409 last_super_admin; locks the super admins' rows until the commit (known issue #10).
+        ensure_not_last_super_admin(db, user_id)
+
+    user = db.query(User).filter(User.id == user_id).populate_existing().first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"

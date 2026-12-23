@@ -5,7 +5,9 @@
   guidelines' "warm, tactile, grounded field notebook" direction (Fraunces + Inter, paper
   surfaces, one green accent). PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
   (Log tab, the moment, my impact, favourites, password policy) on feature/app-logging
-  (2026-12-23); cheers and the offline queue come in PR 3.
+  (2026-12-23); PR 3 (cheers, settings screen, mobile offline queue) on
+  feature/app-cheers-privacy-offline (2026-12-23).
+- [Offline queue design](project_offline_queue.md): encrypted file + secure-store key, tied to user id, expired keeps it
 - `openapi.json` now has full request/response/error schemas, and `packages/api-client` is
   generated from it (`pnpm --filter @ecorise/api-client generate`; CI checks for drift).
 - [API client tooling](project_api_client_tooling.md): TS pinned at 5.9 (peer limits), `defaultNonNullable: false`, Node via Docker

@@ -1,6 +1,6 @@
 ---
 name: app-stack-gotchas
-description: Non-obvious traps in the EcoRise Expo SDK 58 / RN-web / NativeWind / RNTL 14 setup (apps/client, packages/ui), found while building PR 1
+description: Non-obvious traps in the EcoRise Expo SDK 58 / RN-web / NativeWind / RNTL 14 setup (apps/client, packages/ui), found while building PRs 1-3
 metadata:
   type: project
 ---
@@ -56,6 +56,17 @@ Built on branch feature/app-foundation (2026-12-22/23). Things that cost time an
 - RN-web ignores `accessibilityElementsHidden`: an ActivityIndicator inside a button needs
   `aria-hidden` or axe flags an unnamed progressbar.
 - activity metadata_schema is JSONB: property order is lost (known issue #38).
+- `jest.mock(path, factory)` is hoisted above the file's `const`s, and the app imports the
+  mocked module first: a factory returning a `mockX` const gets `undefined`. Build the fake
+  inside the factory and read it back with `jest.requireMock`. Parameter properties
+  (`constructor(readonly x)`) inside a factory are refused as out-of-scope variables.
+- expo-crypto 58 has AES-GCM (`aesEncryptAsync`, `AESEncryptionKey`; strings must be base64,
+  pass Uint8Array). `generate()`/`import()` are typed as the native base class, so lint's
+  `no-unsafe-class-instance-assignment` fires on the documented usage (scoped disable).
+- `aria-pressed` isn't in RN's prop types (RN-web renders it): `Button` has `pressed` for
+  toggles (aria-pressed on web, aria-selected on native).
+- Optimistic updates that `await cancelQueries` first aren't visible right after
+  `fireEvent.press`: assert them in `waitFor`.
 
 **How to apply:** check these before debugging a similar failure in apps/ or packages/ui.
 Related: [[api-client-tooling]]

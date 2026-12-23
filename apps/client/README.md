@@ -27,11 +27,11 @@ person can't reach the tabs, a signed-in one is sent past the welcome screens.
 ## Running it
 
 Node 22 and pnpm (Corepack) at the repo root, or the Make targets, which run in Docker when Node
-isn't installed. The gateway must be running (`make stack-up`, :8080) and, for web, allow the
-web origin:
+isn't installed. The gateway must be running (`make stack-up`, :8080); the stack's gateway
+allows the web origin `http://localhost:8081` by default (`GATEWAY_CORS_ALLOW_ORIGINS` changes it):
 
 ```bash
-GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081 make stack-up   # once; or set it in your env
+make stack-up                    # once
 make app-web                     # web on http://localhost:8081, live reload
 ```
 
@@ -112,7 +112,7 @@ make app-e2e     # Playwright smoke test on web against the stack: sign up -> on
                  # Together -> Me -> delete account, with axe (WCAG 2 AA) on every screen
 ```
 
-`make app-e2e` needs the stack with `GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081`; it builds
+`make app-e2e` needs the stack (`make stack-up`; it allows `http://localhost:8081`); it builds
 the web export, serves it on :8081 and runs Playwright (in its Docker image when Node isn't
 installed). `E2E_SCREENSHOTS=/some/dir make app-e2e` keeps a screenshot of every screen, on a
 320 px phone (light) and a desktop (dark).

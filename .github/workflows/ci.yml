@@ -242,7 +242,8 @@ jobs:
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       CI: "1"
-      # The web app's dev origin, allowed by the stack's gateway (CORS with credentials, ADR 0008).
+      # The web app's dev origin (CORS with credentials, ADR 0008): the stack's default, kept
+      # explicit here so the job doesn't depend on it.
       GATEWAY_CORS_ALLOW_ORIGINS: http://localhost:8081
       # The exports here are local test builds against the stack on the runner (http allowed only
       # for localhost with this flag; a release build needs an https EXPO_PUBLIC_API_URL).

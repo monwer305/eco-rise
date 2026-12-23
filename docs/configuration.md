@@ -60,7 +60,7 @@ Not settings of a service, but read by the tooling:
 | `SEAWEEDFS_S3_PORT` | `docker-compose.yml`: SeaweedFS's S3 port on the host (pictures are loaded from it) | `8333` |
 | `AVATAR_STORAGE_ACCESS_KEY_ID` / `AVATAR_STORAGE_SECRET_ACCESS_KEY` | `docker-compose.yml`: auth-service's S3 key, which the `seaweedfs` container also turns into its bucket-only identity | dev-only values |
 | `GATEWAY_TRUSTED_PROXIES` | `docker-compose.yml`: the gateway's `FORWARDED_ALLOW_IPS` | `127.0.0.1` |
-| `GATEWAY_CORS_ALLOW_ORIGINS` | `docker-compose.yml`: the gateway's `CORS_ALLOW_ORIGINS` (comma-separated, exact origins `scheme://host[:port]`, no brackets, never `*`: anything else stops the gateway). For the web app in dev, e.g. `http://localhost:8081` (Expo web). The stack sets `REFRESH_COOKIE_SECURE=false` (plain http) | empty (CORS off) |
+| `GATEWAY_CORS_ALLOW_ORIGINS` | `docker-compose.yml`: the gateway's `CORS_ALLOW_ORIGINS` (comma-separated, exact origins `scheme://host[:port]`, no brackets, never `*`: anything else stops the gateway). Defaults to the web app in dev, `http://localhost:8081` (Expo web); set it empty to turn CORS off. The stack sets `REFRESH_COOKIE_SECURE=false` (plain http) | `http://localhost:8081` (the stack only; `config.yml` and Kubernetes: empty, CORS off) |
 | `FORWARDED_ALLOW_IPS` | uvicorn in every service: whose `X-Forwarded-For` to trust | `127.0.0.1`; `*` for the backend services in the stack |
 
 Logging is controlled by `LOG_LEVEL` and `LOG_FORMAT` (console or JSON) in every service.

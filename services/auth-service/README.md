@@ -65,18 +65,18 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | POST | `/auth/logout` | Revoke that refresh token; 204 for any token | Public (refresh token) |
 | POST | `/auth/logout-all` | Revoke all of the caller's refresh tokens, 204 | Bearer access token |
 | POST | `/auth/forgot-password` | Send reset email (generic response) | Public |
-| POST | `/auth/reset-password` | Reset password with valid reset token | Public |
+| POST | `/auth/reset-password` | Reset password with valid reset token (each link works once) | Public |
 | POST | `/auth/verify-email` | Confirm the email with the link's token | Public (verification token) |
 | POST | `/auth/verify-email/resend` | Send the link again (generic response) | Public |
 | GET | `/users/me` | Fetch current user profile (`visibility`, `email_verified`) | Bearer access token |
 | PATCH | `/users/me` | Update display name, password, visibility | Bearer access token |
-| DELETE | `/users/me` | Delete the account (`{"password"}`), 202 | Bearer access token |
+| DELETE | `/users/me` | Delete the account (`{"password"}`), 202; 409 `last_super_admin` for the only super admin | Bearer access token |
 | GET | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) | Bearer access token |
 | GET, PATCH | `/users/me/settings` | App settings (PATCH merges; unknown keys 422) | Bearer access token |
 | PUT | `/users/me/avatar` | Profile picture, multipart `file` (JPEG/PNG/WebP, 2 MB) | Bearer access token |
 | DELETE | `/users/me/avatar` | Remove the profile picture, 204 | Bearer access token |
 | GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
-| PATCH | `/admin/users/{user_id}/roles` | Change a user's role | `super_admin` |
+| PATCH | `/admin/users/{user_id}/roles` | Change a user's role; 409 `last_super_admin` when demoting the only super admin | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
 
 ## Profile pictures (object storage)

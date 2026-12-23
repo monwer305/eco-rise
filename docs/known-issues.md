@@ -31,17 +31,6 @@ ends at the wrong hour. Fix later by keeping a time zone per user (or per place)
 login, forgot-password and verification-email limits are off without Redis (`ENDPOINTS.md` used
 to say there was an in-process fallback; there isn't). Every deployment must set `REDIS_URL`.
 
-### 9. Password reset links can be used more than once
-Reset tokens are stateless JWTs valid for 30 minutes; nothing records that one was used, so the
-same link works again until it expires. Fix with a `jti` stored on use (or a password-version
-claim checked at reset).
-
-### 10. No guard against deleting or demoting the last super admin
-A `super_admin` can delete their own account (`DELETE /users/me`) or lose the role
-(`PATCH /admin/users/{id}/roles`) even if they're the only one; nothing checks. Recovery is the
-bootstrap (`app/bootstrap.py` seeds `SUPER_ADMIN_EMAIL` again). Pre-existing for role changes;
-account deletion adds one more way.
-
 ### 11. A log can slip in just as an account is deleted
 `POST /activities/log` verifies the token with auth-service, then takes the per-user log lock;
 the internal delete takes the same lock. A log whose token check passed just before auth-service
@@ -135,6 +124,19 @@ ones (`log_activity_v1_activities_log_post`), which make ugly names in operation
 (`packages/api-client` works by path, so it isn't affected today). Fix: document the stable codes
 as an enum (adding enum values to a response is not breaking) and set short `operation_id`s on
 the gateway routes. Check whether renaming operation ids counts as breaking in oasdiff first.
+
+### 25. A password reset or change doesn't end other sessions
+`POST /auth/reset-password` and a password change through `PATCH /users/me` set the new hash
+but leave every refresh token valid, so whoever had a session (the reason for a reset, often)
+keeps it for up to `REFRESH_TOKEN_EXPIRES_DAYS`. Revoke the person's refresh tokens on both
+(for `PATCH /users/me`, except perhaps the caller's own; web tabs share one, ADR 0008).
+
+### 26. The stack publishes MailHog and the RabbitMQ UI on every interface
+`docker-compose.yml` maps `${MAILHOG_UI_PORT:-8025}:8025` and `${RABBITMQ_UI_PORT:-15672}:15672`
+(also Prometheus, Alertmanager, Grafana and the gateway) without `127.0.0.1:`, so anyone on the
+same network can read the mail catcher, including password reset links, which take over the
+account. `docker-compose.deps.yml` does the same for 1025/8025. Bind dev ports to 127.0.0.1
+like the SeaweedFS one.
 
 ## Tech debt
 
@@ -242,3 +244,12 @@ On `chore/repo-organization` (PR #2):
   files; `--no-root` installs couldn't import `app`; `SettingsManager` ignored `CONFIG_FILE`;
   `eco_common` didn't declare its dependencies; lint failures; flaky leaderboard tests from
   untracked `asyncio.create_task`.
+
+On `fix/reset-once-last-super-admin`:
+- **Password reset links worked more than once** (was #9): a reset token carries `pwv`, a
+  fingerprint of the password hash it was issued for, checked under a row lock, so a link works
+  once and every open link stops working when the password changes. Links sent before the fix
+  are refused (people ask for a new one).
+- **The last super admin could be deleted or demoted** (was #10): `DELETE /users/me` and
+  `PATCH /admin/users/{id}/roles` answer 409 `last_super_admin` when no other active super admin
+  would remain, race-safe (the super admins' rows are locked before counting).

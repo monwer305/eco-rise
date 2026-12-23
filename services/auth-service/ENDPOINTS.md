@@ -95,6 +95,14 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 ```
 - **200 OK** – `{ "message": "Password updated" }`.
 - Errors: `400`/`401` with generic detail for invalid token/type/subject or unknown user.
+- **A link works once.** The token carries `pwv`, a fingerprint of the password hash it was
+  issued for (16 bytes of SHA-256 over the salted bcrypt hash, base64url; reveals nothing
+  usable). The reset is accepted only while it matches the current hash, under a row lock, so:
+  a used link is refused, even by two requests at once; every other open link stops working
+  once the password changes (by a reset or `PATCH /users/me`); links issued before this check
+  (no `pwv`) are refused. Each refusal is the same `400` `"Authentication failed"` as an
+  invalid token, audited as `token_used_or_superseded`. Links asked for in a row all stay
+  valid until one is used. The reset does not revoke refresh tokens (`docs/known-issues.md`).
 
 ---
 
@@ -191,7 +199,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   `AccountDeletionsStuck` (`docs/operations.md`).
 - leaderboard-service checks tokens itself, so an access token still works there until it
   expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
-- Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **422**
+- Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **409**
+  `last_super_admin` when the caller is the only active super admin (see below); **422**
   without `password`; **429** with `Retry-After` past the login rate limit (per account; needs Redis).
 
 ### `GET /users/me/export` (data export)
@@ -243,7 +252,22 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 { "roles": ["org_admin"] }
 ```
 - **200 OK** – `{ "message": "Role updated" }`.
-- Errors: `400` when roles array empty, `404` for unknown user.
+- Errors: `400` when roles array empty, `404` for unknown user, **409** `last_super_admin`
+  when the user is the only active super admin and the new role isn't `super_admin`.
+
+### The last super admin
+There is always at least one active super admin (role `super_admin`, `is_active`, not
+`disabled`). Demoting one (themselves included) or deleting their own account is refused
+when nobody else would remain:
+
+```json
+{"error": {"code": "last_super_admin", "message": "This is the only super admin. Make someone else a super admin first."}}
+```
+
+Both paths lock every active super admin's row (`SELECT ... FOR UPDATE`, by id) before
+counting, in the request's transaction (`app/services/super_admins.py`), so two super admins
+demoting each other or deleting themselves at the same time leave one. Disabled or inactive
+super admins don't count.
 
 ---
 

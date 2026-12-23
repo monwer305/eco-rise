@@ -10,6 +10,8 @@ tags: [community, impact]
 vars:
   alice: "bbt.together.a.{{run_id}}@{{email_domain}}"
   bob: "bbt.together.b.{{run_id}}@{{email_domain}}"
+  notes_500: "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+  notes_501: "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
 
 setup:
   - name: admin logs in
@@ -64,6 +66,29 @@ tests:
       body: {error.code: validation_error, error.message: {contains: "Unknown impact metric"}}
     capture: {bad_id: "?body.id"}
 
+  - name: a metadata schema the log validator can't apply is refused (a list type used to 500 at log time)
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json:
+        title: "BBT {{run_id}} Bad schema"
+        category: OTHER
+        points: 1
+        metadata_schema: {type: object, properties: {distance_km: {type: [number, "null"]}}}
+    expect:
+      status: 422
+      body: {error.code: validation_error, error.message: {contains: "metadata_schema.properties.distance_km.type"}}
+    capture: {bad_schema_id: "?body.id"}
+
+  - name: nor can an update bring one in
+    request:
+      method: PUT
+      path: "/v1/activities/{{bike_id}}"
+      auth: "{{admin_token}}"
+      json: {metadata_schema: {type: [object]}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
   - name: alice cycles 12 km, the first today
     request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 12}}}
     expect:
@@ -73,8 +98,14 @@ tests:
         impact: {co2_kg: 2.52}
         together.activity_id: "{{bike_id}}"
         together.period: today
-        together.others: 0          # nobody else yet, whether or not her own log has arrived
-        together.people: {lte: 1}
+        today.logs: 1
+        today.impact: {co2_kg: 2.52}
+        # Exact at once, whether or not the leaderboard has her log yet
+        together.includes_this_log: true
+        together.others: 0
+        together.people: 1
+        together.logs: 1
+        together.impact: {co2_kg: 2.52}
 
   - name: alice's log reaches the shared counters
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}"}
@@ -83,7 +114,9 @@ tests:
 
   - name: bob cycles 30 km and is told he's not alone
     request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 30}}}
-    expect: {status: 201, body: {impact: {co2_kg: 6.3}, together.others: 1}}
+    expect:
+      status: 201
+      body: {impact: {co2_kg: 6.3}, together.others: 1, together.people: 2, together.logs: 2, together.impact: {co2_kg: 8.82}}
 
   - name: together, two people and 8.82 kg CO₂
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}", query: {period: today}}
@@ -136,9 +169,44 @@ tests:
         retry: {timeout: 30, interval: 0.5}
         expect: {status: 200, body: {people: 1, impact: {trees: 1}}}
 
+  - name: bob cycles again at once; he counts once, his logs twice
+    request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 10}}}
+    expect:
+      status: 201
+      body:
+        today.logs: 2
+        today.impact: {co2_kg: 8.4}
+        together.includes_this_log: true
+        together.people: 2
+        together.others: 1
+        together.others_logs: 1
+        together.logs: 3
+        together.impact: {co2_kg: 10.92}
+
+  - name: and once more straight after, before anything reaches the leaderboard
+    request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 5}}}
+    expect:
+      status: 201
+      body:
+        today.logs: 3
+        today.impact: {co2_kg: 9.45}
+        together.includes_this_log: true
+        together.people: 2
+        together.others: 1
+        together.logs: 4
+        together.impact: {co2_kg: 11.97}
+
   - name: alice's own contribution adds up
     request: {method: GET, path: /v1/activities/my/stats, auth: "{{alice_token}}"}
     expect: {status: 200, body: {total_points: 5, total_logs: 2, impact: {co2_kg: 2.52, trees: 1}}}
+
+  - name: notes up to 500 characters are fine
+    request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}", notes: "{{notes_500}}"}}
+    expect: {status: 201}
+
+  - name: longer notes are a 422
+    request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}", notes: "{{notes_501}}"}}
+    expect: {status: 422, body: {error.code: validation_error}}
 
   - name: today's activities, as a page
     request: {method: GET, path: /v1/community/activities, query: {period: today, limit: 200}}
@@ -167,4 +235,7 @@ cleanup:
     expect: {status: [200, 404]}
   - name: deactivate the invalid one, if it was created
     request: {method: PATCH, path: "/v1/activities/{{bad_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: deactivate the bad-schema one, if it was created
+    request: {method: PATCH, path: "/v1/activities/{{bad_schema_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
     expect: {status: [200, 404]}

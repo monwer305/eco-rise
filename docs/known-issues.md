@@ -207,13 +207,6 @@ When a session expires (not a sign-out), the person's waiting logs stay on the p
 encrypted, for when they sign in again; someone else signing in removes them unread. If nobody
 signs in again they stay until the app is removed. A maximum age (e.g. 30 days) would bound it.
 
-### 41. The Together feed doesn't say whether you did it or cheered it
-`GET /v1/community/activities` ignores the bearer token, so every item's `others` and
-`cheered` are null even when signed in (the one-activity endpoint fills them). The app then
-says "Cheer everyone who did ..." without a number (it can't leave you out), and after a
-reload a cheer you gave today shows as not given (tapping again is a no-op on the server).
-Fix in leaderboard-service: take the optional token in the list as `/activities/{id}` does.
-
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -228,6 +221,10 @@ Fix in leaderboard-service: take the optional token in the list as `/activities/
 - `services/frontend` is a placeholder (the apps live in `apps/client`); `infra/` has no Terraform yet.
 
 ## Fixed
+
+- **The Together feed didn't say whether you did it or cheered it** (#41): `GET /v1/community/activities`
+  ignored the bearer token, so `others` and `cheered` were null even when signed in. It now
+  takes the optional token like the one-activity endpoint.
 
 - **"You and N others" depended on timing**: the `together` counters returned with a new log
   were read before the leaderboard had received that log (outbox, RabbitMQ), so they sometimes

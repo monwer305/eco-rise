@@ -56,7 +56,11 @@ async def impact(request: Request, svc: LeaderboardClient = Depends(get_leaderbo
     openapi_extra={"parameters": [PERIOD, *PAGE]},
     responses=responses(200, ActivityTogetherPage, "Activities done in the period", VALIDATION),
     summary="Per activity, most people first (period, limit, offset)",
-    description="Each item has the activity's `title` and `category` (null when it's no longer listed).",
+    description=(
+        "Each item has the activity's `title` and `category` (null when it's no longer listed). "
+        "With a token, each item's `others` leaves the caller out and `cheered` says whether they "
+        "cheered it today; both are null without one."
+    ),
 )
 async def activities(
     request: Request,

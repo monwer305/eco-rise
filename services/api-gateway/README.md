@@ -52,7 +52,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/leaderboard/global`, `/leaderboard/monthly` (`limit`, `offset`) | GET | leaderboard | public |
 | `/leaderboard/me` | GET | leaderboard | user |
 | `/community/impact` (`period`) | GET | leaderboard | public |
-| `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard (+ activity names, below) | public |
+| `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard (+ activity names, below) | public; a token makes `others` leave the caller out and fills `cheered` |
 | `/community/activities/{id}` (`period`) | GET | leaderboard (+ activity names) | public; a token makes `others` leave the caller out |
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |

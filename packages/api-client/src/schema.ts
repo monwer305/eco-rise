@@ -416,7 +416,7 @@ export interface paths {
         };
         /**
          * Per activity, most people first (period, limit, offset)
-         * @description Each item has the activity's `title` and `category` (null when it's no longer listed).
+         * @description Each item has the activity's `title` and `category` (null when it's no longer listed). With a token, each item's `others` leaves the caller out and `cheered` says whether they cheered it today; both are null without one.
          */
         get: operations["activities_v1_community_activities_get"];
         put?: never;

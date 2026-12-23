@@ -10,3 +10,4 @@
 - The minikube overlay's never-pull patch for Deployments matches nothing (known issue #17).
 - The repo Dockerfile is shared by every service: put per-service env (e.g. `MALLOC_ARENA_MAX`)
   in compose and k8s, not the Dockerfile.
+- Make keeps the spaces before an inline `# comment` in a variable value (`PORT ?= 8081  # x` is "8081  "): put comments on their own line, and test a target with its defaults, not only with overrides (app-preview, PR after #24).

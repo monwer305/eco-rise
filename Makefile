@@ -31,7 +31,7 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .PHONY: monitoring-up monitoring-check help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
         stack-up stack-down stack-logs keys blackbox blackbox-test openapi api-client api-client-check \
-        app-check app-build app-web app-e2e \
+        app-check app-build app-web app-preview app-preview-down app-e2e \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
 help: ## Show this help
@@ -166,6 +166,24 @@ app-web: ## Run the app on web with live reload, http://localhost:8081 (gateway:
 
 _app-web:
 	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; CI=1 pnpm web)
+
+# Fast click-through: the web export from app-build's path, served by nginx (no Metro, no file
+# watching, so no slow reloads over the /mnt/c mount). Code changes need another `make app-preview`.
+APP_PREVIEW_IMAGE ?= nginx:1.27-alpine
+# The gateway's dev CORS allows only :8081; change the port only for a quick look.
+APP_PREVIEW_PORT  ?= 8081
+
+app-preview: ## Build the web export, serve it on http://localhost:8081 (detached; stop: make app-preview-down)
+	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; export CI=1 $(APP_LOCAL_BUILD); pnpm build)
+	-@docker rm -f ecorise-app-preview >/dev/null 2>&1
+	docker run -d --rm --name ecorise-app-preview -p 127.0.0.1:$(APP_PREVIEW_PORT):8081 --user 101:101 --read-only \
+	  --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+	  -v "$(CURDIR)/apps/client/dist":/usr/share/nginx/html:ro \
+	  -v "$(CURDIR)/apps/client/preview/nginx.conf":/etc/nginx/nginx.conf:ro $(APP_PREVIEW_IMAGE)
+	@echo "App on http://localhost:$(APP_PREVIEW_PORT) (gateway :8080 must be up: make stack-up). Stop: make app-preview-down"
+
+app-preview-down: ## Stop the app preview container
+	-docker rm -f ecorise-app-preview
 
 # The stack's gateway allows the web origin (http://localhost:8081) by default (docker-compose.yml).
 app-e2e: ## Web end-to-end smoke test (Playwright) against the stack on :8080; E2E_SCREENSHOTS=<dir> keeps screenshots

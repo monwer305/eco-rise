@@ -37,7 +37,11 @@ allows the web origin `http://localhost:8081` by default (`GATEWAY_CORS_ALLOW_OR
 ```bash
 make stack-up                    # once
 make app-web                     # web on http://localhost:8081, live reload
+make app-preview                 # web export in nginx on :8081, fast; stop: make app-preview-down
 ```
+
+`app-preview` has fast page loads but no live code changes (rerun it to rebuild); `app-web` reloads
+live but is slow on the /mnt/c mount. Moving the repo into the WSL filesystem speeds up both. Both use :8081, so run one at a time.
 
 Without Make, from the repo root:
 

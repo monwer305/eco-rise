@@ -156,6 +156,7 @@
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
 | GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers (data export) | Bearer |
+| GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's score and cheers; unlink their score events, counted days and snapshot entries; tombstone the id so later events are ignored | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
@@ -163,7 +164,7 @@
 **Persistence**
 - `score_events`: one row per applied award, keyed by `event_id`, with its `activity_id` and `impact`. Replays are no-ops ([ADR 0004](adr/0004-idempotent-score-ledger.md)).
 - `activity_daily_totals` / `activity_daily_people`: the shared "together" counters (logs, impact and people per activity per UTC day), updated in the same transaction as a new event ([ADR 0005](adr/0005-shared-impact-counters.md)). Read through the public `/community/impact` and `/community/activities[/{id}]` (`period` = today, week, month, all). With a token, `/community/activities/{id}` also gives everyone-but-the-caller (`others`, `others_logs`, `others_impact`: counters minus the caller's own `score_events`, in one statement); the gateway adds the caller's own day from activity-service to make a new log's `together` exact at once (services/api-gateway/README.md).
-- `activity_daily_cheers`: one row per person cheering an activity on a day; counted as `cheers` in those views (`POST`/`DELETE /community/activities/{id}/cheers`).
+- `activity_daily_cheers`: one row per person cheering an activity on a day; counted as `cheers` in those views (`POST`/`DELETE /community/activities/{id}/cheers`). Joined with `activity_daily_people` it also gives the cheers a person received (`GET /community/me/cheers`, gateway `/v1/me/cheers`): counts per day and activity they logged, never who cheered; nothing extra is stored.
 - `deleted_users`: tombstones of deleted accounts (bare id); their score events are ignored and they can't cheer ([ADR 0007](adr/0007-account-deletion.md)).
 - `user_scores` (user id PK, total points, `monthly_points` for `monthly_period`, timestamps). Updated with one atomic upsert per event; the monthly count restarts each month.
 - `leaderboard_snapshots` (JSONB snapshots of top-N data, written by the admin recalculate endpoint).

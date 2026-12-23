@@ -65,6 +65,12 @@ Bearer token from `org_admin` or `super_admin` is required.
   `waste_kg`, `trees`). A number per log, or an amount per unit of a submitted attribute:
   `{"co2_kg": {"per": "distance_km", "amount": 0.21}}` (the attribute should be a required
   number in `metadata_schema`). Invalid definitions get a 422 that says what's wrong.
+- `metadata_schema` (optional): the JSON Schema subset logs are checked against: `type` (a
+  single string: `string`, `number`, `integer`, `object`, `boolean`), `properties`, `required`
+  (a list of names), `minimum`/`maximum` (numbers), `enum` (a list); other keys such as `title`
+  or `unit` are kept and ignored. Anything else (a list `type` like `["number", "null"]`, a
+  string `minimum`, more than 5 levels) is a **422** on create and update naming the place,
+  e.g. `metadata_schema.properties.distance_km.type: must be one of ...`.
 
 ### `GET /activities/submissions`
 - Query params:
@@ -109,9 +115,15 @@ Require bearer token for the end user.
     "impact": {"trees": 1.0},
     "proof_url": "https://example.com/proof.jpg",
     "notes": "Planted on Saturday",
-    "created_at": "2025-10-11T22:40:58.455768"
+    "created_at": "2025-10-11T22:40:58.455768",
+    "attributes": {},
+    "today": {"day": "2025-10-11", "logs": 2, "impact": {"trees": 2.0}}
   }
   ```
+- `notes`: up to 500 characters (**422** past that).
+- `today`: the caller's own logs of this activity on the log's UTC day, this one included, and
+  what they add up to. Read under the per-user lock, so it is exact at once; the gateway adds it
+  to everyone else's counters for `together`. A replayed key returns the day as it is now.
 - Logging the same activity again is allowed (each submission earns points), unless the
   activity sets a light limit (below).
 - **Light limits** (optional per activity, set by admins): `daily_limit` (logs per person per
@@ -127,7 +139,8 @@ Require bearer token for the end user.
 - `impact` is computed from the activity's definition when logged and kept (later changes to
   the activity don't rewrite it). Metrics that come to 0 are left out; `null` when there's none.
 - Every submission, 0 points included, is sent on to the shared counters with its activity and
-  impact. Through the gateway, the response also has `together` (who else did it today).
+  impact. Through the gateway, the response also has `together` (who else did it today, this log
+  included).
 - The award is saved in the `award_outbox` table together with the submission, then sent to the
   leaderboard right after the response and retried until delivered. Delivery problems never
   fail the submission, and no award is lost if RabbitMQ or the leaderboard is down.

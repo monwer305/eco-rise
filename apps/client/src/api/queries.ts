@@ -4,9 +4,11 @@ import type { MyProfile, Schemas } from "@ecorise/api-client";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../session/SessionProvider";
 import type { Period } from "../format";
+import { FALLBACK_PASSWORD_POLICY, type PasswordPolicy } from "../features/validation";
 import { AppError, unwrap } from "./errors";
 
 export const queryKeys = {
+  passwordPolicy: ["password-policy"] as const,
   impact: (period: Period) => ["community", "impact", period] as const,
   activities: (period: Period) => ["community", "activities", period] as const,
   activity: (id: string) => ["activity", id] as const,
@@ -111,4 +113,18 @@ export function useResendVerification() {
   return useMutation({
     mutationFn: (email: string) => unwrap(api.POST("/v1/auth/verify-email/resend", { body: { email } })),
   });
+}
+
+/**
+ * The password rules (public, rarely change: cached for an hour). Until they load, or if they
+ * can't, the fallback rules apply; the server has the last word either way.
+ */
+export function usePasswordPolicy(): PasswordPolicy {
+  const api = useApi();
+  const query = useQuery({
+    queryKey: queryKeys.passwordPolicy,
+    queryFn: () => unwrap(api.GET("/v1/auth/password-policy")),
+    staleTime: 60 * 60 * 1000,
+  });
+  return query.data ?? FALLBACK_PASSWORD_POLICY;
 }

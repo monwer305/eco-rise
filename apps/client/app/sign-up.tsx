@@ -3,21 +3,25 @@
 // link is sent, but nothing waits for it.
 import { Button, Checkbox, Notice, Screen, Text, TextField, type TextFieldRef } from "@ecorise/ui";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { fromThrown, messageFor, unwrap } from "../src/api/errors";
 import { BackButton } from "../src/components/BackButton";
 import { useUnsavedChangesWarning } from "../src/components/useUnsavedChangesWarning";
 import { useOnboarding } from "../src/features/onboarding";
 import { useForm } from "../src/features/useForm";
-import { checkEmail, checkName, checkNewPassword, PASSWORD_HINT } from "../src/features/validation";
+import { usePasswordPolicy } from "../src/api/queries";
+import { checkEmail, checkName, checkNewPassword, passwordHint } from "../src/features/validation";
 import { useSession } from "../src/session/SessionProvider";
-
-const validators = { name: checkName, email: checkEmail, password: checkNewPassword };
 
 export default function SignUp() {
   const session = useSession();
   const onboarding = useOnboarding();
+  const policy = usePasswordPolicy();
+  const validators = useMemo(
+    () => ({ name: checkName, email: checkEmail, password: (value: string) => checkNewPassword(value, policy) }),
+    [policy],
+  );
   const form = useForm({ name: "", email: "", password: "" }, validators);
   const [news, setNews] = useState(false);
   const [sending, setSending] = useState(false);
@@ -46,8 +50,12 @@ export default function SignUp() {
         form.setServerErrors(error.fields, { display_name: "name" });
       } else if (error.kind === "conflict") {
         form.setError("email", "That email can't be used for a new account. If it's yours, try logging in.");
+      } else if (error.code === "weak_password") {
+        // The server's message lists exactly what's missing (it may have stricter rules than
+        // the ones we checked, if the policy couldn't be loaded).
+        form.setError("password", error.userMessage);
       } else if (error.kind === "bad_request") {
-        form.setError("password", `That password can't be used. ${PASSWORD_HINT}`);
+        form.setError("password", `That password can't be used. ${passwordHint(policy)}`);
       } else {
         setProblem(messageFor(error));
       }
@@ -121,7 +129,7 @@ export default function SignUp() {
           ref={passwordRef}
           label="Password"
           password
-          hint={PASSWORD_HINT}
+          hint={passwordHint(policy)}
           value={form.values.password}
           onChangeText={(value) => {
             form.setValue("password", value);

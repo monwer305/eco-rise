@@ -173,6 +173,37 @@ describe("Sign up", () => {
     expect(gateway.callsTo("PATCH /v1/users/me/settings")).toHaveLength(0);
   });
 
+  it("follows the server's published password rules", async () => {
+    const gateway = mockGateway({ "GET /v1/auth/password-policy": { min_length: 8, max_bytes: 72, requires: ["digit"] } });
+    await renderWithApp(<SignUp />, makeSession(gateway));
+    expect(await screen.findByText("At least 8 characters, with a number.")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText("Email"), "new@example.org");
+    await fireEvent.changeText(screen.getByLabelText("Password"), "eightchr");
+    await fireEvent.press(screen.getByRole("button", { name: "Create my account" }));
+    expect(screen.getByText("Use a number.")).toBeOnTheScreen();
+    expect(gateway.callsTo("POST /v1/auth/register")).toHaveLength(0);
+  });
+
+  it("falls back to the usual rules when the policy can't load", async () => {
+    const gateway = mockGateway({ "GET /v1/auth/password-policy": apiError(503, "service_unavailable", "down") });
+    await renderWithApp(<SignUp />, makeSession(gateway));
+    await waitFor(() => {
+      expect(gateway.callsTo("GET /v1/auth/password-policy")).toHaveLength(1);
+    });
+    expect(screen.getByText("At least 12 characters, with upper- and lowercase letters, a number and a symbol.")).toBeOnTheScreen();
+  });
+
+  it("shows the server's weak_password message on the password field", async () => {
+    const gateway = mockGateway({
+      "POST /v1/auth/register": apiError(400, "weak_password", "The password needs a symbol (anything but a letter or a number, a space too)."),
+    });
+    await renderWithApp(<SignUp />, makeSession(gateway));
+    await fireEvent.changeText(screen.getByLabelText("Email"), "new@example.org");
+    await fireEvent.changeText(screen.getByLabelText("Password"), "A long password 1!");
+    await fireEvent.press(screen.getByRole("button", { name: "Create my account" }));
+    expect(await screen.findByText("The password needs a symbol (anything but a letter or a number, a space too).")).toBeOnTheScreen();
+  });
+
   it("turns product email on only when ticked", async () => {
     const gateway = mockGateway({
       "POST /v1/auth/register": json(201, { id: "x" }),
@@ -240,6 +271,18 @@ describe("Reset password", () => {
     expect(router.replace).toHaveBeenCalledWith("/forgot-password");
   });
 
+  it("a refused password is a field error, not a bad link", async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ token: "fresh" });
+    const gateway = mockGateway({ "POST /v1/auth/reset-password": apiError(400, "weak_password", "The password needs a number.") });
+    await renderWithApp(<ResetPassword />, makeSession(gateway));
+    await fireEvent.changeText(screen.getByLabelText("New password"), "A brand new one 1!");
+    await fireEvent.changeText(screen.getByLabelText("New password again"), "A brand new one 1!");
+    await fireEvent.press(screen.getByRole("button", { name: "Save my new password" }));
+    expect(await screen.findByText("The password needs a number.")).toBeOnTheScreen();
+    expect(screen.queryByText(/already been used or has expired/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask for a new link" })).toBeNull();
+  });
+
   it("takes the one-time token out of the route at once, and still uses it", async () => {
     // The first render sees ?token=; after setParams the route has none.
     jest.mocked(useLocalSearchParams).mockReturnValueOnce({ token: "from-email" }).mockReturnValue({});
@@ -261,7 +304,7 @@ describe("Reset password", () => {
     await fireEvent.changeText(screen.getByLabelText("New password again"), "A brand new two 2!");
     await fireEvent.press(screen.getByRole("button", { name: "Save my new password" }));
     expect(screen.getByText("The two passwords don't match.")).toBeOnTheScreen();
-    expect(gateway.calls).toHaveLength(0);
+    expect(gateway.callsTo("POST /v1/auth/reset-password")).toHaveLength(0);
   });
 
   it("sets the new password with the token from the link", async () => {

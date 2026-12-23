@@ -1,13 +1,14 @@
 // Choose a new password, from the emailed link (/reset-password?token=...). Links work once and
-// expire; the API answers any bad link (or a refused password) with the same 400, so we say
-// both kindly and offer a new link.
+// expire. A password the policy refuses is a 400 `weak_password` (shown on the field); any bad
+// link is the same generic 400, said kindly with a way to get a new link.
 import { Button, Notice, Screen, Text, TextField } from "@ecorise/ui";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { fromThrown, messageFor, unwrap } from "../src/api/errors";
 import { useForm } from "../src/features/useForm";
-import { checkNewPassword, PASSWORD_HINT } from "../src/features/validation";
+import { usePasswordPolicy } from "../src/api/queries";
+import { checkNewPassword, passwordHint } from "../src/features/validation";
 import { useOneTimeToken } from "../src/features/oneTimeToken";
 import { useSession, useSessionState } from "../src/session/SessionProvider";
 
@@ -15,7 +16,8 @@ export default function ResetPassword() {
   const token = useOneTimeToken();
   const session = useSession();
   const { status } = useSessionState();
-  const [confirmValidators] = useState(() => ({ password: checkNewPassword }));
+  const policy = usePasswordPolicy();
+  const confirmValidators = useMemo(() => ({ password: (value: string) => checkNewPassword(value, policy) }), [policy]);
   const form = useForm({ password: "", confirm: "" }, confirmValidators);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
@@ -38,10 +40,11 @@ export default function ResetPassword() {
       if (status === "signed-in") await session.endLocally("password-changed");
     } catch (thrown) {
       const error = fromThrown(thrown);
-      if (error.kind === "bad_request") {
+      if (error.code === "weak_password") {
+        form.setError("password", error.userMessage);
+      } else if (error.kind === "bad_request") {
         setProblem({
-          message:
-            "This link has already been used or has expired, or that password can't be used. Try a different password, or ask for a new link.",
+          message: "This link has already been used or has expired. Ask for a new one and use the newest email.",
           newLink: true,
         });
       } else if (error.kind === "validation" && Object.keys(error.fields).length > 0) {
@@ -93,7 +96,7 @@ export default function ResetPassword() {
       <View className="gap-2">
         <Text variant="title">Choose a new password</Text>
         <Text variant="body" tone="muted">
-          {PASSWORD_HINT} Changing it signs you out on every device.
+          {passwordHint(policy)} Changing it signs you out on every device.
         </Text>
       </View>
       {problem ? (
@@ -115,7 +118,7 @@ export default function ResetPassword() {
       <TextField
         label="New password"
         password
-        hint={PASSWORD_HINT}
+        hint={passwordHint(policy)}
         value={form.values.password}
         onChangeText={(value) => {
           form.setValue("password", value);

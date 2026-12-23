@@ -6,6 +6,7 @@ import {
   Checkbox,
   ChoiceCard,
   ChoiceGroup,
+  ChipGroup,
   initialsOf,
   Notice,
   paletteIndex,
@@ -150,6 +151,33 @@ describe("choices", () => {
     expect(screen.getByRole("radio", { name: "This week" })).not.toBeChecked();
     await fireEvent.press(screen.getByRole("radio", { name: "This week" }));
     expect(onChange).toHaveBeenCalledWith("week");
+  });
+
+  it("ChipGroup is a wrapping radio group with one Tab stop", async () => {
+    const onChange = jest.fn();
+    await render(
+      withTheme(
+        <ChipGroup
+          testID="chips"
+          accessibilityLabel="Category"
+          value="all"
+          onChange={onChange}
+          options={[
+            { value: "all", label: "All" },
+            { value: "energy", label: "Energy" },
+            { value: "cleanup", label: "Cleanup" },
+          ]}
+        />,
+      ),
+    );
+    // A plain View with a role isn't "accessible" to getByRole: check the props.
+    expect(screen.getByTestId("chips")).toHaveProp("accessibilityRole", "radiogroup");
+    expect(screen.getByTestId("chips")).toHaveProp("accessibilityLabel", "Category");
+    expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "All" })).toHaveProp("tabIndex", 0);
+    expect(screen.getByRole("radio", { name: "Energy" })).toHaveProp("tabIndex", -1);
+    await fireEvent.press(screen.getByRole("radio", { name: "Cleanup" }));
+    expect(onChange).toHaveBeenCalledWith("cleanup");
   });
 
   it("ChoiceCard is a radio with its description", async () => {

@@ -196,11 +196,71 @@ export function ChoiceGroup<T extends string>({ options, value, onChange, access
   );
 }
 
+export interface ChipGroupProps<T extends string> {
+  options: readonly SegmentOption<T>[];
+  value: T | undefined;
+  onChange: (value: T) => void;
+  accessibilityLabel: string;
+  testID?: string;
+}
+
+function Chip<T extends string>({
+  option,
+  selected,
+  onChange,
+  keyboard,
+}: {
+  option: SegmentOption<T>;
+  selected: boolean;
+  onChange: (value: T) => void;
+  keyboard: RadioKeyboardProps;
+}) {
+  const ring = useFocusRing();
+  return (
+    <View className={`rounded-full ${ring.ringClass}`}>
+      <Pressable
+        {...keyboard}
+        accessibilityRole="radio"
+        aria-checked={selected}
+        accessibilityLabel={option.label}
+        onFocus={ring.onFocus}
+        onBlur={ring.onBlur}
+        onPress={() => {
+          onChange(option.value);
+        }}
+        className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 ${
+          selected ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"
+        }`}
+      >
+        <Text variant="label" tone={selected ? "onAccent" : "default"}>
+          {option.label}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A wrapping row of pill-shaped radios (filters, short choices): any number of options. */
+export function ChipGroup<T extends string>({ options, value, onChange, accessibilityLabel, testID }: ChipGroupProps<T>) {
+  const keyboardFor = useRadioGroupKeyboard(
+    options.map((option) => option.value),
+    value,
+    onChange,
+  );
+  return (
+    <View testID={testID} accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel} className="flex-row flex-wrap gap-2">
+      {options.map((option, index) => (
+        <Chip key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
+      ))}
+    </View>
+  );
+}
+
 export interface CheckboxProps {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  hint?: string;
+  hint?: string | undefined;
   testID?: string;
 }
 

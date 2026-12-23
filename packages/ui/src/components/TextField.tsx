@@ -14,7 +14,7 @@ export interface TextFieldProps extends Omit<TextInputProps, "style" | "secureTe
   /** A human message about what's wrong; the field is marked invalid while it's set. */
   error?: string | undefined;
   /** A short line of help under the field. */
-  hint?: string;
+  hint?: string | undefined;
   /** A password: hidden, with a Show / Hide control. */
   password?: boolean;
 }

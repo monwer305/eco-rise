@@ -122,7 +122,10 @@ class MyDayForActivity(BaseModel):
 class LoggedSubmission(Submission):
     """The new log, plus who else did the same today."""
 
-    today: MyDayForActivity = Field(description="Your own day for this activity, this log included")
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    today: MyDayForActivity | None = Field(
+        default=None, description="Your own day for this activity, this log included"
+    )
     together: ActivityTogether | None = Field(
         description=(
             "Today's counters for this activity: `people` = you and `others` (everyone but you), "

@@ -466,9 +466,7 @@
           "cheers",
           "activity_id",
           "others",
-          "cheered",
-          "others_logs",
-          "others_impact"
+          "cheered"
         ],
         "title": "ActivityTogether",
         "type": "object"
@@ -890,8 +888,6 @@
           "activity_id",
           "others",
           "cheered",
-          "others_logs",
-          "others_impact",
           "title",
           "category"
         ],
@@ -1417,7 +1413,14 @@
             "title": "Proof Url"
           },
           "today": {
-            "$ref": "#/components/schemas/MyDayForActivity",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MyDayForActivity"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Your own day for this activity, this log included"
           },
           "together": {
@@ -1447,7 +1450,6 @@
           "notes",
           "created_at",
           "attributes",
-          "today",
           "together"
         ],
         "title": "LoggedSubmission",

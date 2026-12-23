@@ -878,14 +878,14 @@ export interface components {
              * Others Impact
              * @description What everyone but the caller added up to over the period; null without a token
              */
-            others_impact: {
+            others_impact?: {
                 [key: string]: number;
             } | null;
             /**
              * Others Logs
              * @description Logs by everyone but the caller over the period; null without a token
              */
-            others_logs: number | null;
+            others_logs?: number | null;
             /**
              * People
              * @description Different people who logged something
@@ -1071,14 +1071,14 @@ export interface components {
              * Others Impact
              * @description What everyone but the caller added up to over the period; null without a token
              */
-            others_impact: {
+            others_impact?: {
                 [key: string]: number;
             } | null;
             /**
              * Others Logs
              * @description Logs by everyone but the caller over the period; null without a token
              */
-            others_logs: number | null;
+            others_logs?: number | null;
             /**
              * People
              * @description Different people who logged something
@@ -1363,7 +1363,7 @@ export interface components {
             /** Proof Url */
             proof_url: string | null;
             /** @description Your own day for this activity, this log included */
-            today: components["schemas"]["MyDayForActivity"];
+            today?: components["schemas"]["MyDayForActivity"] | null;
             /** @description Today's counters for this activity: `people` = you and `others` (everyone but you), see `includes_this_log`; null when unavailable */
             together: components["schemas"]["ActivityTogether"] | null;
             /**

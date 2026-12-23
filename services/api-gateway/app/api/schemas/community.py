@@ -57,11 +57,13 @@ class ActivityTogether(Together):
     activity_id: UUID
     others: int | None = Field(description='People other than the caller ("you and 213 others"); null without a token')
     cheered: bool | None = Field(description="Whether the caller cheered this activity today; null without a token")
+    # Optional in the spec (added after /v1 was published), always sent by current services.
     others_logs: int | None = Field(
-        description="Logs by everyone but the caller over the period; null without a token"
+        default=None, description="Logs by everyone but the caller over the period; null without a token"
     )
     others_impact: dict[str, float] | None = Field(
-        description="What everyone but the caller added up to over the period; null without a token"
+        default=None,
+        description="What everyone but the caller added up to over the period; null without a token",
     )
     includes_this_log: bool | None = Field(
         default=None,

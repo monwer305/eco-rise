@@ -42,6 +42,11 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
   retry a refused refresh only after waiting for another tab's refresh (its rotation may have
   raced); a plain expired session makes exactly one refresh call. The cross-tab lock wait has a
   time limit, so a frozen tab can't block refreshes.
+- **Never retry a request across sessions:** if the person signed out (or someone else signed
+  in) while a request was in flight, its 401 is returned as is, never resent with the new
+  person's token (a session generation counter, not the token alone, decides).
+- **Bound the whole startup path, not one request:** add up lock waits, retries and timeouts on
+  the way to the first screen and state the worst case in the app README (review found ~50 s).
 - **Timeouts cover the whole response, body included,** not just the headers: a download that
   stalls halfway must end as a timeout, not a spinner.
 - **Offline vs unreachable:** say "you seem to be offline" only when the device says so; when it's

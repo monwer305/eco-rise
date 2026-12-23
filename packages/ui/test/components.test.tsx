@@ -46,6 +46,13 @@ describe("Button", () => {
     await fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
   });
+
+  it("can be a toggle that says whether it's on", async () => {
+    const view = await render(withTheme(<Button label="Cheer" pressed={false} onPress={jest.fn()} />));
+    expect(screen.getByRole("button", { name: "Cheer" })).not.toBeSelected();
+    await view.rerender(withTheme(<Button label="Cheer" pressed onPress={jest.fn()} />));
+    expect(screen.getByRole("button", { name: "Cheer" })).toBeSelected();
+  });
 });
 
 describe("TextField", () => {

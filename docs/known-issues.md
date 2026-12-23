@@ -195,6 +195,23 @@ endpoint) would remove the copy.
 the rest as received, and honours an optional `x-order` list of property names in the schema.
 Storing the schema as `json` or documenting `x-order` for admins would make the order explicit.
 
+### 39. The mobile app can't be opened offline
+Logs made offline during a session wait in the offline queue (`apps/client/src/offline/`), but
+opening the app without a connection shows "We can't reach EcoRise right now": restoring the
+session needs `POST /v1/auth/refresh`, and the person's id (which the queue is tied to) comes
+from `GET /v1/users/me`. Fix: when the refresh fails only because the device is offline, open
+signed in with the last known profile (kept in the secure store) and refresh once back online.
+
+### 40. A queue left by an expired session stays on the device until someone signs in
+When a session expires (not a sign-out), the person's waiting logs stay on the phone,
+encrypted, for when they sign in again; someone else signing in removes them unread. If nobody
+signs in again they stay until the app is removed. A maximum age (e.g. 30 days) would bound it.
+
+### 42. A same-task double-click on a settings option sends two saves
+The units option's double-submit guard reads rendered mutation state, so two clicks delivered in
+one browser task (a very fast double-click) both pass and send two identical PATCHes. Harmless
+(the same value twice, idempotent); fix with a ref set synchronously in the handler.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -209,6 +226,10 @@ Storing the schema as `json` or documenting `x-order` for admins would make the 
 - `services/frontend` is a placeholder (the apps live in `apps/client`); `infra/` has no Terraform yet.
 
 ## Fixed
+
+- **The Together feed didn't say whether you did it or cheered it** (#41): `GET /v1/community/activities`
+  ignored the bearer token, so `others` and `cheered` were null even when signed in. It now
+  takes the optional token like the one-activity endpoint.
 
 - **"You and N others" depended on timing**: the `together` counters returned with a new log
   were read before the leaderboard had received that log (outbox, RabbitMQ), so they sometimes

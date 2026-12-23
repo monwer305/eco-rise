@@ -1,0 +1,140 @@
+name: Cheers received ("12 people cheered your ride")
+description: >
+  Phase 3. Alice logs an activity created for this run; Bob (who didn't log it) and Carol cheer
+  everyone who did it today, Alice cheers too. GET /v1/me/cheers shows Alice how many *other*
+  people cheered, per day and activity, with its name: counts only, never who; her own cheer and
+  activities nobody cheered are left out. Bob, who logged nothing, has nothing. Cleanup
+  deactivates the activity.
+tags: [community, cheers]
+
+vars:
+  alice: "bbt.cheers.a.{{run_id}}@{{email_domain}}"
+  bob: "bbt.cheers.b.{{run_id}}@{{email_domain}}"
+  carol: "bbt.cheers.c.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: an activity for this run
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Cheers: walk to the shop", category: ENERGY, points: 1}
+    expect: {status: 201}
+    capture: {walk_id: body.id}
+  - name: another one nobody will cheer
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Cheers: refill a bottle", category: RECYCLING, points: 1}
+    expect: {status: 201}
+    capture: {refill_id: body.id}
+  - name: register alice
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: register bob
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{bob}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: register carol
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{carol}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: alice logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {alice_token: body.access_token}
+  - name: bob logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{bob}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {bob_token: body.access_token}
+  - name: carol logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{carol}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {carol_token: body.access_token}
+
+tests:
+  - name: cheers received need a login
+    request: {method: GET, path: /v1/me/cheers}
+    expect: {status: 401, body: {error.code: unauthorized}}
+
+  - name: alice walks to the shop and refills a bottle
+    request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{walk_id}}"}}
+    expect: {status: 201}
+    verify:
+      - name: the refill too
+        request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{refill_id}}"}}
+        expect: {status: 201}
+
+  - name: once her walk reaches the shared counters, alice cheers it herself
+    request: {method: POST, path: "/v1/community/activities/{{walk_id}}/cheers", auth: "{{alice_token}}"}
+    retry: {timeout: 30, interval: 0.5}   # 404 nothing_to_cheer until the log has arrived
+    expect: {status: 200, body: {cheered: true}}
+
+  - name: her own cheer isn't one she received
+    request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}"}
+    expect: {status: 200, body: {items: {no_item: {activity_id: "{{walk_id}}"}}, days: 30}}
+
+  - name: bob, who didn't walk, cheers everyone who did
+    request: {method: POST, path: "/v1/community/activities/{{walk_id}}/cheers", auth: "{{bob_token}}"}
+    expect: {status: 200}
+
+  - name: carol too, twice (counts once)
+    request: {method: POST, path: "/v1/community/activities/{{walk_id}}/cheers", auth: "{{carol_token}}"}
+    expect: {status: 200}
+    verify:
+      - name: again
+        request: {method: POST, path: "/v1/community/activities/{{walk_id}}/cheers", auth: "{{carol_token}}"}
+        expect: {status: 200}
+
+  - name: alice sees two people cheered her walk, named, and never who
+    request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}"}
+    retry: {timeout: 15, interval: 1}   # a new activity: the gateway's name cache refreshes within seconds
+    expect:
+      status: 200
+      body:
+        total: 1
+        cheers: 2
+        people: 2
+        days: 30
+        since: {type: str}
+        # total 1: the refill nobody cheered is left out
+        items: {any_item: {activity_id: "{{walk_id}}", cheers: 2, title: "BBT {{run_id}} Cheers: walk to the shop", category: ENERGY}}
+
+  - name: today is in a one-day window
+    request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}", query: {days: 1}}
+    expect: {status: 200, body: {days: 1, total: 1, cheers: 2}}
+
+  - name: bob logged nothing, so he received nothing
+    request: {method: GET, path: /v1/me/cheers, auth: "{{bob_token}}"}
+    expect: {status: 200, body: {items: [], total: 0, cheers: 0, people: 0}}
+
+  - name: bob takes his cheer back
+    request: {method: DELETE, path: "/v1/community/activities/{{walk_id}}/cheers", auth: "{{bob_token}}"}
+    expect: {status: 200, body: {cheered: false}}
+    verify:
+      - name: alice now has one
+        request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}"}
+        expect: {status: 200, body: {cheers: 1, people: 1}}
+
+  - name: a window of 0 days is a validation error
+    request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}", query: {days: 0}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: more than a year is a validation error
+    request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}", query: {days: 366}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: a whole year is fine
+    request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}", query: {days: 365}}
+    expect: {status: 200, body: {days: 365, cheers: 1}}
+
+cleanup:
+  - name: deactivate the walk
+    request: {method: PATCH, path: "/v1/activities/{{walk_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: deactivate the refill
+    request: {method: PATCH, path: "/v1/activities/{{refill_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}

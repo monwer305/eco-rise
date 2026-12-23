@@ -744,6 +744,117 @@
         "title": "CheerExport",
         "type": "object"
       },
+      "CheersReceived": {
+        "description": "Cheers for one activity the caller logged on one UTC day. Counts only, never who.",
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its category; null when it's no longer listed",
+            "title": "Category"
+          },
+          "cheers": {
+            "description": "Different other people who cheered this activity that day (always > 0)",
+            "title": "Cheers",
+            "type": "integer"
+          },
+          "day": {
+            "description": "The UTC day the caller logged the activity",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The activity's title; null when it's no longer listed",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "day",
+          "activity_id",
+          "title",
+          "category",
+          "cheers"
+        ],
+        "title": "CheersReceived",
+        "type": "object"
+      },
+      "CheersReceivedPage": {
+        "description": "Cheers the caller's logs received, newest day first; only days and activities with cheers.\n`total` counts those items; `cheers` and `people` add up the whole window.",
+        "properties": {
+          "cheers": {
+            "description": "All cheers received over the window (one per person, activity and day)",
+            "title": "Cheers",
+            "type": "integer"
+          },
+          "days": {
+            "description": "The window in UTC days, today included (the `days` asked for)",
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheersReceived"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "people": {
+            "description": "Different people who cheered any of them over the window",
+            "title": "People",
+            "type": "integer"
+          },
+          "since": {
+            "description": "First UTC day of the window",
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "days",
+          "since",
+          "cheers",
+          "people"
+        ],
+        "title": "CheersReceivedPage",
+        "type": "object"
+      },
       "CommunityActivity": {
         "description": "One activity's counters in the community feed, with what it is.",
         "properties": {
@@ -3057,7 +3168,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -3548,7 +3659,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -3794,7 +3905,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -4688,7 +4799,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6096,7 +6207,7 @@
     },
     "/v1/community/activities": {
       "get": {
-        "description": "Each item has the activity's `title` and `category` (null when it's no longer listed).",
+        "description": "Each item has the activity's `title` and `category` (null when it's no longer listed). With a token, each item's `others` leaves the caller out and `cheered` says whether they cheered it today; both are null without one. The token is optional, but one that is sent and invalid (e.g. expired) is a 401 `unauthorized`, so the app knows to refresh it; send none to read anonymously.",
         "operationId": "activities_v1_community_activities_get",
         "parameters": [
           {
@@ -6128,7 +6239,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6149,6 +6260,25 @@
               }
             },
             "description": "Activities done in the period",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -6206,7 +6336,7 @@
     },
     "/v1/community/activities/{activity_id}": {
       "get": {
-        "description": "With the activity's `title` and `category` (null when it's no longer listed).",
+        "description": "With the activity's `title` and `category` (null when it's no longer listed). The token is optional, but one that is sent and invalid (e.g. expired) is a 401 `unauthorized`, so the app knows to refresh it; send none to read anonymously.",
         "operationId": "activity_v1_community_activities__activity_id__get",
         "parameters": [
           {
@@ -6264,7 +6394,7 @@
                 }
               }
             },
-            "description": "A token was sent but isn't valid (`unauthorized`)",
+            "description": "A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -6683,7 +6813,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6868,7 +6998,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6941,6 +7071,153 @@
         "summary": "This month's leaderboard (limit, offset)",
         "tags": [
           "leaderboard"
+        ]
+      }
+    },
+    "/v1/me/cheers": {
+      "get": {
+        "description": "For each UTC day and activity the caller logged in the last `days` (default 30, at most 365): how many *other* people cheered that activity that day (a cheer is for everyone who did it that day, so it counts whenever in the day you logged). Only items with cheers, newest day first, with the activity's `title` and `category`. `cheers` and `people` add up the whole window. Counts only: never who cheered.",
+        "operationId": "get_my_cheers_v1_me_cheers_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "description": "UTC days back, today included",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items per page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheersReceivedPage"
+                }
+              }
+            },
+            "description": "Cheers my logs received, newest day first",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Cheers I received: per day and activity I logged, how many others cheered it",
+        "tags": [
+          "gateway"
         ]
       }
     },

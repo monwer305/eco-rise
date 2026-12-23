@@ -17,11 +17,12 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/reset-password?token=` | New password from the emailed link (one use) | anyone |
 | `/verify-email?token=` | Confirms the email from the link; nothing waits for it | anyone |
 | `/onboarding` | Two skippable steps: "You're counted, not named" (anonymous preselected, or shown by name), then a few favourite activities from the catalogue | just signed up |
-| `/together` (tab) | Shared counters with a period switch, what people did (counts only) | signed in |
-| `/log` (tab) | Favourites first, then the whole catalogue (search and categories once it's long) | signed in |
+| `/together` (tab) | Shared counters with a period switch, what people did (counts only); today, a cheer for everyone who did each one | signed in |
+| `/log` (tab) | Logs waiting to send (mobile, made offline), favourites, then the whole catalogue (search and categories once it's long) | signed in |
 | `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |
 | `/favourites` | Change your favourites (up to 12) | signed in |
-| `/me` (tab) | Profile, privacy choice, your part (impact in your units, your share of everyone's, latest logs), email confirmation, data export, delete account, sign out (everywhere) | signed in |
+| `/me` (tab) | Profile, your part (impact in your units, your share of everyone's, latest logs), cheers for you (counts, never who), email confirmation, the way to privacy and settings, sign out (everywhere) | signed in |
+| `/settings` | Privacy and settings: named or counted (the onboarding words), name, units, time zone (this device's or a searchable list), language (English only, said so), notification choices (none are sent yet, said so), product email (off by default), download data, delete account | signed in |
 | `/delete-account` | Deletion with the password | signed in |
 
 Which screens exist depends on the session (`Stack.Protected` in `app/_layout.tsx`): a signed-out
@@ -99,6 +100,7 @@ src/api/             errors (AppError: branch on `kind`/`code`, kind messages, n
 src/session/         Session (tokens, refresh, retry), secure store / cross-tab per platform
 src/features/        screen parts (panels, forms, Me sections), validation, export saving
 src/components/      app-level helpers (panel error boundary, back button, offline notice)
+src/offline/         the offline queue (mobile): rules (logQueue.ts), encrypted storage, the connector
 src/format.ts        counts, impact in real units (metric/imperial), period phrases
 test/                Jest + React Native Testing Library (no network: fetch is a mock)
 e2e/                 Playwright smoke test against the local stack
@@ -122,14 +124,65 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
   cleared. Required first, then the rest (JSONB loses key order; an `x-order` list wins). A
   failed submit moves focus to the first problem, a logged one to the moment's heading.
 - Limits (`daily_limit_reached`, `cooldown_active`) show the server's words and the wait from
-  `Retry-After`. Offline or without an answer, the log fails at once and everything entered
-  stays on screen (the offline queue is PR 3).
+  `Retry-After`. On web, offline or without an answer, the log fails at once and everything
+  entered stays on screen; on iOS and Android it goes into the offline queue (below).
 - After a log: a success haptic on iOS/Android, and the moment: people = you + `others`, the
   shared impact from `together.impact` only when `includes_this_log` is true (else
   `others_impact` plus your own day, or no total), "your part" from `today`; no points, no ranks.
   Without counters (they timed out), a warm thank you.
 - Password rules come from `GET /v1/auth/password-policy` (cached an hour; the usual rules if it
   can't load), and a refused password shows the server's `weak_password` message.
+
+## Cheers, settings
+
+- A cheer goes to everyone who did an activity today, never to one person: "Cheer the 12 people"
+  (or "the 11 other people" when you did it too; no button when only you did). It's a toggle
+  (`aria-pressed` on web, selected on mobile), optimistic, taken back with a second tap
+  (`DELETE`), with a light haptic on mobile; a refused one goes back and says so. Only on Today,
+  and not on unlisted activities. The feed's `others` and `cheered` (signed in) give the number
+  and keep a cheer shown after a reload; if they're ever missing, it says "Cheer everyone".
+- Cheers for you (`GET /v1/me/cheers`, last 30 days): "In the last 30 days, 31 cheers from 18
+  people", then "12 people cheered your "Bike ride" on Monday", paged. Nobody cheered yet: a
+  warm line and a way to Together.
+- Settings save as they change: each control has its own mutation, optimistic; saves run one
+  after another, and a refused one puts back only the fields it touched, to the last value the
+  server confirmed, with the error next to that control. A double tap sends one save. Time
+  zones come from `Intl.supportedValuesOf`, or the bundled list (`src/features/timeZones.ts`,
+  `node scripts/time-zones.mjs`) on engines without it.
+- Once you've cheered, the toggle stays (as "Take back your cheer") even if nobody else is
+  left to cheer.
+
+## Offline queue (iOS and Android)
+
+- A log made offline, or that can't reach EcoRise (no answer, timeout), is saved with its
+  content and its `Idempotency-Key`; the moment says "Saved, it'll be counted when you're back
+  online." It shows under "Waiting to send" in Log, where it can be cancelled (after a
+  confirmation) until it's on its way.
+- Sent one at a time, in the order made, with the same key, when the device is online and the
+  app in front (NetInfo and AppState through TanStack's online and focus managers), or with
+  "Send now". A log the server already counted (its answer lost) is never counted twice.
+- On replay: 422 or a retired activity marks that log "Not counted" with the reason (cancel
+  it); 429 marks it "Not sent yet" with the wait and stops the round until the person sends it
+  again; no connection, a timeout, a 5xx or a 401 stop the round and keep everything (it says
+  it'll try again when the connection changes or the app comes back, and offers Send now).
+  Nothing retries by itself in a loop. A log waiting for the person is skipped, so logs made
+  after it can be counted before it. Logs added during a round go in the same round.
+- The queueing happens in the log mutation itself (`useLogActivity`), so a log whose screen
+  closed before the answer still lands in the queue with its key. If the phone can't write it
+  (full, or the write failed), the form says so and keeps what was entered. Stored logs are
+  checked one by one when loaded: a malformed one is dropped, the others kept.
+- Tied to the person's id: cleared on sign-out and account deletion (Me warns first when logs
+  are waiting); kept when the session merely expired, for the same person; another person
+  signing in removes it unread. At most 50 logs (and 256 KB); a full queue says so.
+- Storage: one file in the app's documents folder, encrypted with AES-256-GCM (expo-crypto); the
+  key is random, per device, in the Keychain / Keystore (expo-secure-store,
+  `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`). Not in secure-store itself: values there should stay
+  around 2 KB, and a queue with notes (500 characters each) is bigger. Not AsyncStorage: it's
+  plain text. Written to a temporary file and moved over, so a cut-short write can't damage it;
+  a file that can't be read back is removed with its key. Clearing deletes the key first
+  (crypto-shredding), then the file.
+- Web has no queue: a browser tab is shared and short-lived. Opening the app offline isn't
+  possible yet (known issue #39).
 
 ## Checks
 
@@ -138,7 +191,8 @@ make app-check   # typecheck, lint, unit tests (packages/ui and this app)
 make app-build   # local test export against the stack: web (dist/), iOS/Android (dist-native/)
 make app-e2e     # Playwright smoke test on web against the stack: sign up -> onboarding (and a
                  # favourite) -> Together -> log it -> the moment -> my impact in Me -> delete
-                 # account, with axe (WCAG 2 AA) on every screen
+                 # account; a cheer seen in another person's cheers; a setting kept after a
+                 # reload; axe (WCAG 2 AA) on every screen
 ```
 
 `make app-e2e` needs the stack (`make stack-up`; it allows `http://localhost:8081`); it builds
@@ -148,5 +202,6 @@ installed). It adds its own activity with the admin login (`BBT_ADMIN_EMAIL` /
 afterwards, so it passes on an empty catalogue and a full one. `E2E_SCREENSHOTS=/some/dir make app-e2e` keeps a screenshot of every screen, on a
 320 px phone (light) and a desktop (dark).
 
-Not here yet (see `docs/roadmap.md`): the community goal on Together, cheers, the offline
-queue, a password change in Me, Google and Apple sign-in, EAS builds and store releases.
+Not here yet (see `docs/roadmap.md`): the community goal on Together, a password change in Me,
+opening the app offline (known issue #39), Google and Apple sign-in, EAS builds and store
+releases. Notification choices are saved, but nothing is sent until push arrives (Phase 4).

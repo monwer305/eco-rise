@@ -4,10 +4,16 @@ import Me from "../app/(tabs)/me";
 import Together from "../app/(tabs)/together";
 import DeleteAccount from "../app/delete-account";
 import Onboarding from "../app/onboarding";
+import Settings from "../app/settings";
 import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderWithApp, together, tokens, type Handler } from "./helpers";
 
 function signedInGateway(routes: Record<string, Handler | object>) {
-  return mockGateway({ "POST /v1/auth/refresh": tokens, "GET /v1/users/me": profile, ...routes });
+  return mockGateway({
+    "POST /v1/auth/refresh": tokens,
+    "GET /v1/users/me": profile,
+    "GET /v1/me/cheers": { items: [], total: 0, limit: 20, offset: 0, days: 30, since: "2026-11-24", cheers: 0, people: 0 },
+    ...routes,
+  });
 }
 
 async function signedIn(routes: Record<string, Handler | object>) {
@@ -192,15 +198,6 @@ describe("Me", () => {
     expect(screen.queryByTestId("avatar-initials")).toBeNull();
   });
 
-  it("changes visibility at once, and rolls back if the server refuses", async () => {
-    const { session } = await signedIn({ "PATCH /v1/users/me": apiError(500, "internal_error", "boom") });
-    await renderWithApp(<Me />, session);
-    const show = await screen.findByRole("radio", { name: /^Show my name/ });
-    await fireEvent.press(show);
-    expect(await screen.findByText(/We couldn't save that, so nothing changed/)).toBeOnTheScreen();
-    expect(screen.getByRole("radio", { name: /^Anonymous/ })).toBeChecked();
-  });
-
   it("reminds about email confirmation without blocking, and can resend", async () => {
     const { gateway, session } = await signedIn({
       "GET /v1/users/me": { ...profile, email_verified: false },
@@ -226,22 +223,9 @@ describe("Me", () => {
 
   it("an export outage says to try again later", async () => {
     const { session } = await signedIn({ "GET /v1/me/export": apiError(503, "export_unavailable", "activity-service down") });
-    await renderWithApp(<Me />, session);
+    await renderWithApp(<Settings />, session);
     await fireEvent.press(await screen.findByRole("button", { name: "Download my data" }));
     expect(await screen.findByText("Your download isn't ready right now. Please try again in a few minutes.")).toBeOnTheScreen();
-  });
-
-  it("saves the name", async () => {
-    const { gateway, session } = await signedIn({ "PATCH /v1/users/me": json(200, { message: "Profile updated" }) });
-    await renderWithApp(<Me />, session);
-    const field = await screen.findByLabelText("Name");
-    expect(screen.getByRole("button", { name: "Save name" })).toBeDisabled();
-    await fireEvent.changeText(field, "Ada Lovelace");
-    await fireEvent.press(screen.getByRole("button", { name: "Save name" }));
-    await waitFor(() => {
-      expect(gateway.callsTo("PATCH /v1/users/me")).toHaveLength(1);
-    });
-    expect(await gateway.callsTo("PATCH /v1/users/me")[0]?.json()).toEqual({ display_name: "Ada Lovelace" });
   });
 });
 

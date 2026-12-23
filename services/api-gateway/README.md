@@ -52,7 +52,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/leaderboard/global`, `/leaderboard/monthly` (`limit`, `offset`) | GET | leaderboard | public |
 | `/leaderboard/me` | GET | leaderboard | user |
 | `/community/impact` (`period`) | GET | leaderboard | public |
-| `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard (+ activity names, below) | public |
+| `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard (+ activity names, below) | public; a token makes `others` leave the caller out and fills `cheered` |
 | `/community/activities/{id}` (`period`) | GET | leaderboard (+ activity names) | public; a token makes `others` leave the caller out |
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
@@ -60,10 +60,13 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/me/summary` | GET | all three | user |
 | `/me/export` | GET | all three (one JSON file) | user |
 | `/me/favourites` (PUT: `{activity_ids}`, at most 12) | GET, PUT | activity (`/activities/my/favourites`) | user |
+| `/me/cheers` (`days`, `limit`, `offset`) | GET | leaderboard (`/community/me/cheers`) + activity names | user |
 | `/health` | GET | none (liveness) | public |
 | `/health/ready` | GET | all three health checks | public |
 
 Not exposed on purpose: `/internal/...` (service-to-service), `/auth/verify`, JWKS.
+On the public routes that take an optional token (`/community/activities[/{id}]`), a token that is
+sent but invalid is a 401 `unauthorized` (the app's signal to refresh); send none to read anonymously.
 OpenAPI docs: `http://localhost:8080/docs`.
 
 **After logging** (`POST /v1/activities/log`), the gateway adds `together`: today's counters

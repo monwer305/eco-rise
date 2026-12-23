@@ -22,8 +22,16 @@ from app.services.registry import get_activity_names, get_leaderboard_client
 
 router = APIRouter(prefix="/community", tags=["community"])
 
+# On purpose: a token that's sent but invalid (expired, say) is the client's signal to refresh,
+# not something to silently answer anonymously.
+_BAD_TOKEN = "A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously"
+_BAD_TOKEN_NOTE = (
+    "The token is optional, but one that is sent and invalid (e.g. expired) is a 401 "
+    "`unauthorized`, so the app knows to refresh it; send none to read anonymously."
+)
 
-async def _with_names(response: Response, names: ActivityNames, *, many: bool) -> Response:
+
+async def with_names(response: Response, names: ActivityNames, *, many: bool) -> Response:
     """Add ``title`` and ``category`` to a 200 feed answer (one cached catalogue lookup for the
     whole page, never a call per row); anything else is returned untouched."""
     if response.status_code != 200:
@@ -54,16 +62,25 @@ async def impact(request: Request, svc: LeaderboardClient = Depends(get_leaderbo
 @router.get(
     "/activities",
     openapi_extra={"parameters": [PERIOD, *PAGE]},
-    responses=responses(200, ActivityTogetherPage, "Activities done in the period", VALIDATION),
+    responses=responses(
+        200,
+        ActivityTogetherPage,
+        "Activities done in the period",
+        {401: error(_BAD_TOKEN), **VALIDATION},
+    ),
     summary="Per activity, most people first (period, limit, offset)",
-    description="Each item has the activity's `title` and `category` (null when it's no longer listed).",
+    description=(
+        "Each item has the activity's `title` and `category` (null when it's no longer listed). "
+        "With a token, each item's `others` leaves the caller out and `cheered` says whether they "
+        "cheered it today; both are null without one. " + _BAD_TOKEN_NOTE
+    ),
 )
 async def activities(
     request: Request,
     svc: LeaderboardClient = Depends(get_leaderboard_client),
     names: ActivityNames = Depends(get_activity_names),
 ) -> Response:
-    return await _with_names(await svc.forward(request, "/community/activities"), names, many=True)
+    return await with_names(await svc.forward(request, "/community/activities"), names, many=True)
 
 
 @router.get(
@@ -73,10 +90,10 @@ async def activities(
         200,
         CommunityActivity,
         "The activity's counters (zero if nobody did it); `others` and `cheered` need a token",
-        {401: error("A token was sent but isn't valid (`unauthorized`)"), **VALIDATION},
+        {401: error(_BAD_TOKEN), **VALIDATION},
     ),
     summary="One activity: people, others (with a token), logs and impact (period)",
-    description="With the activity's `title` and `category` (null when it's no longer listed).",
+    description="With the activity's `title` and `category` (null when it's no longer listed). " + _BAD_TOKEN_NOTE,
 )
 async def activity(
     activity_id: UUID,
@@ -84,7 +101,7 @@ async def activity(
     svc: LeaderboardClient = Depends(get_leaderboard_client),
     names: ActivityNames = Depends(get_activity_names),
 ) -> Response:
-    return await _with_names(await svc.forward(request, f"/community/activities/{activity_id}"), names, many=False)
+    return await with_names(await svc.forward(request, f"/community/activities/{activity_id}"), names, many=False)
 
 
 @router.post(

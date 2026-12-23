@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useResendVerification, useUpdateProfile } from "../api/queries";
 import { useUnsavedChangesWarning } from "../components/useUnsavedChangesWarning";
+import { useLogQueue } from "../offline/OfflineQueue";
 import { useSession } from "../session/SessionProvider";
 import { useDownloadMyData } from "./useExport";
 import { checkName, NAME_MAX } from "./validation";
@@ -69,14 +70,14 @@ export function VisibilitySection({ profile }: { profile: MyProfile }) {
     <Card>
       <Text variant="heading">How others see you</Text>
       <Text variant="small" tone="muted">
-        Either way, everything you do counts in the shared numbers.
+        You're counted, not named: your name stays hidden unless you choose to show it. Either way, everything you do counts in the shared numbers. A change reaches others within 30 seconds.
       </Text>
       <ChoiceGroup
         accessibilityLabel="How others see you"
         value={current}
         onChange={choose}
         options={[
-          { value: "anonymous", testID: "me-anonymous", title: "Anonymous", description: "You're part of the count. Nobody sees your name or picture." },
+          { value: "anonymous", testID: "me-anonymous", title: "Stay anonymous", description: "You're part of the count. Nobody sees your name or picture." },
           { value: "public", testID: "me-public", title: "Show my name", description: "People can see your name and picture next to what you do." },
         ]}
       />
@@ -189,6 +190,7 @@ export function DataSection() {
 
 export function SessionSection() {
   const session = useSession();
+  const waiting = useLogQueue().items.length;
   const [signingOut, setSigningOut] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [everywhere, setEverywhere] = useState<{ pending: boolean; error: unknown }>({ pending: false, error: null });
@@ -196,6 +198,13 @@ export function SessionSection() {
   return (
     <Card>
       <Text variant="heading">Signing out</Text>
+      {waiting > 0 ? (
+        <Notice
+          tone="warning"
+          testID="sign-out-waiting"
+          message={`${waiting === 1 ? "1 log is" : `${String(waiting)} logs are`} still waiting to send from this phone. Signing out removes ${waiting === 1 ? "it" : "them"} without counting ${waiting === 1 ? "it" : "them"}.`}
+        />
+      ) : null}
       <Button
         variant="secondary"
         label="Sign out"

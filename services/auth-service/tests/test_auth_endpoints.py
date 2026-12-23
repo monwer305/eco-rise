@@ -170,6 +170,13 @@ def test_admin_role_management_flow(client: TestClient, db_session: Session):
     ).json()
     assert one["total"] == 1 and [u["email"] for u in one["items"]] == [target_email]
 
+    # An offset past the bigint range is a 422, never a database error
+    for huge in ("9223372036854775808", "10000001"):
+        too_far = client.get(
+            "/admin/users", params={"offset": huge}, headers={"Authorization": f"Bearer {admin_access_token}"}
+        )
+        assert too_far.status_code == 422 and too_far.json()["error"]["code"] == "validation_error"
+
     update_resp = client.patch(
         f"/admin/users/{target_id}/roles",
         json={"roles": ["org_admin"]},

@@ -1,5 +1,5 @@
 // Log: everything you can log, your favourites one tap away at the top. Tapping one opens its
-// form (log/[id]); logging joins everyone's count.
+// form (log/[id]); logging joins everyone's count. Logs made offline wait at the top (mobile).
 import { Button, Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, useTheme } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -12,6 +12,7 @@ import { formatCount } from "../../src/format";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivityRow } from "../../src/features/ActivityRow";
 import { useCatalogueFilter } from "../../src/features/CatalogueSearch";
+import { WaitingToSend } from "../../src/features/WaitingToSend";
 
 function open(activity: Activity) {
   router.push({ pathname: "/log/[id]", params: { id: activity.id } });
@@ -148,6 +149,9 @@ export default function Log() {
         </Text>
       </View>
       <OfflineNotice />
+      <PanelBoundary what="your logs waiting to send">
+        <WaitingToSend />
+      </PanelBoundary>
       <PanelBoundary what="your favourites">
         <Favourites />
       </PanelBoundary>

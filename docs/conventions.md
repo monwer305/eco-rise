@@ -49,8 +49,15 @@ existing structure in each service, not this template.
   `api_error(status, code, message)` for a more specific code. `code` is a contract (apps
   switch on it): don't change existing codes; `message` is for people.
 - **Lists** return one page shape (`eco_common.pagination`): `PageParams` (`limit` 1–200,
-  default 50; `offset`) and `Page[T]` = `{items, total, limit, offset}`. Order by something
-  unique (add the id as a tie-breaker), or pages overlap.
+  default 50; `offset` 0–10,000,000, `MAX_OFFSET`) and `Page[T]` = `{items, total, limit,
+  offset}`. Order by something unique (add the id as a tie-breaker), or pages overlap.
+- **Every integer query or paging parameter has an upper bound** well below the database's
+  integer range (`le=` on the `Query`), so a huge value is a 422 `validation_error`, never a
+  database error (an `offset` of 2^63 used to come back as a 500/502). On an existing `/v1`
+  route the gateway spec states the bound in the description: a new schema `maximum` counts as
+  a breaking change (oasdiff `request-parameter-max-set`).
+- **Optional tokens** on public routes: a token that is sent but invalid is a 401 (the client's
+  signal to refresh), never an anonymous answer; send none to read anonymously.
 - **Versioning:** the gateway serves the public API under `/v1` (health stays at the root). Its
   `openapi.json` is the contract with the apps (their TypeScript client is generated from it):
   every `/v1` route declares its request and response bodies and its error responses with the

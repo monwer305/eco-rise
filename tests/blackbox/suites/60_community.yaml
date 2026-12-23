@@ -216,6 +216,42 @@ tests:
         total: {gte: 2}
         items: {any_item: {activity_id: "{{bike_id}}", people: 2, title: "BBT {{run_id}} Cycle instead of drive", category: ENERGY}}
 
+  - name: signed in, the page leaves me out and says what I cheered (known issue 41)
+    request: {method: GET, path: /v1/community/activities, auth: "{{alice_token}}", query: {period: today, limit: 200}}
+    expect:
+      status: 200
+      body:
+        items: {any_item: {activity_id: "{{bike_id}}", people: 2, others: 1, cheered: true}}
+
+  - name: bob took his cheer back, and the page says so
+    request: {method: GET, path: /v1/community/activities, auth: "{{bob_token}}", query: {period: today, limit: 200}}
+    expect:
+      status: 200
+      body:
+        items: {any_item: {activity_id: "{{bike_id}}", others: 1, cheered: false}}
+
+  - name: a token that is sent but invalid is a 401 on the public feed (the app's refresh signal)
+    request: {method: GET, path: /v1/community/activities, auth: "not-a-real-token", query: {period: today}}
+    expect: {status: 401, body: {error.code: unauthorized}}
+    verify:
+      - name: the same for one activity
+        request: {method: GET, path: "/v1/community/activities/{{bike_id}}", auth: "not-a-real-token"}
+        expect: {status: 401, body: {error.code: unauthorized}}
+      - name: sending none reads anonymously
+        request: {method: GET, path: /v1/community/activities, query: {period: today}}
+        expect: {status: 200}
+
+  - name: an offset past the database's range is a 422, not a 502
+    request: {method: GET, path: /v1/community/activities, query: {offset: "9223372036854775808"}}
+    expect: {status: 422, body: {error.code: validation_error}}
+    verify:
+      - name: the same for my cheers
+        request: {method: GET, path: /v1/me/cheers, auth: "{{alice_token}}", query: {offset: "9223372036854775808"}}
+        expect: {status: 422, body: {error.code: validation_error}}
+      - name: and the leaderboard
+        request: {method: GET, path: /v1/leaderboard/global, query: {offset: "10000001"}}
+        expect: {status: 422, body: {error.code: validation_error}}
+
   - name: everyone together this week
     request: {method: GET, path: /v1/community/impact, query: {period: week}}
     expect:

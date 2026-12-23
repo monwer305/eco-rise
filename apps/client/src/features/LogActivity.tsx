@@ -1,8 +1,10 @@
 // Logging one activity: its form (generated from the activity's schema), then the moment.
 // One Idempotency-Key per log, made at the tap and reused on every retry (logAttempt.ts, kept
 // above the screen), so a retry never counts twice, even after leaving and coming back.
-// Offline or a lost answer keeps everything entered on screen. A failed submit moves focus to
-// the first problem; a logged one, to the moment's heading.
+// On iOS and Android, a log made offline (or that can't reach EcoRise) is saved in the offline
+// queue with its key and sent when the device is back online (src/offline); on web, or when the
+// queue is full, everything entered stays on screen instead. A failed submit moves focus to the
+// first problem; a logged or saved one, to the moment's heading.
 import { Button, Card, Notice, Text, TextField } from "@ecorise/ui";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -10,14 +12,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { AppError, fromThrown, messageFor } from "../api/errors";
 import { useOnline } from "../api/queryClient";
-import { useLogActivity, type Activity } from "../api/queries";
+import { QUEUE_FULL_CODE, QUEUE_UNSAVED_CODE, useLogActivity, type Activity } from "../api/queries";
 import { moveFocus, type FocusTarget } from "../components/focus";
 import { useUnsavedChangesWarning } from "../components/useUnsavedChangesWarning";
 import { impactLines, type Units } from "../format";
 import { celebrateHaptic } from "./haptics";
+import { MAX_ITEMS, type QueuedReason } from "../offline/logQueue";
 import { attemptFor } from "./logAttempt";
 import { LogFields, type FieldFocus, type RegisterFocus } from "./LogFields";
-import { TogetherMoment } from "./TogetherMoment";
+import { QueuedMoment, TogetherMoment } from "./TogetherMoment";
 import {
   buildAttributes,
   checkAll,
@@ -61,7 +64,12 @@ export function isGone(error: AppError): boolean {
 const SAME_LOG = "Sending it again won't count it twice; changing a value logs a new one.";
 
 /** The kind message for a failed log, and whether what was entered is safe to send again. */
+export const QUEUE_FULL = `${String(MAX_ITEMS)} logs are already waiting to send from this phone, so this one couldn't be saved too. Once they're sent, you can log offline again.`;
+export const QUEUE_UNSAVED = "This phone couldn't save it to send later. What you entered is still here: log it when you're back online.";
+
 export function logProblem(error: AppError): string {
+  if (error.code === QUEUE_FULL_CODE) return `${QUEUE_FULL} What you entered is still here.`;
+  if (error.code === QUEUE_UNSAVED_CODE) return QUEUE_UNSAVED;
   if (isGone(error)) return "This one isn't available any more. Everything you logged before still counts.";
   switch (error.kind) {
     case "offline":
@@ -101,14 +109,15 @@ export function LogActivity({
   }, []);
   const momentHeading = useRef<FocusTarget>(null);
   const log = useLogActivity();
+  const [queued, setQueued] = useState<QueuedReason | null>(null);
   const dirty = notes.trim() !== "" || spec.fields.some((field) => values[field.key] !== field.initial);
-  useUnsavedChangesWarning(dirty && logged === null && !log.isPending);
+  useUnsavedChangesWarning(dirty && logged === null && queued === null && !log.isPending);
   const sent = useMemo(() => sentObjects(spec, values), [spec, values]);
   const requiredNow = (field: FormField) => isRequired(field, sent);
 
   useEffect(() => {
-    if (logged) moveFocus(momentHeading.current);
-  }, [logged]);
+    if (logged || queued) moveFocus(momentHeading.current);
+  }, [logged, queued]);
 
   // Back online: the "you're offline" message has done its job (what was entered is still here).
   const online = useOnline();
@@ -151,16 +160,37 @@ export function LogActivity({
     const attributes = buildAttributes(spec, values);
     const trimmedNotes = notes.trim() ? notes.trim() : null;
     const idempotencyKey = attemptFor(activity.id, randomUUID).keyFor({ activity_id: activity.id, attributes, notes: trimmedNotes });
-    // The key is settled by the mutation itself (useLogActivity), which also runs if this screen
-    // is gone by the time the answer comes: these callbacks are only for what's on screen.
+    // Queueing (and settling the key) happens in the mutation itself (useLogActivity), which
+    // also runs if this screen is gone by the time the answer comes: these callbacks are only
+    // for what's on screen.
     log.mutate(
       { activity, attributes, notes: trimmedNotes, idempotencyKey },
       {
-        onSuccess: (result) => {
+        onSuccess: (outcome) => {
           celebrateHaptic();
-          onLogged(result);
+          if (outcome.kind === "queued") setQueued(outcome.reason);
+          else onLogged(outcome.logged);
         },
       },
+    );
+  }
+
+  if (queued) {
+    return (
+      <View className="gap-4">
+        <QueuedMoment reason={queued} title={activity.title} headingRef={momentHeading} />
+        <View className="gap-3">
+          <Button block label="Log another" onPress={onAnother} />
+          <Button
+            block
+            variant="secondary"
+            label="Back to Log"
+            onPress={() => {
+              router.dismissTo("/log");
+            }}
+          />
+        </View>
+      </View>
     );
   }
 

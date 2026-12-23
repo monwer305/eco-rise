@@ -57,17 +57,24 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
   retry), so a retry or the offline queue never counts twice. Handle `429` from daily limits and
   cooldowns with the server's kind message and `Retry-After` (clamp any server value that feeds
   a timer or countdown: `setTimeout` fires at once above ~24.8 days).
-- **Settle idempotency keys where the answer always arrives:** the callbacks passed to one
-  `mutate()` call don't run once the screen is gone, so a key settled there stays "current" (and
-  a key kept in the screen's state is lost on leaving, so coming back to send the same log again
-  makes a new key and counts twice). Keep the attempt above the screen (keyed by activity and
-  content) and settle it in the mutation's own `onSuccess`/`onError` (`useMutation` options).
+- **Never put idempotency, queueing or rollback in per-call `mutate(vars, {onSuccess,onError})`
+  callbacks: they are skipped after unmount; put them in the hook's options (reviewed twice).**
+  A key settled there stays "current", a log queued there is lost if the screen closes first,
+  and a key kept in the screen's state is lost on leaving (coming back makes a new key and
+  counts twice). Keep the attempt above the screen (keyed by activity and content) and settle
+  or queue in the mutation itself (`mutationFn`, `useMutation`'s `onSuccess`/`onError`);
+  per-call callbacks only update what's on screen.
 - **Numbers shown after a write come from fields documented to include that write** (e.g. the
   log response's `today`, `others` + you, `together.impact` only with `includes_this_log`), never
   from counters that may or may not have caught up; when none is documented, add your own part
   yourself or word it so it can't be wrong.
 - **Offline (mobile):** queue logs with their idempotency keys, show them as "waiting to send",
-  replay in order when back online.
+  replay in order when back online. The queue is personal data: tie it to the person's id,
+  clear it on sign-out and deletion, keep it encrypted (a key in the secure store), cap it, and
+  never retry a refused (4xx) item by itself (`apps/client/README.md`, "Offline queue").
+  Clearing encrypted storage deletes the key first.
+  Guards against double submit use a ref set synchronously in the handler, never rendered or
+  mutation state: two events in one task both pass a state check (QA, PR 3).
 - Honour the user's settings: `units` (metric/imperial), `time_zone`, `language`.
 
 ## 3. Privacy in the UI
@@ -120,7 +127,9 @@ rows are the states below, columns are what the user sees and can do.
    `503 avatars_unavailable`/`avatars_busy` say "try again in a moment".
 4. **Optimistic updates:** cheers, toggles and deletions update at once and roll back with a toast
    if the server refuses. Logging an activity shows the "together" moment as soon as the server
-   confirms (it carries the real counts).
+   confirms (it carries the real counts). A toggle stays visible while its state is on (so it
+   can be turned off, even when what made it appear is gone). Saves of one resource go one after
+   another, and a refused one rolls back to the value the server last confirmed.
 5. **Data extremes:** long names and activity titles wrap or truncate with the full text
    available (tooltip on web, long-press or detail on mobile); check every text row at 320 px
    with an 80-character unbroken word (flex children need `min-w-0`; the ui `Text` wraps

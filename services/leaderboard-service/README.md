@@ -53,13 +53,18 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | GET | `/leaderboard/me` | Current user rank + stats | Bearer |
 | GET | `/leaderboard/me/export` | Everything kept about the caller (data export): `score` (or null), `score_events`, `counted_in` (days and activities they were counted in), `cheers`, `leaderboard_snapshots` (their entries in stored snapshots) | Bearer |
 | GET | `/community/impact` | Everyone together: `people`, `logs`, `impact` (`period` = today, week, month, all) | Public |
-| GET | `/community/activities` | Page of the same, per activity, most people first | Public |
+| GET | `/community/activities` | Page of the same, per activity, most people first; with a token, each item's `others` leaves the caller out and `cheered` = whether they cheered it today (`others_logs` / `others_impact` stay null in the list) | Public (token optional) |
 | GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller, `others_logs` / `others_impact` = their logs and impact (the caller's own events subtracted, so the same whether or not those have arrived yet) and `cheered` = whether they cheered it today | Public (token optional) |
 | POST | `/community/activities/{id}/cheers` | Cheer everyone who did it today (once per person per day; again is a no-op); returns today's counters. `404 nothing_to_cheer` if nobody did it today | User |
 | DELETE | `/community/activities/{id}/cheers` | Take back today's cheer | User |
+| GET | `/community/me/cheers` | Cheers the caller's logs received (`days` 1-365, default 30; `limit`, `offset`): a page of `{day, activity_id, cheers}`, per UTC day and activity they logged, `cheers` = different *other* people who cheered that activity that day (their own cheer doesn't count; a cheer counts whenever in the day they logged), only items with cheers, newest day first; plus `days`, `since`, and over the whole window `cheers` (sum) and `people` (different cheerers). Counts only, never who. Derived from `activity_daily_people` and `activity_daily_cheers`, nothing stored | User |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
 | DELETE | `/internal/users/{id}` | A deleted account (auth-service's outbox, ADR 0007): deletes their score and cheers; replaces their id in `score_events`, `activity_daily_people` and snapshot entries with one random stand-in (people counts stay true, event ids still dedupe); totals untouched; writes a tombstone (`deleted_users`) so later score events for the id are ignored (200, `applied: false`) and its cheers are refused (401); clears the board cache. 204, idempotent | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
+
+Public (token optional) routes: a token that is sent but invalid (expired, wrong type) is a **401**
+`unauthorized`, never an anonymous answer, so the app knows to refresh it; send none to read
+anonymously.
 
 ### RabbitMQ Mode
 - When `RABBITMQ_URL` is set the service connects to the declared exchange/queue and consumes `activity.completed` events.

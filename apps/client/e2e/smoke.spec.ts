@@ -1,6 +1,7 @@
 // The way in and out, on the real stack: sign up, onboarding (privacy, then favourites),
-// Together, log an activity and see the moment, my impact in Me, delete the account; an emailed
-// reset link; the gateway unreachable on load. Served with the production security headers
+// Together, log an activity and see the moment, my impact in Me, delete the account; a cheer
+// from one person seen in another's cheers, and a setting that stays saved; an emailed reset
+// link; the gateway unreachable on load. Served with the production security headers
 // (e2e/serve.mjs). Checks every screen with axe (WCAG 2 AA), keeps a screenshot of each.
 //
 // The catalogue may be empty (CI's fresh stack) or full (a used one): each run adds its own
@@ -72,6 +73,10 @@ async function fitsWidth(page: Page) {
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 async function check(page: Page, name: string) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(results.violations.map(
@@ -80,7 +85,21 @@ async function check(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
 }
 
+/**
+ * "Today" is a UTC day: a test that logs and then looks at today must not straddle midnight.
+ * Close to it, wait until just after (the test gets the time on top of its own).
+ */
+async function clearOfMidnight() {
+  const now = Date.now();
+  const nextMidnight = Math.ceil(now / 86_400_000) * 86_400_000;
+  const left = nextMidnight - now;
+  if (left > 3 * 60_000) return;
+  test.setTimeout(test.info().timeout + left + 10_000);
+  await new Promise((resolve) => setTimeout(resolve, left + 5_000));
+}
+
 test("sign up, onboarding, Together, log, my impact, delete account", async ({ page }) => {
+  await clearOfMidnight();
   const { title } = testActivity();
   const email = `e2e-${String(Date.now())}-${test.info().project.name}@example.org`;
   const password = "A long & happy password 1";
@@ -185,7 +204,7 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   await expect(mine.getByTestId("my-impact-totals").getByText("2.1 kg CO₂ saved", { exact: true })).toBeVisible();
   await expect(mine.getByTestId("my-logs").getByText(title)).toBeVisible();
   await expect(page.getByTestId("avatar-placeholder")).toBeVisible();
-  await expect(page.getByRole("radio", { name: /^Anonymous/ })).toBeChecked();
+  await expect(page.getByTestId("cheers-empty")).toBeVisible();
   await fitsWidth(page);
   await check(page, "me");
   // A reload keeps the page you were on (no redirect while the session is restored).
@@ -193,6 +212,9 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   await expect(page).toHaveURL(/\/me$/);
   await expect(page.getByText(email, { exact: true })).toBeVisible();
 
+  await page.getByRole("button", { name: "Open privacy and settings" }).click();
+  await expect(page.getByTestId("settings")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Stay anonymous/ })).toBeChecked();
   await page.getByRole("button", { name: "Delete my account" }).click();
   await expect(page.getByTestId("delete-account")).toBeVisible();
   await page.getByLabel("Your password", { exact: true }).fill(password);
@@ -203,6 +225,103 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   // The cookie is gone with the account: a reload stays signed out.
   await page.reload();
   await expect(page.getByTestId("welcome")).toBeVisible();
+});
+
+/** A person made through the API, who has logged the test activity today. */
+async function personWhoLogged(name: string) {
+  const { id } = testActivity();
+  const email = `e2e-${name}-${String(Date.now())}-${test.info().project.name}@example.org`;
+  const password = "A long & happy password 2";
+  const api = await apiRequest.newContext({ baseURL: API_URL });
+  expect((await api.post("/v1/auth/register", { data: { email, password } })).ok(), "register").toBe(true);
+  const login = await api.post("/v1/auth/login", { data: { email, password } });
+  expect(login.ok(), "log in").toBe(true);
+  const { access_token: token } = (await login.json()) as { access_token: string };
+  const headers = { Authorization: `Bearer ${token}` };
+  const logged = await api.post("/v1/activities/log", {
+    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+    data: { activity_id: id, attributes: { distance_km: 4 } },
+  });
+  expect(logged.status(), "log the test activity").toBe(201);
+  return {
+    email,
+    password,
+    remove: async () => {
+      await api.delete("/v1/users/me", { headers, data: { password } });
+      await api.dispose();
+    },
+  };
+}
+
+async function logIn(page: Page, email: string, password: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "I already have an account" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+}
+
+test("a cheer reaches everyone who did it, as a count; a setting stays saved", async ({ page }) => {
+  await clearOfMidnight();
+  const { title } = testActivity();
+  const logger = await personWhoLogged("logger");
+  const cheerer = await personWhoLogged("cheerer");
+  try {
+    // The cheerer did it too: the cheer goes to everyone (else) who did it today, as a group.
+    await logIn(page, cheerer.email, cheerer.password);
+    await expect(page.getByTestId("together")).toBeVisible();
+    const rows = page.getByTestId("community-activity").filter({ hasText: title });
+    await expect(rows).toHaveCount(1);
+    // Both people did it, so the cheerer cheers the others: a number, never "you" among them.
+    const cheer = rows.getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ });
+    await expect(cheer).toHaveAttribute("aria-pressed", "false");
+    const sent = page.waitForResponse((response) => response.url().endsWith("/cheers") && response.request().method() === "POST");
+    await cheer.click();
+    await expect(cheer).toHaveAttribute("aria-pressed", "true");
+    expect((await sent).ok()).toBe(true);
+    await expect(rows.getByText(/They'll see how many people cheered, never who/)).toBeVisible();
+    await fitsWidth(page);
+    await check(page, "together-cheered");
+    // Saved, not just shown: still cheered after a reload.
+    await page.reload();
+    await expect(
+      page.getByTestId("community-activity").filter({ hasText: title }).getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // A setting, saved and still there after a reload.
+    await page.getByRole("tab", { name: "Me" }).click();
+    await page.getByRole("button", { name: "Open privacy and settings" }).click();
+    await expect(page.getByTestId("settings")).toBeVisible();
+    const imperial = page.getByRole("radio", { name: "Imperial (lb, gal)" });
+    const saved = page.waitForResponse((response) => response.url().endsWith("/v1/users/me/settings") && response.request().method() === "PATCH");
+    await imperial.click();
+    expect((await saved).ok()).toBe(true);
+    await expect(page.getByText("EcoRise doesn't send notifications yet: they come in a later version. Choose now what you'd like then.")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Send me occasional EcoRise news by email" })).not.toBeChecked();
+    await fitsWidth(page);
+    await check(page, "settings");
+    await page.reload();
+    await expect(page.getByRole("radio", { name: "Imperial (lb, gal)" })).toBeChecked();
+
+    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByTestId("welcome")).toBeVisible();
+
+    // The other person sees that one person cheered, never who.
+    await logIn(page, logger.email, logger.password);
+    await expect(page.getByTestId("together")).toBeVisible();
+    await page.getByRole("tab", { name: "Me" }).click();
+    const received = page.getByTestId("cheers-received");
+    // Today, or yesterday if midnight passed since the cheer.
+    await expect(received.getByText(new RegExp(`^1 person cheered your "${escapeRegExp(title)}" (today|yesterday)\\.$`))).toBeVisible();
+    await expect(received.getByText("In the last 30 days, 1 cheer from 1 person.")).toBeVisible();
+    await expect(received.getByText(cheerer.email)).toHaveCount(0);
+    await fitsWidth(page);
+    await check(page, "me-cheered");
+  } finally {
+    await logger.remove();
+    await cheerer.remove();
+  }
 });
 
 test("an emailed reset link: the token leaves the address bar at once, and is still used", async ({ page }) => {

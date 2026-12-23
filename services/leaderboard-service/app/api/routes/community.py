@@ -13,12 +13,15 @@ from eco_common.errors import api_error
 
 from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload, get_token_payload
 from app.db import get_session
-from app.schemas import ActivityTogetherOut, TogetherOut
+from app.schemas import ActivityTogetherOut, CheersReceivedOut, CheersReceivedPage, TogetherOut
 from app.services.user_data import is_deleted, lock_user
 from app.services.community import (
+    DEFAULT_CHEERS_DAYS,
+    MAX_CHEERS_DAYS,
     NothingToCheer,
     Period,
     cheer,
+    cheers_received,
     together,
     together_by_activity,
     together_for_activity,
@@ -66,10 +69,13 @@ async def community_impact(
 async def community_activities(
     period: Period = PERIOD,
     page: PageParams = Depends(),
+    payload: dict | None = Depends(get_optional_token_payload),
     session: AsyncSession = Depends(get_session),
 ) -> Page[ActivityTogetherOut]:
-    """Per activity done in the period, most people first."""
-    items, total = await together_by_activity(session, period, page.limit, page.offset)
+    """Per activity done in the period, most people first. With a token, each item's `others`
+    leaves the caller out and `cheered` says whether they cheered it today."""
+    viewer = _user_id(payload) if payload is not None else None
+    items, total = await together_by_activity(session, period, page.limit, page.offset, viewer)
     return Page.of([_as_out(i, ActivityTogetherOut) for i in items], total, page)
 
 
@@ -135,3 +141,28 @@ async def uncheer_activity(
     await uncheer(session, activity_id, viewer)
     await session.commit()
     return _as_out(await together_for_activity(session, activity_id, Period.TODAY, viewer), ActivityTogetherOut)
+
+
+@router.get("/me/cheers", response_model=CheersReceivedPage)
+async def my_cheers(
+    days: int = Query(
+        DEFAULT_CHEERS_DAYS, ge=1, le=MAX_CHEERS_DAYS, description="UTC days back, today included"
+    ),
+    page: PageParams = Depends(),
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> CheersReceivedPage:
+    """Cheers the caller's logs received: per UTC day and activity they logged, how many other
+    people cheered it. Counts only, never who."""
+    viewer = _user_id(payload)
+    found = await cheers_received(session, viewer, days, page.limit, page.offset)
+    return CheersReceivedPage(
+        items=[CheersReceivedOut(day=d, activity_id=a, cheers=c) for d, a, c in found.items],
+        total=found.total,
+        limit=page.limit,
+        offset=page.offset,
+        days=days,
+        since=found.since,
+        cheers=found.cheers,
+        people=found.people,
+    )

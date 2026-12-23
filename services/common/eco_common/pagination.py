@@ -17,15 +17,18 @@ T = TypeVar("T")
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
+# Far past any real list, far below Postgres' bigint: a bigger offset is a 422, not a database
+# error (it used to reach SQL and come back as a 500/502). docs/conventions.md#api-design
+MAX_OFFSET = 10_000_000
 
 
 class PageParams:
-    """`limit` (1-200, default 50) and `offset` (>= 0) query parameters."""
+    """`limit` (1-200, default 50) and `offset` (0-10,000,000) query parameters."""
 
     def __init__(
         self,
         limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT, description="Items per page"),
-        offset: int = Query(0, ge=0, description="Items to skip"),
+        offset: int = Query(0, ge=0, le=MAX_OFFSET, description="Items to skip"),
     ) -> None:
         self.limit = limit
         self.offset = offset

@@ -1,11 +1,13 @@
-// Me: who you are here and how others see you, your part of what everyone does, your data,
-// and signing out.
-import { Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, sizes } from "@ecorise/ui";
+// Me: who you are here, your part of what everyone does, the cheers you received, the way to
+// privacy and settings (and your data), and signing out.
+import { Button, Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, sizes } from "@ecorise/ui";
+import { router } from "expo-router";
 import { useProfile } from "../../src/api/queries";
 import { messageFor } from "../../src/api/errors";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { MyImpact } from "../../src/features/MyImpact";
-import { DataSection, NameSection, ProfileHeader, SessionSection, VerifyEmailNotice, VisibilitySection } from "../../src/features/MeSections";
+import { CheersReceived } from "../../src/features/CheersReceived";
+import { ProfileHeader, SessionSection, VerifyEmailNotice } from "../../src/features/MeSections";
 
 export default function Me() {
   const profile = useProfile();
@@ -46,11 +48,8 @@ export default function Me() {
         <PanelBoundary what="your impact">
           <MyImpact units={data.settings.units} />
         </PanelBoundary>
-        <PanelBoundary what="your privacy choice">
-          <VisibilitySection profile={data} />
-        </PanelBoundary>
-        <PanelBoundary what="your name">
-          <NameSection profile={data} />
+        <PanelBoundary what="your cheers">
+          <CheersReceived />
         </PanelBoundary>
       </>
     );
@@ -60,7 +59,19 @@ export default function Me() {
     <Screen testID="me" edges={["top", "left", "right"]}>
       <Text variant="title">Me</Text>
       {body}
-      <DataSection />
+      <Card>
+        <Text variant="heading">Privacy and settings</Text>
+        <Text variant="small" tone="muted">
+          How others see you, your name, units, time zone, notifications, and your data.
+        </Text>
+        <Button
+          variant="secondary"
+          label="Open privacy and settings"
+          onPress={() => {
+            router.push("/settings");
+          }}
+        />
+      </Card>
       <SessionSection />
     </Screen>
   );

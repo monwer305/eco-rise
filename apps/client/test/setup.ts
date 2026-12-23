@@ -12,7 +12,9 @@ jest.mock("expo-router", () => ({
 
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: jest.fn(() => Promise.resolve()),
   NotificationFeedbackType: { Success: "success" },
+  ImpactFeedbackStyle: { Light: "light" },
 }));
 
 let mockUuid = 0;

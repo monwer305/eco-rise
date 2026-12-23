@@ -265,3 +265,14 @@ def test_the_missing_set_is_capped(monkeypatch):
     names._remember_missing({"a", "b"})  # pylint: disable=protected-access
     names._remember_missing({"c", "d"})  # pylint: disable=protected-access
     assert names._missing == {"c", "d"}  # pylint: disable=protected-access
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_feed_passes_the_token_on_so_others_and_cheered_are_filled(client):
+    route = respx.get(f"{LEADERBOARD}/community/activities").mock(return_value=_feed())
+    respx.get(CATALOGUE).mock(return_value=_catalogue())
+    await client.get("/v1/community/activities", headers=BEARER)
+    assert route.calls.last.request.headers["authorization"] == BEARER["Authorization"]
+    await client.get("/v1/community/activities")
+    assert "authorization" not in route.calls.last.request.headers

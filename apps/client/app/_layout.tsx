@@ -18,6 +18,7 @@ import { connectQueryToPlatform, createQueryClient } from "../src/api/queryClien
 import { clearLogAttempts } from "../src/features/logAttempt";
 import { OnboardingProvider, useOnboarding } from "../src/features/onboarding";
 import { removeStaleExports } from "../src/features/saveExport";
+import { OfflineQueueConnector, useQueueFollowsSession } from "../src/offline/OfflineQueue";
 import { createAppSession, SessionProvider, useSession, useSessionState } from "../src/session/SessionProvider";
 
 export default function RootLayout() {
@@ -51,7 +52,7 @@ export default function RootLayout() {
 }
 
 function AppNavigator({ ready }: { ready: boolean }) {
-  const { status } = useSessionState();
+  const { status, reason } = useSessionState();
   const session = useSession();
   const onboarding = useOnboarding();
   const { colors, scheme } = useTheme();
@@ -74,10 +75,12 @@ function AppNavigator({ ready }: { ready: boolean }) {
     clearLogAttempts();
     finishOnboarding();
   }, [status, queryClient, finishOnboarding]);
+  useQueueFollowsSession(status, reason);
 
   return (
     <View className="flex-1">
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      {status === "signed-in" ? <OfflineQueueConnector /> : null}
       {known === null ? null : (
         // Under an overlay, the app is out of reach: no focus, nothing read out.
         <View ref={content} className="flex-1" aria-hidden={covered}>
@@ -97,6 +100,7 @@ function AppNavigator({ ready }: { ready: boolean }) {
               <Stack.Screen name="delete-account" options={{ title: "Delete your account", presentation: "modal" }} />
               <Stack.Screen name="log/[id]" options={{ title: "Log it" }} />
               <Stack.Screen name="favourites" options={{ title: "Your favourites", presentation: "modal" }} />
+              <Stack.Screen name="settings" options={{ title: "Privacy and settings" }} />
             </Stack.Protected>
             <Stack.Screen name="reset-password" options={{ title: "Choose a new password" }} />
             <Stack.Screen name="verify-email" options={{ title: "Confirm your email" }} />

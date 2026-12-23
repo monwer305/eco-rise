@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, HttpUrl
 
+from app.schemas.favourite import FavouriteExport
+
 
 class UserActivityCreate(BaseModel):
     activity_id: UUID
@@ -49,3 +51,5 @@ class ActivitiesExport(BaseModel):
 
     submissions: list[SubmissionExport]
     stats: UserStats
+    # Every favourite, in order, those whose activity is inactive too.
+    favourites: list[FavouriteExport] = []

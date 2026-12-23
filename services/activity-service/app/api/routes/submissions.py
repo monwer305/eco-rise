@@ -16,7 +16,9 @@ from app.api.deps import get_session
 from app.core.security import AuthenticatedUser, get_current_user
 from app.logging_config import get_logger
 from app.models.activity import Activity
+from app.models.favourite_activity import FavouriteActivity
 from app.models.user_activity import UserActivity
+from app.schemas.favourite import FavouriteExport
 from app.schemas.submission import (
     ActivitiesExport,
     SubmissionExport,
@@ -261,7 +263,8 @@ async def export_my_submissions(
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActivitiesExport:
-    """Every log of the caller's, oldest first, with all its fields, and their totals (GDPR export).
+    """Every log of the caller's, oldest first, with all its fields, their totals and their
+    favourites (GDPR export).
 
     Not paginated on purpose: an export is one complete document.
     """
@@ -284,5 +287,19 @@ async def export_my_submissions(
         )
         for submission, title in rows
     ]
-    log.info("Submissions exported", extra={"user_id": str(user_uuid), "count": len(submissions)})
-    return ActivitiesExport(submissions=submissions, stats=await _stats(session, user_uuid))
+    favourites = [
+        FavouriteExport(activity_id=f.activity_id, activity_title=title, position=f.position, created_at=f.created_at)
+        for f, title in (
+            await session.execute(
+                select(FavouriteActivity, Activity.title)
+                .join(Activity, Activity.id == FavouriteActivity.activity_id)
+                .where(FavouriteActivity.user_id == user_uuid)
+                .order_by(FavouriteActivity.position)
+            )
+        ).all()
+    ]
+    log.info(
+        "Submissions exported",
+        extra={"user_id": str(user_uuid), "count": len(submissions), "favourites": len(favourites)},
+    )
+    return ActivitiesExport(submissions=submissions, stats=await _stats(session, user_uuid), favourites=favourites)

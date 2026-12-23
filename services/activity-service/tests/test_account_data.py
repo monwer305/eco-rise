@@ -126,7 +126,7 @@ async def test_export_of_someone_with_no_logs_is_empty_not_an_error(client, sess
         body = (await client.get("/activities/my/export")).json()
     finally:
         _get_app(client).dependency_overrides.clear()
-    assert body == {"submissions": [], "stats": {"total_points": 0, "total_logs": 0, "impact": {}}}
+    assert body == {"submissions": [], "stats": {"total_points": 0, "total_logs": 0, "impact": {}}, "favourites": []}
 
 
 @pytest.mark.asyncio

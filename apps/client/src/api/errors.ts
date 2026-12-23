@@ -2,9 +2,11 @@
 // person can read. Branches on the API's `error.code` (stable), never on its text; a 5xx's text
 // is never shown.
 import { errorCode, fieldErrors, isApiError, retryAfterSeconds } from "@ecorise/api-client";
+import { onlineManager } from "@tanstack/react-query";
 
 export type AppErrorKind =
   | "offline"
+  | "unreachable"
   | "timeout"
   | "rate_limited"
   | "validation"
@@ -25,6 +27,7 @@ export class TimeoutError extends Error {
 
 const GENERIC: Record<AppErrorKind, string> = {
   offline: "You seem to be offline. Check your connection and try again.",
+  unreachable: "We can't reach EcoRise right now. Please try again in a moment.",
   timeout: "That took too long. Please try again.",
   rate_limited: "That's a lot of tries in a short time. Please wait a moment and try again.",
   validation: "Some details need another look.",
@@ -71,7 +74,7 @@ export class AppError extends Error {
 
   /** A failure worth retrying automatically (network, timeout, the server's own trouble). */
   get transient(): boolean {
-    return this.kind === "offline" || this.kind === "timeout" || this.kind === "server" || this.kind === "unavailable";
+    return this.kind === "offline" || this.kind === "unreachable" || this.kind === "timeout" || this.kind === "server" || this.kind === "unavailable";
   }
 }
 
@@ -100,14 +103,23 @@ export function fromResponse(body: unknown, response: Response): AppError {
   if (code === "export_unavailable") userMessage = "Your download isn't ready right now. Please try again in a few minutes.";
   if (code === "avatars_unavailable" || code === "avatars_busy") userMessage = "Pictures are busy right now. Please try again in a moment.";
   if (kind === "validation" && !serverMessage) userMessage = undefined;
-  return new AppError({
-    kind,
-    status,
-    code,
-    userMessage,
-    fields: fieldErrors(body),
-    retryAfter: retryAfterSeconds(response),
-  });
+  const retryAfter = retryAfterSeconds(response);
+  if (kind === "rate_limited") userMessage = rateLimitMessage(code, serverMessage, retryAfter);
+  return new AppError({ kind, status, code, userMessage, fields: fieldErrors(body), retryAfter });
+}
+
+/** Mentions a wait already ("try again later", "wait an hour"). */
+const SAYS_WAIT = /\b(wait|try again|retry)\b/i;
+
+/**
+ * A limit, said once: the server's own words for specific limits (a cooldown, a daily cap),
+ * our words for the generic limiter, plus how long to wait unless the words already say it.
+ */
+function rateLimitMessage(code: string | undefined, serverMessage: string, retryAfter: number | undefined): string {
+  const specific = code !== undefined && code !== "rate_limited" && serverMessage !== "";
+  const base = specific ? serverMessage : "That's a lot of tries in a short time.";
+  if (specific && SAYS_WAIT.test(base)) return base;
+  return `${base} ${waitPhrase(retryAfter) ?? "Please wait a moment and try again."}`;
 }
 
 /** Anything `fetch` (or our timeout) threw: no answer from the server at all. */
@@ -117,8 +129,9 @@ export function fromThrown(thrown: unknown): AppError {
   if (thrown instanceof Error && (thrown.name === "TimeoutError" || thrown.name === "AbortError")) {
     return new AppError({ kind: "timeout" });
   }
-  // fetch rejects with a TypeError when the network is down, DNS fails or CORS refuses.
-  return new AppError({ kind: "offline" });
+  // fetch rejects with a TypeError when the network is down, DNS fails or CORS refuses. Only
+  // say "offline" when the device says so; otherwise it's EcoRise that can't be reached.
+  return new AppError({ kind: onlineManager.isOnline() ? "unreachable" : "offline" });
 }
 
 export interface ApiResult<T> {
@@ -149,12 +162,8 @@ export function waitPhrase(seconds: number | undefined): string | undefined {
   return `Please wait about ${String(hours)} hour${hours === 1 ? "" : "s"}.`;
 }
 
-/** The message to show for an error, with the wait added for limits. */
+/** The message to show for any error (limits already say how long to wait, once). */
 export function messageFor(error: unknown): string {
   const appError = error instanceof AppError ? error : fromThrown(error);
-  if (appError.kind === "rate_limited") {
-    const wait = waitPhrase(appError.retryAfter);
-    return wait ? `${appError.userMessage} ${wait}` : appError.userMessage;
-  }
   return appError.userMessage;
 }

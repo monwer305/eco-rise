@@ -27,6 +27,8 @@ export default function ForgotPassword() {
       await unwrap(session.api.POST("/v1/auth/forgot-password", { body: { email: form.values.email.trim() } }));
       setSent(true);
     } catch (error) {
+      // Only the problem: an earlier "Check your inbox" would contradict it.
+      setSent(false);
       setProblem(messageFor(error));
     } finally {
       setSending(false);

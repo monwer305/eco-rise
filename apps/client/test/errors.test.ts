@@ -1,6 +1,7 @@
 import { MAX_RETRY_AFTER_SECONDS } from "@ecorise/api-client";
 import { AppError, fromResponse, fromThrown, messageFor, TimeoutError, unwrap, waitPhrase } from "../src/api/errors";
 import { withTimeout } from "../src/api/http";
+import { onlineManager } from "@tanstack/react-query";
 import { apiError, json } from "./helpers";
 
 async function errorFor(response: Response): Promise<AppError> {
@@ -61,6 +62,18 @@ describe("API error mapping", () => {
     );
     expect(limited.retryAfter).toBe(90);
     expect(messageFor(limited)).toBe("You logged this a moment ago. Please wait about 2 minutes.");
+    const generic = fromResponse(
+      { error: { code: "rate_limited", message: "Rate limit exceeded. Please try again later." } },
+      json(429, {}, { "Retry-After": "60" }),
+    );
+    expect(messageFor(generic)).toBe("That's a lot of tries in a short time. Please wait about 1 minute.");
+    const noHeader = fromResponse({ error: { code: "rate_limited", message: "Rate limit exceeded. Please try again later." } }, json(429, {}));
+    expect(messageFor(noHeader)).toBe("That's a lot of tries in a short time. Please wait a moment and try again.");
+    const saysItsOwn = fromResponse(
+      { error: { code: "daily_limit_reached", message: "You've reached today's limit. Try again tomorrow." } },
+      json(429, {}, { "Retry-After": "3600" }),
+    );
+    expect(messageFor(saysItsOwn)).toBe("You've reached today's limit. Try again tomorrow.");
     const huge = fromResponse({ error: { code: "rate_limited", message: "Slow down." } }, json(429, {}, { "Retry-After": "99999999999" }));
     expect(huge.retryAfter).toBe(MAX_RETRY_AFTER_SECONDS);
   });
@@ -70,8 +83,14 @@ describe("API error mapping", () => {
     expect((await errorFor(apiError(503, "avatars_busy", "x"))).userMessage).toMatch(/in a moment/);
   });
 
-  it("tells offline from timeout", () => {
+  it("tells offline (the device says so) from unreachable (online, but no answer) and timeout", () => {
+    onlineManager.setOnline(false);
     expect(fromThrown(new TypeError("Network request failed")).kind).toBe("offline");
+    onlineManager.setOnline(true);
+    const unreachable = fromThrown(new TypeError("Failed to fetch"));
+    expect(unreachable.kind).toBe("unreachable");
+    expect(unreachable.userMessage).toBe("We can't reach EcoRise right now. Please try again in a moment.");
+    expect(unreachable.transient).toBe(true);
     expect(fromThrown(new TimeoutError()).kind).toBe("timeout");
     const abort = new Error("aborted");
     abort.name = "AbortError";
@@ -91,7 +110,7 @@ describe("API error mapping", () => {
     await expect(
       unwrap(Promise.resolve({ error: { error: { code: "not_found", message: "Nope" } }, response: json(404) })),
     ).rejects.toMatchObject({ kind: "not_found", userMessage: "Nope" });
-    await expect(unwrap(Promise.reject(new TypeError("Failed to fetch")))).rejects.toMatchObject({ kind: "offline" });
+    await expect(unwrap(Promise.reject(new TypeError("Failed to fetch")))).rejects.toMatchObject({ kind: "unreachable" });
   });
 
   it("phrases waits", () => {
@@ -104,6 +123,10 @@ describe("API error mapping", () => {
 });
 
 describe("timeouts", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("turns a hanging request into a TimeoutError", async () => {
     jest.useFakeTimers();
     const hanging = (_input: Request, init?: RequestInit) =>
@@ -116,7 +139,35 @@ describe("timeouts", () => {
     const pending = fetchWithTimeout(new Request("http://api.test/v1/community/impact"));
     jest.advanceTimersByTime(1001);
     await expect(pending).rejects.toBeInstanceOf(TimeoutError);
-    jest.useRealTimers();
+  });
+
+  it("times out a body that stalls after the headers arrived", async () => {
+    jest.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    class StalledBody extends Response {
+      override arrayBuffer(): Promise<ArrayBuffer> {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        });
+      }
+    }
+    const stalling = (_input: Request, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return Promise.resolve(new StalledBody("partial", { status: 200 }));
+    };
+    const pending = withTimeout(stalling, 1000)(new Request("http://api.test/v1/users/me/export"));
+    const timedOut = expect(pending).rejects.toBeInstanceOf(TimeoutError);
+    await jest.advanceTimersByTimeAsync(1001);
+    await timedOut;
+  });
+
+  it("keeps status and headers, and copes with an empty 204", async () => {
+    const empty = await withTimeout(() => Promise.resolve(new Response(null, { status: 204, headers: { "X-Test": "1" } })), 1000)(
+      new Request("http://api.test/x"),
+    );
+    expect([empty.status, empty.headers.get("X-Test")]).toEqual([204, "1"]);
   });
 
   it("passes a quick answer through", async () => {

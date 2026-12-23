@@ -107,7 +107,9 @@ export function WaitingToSend() {
   let summary: string;
   if (queue.sending) summary = "Sending them now, in the order you made them.";
   else if (!online) summary = "Saved on this phone. They'll be sent, in order, when you're back online.";
-  else if (waiting > 0) summary = "They'll be sent in a moment.";
+  else if (waiting > 0 && queue.stalled) {
+    summary = "We'll try again when your connection changes or you come back to EcoRise. You can also send them now.";
+  } else if (waiting > 0) summary = "They'll be sent in a moment.";
   else summary = "These need you: see each one below.";
 
   return (

@@ -6,10 +6,10 @@ import { unwrap } from "../api/errors";
 import { queryKeys, useProfile } from "../api/queries";
 import { useApi } from "../session/SessionProvider";
 import type { SessionStatus, SignOutReason } from "../session/session";
-import { LogQueue, type QueuedLog, type QueueSnapshot } from "./logQueue";
-import { queueStorage } from "./queueStorage";
+import { logQueue } from "./instance";
+import type { QueuedLog, QueueSnapshot } from "./logQueue";
 
-export const logQueue = new LogQueue(queueStorage);
+export { logQueue };
 
 let sendRound: (() => Promise<void>) | null = null;
 

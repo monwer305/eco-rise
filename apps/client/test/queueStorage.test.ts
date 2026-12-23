@@ -5,6 +5,9 @@ import { queueStorage } from "../src/offline/queueStorage";
 
 const mockFiles = new Map<string, Uint8Array>();
 const mockSecure = new Map<string, string>();
+const mockGenerated: number[] = [];
+const mockOrder: string[] = [];
+let mockFailDelete = false;
 
 jest.mock("expo-secure-store", () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: "afterFirstUnlockThisDeviceOnly",
@@ -14,6 +17,7 @@ jest.mock("expo-secure-store", () => ({
     return Promise.resolve();
   }),
   deleteItemAsync: jest.fn((name: string) => {
+    mockOrder.push("key");
     mockSecure.delete(name);
     return Promise.resolve();
   }),
@@ -45,6 +49,8 @@ jest.mock("expo-file-system", () => {
       this.path = to.path;
     }
     delete() {
+      mockOrder.push("file");
+      if (mockFailDelete) throw new Error("busy");
       mockFiles.delete(this.path);
     }
   }
@@ -59,7 +65,8 @@ jest.mock("expo-crypto", () => {
     constructor(value: string) {
       this.hex = value;
     }
-    static generate() {
+    static generate(size: number) {
+      mockGenerated.push(size);
       return Promise.resolve(new Key("k1"));
     }
     static import(hex: string) {
@@ -83,6 +90,7 @@ jest.mock("expo-crypto", () => {
     }
   }
   return {
+    AESKeySize: { AES128: 128, AES192: 192, AES256: 256 },
     AESEncryptionKey: Key,
     AESSealedData: Sealed,
     aesEncryptAsync: (plain: Uint8Array, key: Key, options: { additionalData: Uint8Array }) => {
@@ -105,6 +113,9 @@ if (!storage) throw new Error("the mobile queue storage should exist");
 beforeEach(() => {
   mockFiles.clear();
   mockSecure.clear();
+  mockGenerated.length = 0;
+  mockOrder.length = 0;
+  mockFailDelete = false;
 });
 
 describe("the queue storage on mobile", () => {
@@ -120,6 +131,7 @@ describe("the queue storage on mobile", () => {
   it("keeps the key in the secure store, this device only", async () => {
     await storage.write("{}");
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith("ecorise.log_queue_key", "k1", { keychainAccessible: "afterFirstUnlockThisDeviceOnly" });
+    expect(mockGenerated).toEqual([256]);
   });
 
   it("nothing stored reads as nothing", async () => {
@@ -138,10 +150,22 @@ describe("the queue storage on mobile", () => {
     expect(mockFiles.size).toBe(0);
   });
 
-  it("clear removes the file and the key", async () => {
+  it("clear removes the key first, then the file", async () => {
     await storage.write("{}");
+    mockOrder.length = 0;
     await storage.clear();
+    expect(mockOrder).toEqual(["key", "file"]);
     expect(mockFiles.size).toBe(0);
     expect(mockSecure.size).toBe(0);
+  });
+
+  it("a file that can't be removed is still unreadable: its key is gone", async () => {
+    await storage.write("{}");
+    mockFailDelete = true;
+    await expect(storage.clear()).resolves.toBeUndefined();
+    expect(mockSecure.size).toBe(0);
+    expect(mockFiles.size).toBe(1);
+    mockFailDelete = false;
+    expect(await storage.read()).toBeNull();
   });
 });

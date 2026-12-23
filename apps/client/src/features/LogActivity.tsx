@@ -11,18 +11,16 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { AppError, fromThrown, messageFor } from "../api/errors";
-import { onlineManager } from "@tanstack/react-query";
 import { useOnline } from "../api/queryClient";
-import { useLogActivity, type Activity } from "../api/queries";
+import { QUEUE_FULL_CODE, QUEUE_UNSAVED_CODE, useLogActivity, type Activity } from "../api/queries";
 import { moveFocus, type FocusTarget } from "../components/focus";
 import { useUnsavedChangesWarning } from "../components/useUnsavedChangesWarning";
 import { impactLines, type Units } from "../format";
 import { celebrateHaptic } from "./haptics";
-import { logQueue, useLogQueue } from "../offline/OfflineQueue";
-import { MAX_ITEMS, QueueFullError } from "../offline/logQueue";
-import { attemptFor, settleAttempt } from "./logAttempt";
+import { MAX_ITEMS, type QueuedReason } from "../offline/logQueue";
+import { attemptFor } from "./logAttempt";
 import { LogFields, type FieldFocus, type RegisterFocus } from "./LogFields";
-import { QueuedMoment, TogetherMoment, type QueuedReason } from "./TogetherMoment";
+import { QueuedMoment, TogetherMoment } from "./TogetherMoment";
 import {
   buildAttributes,
   checkAll,
@@ -66,16 +64,12 @@ export function isGone(error: AppError): boolean {
 const SAME_LOG = "Sending it again won't count it twice; changing a value logs a new one.";
 
 /** The kind message for a failed log, and whether what was entered is safe to send again. */
-/** Failures worth saving for later: the log may simply not have reached EcoRise. */
-export function canQueue(error: AppError): QueuedReason | null {
-  if (error.kind === "offline") return "offline";
-  if (error.kind === "unreachable" || error.kind === "timeout") return "unreachable";
-  return null;
-}
-
 export const QUEUE_FULL = `${String(MAX_ITEMS)} logs are already waiting to send from this phone, so this one couldn't be saved too. Once they're sent, you can log offline again.`;
+export const QUEUE_UNSAVED = "This phone couldn't save it to send later. What you entered is still here: log it when you're back online.";
 
 export function logProblem(error: AppError): string {
+  if (error.code === QUEUE_FULL_CODE) return `${QUEUE_FULL} What you entered is still here.`;
+  if (error.code === QUEUE_UNSAVED_CODE) return QUEUE_UNSAVED;
   if (isGone(error)) return "This one isn't available any more. Everything you logged before still counts.";
   switch (error.kind) {
     case "offline":
@@ -115,12 +109,9 @@ export function LogActivity({
   }, []);
   const momentHeading = useRef<FocusTarget>(null);
   const log = useLogActivity();
-  const queue = useLogQueue();
   const [queued, setQueued] = useState<QueuedReason | null>(null);
-  const [queueing, setQueueing] = useState(false);
-  const [queueFull, setQueueFull] = useState(false);
   const dirty = notes.trim() !== "" || spec.fields.some((field) => values[field.key] !== field.initial);
-  useUnsavedChangesWarning(dirty && logged === null && queued === null && !log.isPending && !queueing);
+  useUnsavedChangesWarning(dirty && logged === null && queued === null && !log.isPending);
   const sent = useMemo(() => sentObjects(spec, values), [spec, values]);
   const requiredNow = (field: FormField) => isRequired(field, sent);
 
@@ -157,28 +148,8 @@ export function LogActivity({
     if (field) setErrors((current) => ({ ...current, [key]: checkField(field, values[key], requiredNow(field)) }));
   }
 
-  /** Saves the log for later; false if it can't be (web, nobody's queue loaded, or full). */
-  async function saveForLater(key: string, attributes: Record<string, unknown>, trimmedNotes: string | null, reason: QueuedReason): Promise<boolean> {
-    if (!logQueue.available || !queue.ready) return false;
-    setQueueing(true);
-    try {
-      await logQueue.enqueue(key, { activityId: activity.id, title: activity.title, attributes, notes: trimmedNotes });
-    } catch (thrown) {
-      if (thrown instanceof QueueFullError) setQueueFull(true);
-      return false;
-    } finally {
-      setQueueing(false);
-    }
-    // The queue owns this key now: the next log, even with the same content, is a new one.
-    settleAttempt(activity.id, key);
-    log.reset();
-    celebrateHaptic();
-    setQueued(reason);
-    return true;
-  }
-
   function submit() {
-    if (log.isPending || queueing) return; // no double logs from a double tap
+    if (log.isPending) return; // no double logs from a double tap
     const problems = checkAll(spec, values);
     setErrors(problems);
     const first = spec.fields.find((field) => problems[field.key] !== undefined);
@@ -189,32 +160,19 @@ export function LogActivity({
     const attributes = buildAttributes(spec, values);
     const trimmedNotes = notes.trim() ? notes.trim() : null;
     const idempotencyKey = attemptFor(activity.id, randomUUID).keyFor({ activity_id: activity.id, attributes, notes: trimmedNotes });
-    setQueueFull(false);
-    const send = () => {
-      // The key is settled by the mutation itself (useLogActivity), which also runs if this
-      // screen is gone by the time the answer comes: these callbacks are only for what's on screen.
-      log.mutate(
-        { activity, attributes, notes: trimmedNotes, idempotencyKey },
-        {
-          onSuccess: (result) => {
-            celebrateHaptic();
-            onLogged(result);
-          },
-          onError: (thrown) => {
-            const reason = canQueue(fromThrown(thrown));
-            if (reason) void saveForLater(idempotencyKey, attributes, trimmedNotes, reason);
-          },
+    // Queueing (and settling the key) happens in the mutation itself (useLogActivity), which
+    // also runs if this screen is gone by the time the answer comes: these callbacks are only
+    // for what's on screen.
+    log.mutate(
+      { activity, attributes, notes: trimmedNotes, idempotencyKey },
+      {
+        onSuccess: (outcome) => {
+          celebrateHaptic();
+          if (outcome.kind === "queued") setQueued(outcome.reason);
+          else onLogged(outcome.logged);
         },
-      );
-    };
-    // Known to be offline: straight into the queue (if it can't take it, the send fails kindly).
-    if (!onlineManager.isOnline() && logQueue.available && queue.ready) {
-      void saveForLater(idempotencyKey, attributes, trimmedNotes, "offline").then((saved) => {
-        if (!saved) send();
-      });
-      return;
-    }
-    send();
+      },
+    );
   }
 
   if (queued) {
@@ -291,7 +249,6 @@ export function LogActivity({
           <Text variant="small">That's about {preview.join(" · ")}.</Text>
         </Card>
       ) : null}
-      {queueFull ? <Notice tone="warning" message={QUEUE_FULL} testID="queue-full" /> : null}
       {error ? (
         <Notice
           tone={error.kind === "rate_limited" || gone ? "warning" : "danger"}
@@ -309,7 +266,7 @@ export function LogActivity({
           }
         />
       ) : null}
-      {gone ? null : <Button block label="Log it" loading={log.isPending || queueing} onPress={submit} />}
+      {gone ? null : <Button block label="Log it" loading={log.isPending} onPress={submit} />}
     </View>
   );
 }

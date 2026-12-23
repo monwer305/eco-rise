@@ -8,8 +8,11 @@
 //   for when the same person signs in again. Someone else signing in removes it unread.
 // - A log the server refuses (422, a retired activity, 409) stays with the reason, for the
 //   person to cancel; too many logs at once (429) waits until they send it again. Neither is
-//   retried by itself, so nothing loops. No connection, a 5xx or a 401 stop the round and keep
-//   the rest for the next one.
+//   retried by itself, so nothing loops. No connection, a timeout, a 5xx or a 401 stop the
+//   round and keep the rest for the next one. A log that waits for the person is skipped by
+//   later rounds, so logs made after it can be sent before it (after a 429, once it's sent
+//   again, it arrives after them).
+// - Logs added while a round is going are sent in the same round.
 // - It's capped (MAX_ITEMS, MAX_BYTES): a full queue says so instead of growing.
 // - Persisted through QueueStorage (encrypted, see queueStorage.ts); every change is written
 //   before it's reported done.
@@ -65,12 +68,54 @@ export class QueueFullError extends Error {
   }
 }
 
+/** The log couldn't be written to the device: it isn't queued. */
+export class QueueWriteError extends Error {
+  constructor() {
+    super("queue write failed");
+  }
+}
+
 const EMPTY: QueueSnapshot = { ready: false, items: [], sending: null, sent: 0, stalled: null };
 
 function isPersisted(value: unknown): value is Persisted {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Partial<Persisted>;
   return record.v === 1 && typeof record.userId === "string" && Array.isArray(record.items);
+}
+
+function isProblem(value: unknown): value is QueueProblem | null {
+  if (value === null) return true;
+  if (typeof value !== "object") return false;
+  const problem = value as Partial<QueueProblem>;
+  return (problem.kind === "refused" || problem.kind === "rate_limited") && typeof problem.message === "string";
+}
+
+/** One stored log, checked field by field: a damaged one is dropped, the others kept. */
+export function isQueuedLog(value: unknown): value is QueuedLog {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.key === "string" &&
+    item.key.length > 0 &&
+    typeof item.activityId === "string" &&
+    typeof item.title === "string" &&
+    typeof item.attributes === "object" &&
+    item.attributes !== null &&
+    !Array.isArray(item.attributes) &&
+    (item.notes === null || typeof item.notes === "string") &&
+    typeof item.queuedAt === "string" &&
+    isProblem(item.problem)
+  );
+}
+
+/** Why a log went into the queue instead of being counted now. */
+export type QueuedReason = "offline" | "unreachable";
+
+/** Failures worth saving for later: the log may simply not have reached EcoRise. */
+export function queueReason(error: AppError): QueuedReason | null {
+  if (error.kind === "offline") return "offline";
+  if (error.kind === "unreachable" || error.kind === "timeout") return "unreachable";
+  return null;
 }
 
 /** What happened to one log when it was sent. */
@@ -138,16 +183,20 @@ export class LogQueue {
     for (const listener of this.listeners) listener();
   }
 
-  /** Writes the current items (in order with other writes); never throws. */
-  private persist(): Promise<void> {
+  /** Writes the current items, in order with other writes. Resolves false if it failed. */
+  private persist(): Promise<boolean> {
     const storage = this.storage;
     const userId = this.userId;
-    if (!storage || !userId) return Promise.resolve();
+    if (!storage || !userId) return Promise.resolve(true);
     const items = [...this.snapshot.items];
-    this.writes = this.writes
-      .then(() => (items.length === 0 ? storage.clear() : storage.write(JSON.stringify({ v: 1, userId, items } satisfies Persisted))))
-      .catch(() => undefined);
-    return this.writes;
+    const write = this.writes.then(() =>
+      items.length === 0 ? storage.clear() : storage.write(JSON.stringify({ v: 1, userId, items } satisfies Persisted)),
+    );
+    this.writes = write.catch(() => undefined);
+    return write.then(
+      () => true,
+      () => false,
+    );
   }
 
   /**
@@ -158,13 +207,15 @@ export class LogQueue {
     if (!this.storage || this.userId === userId) return;
     this.generation += 1;
     const generation = this.generation;
+    // Nothing of the last person shows while this one's queue loads.
+    this.set(EMPTY);
     this.userId = userId;
     await this.writes;
     let items: QueuedLog[] = [];
     try {
       const text = await this.storage.read();
       const stored: unknown = text ? JSON.parse(text) : null;
-      if (isPersisted(stored) && stored.userId === userId) items = stored.items;
+      if (isPersisted(stored) && stored.userId === userId) items = stored.items.filter(isQueuedLog);
       else if (stored !== null) await this.storage.clear();
     } catch {
       await this.storage.clear().catch(() => undefined);
@@ -186,7 +237,10 @@ export class LogQueue {
     if (!keep) await this.storage.clear().catch(() => undefined);
   }
 
-  /** Adds a log (once per key). Throws QueueFullError when the queue is full. */
+  /**
+   * Adds a log (once per key), written to the device before it resolves. Throws QueueFullError
+   * when the queue is full, QueueWriteError when it couldn't be written (it isn't kept then).
+   */
   async enqueue(key: string, content: QueuedLogContent): Promise<void> {
     if (!this.storage || !this.userId || !this.snapshot.ready) throw new QueueFullError();
     if (this.snapshot.items.some((item) => item.key === key)) return;
@@ -194,7 +248,10 @@ export class LogQueue {
     const items = [...this.snapshot.items, item];
     if (items.length > MAX_ITEMS || JSON.stringify(items).length > MAX_BYTES) throw new QueueFullError();
     this.set({ items, stalled: null });
-    await this.persist();
+    if (!(await this.persist())) {
+      this.set({ items: this.snapshot.items.filter((candidate) => candidate.key !== key) });
+      throw new QueueWriteError();
+    }
   }
 
   /** Removes a waiting log; it won't be sent. One being sent right now can't be taken back. */
@@ -234,10 +291,14 @@ export class LogQueue {
     const run = async () => {
       let sentAny = false;
       let stalled: string | null = null;
-      for (const item of this.snapshot.items) {
+      const tried = new Set<string>();
+      for (;;) {
         if (generation !== this.generation) return;
-        if (item.problem) continue; // waits for the person
-        if (!this.snapshot.items.some((candidate) => candidate.key === item.key)) continue; // cancelled meanwhile
+        // The oldest log not tried yet this round that doesn't wait for the person: logs
+        // added meanwhile come last, and cancelled ones are gone from the list.
+        const item = this.snapshot.items.find((candidate) => !candidate.problem && !tried.has(candidate.key));
+        if (!item) break;
+        tried.add(item.key);
         this.set({ sending: item.key });
         let outcome: Outcome = "sent";
         let error: AppError | null = null;

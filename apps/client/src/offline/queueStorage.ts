@@ -5,7 +5,7 @@
 // notes can be far bigger than a secure-store value should be (about 2 KB). A device backup can
 // carry the file but not the key, so it can't be read anywhere else. Anything that can't be
 // read back (a damaged file, a lost key) is removed rather than shown half-read.
-import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
+import { AESEncryptionKey, AESKeySize, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
@@ -31,15 +31,19 @@ async function existingKey(): Promise<Key | null> {
 async function keyForWriting(): Promise<Key> {
   const existing = await existingKey();
   if (existing) return existing;
-  const key = await AESEncryptionKey.generate();
+  const key = await AESEncryptionKey.generate(AESKeySize.AES256);
   await SecureStore.setItemAsync(KEY_NAME, await key.encoded("hex"), STORE_OPTIONS);
   return key;
 }
 
 function removeFiles(): void {
   for (const name of [FILE_NAME, TEMP_NAME]) {
-    const file = new File(Paths.document, name);
-    if (file.exists) file.delete();
+    try {
+      const file = new File(Paths.document, name);
+      if (file.exists) file.delete();
+    } catch {
+      // Unreadable without its key anyway (removed first); the next write replaces it.
+    }
   }
 }
 
@@ -68,8 +72,14 @@ export const queueStorage: QueueStorage | null = {
     await temp.write(await sealed.combined());
     temp.moveSync(new File(Paths.document, FILE_NAME), { overwrite: true });
   },
+  // The key goes first (crypto-shredding): once it's gone the file can't be read, even if
+  // removing the file fails.
   async clear() {
+    try {
+      await SecureStore.deleteItemAsync(KEY_NAME, STORE_OPTIONS);
+    } catch {
+      // Still remove the file below.
+    }
     removeFiles();
-    await SecureStore.deleteItemAsync(KEY_NAME, STORE_OPTIONS);
   },
 };

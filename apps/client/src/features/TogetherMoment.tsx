@@ -11,6 +11,7 @@ import { Card, Tally, Text } from "@ecorise/ui";
 import type { Ref } from "react";
 import { Platform, View } from "react-native";
 import type { FocusTarget } from "../components/focus";
+import type { QueuedReason } from "../offline/logQueue";
 import { formatCount, impactLines, times, type Units } from "../format";
 
 type Logged = Schemas["LoggedSubmission"];
@@ -107,7 +108,6 @@ export function TogetherMoment({
   );
 }
 
-export type QueuedReason = "offline" | "unreachable";
 
 /** What the moment says for a log saved to send later. */
 export function queuedWords(reason: QueuedReason, title: string): { headline: string; detail: string } {

@@ -4,6 +4,8 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react-native";
 import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Pressable } from "react-native";
 import Me from "../app/(tabs)/me";
 import LogOne from "../app/log/[id]";
 import { clearLogAttempts } from "../src/features/logAttempt";
@@ -17,8 +19,10 @@ import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderW
 jest.mock("../src/offline/queueStorage", () => {
   const storage = {
     text: null as string | null,
+    fail: false,
     read: () => Promise.resolve(storage.text),
     write: (text: string) => {
+      if (storage.fail) return Promise.reject(new Error("disk full"));
       storage.text = text;
       return Promise.resolve();
     },
@@ -30,7 +34,7 @@ jest.mock("../src/offline/queueStorage", () => {
   return { queueStorage: storage };
 });
 
-const mockStorage = (jest.requireMock<{ queueStorage: { text: string | null } }>("../src/offline/queueStorage")).queueStorage;
+const mockStorage = jest.requireMock<{ queueStorage: { text: string | null; fail: boolean } }>("../src/offline/queueStorage").queueStorage;
 
 const bike = {
   id: "a-bike",
@@ -76,12 +80,21 @@ async function signedIn(routes: Record<string, Handler | object>) {
   return { gateway, session };
 }
 
+/** The connector and the waiting list, with the log form that can be closed (unmounted). */
 function App() {
+  const [open, setOpen] = useState(true);
   return (
     <>
       <OfflineQueueConnector />
       <WaitingToSend />
-      <LogOne />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close the form"
+        onPress={() => {
+          setOpen(false);
+        }}
+      />
+      {open ? <LogOne /> : null}
     </>
   );
 }
@@ -114,6 +127,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  mockStorage.fail = false;
   await goOnline();
   await logQueue.detach(false);
   clearLogAttempts();
@@ -164,6 +178,69 @@ describe("logging offline on a phone", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Send now" }));
     expect(await screen.findByText("The log you made offline is counted now.")).toBeOnTheScreen();
     expect(gateway.callsTo("POST /v1/activities/log")[1]?.headers.get("Idempotency-Key")).toBe(sentKey);
+  });
+
+  it("a log still on its way when the screen closes is queued if it then times out, with its key", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const { gateway, session } = await signedIn({
+      "POST /v1/activities/log": () =>
+        new Promise<Response>((_resolve, reject) => {
+          fail = reject;
+        }),
+    });
+    await renderWithApp(<App />, session);
+    await waitFor(() => {
+      expect(logQueue.getSnapshot().ready).toBe(true);
+    });
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "7");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    await waitFor(() => {
+      expect(gateway.callsTo("POST /v1/activities/log")).toHaveLength(1);
+    });
+    const key = gateway.callsTo("POST /v1/activities/log")[0]?.headers.get("Idempotency-Key");
+    await fireEvent.press(screen.getByRole("button", { name: "Close the form" }));
+    expect(screen.queryByTestId("log-activity")).toBeNull();
+    const timeout = new Error("timed out");
+    timeout.name = "TimeoutError";
+    await act(() => {
+      fail(timeout);
+    });
+    await waitFor(() => {
+      expect(logQueue.getSnapshot().items.map((item) => item.key)).toEqual([key]);
+    });
+    expect(within(screen.getByTestId("waiting-to-send")).getByText("Cycled instead of driving")).toBeOnTheScreen();
+  });
+
+  it("if this phone can't save it, says so and keeps what was entered", async () => {
+    const { gateway, session } = await signedIn({});
+    await renderWithApp(<App />, session);
+    await waitFor(() => {
+      expect(logQueue.getSnapshot().ready).toBe(true);
+    });
+    await goOffline();
+    mockStorage.fail = true;
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "7");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    expect(await screen.findByText(/This phone couldn't save it to send later/)).toBeOnTheScreen();
+    expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("7");
+    expect(logQueue.getSnapshot().items).toEqual([]);
+    expect(gateway.callsTo("POST /v1/activities/log")).toHaveLength(0);
+  });
+
+  it("after a stall it says when it'll try again, and offers to send now", async () => {
+    let down = true;
+    const { session } = await signedIn({
+      "POST /v1/activities/log": () => (down ? apiError(503, "service_unavailable", "down") : json(201, logged)),
+    });
+    await renderWithApp(<App />, session);
+    await logOffline();
+    await goOnline();
+    const waiting = screen.getByTestId("waiting-to-send");
+    expect(await within(waiting).findByText(/We'll try again when your connection changes or you come back to EcoRise/)).toBeOnTheScreen();
+    expect(within(waiting).queryByText("They'll be sent in a moment.")).toBeNull();
+    down = false;
+    await fireEvent.press(within(waiting).getByRole("button", { name: "Send now" }));
+    expect(await screen.findByText("The log you made offline is counted now.")).toBeOnTheScreen();
   });
 
   it("'Log another' after a saved log is a new log, with a new key", async () => {

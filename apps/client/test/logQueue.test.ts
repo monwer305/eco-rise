@@ -1,15 +1,17 @@
 // The offline queue's rules: order, persistence across restarts, the same key on every replay,
 // one person's queue only, cancel, and what each answer on replay does (never a loop).
 import { AppError } from "../src/api/errors";
-import { LogQueue, MAX_ITEMS, QueueFullError, type QueuedLog } from "../src/offline/logQueue";
+import { LogQueue, MAX_ITEMS, QueueFullError, QueueWriteError, type QueuedLog } from "../src/offline/logQueue";
 import type { QueueStorage } from "../src/offline/types";
 
-function memoryStorage(): QueueStorage & { text: string | null; writes: number } {
+function memoryStorage(): QueueStorage & { text: string | null; writes: number; fail: boolean } {
   const storage = {
     text: null as string | null,
     writes: 0,
+    fail: false,
     read: () => Promise.resolve(storage.text),
     write: (text: string) => {
+      if (storage.fail) return Promise.reject(new Error("disk full"));
       storage.text = text;
       storage.writes += 1;
       return Promise.resolve();
@@ -203,6 +205,99 @@ describe("the offline queue", () => {
     await queue.replay(send);
     expect(send).toHaveBeenCalledTimes(1);
     expect(storage.text).toBeNull();
+  });
+
+  it("loads the valid logs of a damaged queue and drops the malformed ones", async () => {
+    const storage = memoryStorage();
+    const good = { key: "k-1", activityId: "a", title: "Bike", attributes: {}, notes: null, queuedAt: "2026-12-23T09:00:00Z", problem: null };
+    storage.text = JSON.stringify({
+      v: 1,
+      userId: ADA,
+      items: [
+        good,
+        { ...good, key: "" },
+        { ...good, key: "k-2", attributes: [] },
+        { ...good, key: "k-3", notes: 5 },
+        { ...good, key: "k-4", problem: { kind: "lost", message: "?" } },
+        "junk",
+        { ...good, key: "k-5", problem: { kind: "refused", message: "Not counted." } },
+      ],
+    });
+    const { queue } = await queueFor(ADA, storage);
+    expect(queue.getSnapshot().items.map((item) => item.key)).toEqual(["k-1", "k-5"]);
+  });
+
+  it("a log that couldn't be written isn't kept, and says so", async () => {
+    const { queue, storage } = await queueFor(ADA);
+    storage.fail = true;
+    await expect(queue.enqueue("k-1", content("Bike"))).rejects.toBeInstanceOf(QueueWriteError);
+    expect(queue.getSnapshot().items).toEqual([]);
+    storage.fail = false;
+    await queue.enqueue("k-2", content("Litter"));
+    expect(queue.getSnapshot().items.map((item) => item.key)).toEqual(["k-2"]);
+  });
+
+  it.each([
+    ["no connection", "offline"],
+    ["a timeout", "timeout"],
+    ["a 5xx", "server"],
+    ["a 503", "unavailable"],
+    ["EcoRise unreachable", "unreachable"],
+  ] as const)("%s stops the round, keeps everything and says it'll try again", async (_name, kind) => {
+    const { queue } = await queueFor(ADA);
+    await queue.enqueue("k-1", content("Bike"));
+    await queue.enqueue("k-2", content("Litter"));
+    const send = jest.fn(() => Promise.reject(new AppError({ kind })));
+    await queue.replay(send);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(queue.getSnapshot().items.map((item) => [item.key, item.problem])).toEqual([
+      ["k-1", null],
+      ["k-2", null],
+    ]);
+    expect(queue.getSnapshot().stalled).toEqual(expect.any(String));
+  });
+
+  it("logs added during a round are sent in the same round, after the others", async () => {
+    const { queue } = await queueFor(ADA);
+    await queue.enqueue("k-1", content("Bike"));
+    const sent: string[] = [];
+    await queue.replay(async (item) => {
+      sent.push(item.key);
+      if (item.key === "k-1") await queue.enqueue("k-2", content("Litter"));
+    });
+    expect(sent).toEqual(["k-1", "k-2"]);
+    expect(queue.getSnapshot().items).toEqual([]);
+  });
+
+  it("someone else signing in during a round: the first person's round touches nothing of theirs", async () => {
+    const storage = memoryStorage();
+    const { queue } = await queueFor(ADA, storage);
+    await queue.enqueue("k-ada", content("Bike"));
+    let finish: () => void = () => undefined;
+    const round = queue.replay(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await Promise.resolve();
+    await queue.attach(BEN);
+    expect(queue.getSnapshot()).toMatchObject({ ready: true, items: [], sending: null, sent: 0 });
+    finish();
+    await round;
+    expect(queue.getSnapshot()).toMatchObject({ items: [], sending: null, sent: 0 });
+    expect(storage.text).toBeNull();
+  });
+
+  it("while the next person's queue loads, nothing of the last one shows", async () => {
+    const storage = memoryStorage();
+    const { queue } = await queueFor(ADA, storage);
+    await queue.enqueue("k-ada", content("Bike"));
+    const snapshots: unknown[] = [];
+    const off = queue.subscribe(() => snapshots.push(queue.getSnapshot()));
+    await queue.attach(BEN);
+    off();
+    expect(snapshots[0]).toMatchObject({ ready: false, items: [] });
   });
 
   it("is capped: a full queue says so instead of growing", async () => {

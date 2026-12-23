@@ -117,7 +117,8 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build   # each runs in every pa
 pnpm check-generated             # the API client matches services/api-gateway/openapi.json
 pnpm --filter @ecorise/api-client generate   # after `make openapi`: regenerate, then commit both
 make app-check                   # the apps: typecheck, lint, unit tests (in Docker without Node)
-make app-web                     # the app on web with live reload, http://localhost:8081
+make app-web                     # the app on web with live reload, http://localhost:8081 (slow on /mnt/c)
+make app-preview                 # same port, built export in nginx: fast, no live code changes; make app-preview-down stops it
 ```
 
 Without Node on the host, run the same commands in the Node image (as your user, so files

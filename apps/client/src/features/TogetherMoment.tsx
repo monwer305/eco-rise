@@ -6,8 +6,11 @@
 //   `others_impact` plus your own day (`today`), and left out if neither is there;
 // - "your part" is `today` (your logs of this activity today, this one included).
 // When the counters couldn't be loaded, it still says thank you warmly: the log has succeeded.
+// It's the emotional peak, so it's the calmest, warmest screen: a soft colour field, a sprout
+// that grows and settles (still with reduce motion), the people front and centre, your own part
+// small. No points, no rank, no confetti.
 import type { Schemas } from "@ecorise/api-client";
-import { Card, Tally, Text } from "@ecorise/ui";
+import { Card, SproutScene, Text } from "@ecorise/ui";
 import type { Ref } from "react";
 import { Platform, View } from "react-native";
 import type { FocusTarget } from "../components/focus";
@@ -24,12 +27,20 @@ function add(a: Impact, b: Impact): Record<string, number> {
 }
 
 export interface MomentWords {
+  /** The whole sentence: `lead` then `rest`. */
   headline: string;
+  /** Its first words, shown large: "You and 213 others". */
+  lead: string;
+  rest: string;
   /** Everyone who did it today, you included; null when unknown. */
   people: number | null;
   together: string[];
   yoursLabel: string;
   yours: string[];
+}
+
+function sentence(lead: string, rest: string): { headline: string; lead: string; rest: string } {
+  return { headline: `${lead} ${rest}`, lead, rest };
 }
 
 /** What the moment says, as plain sentences. */
@@ -43,7 +54,7 @@ export function momentWords(logged: Logged, title: string, units: Units): Moment
   const others = counters ? (counters.others ?? (includes ? Math.max(counters.people - 1, 0) : null)) : null;
   if (!counters || others === null) {
     return {
-      headline: `It's counted. Thank you for "${title}": it's part of everything people are doing today.`,
+      ...sentence("It's counted.", `Thank you for "${title}": it's part of everything people are doing today.`),
       people: null,
       together: [],
       yoursLabel,
@@ -51,12 +62,12 @@ export function momentWords(logged: Logged, title: string, units: Units): Moment
     };
   }
   if (others === 0) {
-    return { headline: `You're the first to do "${title}" today. Others will join you.`, people: 1, together: [], yoursLabel, yours };
+    return { ...sentence("You're the first", `to do "${title}" today. Others will join you.`), people: 1, together: [], yoursLabel, yours };
   }
   const shared = includes ? counters.impact : counters.others_impact ? add(counters.others_impact, mine) : null;
   const lines = shared ? impactLines(shared, units) : [];
   return {
-    headline: `You and ${formatCount(others)} ${others === 1 ? "other" : "others"} did "${title}" today.`,
+    ...sentence(`You and ${formatCount(others)} ${others === 1 ? "other" : "others"}`, `did "${title}" today.`),
     people: others + 1,
     together: lines.length > 0 ? [`Together that's ${lines[0] ?? ""}`, ...lines.slice(1)] : [],
     yoursLabel,
@@ -78,36 +89,37 @@ export function TogetherMoment({
 }) {
   const words = momentWords(logged, title, units);
   return (
-    <Card testID="together-moment" className="gap-4">
-      <Text variant="label" tone="accent">
+    <Card testID="together-moment" tone="field" className="items-center gap-4 px-6 py-8">
+      <SproutScene settle height={120} />
+      <Text variant="label" tone="accent" className="text-center">
         Counted. Thank you.
       </Text>
-      {words.people !== null && words.people > 1 ? (
-        <Tally value={words.people} format={formatCount} accessibilityLabel={`${formatCount(words.people)} people did this today, you included`} />
-      ) : null}
-      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
-        <Text variant="heading" numberOfLines={3}>
-          {words.headline}
+      {/* One sentence, said once: the lead large, the rest under it. */}
+      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading" className="w-full items-center gap-1">
+        <Text variant="title" tone="accent" numeric className="text-center">
+          {words.lead}
+        </Text>
+        <Text variant="subheading" numberOfLines={3} className="text-center">
+          {words.rest}
         </Text>
       </View>
       {words.together.length > 0 ? (
-        <View className="gap-1">
+        <View className="items-center gap-1">
           {words.together.map((line) => (
-            <Text key={line} variant="body" numeric>
+            <Text key={line} variant="body" numeric className="text-center">
               {line}
             </Text>
           ))}
         </View>
       ) : null}
       {words.yours.length > 0 ? (
-        <Text variant="small" tone="muted" numeric>
+        <Text variant="small" tone="muted" numeric className="text-center">
           {words.yoursLabel} {words.yours.join(" · ")}
         </Text>
       ) : null}
     </Card>
   );
 }
-
 
 /** What the moment says for a log saved to send later. */
 export function queuedWords(reason: QueuedReason, title: string): { headline: string; detail: string } {
@@ -121,7 +133,8 @@ export function queuedWords(reason: QueuedReason, title: string): { headline: st
 export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReason; title: string; headingRef?: Ref<FocusTarget> }) {
   const words = queuedWords(reason, title);
   return (
-    <Card testID="queued-moment" className="gap-4">
+    <Card testID="queued-moment" tone="field" className="gap-4 px-6 py-8">
+      <SproutScene height={96} />
       <Text variant="label" tone="accent">
         Saved on this phone
       </Text>

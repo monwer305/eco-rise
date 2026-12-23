@@ -1,10 +1,10 @@
 // Log: everything you can log, your favourites one tap away at the top. Tapping one opens its
 // form (log/[id]); logging joins everyone's count. Logs made offline wait at the top (mobile).
-import { Button, Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, useTheme } from "@ecorise/ui";
+import { Button, Card, LoadingRegion, Notice, Screen, Skeleton, sizes, Text, typeScale, useTheme } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { RefreshControl, View } from "react-native";
+import { RefreshControl, useWindowDimensions, View } from "react-native";
 import { messageFor } from "../../src/api/errors";
 import { queryKeys, useCatalogue, useFavourites, type Activity } from "../../src/api/queries";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
@@ -121,6 +121,7 @@ export default function Log() {
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const [refreshing, setRefreshing] = useState(false);
+  const wide = useWindowDimensions().width >= sizes.wide;
 
   async function refresh() {
     setRefreshing(true);
@@ -138,6 +139,7 @@ export default function Log() {
     <Screen
       testID="log"
       edges={["top", "left", "right"]}
+      width="page"
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.accent} colors={[colors.accent]} />
       }
@@ -152,12 +154,19 @@ export default function Log() {
       <PanelBoundary what="your logs waiting to send">
         <WaitingToSend />
       </PanelBoundary>
-      <PanelBoundary what="your favourites">
-        <Favourites />
-      </PanelBoundary>
-      <PanelBoundary what="what you can log">
-        <Catalogue />
-      </PanelBoundary>
+      {/* Wide screens: favourites beside everything else, so both are in view. */}
+      <View className={wide ? "flex-row items-start gap-8" : "gap-6"}>
+        <View className={wide ? "min-w-0 flex-1" : ""}>
+          <PanelBoundary what="your favourites">
+            <Favourites />
+          </PanelBoundary>
+        </View>
+        <View className={wide ? "min-w-0 flex-[2]" : ""}>
+          <PanelBoundary what="what you can log">
+            <Catalogue />
+          </PanelBoundary>
+        </View>
+      </View>
     </Screen>
   );
 }

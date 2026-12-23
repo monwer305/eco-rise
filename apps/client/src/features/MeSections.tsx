@@ -15,12 +15,12 @@ import { checkName, NAME_MAX } from "./validation";
 export function ProfileHeader({ profile }: { profile: MyProfile }) {
   const anonymous = profile.visibility === "anonymous";
   return (
-    <View className="flex-row items-center gap-4">
+    <Card tone="field" className="flex-row items-center gap-4">
       <Avatar
         size="large"
         person={anonymous ? { anonymous: true } : { anonymous: false, displayName: profile.display_name, avatarUrl: profile.avatar_url }}
       />
-      <View className="flex-1 gap-1">
+      <View className="min-w-0 flex-1 gap-1">
         <Text variant="heading">{profile.display_name ?? "You"}</Text>
         <Text variant="small" tone="muted" selectable>
           {profile.email}
@@ -29,7 +29,7 @@ export function ProfileHeader({ profile }: { profile: MyProfile }) {
           {anonymous ? "Others see you as part of the count, never by name." : "Others can see your name and picture."}
         </Text>
       </View>
-    </View>
+    </Card>
   );
 }
 

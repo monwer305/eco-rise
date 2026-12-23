@@ -1,6 +1,6 @@
 // The welcome screen's live shared number: today's people, falling back to everyone so far on
 // a quiet day. A quiet day is warm ("be the first"), never "0 people".
-import { Card, LoadingRegion, Notice, Skeleton, Tally, Text, typeScale } from "@ecorise/ui";
+import { Card, IconBadge, LoadingRegion, Notice, Skeleton, Tally, Text, typeScale } from "@ecorise/ui";
 import { messageFor } from "../api/errors";
 import { useCommunityImpact } from "../api/queries";
 import { formatCount, people } from "../format";
@@ -43,6 +43,7 @@ export function SharedCount() {
     const count = today.data.people;
     return (
       <Card testID="shared-count">
+        <IconBadge icon="people" tint="green" size={36} />
         <Tally value={count} format={formatCount} accessibilityLabel={`${people(count)} did something good for the planet today`} />
         <Text variant="body">{count === 1 ? "person did something good for the planet today." : "people did something good for the planet today."}</Text>
       </Card>
@@ -53,6 +54,7 @@ export function SharedCount() {
   if (total > 0) {
     return (
       <Card testID="shared-count">
+        <IconBadge icon="people" tint="green" size={36} />
         <Tally value={total} format={formatCount} accessibilityLabel={`${people(total)} have joined in so far`} />
         <Text variant="body">{total === 1 ? "person has joined in so far." : "people have joined in so far."}</Text>
         <Text variant="small" tone="muted">

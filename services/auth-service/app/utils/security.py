@@ -4,7 +4,10 @@ import base64
 import hmac
 from hashlib import sha256
 
+from fastapi import HTTPException, status
 from passlib.context import CryptContext
+
+from eco_common.errors import api_error
 
 from app.config_utils import ConfigMapper
 
@@ -79,34 +82,68 @@ def hash_token(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
 
 
-def enforce_password_policy(password: str) -> None:
-    """Validate that a password meets baseline strength requirements.
+# The rules a password can be asked to meet, by the names GET /auth/password-policy uses.
+PASSWORD_RULES = ("upper", "lower", "digit", "symbol")
+_RULE_WORDS = {
+    "upper": "an uppercase letter",
+    "lower": "a lowercase letter",
+    "digit": "a number",
+    "symbol": "a symbol (anything but a letter or a number, a space too)",
+}
+_RULE_CHECKS = {
+    "upper": str.isupper,
+    "lower": str.islower,
+    "digit": str.isdigit,
+    "symbol": lambda ch: not ch.isalnum(),
+}
 
-    Args:
-        password (str): Candidate password to evaluate.
 
-    Raises:
-        ValueError: If the password violates length, character variety, or
-            symbol requirements.
-    """
+class WeakPassword(ValueError):
+    """The password misses some rules of the policy: ``unmet`` names them (``min_length`` and
+    ``PASSWORD_RULES``), the message lists them in words. Never contains the password."""
 
+    def __init__(self, unmet: list[str], min_length: int) -> None:
+        self.unmet = unmet
+        parts = [f"at least {min_length} characters"] if "min_length" in unmet else []
+        parts += [_RULE_WORDS[rule] for rule in PASSWORD_RULES if rule in unmet]
+        super().__init__("The password needs " + ", ".join(parts) + ".")
+
+
+def required_password_rules() -> list[str]:
+    """The character rules switched on in the settings, in ``PASSWORD_RULES`` order."""
     settings = ConfigMapper.get()
+    enabled = {
+        "upper": settings.PASSWORD_REQUIRE_UPPER,
+        "lower": settings.PASSWORD_REQUIRE_LOWER,
+        "digit": settings.PASSWORD_REQUIRE_NUMBER,
+        "symbol": settings.PASSWORD_REQUIRE_SYMBOL,
+    }
+    return [rule for rule in PASSWORD_RULES if enabled[rule]]
 
-    if len(password) < settings.PASSWORD_MIN_LENGTH:
-        raise ValueError(
-            f"Password must be at least {settings.PASSWORD_MIN_LENGTH} characters long."
-        )
 
-    has_upper = any(ch.isupper() for ch in password)
-    has_lower = any(ch.islower() for ch in password)
-    has_digit = any(ch.isdigit() for ch in password)
-    has_symbol = any(not ch.isalnum() for ch in password)
+def unmet_password_rules(password: str) -> list[str]:
+    """Which rules ``password`` misses: ``min_length`` and/or names from ``PASSWORD_RULES``."""
+    settings = ConfigMapper.get()
+    unmet = ["min_length"] if len(password) < settings.PASSWORD_MIN_LENGTH else []
+    unmet += [rule for rule in required_password_rules() if not any(_RULE_CHECKS[rule](ch) for ch in password)]
+    return unmet
 
-    if settings.PASSWORD_REQUIRE_UPPER and not has_upper:
-        raise ValueError("Password must include at least one uppercase letter.")
-    if settings.PASSWORD_REQUIRE_LOWER and not has_lower:
-        raise ValueError("Password must include at least one lowercase letter.")
-    if settings.PASSWORD_REQUIRE_NUMBER and not has_digit:
-        raise ValueError("Password must include at least one number.")
-    if settings.PASSWORD_REQUIRE_SYMBOL and not has_symbol:
-        raise ValueError("Password must include at least one symbol.")
+
+def enforce_password_policy(password: str) -> None:
+    """Raise ``WeakPassword`` (a ``ValueError``) listing every rule the password misses.
+
+    Exactly the rules ``GET /auth/password-policy`` publishes (``PASSWORD_MIN_LENGTH`` and the
+    ``PASSWORD_REQUIRE_*`` settings). Letters and numbers are Unicode-aware (``É`` is
+    uppercase, ``٣`` a number); a symbol is any other character, a space included.
+    """
+    unmet = unmet_password_rules(password)
+    if unmet:
+        raise WeakPassword(unmet, ConfigMapper.get().PASSWORD_MIN_LENGTH)
+
+
+WEAK_PASSWORD_CODE = "weak_password"
+
+
+def weak_password_error(exc: WeakPassword) -> HTTPException:
+    """400 ``weak_password``, the message listing what's missing (never the password)."""
+    return api_error(status.HTTP_400_BAD_REQUEST, WEAK_PASSWORD_CODE, str(exc))

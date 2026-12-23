@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -135,3 +136,10 @@ class ProfileExport(BaseModel):
     created_at: datetime
     updated_at: datetime
     audit_events: list[AuditEventExport] = Field(default_factory=list)
+
+
+class PasswordPolicy(BaseModel):
+    """What a new password must have (GET /auth/password-policy)."""
+
+    min_length: int
+    requires: list[Literal["upper", "lower", "digit", "symbol"]]

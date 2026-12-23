@@ -67,7 +67,7 @@ def test_register_password_policy_enforced(client: TestClient, register_user):
     email = _unique_email()
     resp = register_user(email, password="weakpass")
     assert resp.status_code == 400
-    assert resp.json()["error"]["message"] == GENERIC_REQUEST_ERROR
+    assert resp.json()["error"]["code"] == "weak_password"
 
 
 def test_login_and_refresh_flow(client: TestClient):

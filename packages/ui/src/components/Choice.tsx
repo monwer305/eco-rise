@@ -72,7 +72,7 @@ function Segment<T extends string>({
 }) {
   const ring = useFocusRing();
   return (
-    <View className={`flex-1 rounded-sm ${ring.ringClass}`}>
+    <View className={`flex-1 rounded-full ${ring.ringClass}`}>
       <Pressable
         {...keyboard}
         accessibilityRole="radio"
@@ -83,10 +83,10 @@ function Segment<T extends string>({
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch items-center justify-center rounded-sm px-1 py-1 ${selected ? "bg-accent" : "bg-transparent"}`}
+        className={`min-h-touch items-center justify-center rounded-full border-2 px-1 py-1 web:transition-colors web:duration-200 ${selected ? "border-accent bg-primary" : "border-transparent bg-transparent active:bg-surface-elevated"}`}
       >
         {/* Wraps rather than truncates: narrow screens and large text sizes get two lines. */}
-        <Text variant="label" tone={selected ? "onAccent" : "default"} className="text-center">
+        <Text variant="label" tone={selected ? "onPrimary" : "default"} className="text-center">
           {option.label}
         </Text>
       </Pressable>
@@ -104,7 +104,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      className="flex-row gap-1 rounded-md border border-border-subtle bg-surface-sunken p-1"
+      className="flex-row gap-1 rounded-full bg-surface-sunken p-1"
     >
       {options.map((option, index) => (
         <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
@@ -127,7 +127,7 @@ export interface ChoiceCardProps {
 export function ChoiceCard({ title, description, selected, onSelect, testID, keyboard }: ChoiceCardProps) {
   const ring = useFocusRing();
   return (
-    <View className={`rounded-md ${ring.ringClass}`}>
+    <View className={`rounded-lg ${ring.ringClass}`}>
       <Pressable
         {...keyboard}
         testID={testID}
@@ -137,7 +137,7 @@ export function ChoiceCard({ title, description, selected, onSelect, testID, key
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={onSelect}
-        className={`min-h-touch flex-row items-start gap-3 rounded-md border-2 p-4 ${
+        className={`min-h-touch flex-row items-start gap-3 rounded-lg border-2 p-4 web:transition-colors web:duration-200 ${
           selected ? "border-accent bg-accent-soft" : "border-border-subtle bg-surface-elevated"
         }`}
       >
@@ -236,10 +236,10 @@ function Chip<T extends string>({
           onChange(option.value);
         }}
         className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 ${
-          selected ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"
+          selected ? "border-accent bg-primary" : "border-border-strong bg-surface-elevated active:bg-surface-sunken"
         }`}
       >
-        <Text variant="label" tone={selected ? "onAccent" : "default"}>
+        <Text variant="label" tone={selected ? "onPrimary" : "default"}>
           {option.label}
         </Text>
       </Pressable>
@@ -297,7 +297,7 @@ export interface CheckboxProps {
 export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxProps) {
   const ring = useFocusRing();
   return (
-    <View className={`rounded-sm ${ring.ringClass}`}>
+    <View className={`rounded-md ${ring.ringClass}`}>
       <Pressable
         testID={testID}
         accessibilityRole="checkbox"
@@ -312,10 +312,10 @@ export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxPro
         className="min-h-touch flex-row items-center gap-3 py-2"
       >
         <View
-          className={`h-6 w-6 items-center justify-center rounded-sm border-2 ${checked ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"}`}
+          className={`h-6 w-6 items-center justify-center rounded-sm border-2 ${checked ? "border-accent bg-primary" : "border-border-strong bg-surface-elevated"}`}
         >
           {checked ? (
-            <Text variant="caption" tone="onAccent" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Text variant="caption" tone="onPrimary" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               ✓
             </Text>
           ) : null}

@@ -46,7 +46,7 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
         {label}
       </Text>
       <View
-        className={`min-h-touch flex-row items-center rounded-sm bg-surface-elevated ${
+        className={`min-h-touch flex-row items-center rounded-md bg-surface-elevated ${
           error ? "border-2 border-danger" : ring.focused ? "border-2 border-accent" : "border border-border-strong"
         } ${editable ? "" : "opacity-60"}`}
       >

@@ -1,5 +1,7 @@
-// The one button. At least 44 pt tall; while `loading` it is disabled and says so, so a form
-// can't be sent twice. Shrinks slightly when pressed unless the system asks for less motion.
+// The one button: a rounded pill, at least 44 pt tall. Primary is the bright green fill with
+// deep ink text; secondary a soft green tone; quiet a green text button. While `loading` it is
+// disabled and says so, so a form can't be sent twice. Shrinks slightly when pressed (and eases
+// on web) unless the system asks for less motion.
 import { ActivityIndicator, Platform, Pressable, View, type PressableProps } from "react-native";
 import { useReducedMotion } from "../motion";
 import { useTheme } from "../theme";
@@ -10,14 +12,14 @@ import { Text, type TextTone } from "./Text";
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
 const containerClass: Record<ButtonVariant, string> = {
-  primary: "bg-accent",
-  secondary: "bg-surface-elevated border border-border-strong",
-  quiet: "bg-transparent",
-  danger: "bg-danger",
+  primary: "bg-primary active:opacity-90",
+  secondary: "bg-accent-soft active:opacity-80",
+  quiet: "bg-transparent active:bg-accent-soft",
+  danger: "bg-danger active:opacity-90",
 };
 
 const labelTone: Record<ButtonVariant, TextTone> = {
-  primary: "onAccent",
+  primary: "onPrimary",
   secondary: "default",
   quiet: "accent",
   danger: "onDanger",
@@ -53,9 +55,9 @@ export function Button({
   const inactive = disabled === true || loading;
   // aria-pressed isn't in React Native's types; react-native-web renders it.
   const toggle: object = pressed === undefined ? {} : Platform.OS === "web" ? { "aria-pressed": pressed } : { "aria-selected": pressed };
-  const spinnerColour = variant === "primary" ? colors.onAccent : variant === "danger" ? colors.onDanger : colors.accent;
+  const spinnerColour = variant === "primary" ? colors.onPrimary : variant === "danger" ? colors.onDanger : colors.accent;
   return (
-    <View className={`rounded-md ${ring.ringClass} ${block ? "self-stretch" : "self-start"} ${className ?? ""}`}>
+    <View className={`rounded-full ${ring.ringClass} ${block ? "self-stretch" : "self-start"} ${className ?? ""}`}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -72,7 +74,7 @@ export function Button({
           onBlur?.(event);
         }}
         style={({ pressed }) => (pressed && !reduced ? { transform: [{ scale: motion.pressScale }] } : undefined)}
-        className={`min-h-touch min-w-touch flex-row items-center justify-center gap-2 rounded-sm px-4 py-2 ${containerClass[variant]} ${inactive ? "opacity-60" : ""}`}
+        className={`min-h-touch min-w-touch flex-row items-center justify-center gap-2 rounded-full px-5 py-2 ${reduced ? "" : "web:transition-transform web:duration-150"} ${containerClass[variant]} ${inactive ? "opacity-60" : ""}`}
         {...props}
       >
         {/* Hidden from assistive tech everywhere (web too: aria-hidden); the button says busy. */}

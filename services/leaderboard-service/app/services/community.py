@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import IMPACT_METRICS
 
-from app.models import ActivityDailyCheer, ActivityDailyPerson, ActivityDailyTotal, utcnow
+from app.models import ActivityDailyCheer, ActivityDailyPerson, ActivityDailyTotal, ScoreEvent, utcnow
 
 # Mirrors activity-service's per-log cap; anything bigger is a bug or abuse, not a bike ride.
 MAX_IMPACT_PER_EVENT = 10_000.0
@@ -105,6 +105,10 @@ class Together:
     impact: dict[str, float] = field(default_factory=dict)
     activity_id: UUID | None = None
     others: int | None = None  # people minus the viewer, when the viewer is known
+    # The logs and impact of everyone but the viewer, when the viewer is known: the same no matter
+    # whether the viewer's own latest logs have arrived yet (the gateway adds those itself).
+    others_logs: int | None = None
+    others_impact: dict[str, float] | None = None
     cheers: int = 0  # cheers given to the people who did it, over the period
     cheered: bool | None = None  # whether the viewer cheered it today, when the viewer is known
 
@@ -158,6 +162,8 @@ async def together_for_activity(
     )
     others = None
     cheered = None
+    others_logs: int | None = None
+    others_impact: dict[str, float] | None = None
     if viewer is not None:
         others = int(
             await session.scalar(
@@ -168,12 +174,42 @@ async def together_for_activity(
             or 0
         )
         cheered = await _has_cheered(session, activity_id, viewer, utcnow().date())
+        others_logs, others_impact = await _others_totals(session, activity_id, since, viewer)
     cheers = int(
         await session.scalar(_cheers_count(since).where(ActivityDailyCheer.activity_id == activity_id)) or 0
     )
     return Together(
-        period, since, people, int(totals.logs), _impact(totals), activity_id, others, cheers, cheered
+        period, since, people, int(totals.logs), _impact(totals), activity_id, others,
+        others_logs, others_impact, cheers, cheered,
     )
+
+
+async def _others_totals(
+    session: AsyncSession, activity_id: UUID, since: dt.date | None, viewer: UUID
+) -> tuple[int, dict[str, float]]:
+    """Everyone's logs and impact for the activity minus the viewer's own events, in one
+    statement (one snapshot): counters and events are written in the same transaction, so the
+    difference is exact whichever of the viewer's events have been received."""
+    totals = _totals_query(since).where(ActivityDailyTotal.activity_id == activity_id).subquery()
+    mine_filter = and_(
+        ScoreEvent.user_id == viewer,
+        ScoreEvent.activity_id == activity_id,
+        ScoreEvent.occurred_at >= dt.datetime.combine(since, dt.time(), dt.UTC) if since else True,
+    )
+    mine = select(
+        func.count().label("logs"),  # pylint: disable=not-callable
+        *(func.coalesce(func.sum(ScoreEvent.impact[m].as_float()), 0).label(m) for m in IMPACT_METRICS),
+    ).where(mine_filter).subquery()
+    row = (
+        await session.execute(
+            select(
+                (totals.c.logs - mine.c.logs).label("logs"),
+                *((getattr(totals.c, m) - getattr(mine.c, m)).label(m) for m in IMPACT_METRICS),
+            )
+        )
+    ).one()
+    impact = {m: round(float(getattr(row, m)), 3) for m in IMPACT_METRICS if round(float(getattr(row, m)), 3) > 0}
+    return max(int(row.logs), 0), impact
 
 
 async def _has_cheered(session: AsyncSession, activity_id: UUID, user_id: UUID, day: dt.date) -> bool:

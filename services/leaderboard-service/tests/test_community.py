@@ -84,6 +84,46 @@ def test_others_leaves_the_caller_out(client: TestClient) -> None:
         _as(client, None)
 
 
+def test_others_logs_and_impact_are_the_same_before_and_after_my_events_arrive(client: TestClient) -> None:
+    """The gateway adds the caller's own logs from activity-service; what it reads here must
+    not depend on whether the caller's events have been consumed yet."""
+    me, alice, bob = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    other_bike = uuid.uuid4()
+    _event(client, alice, BIKE, impact={"co2_kg": 2.1})
+    _event(client, alice, BIKE, impact={"co2_kg": 1.05})
+    _event(client, bob, BIKE, impact={"co2_kg": 4.2})
+    _event(client, me, other_bike, impact={"co2_kg": 9})  # another activity: never subtracted
+    _event(client, me, BIKE, impact={"co2_kg": 5}, occurred_at=dt.datetime.now(dt.UTC) - dt.timedelta(days=2))
+
+    _as(client, me)
+    try:
+        before = client.get(f"/community/activities/{BIKE}").json()
+        assert (before["others"], before["others_logs"], before["others_impact"]) == (2, 3, {"co2_kg": 7.35})
+        _event(client, me, BIKE, impact={"co2_kg": 1.0})
+        _event(client, me, BIKE, impact={"co2_kg": 0.5})
+        after = client.get(f"/community/activities/{BIKE}").json()
+        assert (after["others"], after["others_logs"], after["others_impact"]) == (2, 3, {"co2_kg": 7.35})
+        assert after["people"] == 3 and after["logs"] == 5
+        # Over all time, my older log is left out too
+        whole = client.get(f"/community/activities/{BIKE}", params={"period": "all"}).json()
+        assert (whole["others_logs"], whole["others_impact"]) == (3, {"co2_kg": 7.35})
+    finally:
+        _as(client, None)
+    anonymous = client.get(f"/community/activities/{BIKE}").json()
+    assert anonymous["others_logs"] is None and anonymous["others_impact"] is None
+
+
+def test_only_me_means_nobody_else(client: TestClient) -> None:
+    me = uuid.uuid4()
+    _event(client, me, BIKE, impact={"co2_kg": 1.0})
+    _as(client, me)
+    try:
+        data = client.get(f"/community/activities/{BIKE}").json()
+        assert (data["others"], data["others_logs"], data["others_impact"]) == (0, 0, {})
+    finally:
+        _as(client, None)
+
+
 def test_a_redelivered_event_never_counts_twice(client: TestClient) -> None:
     user, event_id = uuid.uuid4(), uuid.uuid4()
     _event(client, user, BIKE, impact={"co2_kg": 3}, event_id=event_id)

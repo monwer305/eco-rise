@@ -56,13 +56,20 @@ export function memoryStore(initial: string | null = null): RefreshTokenStore & 
 }
 
 /** `waited`: pretend another tab held the refresh lock first. */
-export function fakeCrossTab({ waited = false } = {}): CrossTab & { published: CrossTabEvent[]; emit: (event: CrossTabEvent) => void; exclusive: number } {
+export function fakeCrossTab({ waited = false } = {}): CrossTab & {
+  published: CrossTabEvent[];
+  emit: (event: CrossTabEvent) => void;
+  exclusive: number;
+  lastOptions: { maxWaitMs?: number } | undefined;
+} {
   const listeners = new Set<(event: CrossTabEvent) => void>();
   const tab = {
     published: [] as CrossTabEvent[],
     exclusive: 0,
-    runExclusive: <T,>(task: (waited: boolean) => Promise<T>) => {
+    lastOptions: undefined as { maxWaitMs?: number } | undefined,
+    runExclusive: <T,>(task: (waited: boolean) => Promise<T>, options?: { maxWaitMs?: number }) => {
       tab.exclusive += 1;
+      tab.lastOptions = options;
       return task(waited);
     },
     publish: (event: CrossTabEvent) => {

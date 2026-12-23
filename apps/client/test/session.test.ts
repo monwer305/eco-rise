@@ -1,4 +1,5 @@
 import { AppError } from "../src/api/errors";
+import { RESTORE_LOCK_WAIT_MS } from "../src/session/session";
 import { apiError, fakeCrossTab, json, makeSession, memoryStore, mockGateway, tokens } from "./helpers";
 
 describe("mobile (token mode)", () => {
@@ -161,6 +162,34 @@ describe("refresh and retry", () => {
     expect(settings.map((call) => call.headers.get("Authorization"))).toEqual(["Bearer access-1", "Bearer access-new-1"]);
   });
 
+  it("never retries a request sent while person A was signed in under person B", async () => {
+    const gateway = mockGateway({
+      "POST /v1/auth/login": async (request: Request) => {
+        const { email } = (await request.json()) as { email: string };
+        const who = email.startsWith("a") ? "a" : "b";
+        return json(200, { access_token: `access-${who}`, refresh_token: `refresh-${who}`, token_type: "bearer" });
+      },
+      "POST /v1/auth/logout": json(200, { message: "Logged out" }),
+      "POST /v1/auth/refresh": json(200, { access_token: "access-b2", refresh_token: "refresh-b2", token_type: "bearer" }),
+      // Slow: A's request answers after A signed out and B signed in.
+      "GET /v1/users/me": async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return apiError(401, "unauthorized", "Expired");
+      },
+    });
+    const session = makeSession(gateway);
+    await session.logIn("a@b.co", "pw");
+    const fromA = session.api.GET("/v1/users/me");
+    await session.signOut();
+    await session.logIn("b@b.co", "pw");
+    const { response } = await fromA;
+    expect(response.status).toBe(401);
+    const me = gateway.callsTo("GET /v1/users/me");
+    expect(me.map((call) => call.headers.get("Authorization"))).toEqual(["Bearer access-a"]);
+    expect(gateway.callsTo("POST /v1/auth/refresh")).toHaveLength(0);
+    expect(session.getSnapshot().status).toBe("signed-in");
+  });
+
   it("retries only once: a second 401 is returned, not looped", async () => {
     const gateway = mockGateway({
       "POST /v1/auth/login": tokens,
@@ -243,6 +272,17 @@ describe("web (cookie mode)", () => {
     expect(session.getSnapshot().status).toBe("signed-out");
   });
 
+  it("at launch, waits for another tab at most 5 s and makes one attempt", async () => {
+    const crossTab = fakeCrossTab({ waited: true });
+    const gateway = mockGateway({ "POST /v1/auth/refresh": apiError(401, "unauthorized", "No cookie") });
+    const session = makeSession(gateway, { mode: "cookie", crossTab });
+    await session.restore();
+    expect(crossTab.lastOptions).toEqual({ maxWaitMs: RESTORE_LOCK_WAIT_MS });
+    expect(RESTORE_LOCK_WAIT_MS).toBe(5_000);
+    expect(gateway.callsTo("POST /v1/auth/refresh")).toHaveLength(1);
+    expect(session.getSnapshot().status).toBe("signed-out");
+  });
+
   it("after waiting for another tab's refresh, tries a refused refresh once more (the cookie just rotated)", async () => {
     let calls = 0;
     const gateway = mockGateway({
@@ -252,7 +292,7 @@ describe("web (cookie mode)", () => {
       },
     });
     const session = makeSession(gateway, { mode: "cookie", crossTab: fakeCrossTab({ waited: true }) });
-    await session.restore();
+    await expect(session.refresh()).resolves.toBe("access-2");
     expect(calls).toBe(2);
     expect(session.getSnapshot().status).toBe("signed-in");
   });
@@ -260,9 +300,8 @@ describe("web (cookie mode)", () => {
   it("after waiting, gives up after the second 401", async () => {
     const gateway = mockGateway({ "POST /v1/auth/refresh": apiError(401, "unauthorized", "No cookie") });
     const session = makeSession(gateway, { mode: "cookie", crossTab: fakeCrossTab({ waited: true }) });
-    await session.restore();
+    await expect(session.refresh()).resolves.toBeNull();
     expect(gateway.callsTo("POST /v1/auth/refresh")).toHaveLength(2);
-    expect(session.getSnapshot().status).toBe("signed-out");
   });
 
   it("follows other tabs: signed out there, signed out here (without echoing)", async () => {

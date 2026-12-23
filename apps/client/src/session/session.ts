@@ -35,9 +35,10 @@ export type CrossTabEvent = "signed-in" | "signed-out";
 export interface CrossTab {
   /**
    * Runs `task` while no other tab runs one under the same lock. `waited` says whether another
-   * tab held the lock first (so it may have just rotated the shared cookie).
+   * tab held the lock first (so it may have just rotated the shared cookie). `maxWaitMs` caps
+   * the wait for another tab; after it the task runs anyway.
    */
-  runExclusive<T>(task: (waited: boolean) => Promise<T>): Promise<T>;
+  runExclusive<T>(task: (waited: boolean) => Promise<T>, options?: { maxWaitMs?: number }): Promise<T>;
   publish(event: CrossTabEvent): void;
   subscribe(listener: (event: CrossTabEvent) => void): () => void;
 }
@@ -50,6 +51,12 @@ export interface SessionOptions {
   /** The network (already with a timeout). */
   fetch: Fetch;
 }
+
+/**
+ * At launch, how long to wait for another tab's refresh before refreshing anyway. With one
+ * attempt and the request timeout this bounds the opening screen (see the README).
+ */
+export const RESTORE_LOCK_WAIT_MS = 5_000;
 
 /** Auth routes answer 401 for wrong credentials, not for an old token: never refresh on them. */
 const NO_REFRESH = /\/v1\/auth\/(?!logout-all)/;
@@ -66,6 +73,12 @@ export class Session {
   private snapshot: SessionSnapshot = { status: "restoring", reason: null };
   private readonly listeners = new Set<() => void>();
   private inflight: Promise<string | null> | null = null;
+  /**
+   * Which session this is: bumped on every sign-in, sign-out and restore. A request is only
+   * retried (or given a token) in the session it started in, so nothing sent while person A was
+   * signed in is ever resent with person B's token.
+   */
+  private generation = 0;
 
   constructor(options: SessionOptions) {
     this.mode = options.mode;
@@ -114,13 +127,15 @@ export class Session {
   /** On launch or page load: turn a stored refresh token (or the cookie) into a session. */
   async restore(): Promise<void> {
     const reason = this.snapshot.reason;
+    this.generation += 1;
     this.set({ status: "restoring", reason });
     try {
       if (this.mode === "token" && !(await this.store.get())) {
         this.set({ status: "signed-out", reason });
         return;
       }
-      const token = await this.refresh();
+      // Bounded: a short wait for another tab, one attempt (the opening screen is waiting).
+      const token = await this.refresh({ atLaunch: true });
       if (!token) this.set({ status: "signed-out", reason });
     } catch {
       // No answer (offline, timeout, the gateway down): keep the refresh token and let the
@@ -131,6 +146,7 @@ export class Session {
 
   async logIn(email: string, password: string): Promise<void> {
     const pair = await unwrap(this.raw.POST("/v1/auth/login", { body: { email, password } }));
+    this.generation += 1;
     await this.accept(pair);
     this.crossTab.publish("signed-in");
   }
@@ -170,6 +186,7 @@ export class Session {
 
   /** Forget the session here (no server call). */
   async endLocally(reason: SignOutReason, broadcast = true): Promise<void> {
+    this.generation += 1;
     this.accessToken = null;
     if (this.mode === "token") await this.store.clear();
     this.set({ status: "signed-out", reason });
@@ -190,21 +207,22 @@ export class Session {
   /**
    * A new access token, or null if the session can't be renewed (signed out elsewhere, expired,
    * password changed). Throws an AppError when the server can't be reached. Concurrent calls
-   * share one request; across tabs they queue behind one lock.
+   * share one request; across tabs they queue behind one lock. `atLaunch`: wait for another tab
+   * at most RESTORE_LOCK_WAIT_MS and make a single attempt.
    */
-  refresh(): Promise<string | null> {
+  refresh({ atLaunch = false } = {}): Promise<string | null> {
     this.inflight ??= this.crossTab
-      .runExclusive((waited) => this.doRefresh(waited))
+      .runExclusive((waited) => this.doRefresh(waited && !atLaunch), atLaunch ? { maxWaitMs: RESTORE_LOCK_WAIT_MS } : undefined)
       .finally(() => {
         this.inflight = null;
       });
     return this.inflight;
   }
 
-  private async doRefresh(waited: boolean): Promise<string | null> {
+  private async doRefresh(retryAfterWait: boolean): Promise<string | null> {
     // One call, except on web after waiting for another tab: its rotation may not have reached
-    // this tab's request yet, so a 401 then is worth one more try.
-    const attempts = this.mode === "cookie" && waited ? 2 : 1;
+    // this tab's request yet, so a 401 then is worth one more try (not at launch).
+    const attempts = this.mode === "cookie" && retryAfterWait ? 2 : 1;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       const refreshToken = this.mode === "token" ? await this.store.get() : null;
       if (this.mode === "token" && !refreshToken) return null;
@@ -232,10 +250,13 @@ export class Session {
 
   // --- the authenticated fetch -----------------------------------------------------------------
 
-  /** Sends with the current access token; says which token that was. */
-  private async send(request: Request): Promise<{ response: Response; usedToken: string | null }> {
+  /**
+   * Sends with the current access token; says which token that was. A request from an earlier
+   * session (the generation moved on while it waited) goes without a token.
+   */
+  private async send(request: Request, generation: number): Promise<{ response: Response; usedToken: string | null }> {
     if (this.inflight) await this.inflight.catch(() => null);
-    const usedToken = this.accessToken;
+    const usedToken = generation === this.generation ? this.accessToken : null;
     if (usedToken && !request.headers.has("Authorization")) {
       request.headers.set("Authorization", `Bearer ${usedToken}`);
     }
@@ -245,18 +266,22 @@ export class Session {
   private async authedFetch(request: Request): Promise<Response> {
     const refreshable = !NO_REFRESH.test(new URL(request.url).pathname);
     const copy = refreshable ? request.clone() : null;
-    const first = await this.send(request);
+    const generation = this.generation;
+    const first = await this.send(request, generation);
     if (first.response.status !== 401 || !copy || this.snapshot.status !== "signed-in") return first.response;
+    // Someone signed out or in while this was in flight: it belonged to that earlier session.
+    if (this.generation !== generation) return first.response;
     // Renewed while this request was in flight (another call refreshed): just use the new one.
     // Refreshing again would rotate the refresh token for nothing.
     if (this.accessToken !== null && this.accessToken !== first.usedToken) {
-      return (await this.send(copy)).response;
+      return (await this.send(copy, generation)).response;
     }
     const token = await this.refresh(); // throws an AppError when unreachable
+    if (this.generation !== generation) return first.response;
     if (!token) {
       await this.endLocally("expired");
       return first.response;
     }
-    return (await this.send(copy)).response;
+    return (await this.send(copy, generation)).response;
   }
 }

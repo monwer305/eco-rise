@@ -73,6 +73,10 @@ async function fitsWidth(page: Page) {
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 async function check(page: Page, name: string) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(results.violations.map(
@@ -81,7 +85,21 @@ async function check(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
 }
 
+/**
+ * "Today" is a UTC day: a test that logs and then looks at today must not straddle midnight.
+ * Close to it, wait until just after (the test gets the time on top of its own).
+ */
+async function clearOfMidnight() {
+  const now = Date.now();
+  const nextMidnight = Math.ceil(now / 86_400_000) * 86_400_000;
+  const left = nextMidnight - now;
+  if (left > 3 * 60_000) return;
+  test.setTimeout(test.info().timeout + left + 10_000);
+  await new Promise((resolve) => setTimeout(resolve, left + 5_000));
+}
+
 test("sign up, onboarding, Together, log, my impact, delete account", async ({ page }) => {
+  await clearOfMidnight();
   const { title } = testActivity();
   const email = `e2e-${String(Date.now())}-${test.info().project.name}@example.org`;
   const password = "A long & happy password 1";
@@ -244,6 +262,7 @@ async function logIn(page: Page, email: string, password: string) {
 }
 
 test("a cheer reaches everyone who did it, as a count; a setting stays saved", async ({ page }) => {
+  await clearOfMidnight();
   const { title } = testActivity();
   const logger = await personWhoLogged("logger");
   const cheerer = await personWhoLogged("cheerer");
@@ -293,7 +312,8 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     await expect(page.getByTestId("together")).toBeVisible();
     await page.getByRole("tab", { name: "Me" }).click();
     const received = page.getByTestId("cheers-received");
-    await expect(received.getByText(`1 person cheered your "${title}" today.`)).toBeVisible();
+    // Today, or yesterday if midnight passed since the cheer.
+    await expect(received.getByText(new RegExp(`^1 person cheered your "${escapeRegExp(title)}" (today|yesterday)\\.$`))).toBeVisible();
     await expect(received.getByText("In the last 30 days, 1 cheer from 1 person.")).toBeVisible();
     await expect(received.getByText(cheerer.email)).toHaveCount(0);
     await fitsWidth(page);

@@ -79,8 +79,11 @@ public catalogue, cached in memory (`app/services/activity_names.py`): one catal
 (`GET /activities/?limit=200`, more pages only for a bigger catalogue, at most
 `ACTIVITY_NAMES_MAX`) every `ACTIVITY_NAMES_TTL_SECONDS` (60 s), with its own
 `ACTIVITY_NAMES_TIMEOUT_SECONDS` (2 s); never a call per row. An id it doesn't know yet (an
-activity created a moment ago) refreshes early, at most every 5 s. If the catalogue can't be
-read, the last names stay (or names are null); the feed itself never fails because of them.
+activity created a moment ago) refreshes early, at most every 5 s; an id still unknown after a
+read (deactivated, deleted, or made up) is remembered and never triggers an early read again.
+Once names are loaded, no request waits for a refresh: one request reads the catalogue, the
+others answer at once with the names they have. If the catalogue can't be read, the last
+names stay (or names are null); the feed itself never fails because of them.
 Errors from leaderboard-service pass through untouched.
 
 The gateway passes `Idempotency-Key` down and `Idempotent-Replayed` and `Retry-After` back, so

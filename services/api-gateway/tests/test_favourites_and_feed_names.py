@@ -182,3 +182,86 @@ async def test_errors_and_unknown_shapes_pass_through_untouched(client):
     assert response.status_code == 422 and response.json() == error
     assert (await client.get(f"/v1/community/activities/{activity_id}")).json() == {"people": 1}
     assert not catalogue.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_ids_unknown_after_a_read_never_trigger_an_early_refresh(client, monkeypatch):
+    """Deactivated or deleted activities stay in the counters: they mustn't cause a catalogue
+    read every few seconds. They're looked for again at the regular refresh only."""
+    listed, gone = str(uuid.uuid4()), str(uuid.uuid4())
+    respx.get(f"{LEADERBOARD}/community/activities").mock(return_value=_feed(listed, gone))
+    catalogue = respx.get(CATALOGUE).mock(return_value=_catalogue(_activity(listed, "Listed")))
+    await client.get("/v1/community/activities")
+    assert catalogue.call_count == 1
+
+    start = activity_names.time.monotonic()
+    clock = [start]
+    monkeypatch.setattr(activity_names.time, "monotonic", lambda: clock[0])
+    for seconds in (6, 12, 30, 59):
+        clock[0] = start + seconds
+        items = (await client.get("/v1/community/activities")).json()["items"]
+        assert [i["title"] for i in items] == ["Listed", None]
+    assert catalogue.call_count == 1
+
+    clock[0] = start + 61  # the regular refresh finds it again if it's back
+    catalogue.mock(return_value=_catalogue(_activity(listed, "Listed"), _activity(gone, "Back again")))
+    assert [i["title"] for i in (await client.get("/v1/community/activities")).json()["items"]] == ["Listed", "Back again"]
+    assert catalogue.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_with_names_loaded_only_the_refresher_waits(monkeypatch):
+    import asyncio
+
+    from app.services.activity_names import ActivityNames
+
+    names = ActivityNames(client=None)  # type: ignore[arg-type]
+    names._names = {"a": ("Bike", "ENERGY")}  # pylint: disable=protected-access
+    names._loaded_at = names._tried_at = activity_names.time.monotonic() - 3600  # pylint: disable=protected-access
+    release = asyncio.Event()
+    refreshes: list[int] = []
+
+    async def slow_refresh() -> None:
+        refreshes.append(1)
+        await release.wait()
+
+    monkeypatch.setattr(names, "_refresh", slow_refresh)
+    refresher = asyncio.create_task(names.lookup({"a"}))
+    await asyncio.sleep(0)  # it holds the lock now, waiting for the catalogue
+    others = await asyncio.wait_for(asyncio.gather(*(names.lookup({"a", "new"}) for _ in range(5))), timeout=1)
+    assert others == [{"a": ("Bike", "ENERGY")}] * 5  # answered at once, with the stale names
+    assert not refresher.done() and refreshes == [1]
+    release.set()
+    assert await refresher == {"a": ("Bike", "ENERGY")}
+
+
+@pytest.mark.asyncio
+async def test_before_the_first_read_everyone_waits_for_it(monkeypatch):
+    import asyncio
+
+    from app.services.activity_names import ActivityNames
+
+    names = ActivityNames(client=None)  # type: ignore[arg-type]
+    calls: list[int] = []
+
+    async def refresh() -> None:
+        calls.append(1)
+        await asyncio.sleep(0.05)
+        names._names, names._loaded_at = {"a": ("Bike", "ENERGY")}, activity_names.time.monotonic()  # pylint: disable=protected-access
+        names._tried_at = names._loaded_at  # pylint: disable=protected-access
+
+    monkeypatch.setattr(names, "_refresh", refresh)
+    results = await asyncio.gather(*(names.lookup({"a"}) for _ in range(5)))
+    assert results == [{"a": ("Bike", "ENERGY")}] * 5 and calls == [1]
+
+
+def test_the_missing_set_is_capped(monkeypatch):
+    from app.services.activity_names import ActivityNames
+
+    monkeypatch.setattr(activity_names, "MAX_MISSING", 3)
+    names = ActivityNames(client=None)  # type: ignore[arg-type]
+    names._loaded_at = 1.0  # pylint: disable=protected-access
+    names._remember_missing({"a", "b"})  # pylint: disable=protected-access
+    names._remember_missing({"c", "d"})  # pylint: disable=protected-access
+    assert names._missing == {"c", "d"}  # pylint: disable=protected-access

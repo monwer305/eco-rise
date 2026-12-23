@@ -2,14 +2,15 @@
 // screen opens; nothing in the app waits for it.
 import { Button, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { fromThrown, messageFor, unwrap } from "../src/api/errors";
 import { queryKeys } from "../src/api/queries";
+import { useOneTimeToken } from "../src/features/oneTimeToken";
 import { useSession, useSessionState } from "../src/session/SessionProvider";
 
 export default function VerifyEmail() {
-  const { token } = useLocalSearchParams<{ token?: string }>();
+  const token = useOneTimeToken();
   const session = useSession();
   const { status } = useSessionState();
   const queryClient = useQueryClient();

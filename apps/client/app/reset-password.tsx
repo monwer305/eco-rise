@@ -2,16 +2,17 @@
 // expire; the API answers any bad link (or a refused password) with the same 400, so we say
 // both kindly and offer a new link.
 import { Button, Notice, Screen, Text, TextField } from "@ecorise/ui";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { fromThrown, messageFor, unwrap } from "../src/api/errors";
 import { useForm } from "../src/features/useForm";
 import { checkNewPassword, PASSWORD_HINT } from "../src/features/validation";
+import { useOneTimeToken } from "../src/features/oneTimeToken";
 import { useSession, useSessionState } from "../src/session/SessionProvider";
 
 export default function ResetPassword() {
-  const { token } = useLocalSearchParams<{ token?: string }>();
+  const token = useOneTimeToken();
   const session = useSession();
   const { status } = useSessionState();
   const [confirmValidators] = useState(() => ({ password: checkNewPassword }));

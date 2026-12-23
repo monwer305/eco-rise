@@ -1,6 +1,7 @@
 // The state matrix of each screen: loading, empty, error, success, forms.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import ForgotPassword from "../app/forgot-password";
 import LogIn from "../app/log-in";
 import ResetPassword from "../app/reset-password";
 import SignUp from "../app/sign-up";
@@ -114,7 +115,7 @@ describe("Log in", () => {
     await fireEvent.changeText(screen.getByLabelText("Email"), "ada@example.org");
     await fireEvent.changeText(screen.getByLabelText("Password"), "whatever1");
     await fireEvent.press(screen.getByRole("button", { name: "Log in" }));
-    expect(await screen.findByText("Too many login attempts. Please wait about 2 minutes.")).toBeOnTheScreen();
+    expect(await screen.findByText("That's a lot of tries in a short time. Please wait about 2 minutes.")).toBeOnTheScreen();
   });
 
   it("can't be sent twice while the first is in flight", async () => {
@@ -239,6 +240,19 @@ describe("Reset password", () => {
     expect(router.replace).toHaveBeenCalledWith("/forgot-password");
   });
 
+  it("takes the one-time token out of the route at once, and still uses it", async () => {
+    // The first render sees ?token=; after setParams the route has none.
+    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ token: "from-email" }).mockReturnValue({});
+    const gateway = mockGateway({ "POST /v1/auth/reset-password": json(200, { message: "Password updated" }) });
+    await renderWithApp(<ResetPassword />, makeSession(gateway));
+    expect(router.setParams).toHaveBeenCalledWith({ token: undefined });
+    await fireEvent.changeText(screen.getByLabelText("New password"), "A brand new one 1!");
+    await fireEvent.changeText(screen.getByLabelText("New password again"), "A brand new one 1!");
+    await fireEvent.press(screen.getByRole("button", { name: "Save my new password" }));
+    expect(await screen.findByText("Your password is changed")).toBeOnTheScreen();
+    expect(await gateway.callsTo("POST /v1/auth/reset-password")[0]?.json()).toEqual({ token: "from-email", new_password: "A brand new one 1!" });
+  });
+
   it("checks the two passwords match", async () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ token: "t" });
     const gateway = mockGateway({});
@@ -259,5 +273,26 @@ describe("Reset password", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Save my new password" }));
     expect(await screen.findByText("Your password is changed")).toBeOnTheScreen();
     expect(await gateway.callsTo("POST /v1/auth/reset-password")[0]?.json()).toEqual({ token: "good-token", new_password: "A brand new one 1!" });
+  });
+});
+
+describe("Forgot password", () => {
+  it("after a limit, shows only the limit, not an earlier 'Check your inbox'", async () => {
+    let calls = 0;
+    const gateway = mockGateway({
+      "POST /v1/auth/forgot-password": () => {
+        calls += 1;
+        return calls === 1
+          ? json(200, { message: "If the account exists, an email was sent" })
+          : json(429, { error: { code: "rate_limited", message: "Rate limit exceeded. Please try again later." } }, { "Retry-After": "30" });
+      },
+    });
+    await renderWithApp(<ForgotPassword />, makeSession(gateway));
+    await fireEvent.changeText(screen.getByLabelText("Email"), "ada@example.org");
+    await fireEvent.press(screen.getByRole("button", { name: "Send me a link" }));
+    expect(await screen.findByText("Check your inbox")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Send another link" }));
+    expect(await screen.findByText("That's a lot of tries in a short time. Please wait 30 seconds.")).toBeOnTheScreen();
+    expect(screen.queryByText("Check your inbox")).not.toBeOnTheScreen();
   });
 });

@@ -1,3 +1,14 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Plus Jakarta Sans draws its space at 0.17 em (most text faces: 0.25-0.28 em), so on web words
+   ran together ("Alltime"). Widen it to about 0.23 em. iOS and Android have no word spacing. */
+@layer base {
+  body,
+  input,
+  textarea,
+  button {
+    word-spacing: 0.06em;
+  }
+}

@@ -1,0 +1,4 @@
+# pnpm workspace for the apps (Phase 3, docs/roadmap.md) and their shared packages.
+packages:
+  - "apps/*"
+  - "packages/*"

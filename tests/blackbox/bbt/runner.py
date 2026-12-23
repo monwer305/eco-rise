@@ -25,6 +25,8 @@ from typing import Any
 import httpx
 import yaml
 
+from bbt.contract import Contract
+
 # Variables whose values never appear in output.
 SECRET_NAME = re.compile(r"(password|token|secret)", re.IGNORECASE)
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)(\(\))?\s*\}\}")
@@ -258,6 +260,8 @@ class Config:
     include_tags: set[str] = field(default_factory=set)
     exclude_tags: set[str] = field(default_factory=set)
     verbose: bool = False
+    # openapi.json to check every response against (None: no contract check); see bbt/contract.py
+    contract: Contract | None = None
 
 
 STEP_KEYS = {"name", "request", "expect", "capture", "retry", "verify", "xfail", "tags", "skip"}
@@ -310,6 +314,13 @@ def _response_cookie(response: httpx.Response, name: str) -> str | None:
         if sep and key.strip() == name:
             return value.strip().strip('"')
     return None
+
+
+def _sent_json(response: httpx.Response) -> Any:
+    try:
+        return json.loads(response.request.content) if response.request.content else None
+    except (ValueError, httpx.RequestNotRead):
+        return None
 
 
 class Runner:
@@ -418,6 +429,13 @@ class Runner:
             if not problems or time.monotonic() >= deadline:
                 break
             time.sleep(interval)
+        if self.config.contract is not None:
+            # The final answer only (a retried step polls until it's what the step expects).
+            # A step that sends `json` also has that body checked when it succeeds; one that
+            # sends a raw `body` (often garbage on purpose) only gets the response check.
+            problems += self.config.contract.check(
+                response, request_json=_sent_json(response), check_request="json" in step["request"]
+            )
         details = self._describe(response)
         if problems:
             # Keep what can be captured anyway, so cleanup can remove something a failing

@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from bbt.contract import DEFAULT_SPEC, Contract
 from bbt.runner import Config, Runner, SuiteError, SuiteResult
 
 SUITES_DIR = Path(__file__).resolve().parent.parent / "suites"
@@ -47,6 +48,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--junit", default=env("BBT_JUNIT"), help="Write a JUnit XML report here")
     p.add_argument("-v", "--verbose", action="store_true", help="Show request/response of passing steps too")
     p.add_argument("--list", action="store_true", help="List the suites and their steps, run nothing")
+    p.add_argument("--openapi", default=env("BBT_OPENAPI", str(DEFAULT_SPEC)),
+                   help="openapi.json to check every response against (env BBT_OPENAPI; default: the gateway's)")
+    p.add_argument("--no-contract", action="store_true", default=env("BBT_NO_CONTRACT", "") not in ("", "0"),
+                   help="Don't check responses against openapi.json (e.g. an older deployed environment; "
+                   "env BBT_NO_CONTRACT=1)")
     return p.parse_args(argv)
 
 
@@ -135,6 +141,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     variables = build_variables(args)
+    contract = None
+    if not args.no_contract:
+        try:
+            contract = Contract.load(args.openapi, args.base_url)
+        except (OSError, ValueError) as exc:
+            print(f"Can't load the OpenAPI spec {args.openapi}: {exc} (or run with --no-contract)", file=sys.stderr)
+            return 2
     config = Config(
         base_url=args.base_url,
         variables=variables,
@@ -143,6 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         include_tags={t.strip() for t in args.tags.split(",") if t.strip()},
         exclude_tags={t.strip() for t in args.skip_tags.split(",") if t.strip()},
         verbose=args.verbose,
+        contract=contract,
     )
     print(f"EcoRise black-box tests against {config.base_url}  (run id {variables['run_id']})")
     if "admin_email" not in variables or "admin_password" not in variables:
@@ -167,6 +181,11 @@ def main(argv: list[str] | None = None) -> int:
     summary = ", ".join(f"{n} {k}" for k, n in sorted(counts.items()))
     failed = [r.name for r in results if r.failed]
     print(f"\n{summary} in {time.monotonic() - started:.1f}s")
+    if contract is not None:
+        print(f"Contract: {contract.checked} responses checked against {args.openapi} "
+              f"({contract.skipped} not in the spec, skipped)")
+    else:
+        print("Contract: not checked (--no-contract)")
     if failed:
         print("Failed suites: " + ", ".join(failed))
     if args.junit:

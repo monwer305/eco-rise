@@ -3,7 +3,7 @@ the gateway's own `together` on a new log."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -59,7 +59,9 @@ class LogRequest(BaseModel):
 
     activity_id: UUID
     proof_url: HttpUrl | None = None
-    notes: str | None = None
+    # 500 at most, checked by activity-service (422); not a schema maxLength, which would be a
+    # breaking change to the published /v1 contract.
+    notes: str | None = Field(default=None, description="Up to 500 characters (longer is a 422)")
     attributes: dict[str, Any] | None = Field(
         default=None, description="Details the activity asks for (its `metadata_schema`), e.g. a distance"
     )
@@ -109,11 +111,23 @@ class SubmissionPage(Page[Submission]):
     """A page of submissions, newest first."""
 
 
+class MyDayForActivity(BaseModel):
+    """The caller's own logs of one activity on one UTC day, the new one included."""
+
+    day: date = Field(description="The UTC day of the new log")
+    logs: int = Field(description="Your logs of this activity that day, this one included")
+    impact: dict[str, float] = Field(description="What they added up to, per metric")
+
+
 class LoggedSubmission(Submission):
     """The new log, plus who else did the same today."""
 
+    today: MyDayForActivity = Field(description="Your own day for this activity, this log included")
     together: ActivityTogether | None = Field(
-        description="Today's counters for this activity (`others` = everyone but you); null when unavailable"
+        description=(
+            "Today's counters for this activity: `people` = you and `others` (everyone but you), "
+            "see `includes_this_log`; null when unavailable"
+        )
     )
 
 

@@ -406,10 +406,106 @@ async def test_logging_returns_who_else_did_it_today(client):
     response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
 
     assert response.status_code == 201
-    assert response.json() == {**submission, "together": together}
+    # Without the pieces to combine (an older activity- or leaderboard-service), as they came
+    assert response.json() == {**submission, "together": {**together, "includes_this_log": False}}
     sent = community.calls.last.request
     assert sent.url.params["period"] == "today"
     assert sent.headers["authorization"] == BEARER["Authorization"]  # so "others" leaves the caller out
+
+
+def _logged(activity_id: str, logs: int, impact: dict, day: str = "2026-12-23") -> dict:
+    return {"id": str(uuid.uuid4()), "activity_id": activity_id, "earned_points": 5,
+            "today": {"day": day, "logs": logs, "impact": impact}}
+
+
+def _counters(activity_id: str, *, people: int, logs: int, impact: dict, others: int, others_logs: int,
+              others_impact: dict, since: str = "2026-12-23") -> dict:
+    return {"activity_id": activity_id, "period": "today", "since": since, "people": people, "logs": logs,
+            "impact": impact, "cheers": 3, "cheered": False, "others": others, "others_logs": others_logs,
+            "others_impact": others_impact}
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("arrived", [False, True], ids=["event-not-consumed-yet", "event-consumed"])
+async def test_together_includes_this_log_whether_or_not_the_leaderboard_has_it(client, arrived):
+    activity_id = str(uuid.uuid4())
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=_logged(activity_id, 1, {"co2_kg": 2.1})))
+    # Two other people, 3 logs, 7.35 kg; with my event in, the raw totals would be 3 people.
+    raw = dict(people=3, logs=4, impact={"co2_kg": 9.45}) if arrived else dict(people=2, logs=3, impact={"co2_kg": 7.35})
+    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json=_counters(
+        activity_id, **raw, others=2, others_logs=3, others_impact={"co2_kg": 7.35})))
+
+    together = (await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)).json()["together"]
+
+    assert together["includes_this_log"] is True
+    assert (together["people"], together["others"], together["logs"]) == (3, 2, 4)
+    assert together["impact"] == {"co2_kg": 9.45}
+    assert (together["others_logs"], together["others_impact"]) == (3, {"co2_kg": 7.35})
+    assert together["cheers"] == 3 and together["cheered"] is False
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("arrived", [0, 1, 2], ids=["none-consumed", "first-consumed", "both-consumed"])
+async def test_a_second_log_the_same_day_counts_me_once(client, arrived):
+    activity_id = str(uuid.uuid4())
+    respx.post(f"{ACTIVITY}/activities/log").mock(
+        return_value=Response(201, json=_logged(activity_id, 2, {"co2_kg": 3.15, "trees": 1}))
+    )
+    mine = [0.0, 2.1, 3.15][arrived]
+    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json=_counters(
+        activity_id, people=1 + (arrived > 0), logs=1 + arrived, impact={"co2_kg": round(4.2 + mine, 3)},
+        others=1, others_logs=1, others_impact={"co2_kg": 4.2})))
+
+    together = (await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)).json()["together"]
+
+    assert together["includes_this_log"] is True
+    assert (together["people"], together["others"], together["logs"]) == (2, 1, 3)
+    assert together["impact"] == {"co2_kg": 7.35, "trees": 1.0}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_first_person_today(client):
+    activity_id = str(uuid.uuid4())
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=_logged(activity_id, 1, {})))
+    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json=_counters(
+        activity_id, people=0, logs=0, impact={}, others=0, others_logs=0, others_impact={})))
+
+    together = (await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)).json()["together"]
+
+    assert (together["people"], together["others"], together["logs"], together["impact"]) == (1, 0, 1, {})
+    assert together["includes_this_log"] is True
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    "today, counters",
+    [
+        ({"day": "2026-12-23", "logs": 1, "impact": {}}, {"since": "2026-12-24"}),  # across UTC midnight
+        ({"day": "2026-12-23", "logs": 0, "impact": {}}, {}),
+        ({"day": "2026-12-23", "logs": "1", "impact": {}}, {}),
+        ({"day": "2026-12-23", "logs": 1, "impact": {"co2_kg": "2"}}, {}),
+        (None, {}),
+        ({"day": "2026-12-23", "logs": 1, "impact": {}}, {"others_logs": None}),
+        ({"day": "2026-12-23", "logs": 1, "impact": {}}, {"others_impact": [1]}),
+        ({"day": "2026-12-23", "logs": 1, "impact": {}}, {"others": True}),
+    ],
+)
+async def test_counters_that_cant_be_combined_come_as_they_are(client, today, counters):
+    activity_id = str(uuid.uuid4())
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json={
+        "id": str(uuid.uuid4()), "activity_id": activity_id, "today": today}))
+    raw = {**_counters(activity_id, people=2, logs=3, impact={"co2_kg": 1}, others=2, others_logs=3,
+                       others_impact={"co2_kg": 1}), **counters}
+    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json=raw))
+
+    response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
+
+    assert response.status_code == 201
+    assert response.json()["together"] == {**raw, "includes_this_log": False}
 
 
 @pytest.mark.asyncio

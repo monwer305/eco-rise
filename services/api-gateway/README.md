@@ -67,10 +67,17 @@ Not exposed on purpose: `/internal/...` (service-to-service), `/auth/verify`, JW
 OpenAPI docs: `http://localhost:8080/docs`.
 
 **After logging** (`POST /v1/activities/log`), the gateway adds `together`: today's counters
-for that activity from leaderboard-service (`people`, `others`, `logs`, `impact`), so the app can
-say "you and 213 others did this today". It's one extra call with the caller's token and a
-`TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null` and the log still
-succeeds.
+for that activity, so the app can say "you and 213 others did this today". The leaderboard gets
+the log a moment later (outbox, RabbitMQ), so its own totals may or may not include it yet;
+instead the gateway (`app/services/together.py`) takes everyone else from leaderboard-service
+(`others`, `others_logs`, `others_impact`, the same either way) and adds the caller's own day for
+the activity, which activity-service returns with the log (`today`: `{day, logs, impact}`):
+`people = others + 1`, `logs = others_logs + today.logs`, `impact = others_impact + today.impact`,
+and `includes_this_log: true`. A second log the same day still counts the person once. If the
+pieces don't fit (different UTC days around midnight, an older service), `together` is the
+leaderboard's counters as they are with `includes_this_log: false`. It's one extra call with the
+caller's token and a `TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null`
+and the log still succeeds.
 
 **Activity names in the community feed.** leaderboard-service counts activities by id only;
 the gateway adds each item's `title` and `category` to `/community/activities` and

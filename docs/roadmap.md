@@ -64,8 +64,9 @@ One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Mono
 - [x] Log in seconds: forms generated from each activity's schema, favourites one tap away
 - [x] The moment after logging: "You and 214 others biked today. Together that's 3,100 km."
 - [x] My impact in real units, and my share of the whole
-- [ ] Cheers received, profile, privacy settings, account deletion
-- [ ] Offline queue on mobile (safe with idempotency keys)
+- [x] Cheers received, profile, privacy settings, account deletion
+- [x] Offline queue on mobile (safe with idempotency keys; opening the app offline is
+      known issue #39)
 - [ ] Releases: TestFlight / Play internal testing via EAS Build; web deployed from CI;
       black-box suites as a release gate
 - [ ] Sign in with Google and Apple in the apps (needs owner credentials)

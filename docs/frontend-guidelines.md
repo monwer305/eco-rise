@@ -67,7 +67,9 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
   from counters that may or may not have caught up; when none is documented, add your own part
   yourself or word it so it can't be wrong.
 - **Offline (mobile):** queue logs with their idempotency keys, show them as "waiting to send",
-  replay in order when back online.
+  replay in order when back online. The queue is personal data: tie it to the person's id,
+  clear it on sign-out and deletion, keep it encrypted (a key in the secure store), cap it, and
+  never retry a refused (4xx) item by itself (`apps/client/README.md`, "Offline queue").
 - Honour the user's settings: `units` (metric/imperial), `time_zone`, `language`.
 
 ## 3. Privacy in the UI

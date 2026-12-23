@@ -195,6 +195,25 @@ endpoint) would remove the copy.
 the rest as received, and honours an optional `x-order` list of property names in the schema.
 Storing the schema as `json` or documenting `x-order` for admins would make the order explicit.
 
+### 39. The mobile app can't be opened offline
+Logs made offline during a session wait in the offline queue (`apps/client/src/offline/`), but
+opening the app without a connection shows "We can't reach EcoRise right now": restoring the
+session needs `POST /v1/auth/refresh`, and the person's id (which the queue is tied to) comes
+from `GET /v1/users/me`. Fix: when the refresh fails only because the device is offline, open
+signed in with the last known profile (kept in the secure store) and refresh once back online.
+
+### 40. A queue left by an expired session stays on the device until someone signs in
+When a session expires (not a sign-out), the person's waiting logs stay on the phone,
+encrypted, for when they sign in again; someone else signing in removes them unread. If nobody
+signs in again they stay until the app is removed. A maximum age (e.g. 30 days) would bound it.
+
+### 41. The Together feed doesn't say whether you did it or cheered it
+`GET /v1/community/activities` ignores the bearer token, so every item's `others` and
+`cheered` are null even when signed in (the one-activity endpoint fills them). The app then
+says "Cheer everyone who did ..." without a number (it can't leave you out), and after a
+reload a cheer you gave today shows as not given (tapping again is a no-op on the server).
+Fix in leaderboard-service: take the optional token in the list as `/activities/{id}` does.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

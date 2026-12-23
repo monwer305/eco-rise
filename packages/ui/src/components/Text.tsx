@@ -1,0 +1,55 @@
+// Text in the type scale. The variant sets size and face; the tone sets the colour (so two
+// colour classes never fight). Headings are announced as headings.
+import { Text as RNText, type TextProps as RNTextProps } from "react-native";
+
+export type TextVariant = "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
+export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onAccent" | "onDanger";
+
+const variantClass: Record<TextVariant, string> = {
+  display: "font-display text-display",
+  title: "font-display text-title",
+  heading: "font-display text-heading",
+  subheading: "font-semibold text-subheading",
+  body: "font-sans text-body",
+  small: "font-sans text-small",
+  caption: "font-sans text-caption",
+  label: "font-medium text-small",
+};
+
+const toneClass: Record<TextTone, string> = {
+  default: "text-ink",
+  muted: "text-ink-muted",
+  accent: "text-accent",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+  info: "text-info",
+  onAccent: "text-on-accent",
+  onDanger: "text-on-danger",
+};
+
+const headings: ReadonlySet<TextVariant> = new Set(["display", "title", "heading"]);
+
+/** Large text may grow with the system font size, but not so far that it can't fit a phone. */
+const maxScale: Partial<Record<TextVariant, number>> = { display: 1.6, title: 1.8, heading: 2 };
+
+export interface TextProps extends RNTextProps {
+  variant?: TextVariant;
+  tone?: TextTone;
+  /** Tabular figures: for every metric and counter, so digits don't jump as they change. */
+  numeric?: boolean;
+  className?: string;
+}
+
+export function Text({ variant = "body", tone, numeric = false, className, ...props }: TextProps) {
+  const colour = toneClass[tone ?? (variant === "caption" ? "muted" : "default")];
+  const classes = [variantClass[variant], colour, numeric ? "tabular-nums" : "", className ?? ""].filter(Boolean).join(" ");
+  return (
+    <RNText
+      accessibilityRole={headings.has(variant) ? "header" : undefined}
+      maxFontSizeMultiplier={maxScale[variant]}
+      className={classes}
+      {...props}
+    />
+  );
+}

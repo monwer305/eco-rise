@@ -1,0 +1,87 @@
+// The Tailwind preset NativeWind compiles: every colour, size, radius and font comes from
+// tokens.ts, and Tailwind's own scales are replaced (not extended), so a class outside the
+// tokens doesn't exist. Colours are CSS variables set per theme by <ThemeProvider>.
+import { colorVariable, colors, fonts, radius, sizes, spacing, typeScale, type ColorTokens } from "./tokens";
+
+type ColorName =
+  | "surface"
+  | "surface-elevated"
+  | "surface-sunken"
+  | "border-subtle"
+  | "border-strong"
+  | "ink"
+  | "ink-muted"
+  | "accent"
+  | "accent-soft"
+  | "on-accent"
+  | "success"
+  | "warning"
+  | "danger"
+  | "on-danger"
+  | "info";
+
+/** Class-name colour (`bg-surface`, `text-ink-muted`) to token role. */
+export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
+  surface: "surface",
+  "surface-elevated": "surfaceElevated",
+  "surface-sunken": "surfaceSunken",
+  "border-subtle": "borderSubtle",
+  "border-strong": "borderStrong",
+  ink: "text",
+  "ink-muted": "textMuted",
+  accent: "accent",
+  "accent-soft": "accentSoft",
+  "on-accent": "onAccent",
+  success: "success",
+  warning: "warning",
+  danger: "danger",
+  "on-danger": "onDanger",
+  info: "info",
+};
+
+function px(value: number): string {
+  return `${String(value)}px`;
+}
+
+function mapValues(source: Record<string, number>): Record<string, string> {
+  return Object.fromEntries(Object.entries(source).map(([key, value]) => [key, px(value)]));
+}
+
+const colorTheme: Record<string, string> = { transparent: "transparent" };
+for (const [name, role] of Object.entries(colorClassNames)) {
+  colorTheme[name] = `rgb(var(${colorVariable(role)}) / <alpha-value>)`;
+}
+
+const fontSize = Object.fromEntries(
+  Object.entries(typeScale).map(([step, value]) => [
+    step,
+    [px(value.fontSize), { lineHeight: px(value.lineHeight), letterSpacing: px(value.letterSpacing) }],
+  ]),
+);
+
+/** Spread into `presets: [ecoRisePreset]` in the app's tailwind.config. */
+export const ecoRisePreset = {
+  darkMode: "class" as const,
+  theme: {
+    colors: colorTheme,
+    spacing: { ...mapValues(spacing), px: "1px" },
+    borderRadius: mapValues(radius),
+    fontSize,
+    fontFamily: {
+      display: [fonts.display],
+      "display-regular": [fonts.displayRegular],
+      sans: [fonts.body],
+      medium: [fonts.bodyMedium],
+      semibold: [fonts.bodySemibold],
+    },
+    extend: {
+      minHeight: { touch: px(sizes.touch) },
+      minWidth: { touch: px(sizes.touch) },
+      maxWidth: { content: px(sizes.content) },
+      borderWidth: { hairline: "1px" },
+    },
+  },
+};
+
+/** Light values, for tooling that needs a plain colour (e.g. the web manifest). */
+export const lightColors = colors.light;

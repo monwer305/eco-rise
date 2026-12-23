@@ -1,0 +1,18 @@
+---
+name: app-web-testing
+description: How to QA the Expo web app (apps/client) with Playwright in docker and which bug shapes appeared
+metadata:
+  type: feedback
+---
+
+- Serve `apps/client/dist` (after `make app-e2e` builds it) with `docker run --network host node:22 node e2e/serve.mjs` as `qa-static`;
+  run Playwright scripts in the pinned playwright image with the repo mounted read-only and the scratchpad at /qa
+  (require `/repo/apps/client/node_modules/@playwright/test`, `@axe-core/playwright`). Host has no node.
+- Use absolute paths for any file a script writes: a relative `ids.json` landed in services/auth-service once.
+- Lost answer simulation: `route.fetch()` then `route.abort()` (server counts it, client sees failure); outage: docker stop gateway/activity.
+- Bug shapes found (2026-12-23, feature/app-logging): the `together` counters returned with a log exclude
+  the caller's own log while the leaderboard consumer lags (people/impact one short, tally says "you included");
+  long unbroken titles overflow list rows at 320 px; focus is lost to BODY after submit errors / success;
+  required fields lack aria-required; deactivated-mid-form shows raw "Activity not found";
+  schema `type: [..]` list makes activity-service 500 (dict.get on a list).
+- Deleting users: `DELETE /v1/users/me` with JSON `{password}` returns 202 (not 200/204).

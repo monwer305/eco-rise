@@ -48,5 +48,8 @@ first; the full route table and behaviour are in `README.md`.
 - A cache keyed on ids from another service (the community feed's activity names) keeps a
   negative set for ids it couldn't resolve, so they don't force refreshes, and never makes a
   request wait for a refresh when it already has stale data: review found both.
+- Counters returned with a write (a new log's `together`) must include that write however soon
+  after it they are read: combine "everyone but the caller" with the caller's own synchronous
+  numbers, never rely on an asynchronous consumer having caught up (QA saw them lag, PR 2b).
 - Tests mock downstream services with `respx`; never call real services. The `app` fixture
   closes the pooled clients after each test. Run `make test SERVICE=api-gateway`.

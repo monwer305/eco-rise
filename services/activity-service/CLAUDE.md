@@ -44,3 +44,6 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
 - Tests: `tests/conftest.py` forces `tests/test_config.yml`, uses the Postgres test database
   (`TEST_DATABASE_URL`), and stubs auth and the rate limiter. Run `make test SERVICE=activity-service`
   from the repo root.
+- Activity `metadata_schema` is checked when an admin saves it: anything the log validator can't
+  apply (a list `type`, unknown types) is a 422 then, never a 500 at log time (QA found a 502).
+  Check a value's type before using it as a dict key.

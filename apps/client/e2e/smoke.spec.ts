@@ -167,8 +167,8 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   const mine = page.getByTestId("my-impact");
   await expect(mine.getByRole("img", { name: "You've logged once" })).toBeVisible();
-  await expect(mine.getByText("2.1 kg CO₂ saved", { exact: true })).toBeVisible();
-  await expect(mine.getByText(title)).toBeVisible();
+  await expect(mine.getByTestId("my-impact-totals").getByText("2.1 kg CO₂ saved", { exact: true })).toBeVisible();
+  await expect(mine.getByTestId("my-logs").getByText(title)).toBeVisible();
   await expect(page.getByTestId("avatar-placeholder")).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Anonymous/ })).toBeChecked();
   await check(page, "me");

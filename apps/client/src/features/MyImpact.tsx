@@ -121,7 +121,7 @@ export function MyImpact({ units }: { units: Units }) {
           accessibilityLabel={`You've logged ${times(stats.data.total_logs)}`}
         />
         {lines.length > 0 ? (
-          <View className="gap-1">
+          <View className="gap-1" testID="my-impact-totals">
             {lines.map((line) => (
               <Text key={line} variant="body" numeric>
                 {line}

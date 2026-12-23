@@ -4,7 +4,7 @@
   iOS, Android and web (`apps/client`, `packages/ui`, `packages/api-client`). Visual direction
   replaced 2026-12-23 after the owner found it "ugly, very basic, not lively": now "fresh, kind,
   together" (Plus Jakarta Sans, bright green fill + deeper green text, sky/sun/leaf tints, soft
-  fields, own SVG icons, sprout avatar, no initials), PR feature/app-visual-design. PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
+  fields, own SVG icons, sprout avatar, no initials), PR feature/app-visual-design. Round 2 (designer spec, 2026-12-23): green hero band + meadow on Together/Me, white cards on #E6F0E4, flat segments, keyboard-only rings; web word-spacing 0.06em because Plus Jakarta Sans space is 0.17 em (not a bad subset; native has no fix). PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
   (Log tab, the moment, my impact, favourites, password policy) on feature/app-logging
   (2026-12-23); PR 3 (cheers, settings screen, mobile offline queue) on
   feature/app-cheers-privacy-offline (2026-12-23).

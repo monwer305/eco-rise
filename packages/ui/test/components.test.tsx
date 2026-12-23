@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   Avatar,
   Button,
@@ -7,11 +8,16 @@ import {
   ChoiceCard,
   ChoiceGroup,
   ChipGroup,
-  initialsOf,
+  categoryKind,
+  CategoryBadge,
+  fieldUnit,
   Notice,
-  paletteIndex,
+  PeopleField,
   SegmentedControl,
+  Sheet,
+  SproutScene,
   Tally,
+  Text,
   TextField,
   ThemeProvider,
 } from "../src";
@@ -80,11 +86,11 @@ describe("TextField", () => {
 });
 
 describe("Avatar", () => {
-  it("shows anonymous people as a neutral placeholder, never initials", async () => {
+  it("shows anonymous people as the neutral sprout, never initials", async () => {
     await render(withTheme(<Avatar person={{ anonymous: true }} />));
     expect(screen.getByTestId("avatar-placeholder")).toBeOnTheScreen();
     expect(screen.getByLabelText("Someone")).toBeOnTheScreen();
-    expect(screen.queryByTestId("avatar-initials")).toBeNull();
+    expect(screen.queryByText(/^[A-Z]{1,2}$/)).toBeNull();
   });
 
   it("shows a public person's picture", async () => {
@@ -93,24 +99,95 @@ describe("Avatar", () => {
     expect(screen.getByLabelText("Picture of Ada Lovelace")).toBeOnTheScreen();
   });
 
-  it("falls back to initials when a public person's picture fails", async () => {
+  it("falls back to the same sprout, named, when a public person's picture fails", async () => {
     await render(withTheme(<Avatar person={{ anonymous: false, displayName: "Ada Lovelace", avatarUrl: "https://img.example/a.webp" }} />));
     await fireEvent(screen.getByTestId("avatar-picture"), "error");
-    expect(screen.getByTestId("avatar-initials")).toBeOnTheScreen();
-    expect(screen.getByText("AL")).toBeOnTheScreen();
+    expect(screen.getByTestId("avatar-placeholder")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Ada Lovelace")).toBeOnTheScreen();
+    expect(screen.queryByText("AL")).toBeNull();
   });
 
-  it("uses the placeholder for a public person with neither name nor picture", async () => {
+  it("gives everyone without a picture the same look: no colour or letters of their own", async () => {
+    const first = await render(withTheme(<Avatar person={{ anonymous: false, displayName: "Ada", avatarUrl: null }} />));
+    const ada = JSON.stringify(first.toJSON()).replace(/"Ada"/g, "");
+    await first.unmount();
+    const second = await render(withTheme(<Avatar person={{ anonymous: false, displayName: "Grace", avatarUrl: null }} />));
+    expect(JSON.stringify(second.toJSON()).replace(/"Grace"/g, "")).toBe(ada);
+  });
+
+  it("uses the placeholder, labelled Someone, for a public person with neither name nor picture", async () => {
     await render(withTheme(<Avatar person={{ anonymous: false, displayName: "  ", avatarUrl: null }} />));
     expect(screen.getByTestId("avatar-placeholder")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Someone")).toBeOnTheScreen();
+  });
+});
+
+describe("category icons", () => {
+  it("finds the icon family from the category's words, with a fallback", () => {
+    expect(categoryKind("TRANSPORT")).toBe("transport");
+    expect(categoryKind("WATER")).toBe("water");
+    expect(categoryKind("home_energy")).toBe("energy");
+    expect(categoryKind("NATURE")).toBe("nature");
+    expect(categoryKind("Community garden")).toBe("nature");
+    expect(categoryKind("WASTE")).toBe("waste");
+    expect(categoryKind("recycling")).toBe("waste");
+    expect(categoryKind("FOOD")).toBe("food");
+    expect(categoryKind("CARBON")).toBe("other");
+    expect(categoryKind("")).toBe("other");
   });
 
-  it("derives initials and a stable colour from the name", () => {
-    expect(initialsOf("ada")).toBe("A");
-    expect(initialsOf("  Ada  King Lovelace ")).toBe("AL");
-    expect(initialsOf("émile zola")).toBe("ÉZ");
-    expect(paletteIndex("Ada", 5)).toBe(paletteIndex("Ada", 5));
-    expect(paletteIndex("Ada", 5)).toBeLessThan(5);
+  it("is hidden from screen readers (the label next to it says the category)", async () => {
+    await render(withTheme(<CategoryBadge category="WATER" testID="badge" />));
+    expect(screen.getByTestId("badge", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("illustrations", () => {
+  it("picks a nice number of people per sprout so the field stays small", () => {
+    expect(fieldUnit(1)).toBe(1);
+    expect(fieldUnit(60)).toBe(1);
+    expect(fieldUnit(61)).toBe(2);
+    expect(fieldUnit(465)).toBe(10);
+    expect(fieldUnit(1_000_000)).toBe(20_000);
+  });
+
+  it("draws one sprout per unit and a seed for the rest, and says the real number", async () => {
+    await render(withTheme(<PeopleField people={465} peopleLabel="465 people" description="took part today" testID="field" />));
+    // Shown, but not read out twice: the picture's name already says it.
+    expect(screen.getByText("Each sprout is 10 people; the seed is the rest of you.", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText("465 people took part today, shown as a field of sprouts. Each sprout is 10 people; the seed is the rest of you."),
+    ).toBeOnTheScreen();
+  });
+
+  it("says one person per sprout for a small group", async () => {
+    await render(withTheme(<PeopleField people={3} peopleLabel="3 people" description="took part today" />));
+    expect(screen.getByText("Each sprout is one person.", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  it("renders the scene still when the system asks for less motion", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    await render(withTheme(<SproutScene settle testID="scene" />));
+    expect(screen.getByTestId("scene", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("Sheet", () => {
+  it("shows its title and content and closes from its button", async () => {
+    const onClose = jest.fn();
+    await render(
+      withTheme(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <Sheet visible title="How we work this out" onClose={onClose}>
+            <Text>We divide by 0.17.</Text>
+          </Sheet>
+        </SafeAreaProvider>,
+      ),
+    );
+    expect(screen.getByRole("header", { name: "How we work this out" })).toBeOnTheScreen();
+    expect(screen.getByText("We divide by 0.17.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

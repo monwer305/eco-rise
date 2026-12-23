@@ -6,9 +6,24 @@ export { useReducedMotion } from "./motion";
 export { Text, type TextProps, type TextTone, type TextVariant } from "./components/Text";
 export { Button, type ButtonProps, type ButtonVariant } from "./components/Button";
 export { TextField, type TextFieldProps, type TextFieldRef } from "./components/TextField";
-export { Card, type CardProps } from "./components/Card";
+export { Card, type CardProps, type CardTone } from "./components/Card";
+export { SoftField, type SoftFieldProps } from "./components/SoftField";
+export {
+  Icon,
+  IconBadge,
+  CategoryBadge,
+  SproutMark,
+  SeedMark,
+  categoryKind,
+  categoryLook,
+  type IconName,
+  type IconProps,
+  type CategoryKind,
+} from "./components/Icons";
+export { SproutScene, PeopleField, fieldUnit, type SproutSceneProps, type PeopleFieldProps } from "./components/Illustrations";
+export { Sheet, type SheetProps } from "./components/Sheet";
 export { Tally, useCountUp, type TallyProps } from "./components/Tally";
-export { Avatar, initialsOf, paletteIndex, type AvatarPerson, type AvatarProps, type AvatarSize } from "./components/Avatar";
+export { Avatar, type AvatarPerson, type AvatarProps, type AvatarSize } from "./components/Avatar";
 export { Skeleton, LoadingRegion, type SkeletonProps } from "./components/Skeleton";
 export { Notice, type NoticeProps, type NoticeTone } from "./components/Notice";
 export {

@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 from eco_common.pagination import Page
 
@@ -132,8 +132,40 @@ class SubmissionExport(Submission):
     idempotency_key: str | None
 
 
+class FavouriteExport(BaseModel):
+    """One favourite in a data export (also those whose activity is no longer listed)."""
+
+    activity_id: UUID
+    activity_title: str | None
+    position: int = Field(description="0 first")
+    created_at: datetime
+
+
 class ActivitiesExport(BaseModel):
-    """The person's logs and their totals."""
+    """The person's logs, their totals and their favourites."""
 
     submissions: list[SubmissionExport]
     stats: MyStats
+    favourites: list[FavouriteExport] = Field(description="Every favourite, in order, hidden ones too")
+
+
+MAX_FAVOURITES = 12
+
+
+class FavouritesUpdate(BaseModel):
+    """The whole new list of favourites, in order (`[]` clears it)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    activity_ids: list[UUID] = Field(
+        max_length=MAX_FAVOURITES,
+        json_schema_extra={"uniqueItems": True},
+        description="At most 12, each once; activities listed now only",
+    )
+
+
+class Favourites(BaseModel):
+    """The caller's favourite activities, in their order. Activities no longer listed are left
+    out (and come back if they're listed again)."""
+
+    items: list[Activity]

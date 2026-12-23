@@ -219,9 +219,11 @@ services:
       ACTIVITY_SERVICE_URL: http://activity-service:8000
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
       METRICS_PORT: "9000"
-      # Off by default. For the web app set the exact origin(s), never "*" (credentials are
-      # allowed, so the gateway refuses it), e.g. GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081 (Expo web).
-      CORS_ALLOW_ORIGINS: ${GATEWAY_CORS_ALLOW_ORIGINS:-}
+      # Dev default: the Expo web app on http://localhost:8081 (make app-web, make app-e2e). Exact
+      # origin(s), comma-separated, never "*" (credentials are allowed, so the gateway refuses it).
+      # Set GATEWAY_CORS_ALLOW_ORIGINS to change it; set it empty to turn CORS off. Dev only:
+      # config.yml and Kubernetes keep CORS off unless configured.
+      CORS_ALLOW_ORIGINS: ${GATEWAY_CORS_ALLOW_ORIGINS-http://localhost:8081}
       # The local stack is plain http: a Secure cookie would never be sent back, so the web
       # session cookie (X-Session-Mode: cookie, ADR 0008) is not Secure here. Keep true anywhere else.
       REFRESH_COOKIE_SECURE: "false"

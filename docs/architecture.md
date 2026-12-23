@@ -198,6 +198,13 @@ authorization decisions; each backend service verifies the token and role itself
   to `null` (listed in `unavailable`) if their service fails.
 - `GET /me/export` calls each service's export with the caller's token and returns one JSON
   file; unlike the summary it is never partial (any failure: 503 `export_unavailable`).
+- `GET /community/activities` (and `/{id}`) add each activity's `title` and `category` from
+  activity-service's public catalogue (`GET /activities/`), cached in memory for
+  `ACTIVITY_NAMES_TTL_SECONDS` and read in one call (pages of 200), never per row; null when the
+  activity is no longer listed. Best effort: the last names stay if the catalogue is down, ids
+  it couldn't resolve are remembered (no early re-read for them), no request waits for a
+  refresh once names are loaded, and the feed never fails for it. Names are looked up when read, not stored with the counters, so
+  a renamed activity shows its new name and a deactivated one none.
 - Errors: downstream 4xx pass through; 5xx → 502, unreachable → 503, timeout → 504, with no
   internal URLs in the response.
 - One pooled HTTP client per downstream service; `GET /health` (liveness) and

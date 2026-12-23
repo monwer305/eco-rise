@@ -14,6 +14,7 @@ from app.config_utils import ConfigMapper
 from app.core.security import GENERIC_AUTH_ERROR
 from app.logging_config import get_logger
 from app.models.award_outbox import AwardOutbox
+from app.models.favourite_activity import FavouriteActivity
 from app.models.user_activity import UserActivity
 from app.services.limits import lock_user_logs
 
@@ -39,14 +40,21 @@ async def delete_user_data(user_id: UUID, session: AsyncSession = Depends(get_se
     """Delete everything this service keeps about a deleted account (ADR 0007).
 
     Called by auth-service's deletion outbox. Every submission of theirs goes, with any award
-    still waiting to be sent (so nothing about them reaches the leaderboard afterwards).
+    still waiting to be sent (so nothing about them reaches the leaderboard afterwards), and their
+    favourites.
     Idempotent: 204 also when there is nothing (left) to delete.
     """
     await lock_user_logs(session, user_id)  # waits for a log of theirs that is being saved
     awards = await session.execute(delete(AwardOutbox).where(AwardOutbox.user_id == user_id))
     logs = await session.execute(delete(UserActivity).where(UserActivity.user_id == user_id))
+    favourites = await session.execute(delete(FavouriteActivity).where(FavouriteActivity.user_id == user_id))
     log.info(
         "Deleted a deleted account's data",
-        extra={"user_id": str(user_id), "submissions": logs.rowcount, "pending_awards": awards.rowcount},
+        extra={
+            "user_id": str(user_id),
+            "submissions": logs.rowcount,
+            "pending_awards": awards.rowcount,
+            "favourites": favourites.rowcount,
+        },
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

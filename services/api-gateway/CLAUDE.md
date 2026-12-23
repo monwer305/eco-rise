@@ -45,5 +45,8 @@ first; the full route table and behaviour are in `README.md`.
   absent in cookie mode): cover each mode with a 2xx black-box step that sends the body as
   `json`, so the contract check validates the request. After `make openapi`, run
   `make api-client` and commit `packages/api-client/src/schema.ts` too (CI checks it).
+- A cache keyed on ids from another service (the community feed's activity names) keeps a
+  negative set for ids it couldn't resolve, so they don't force refreshes, and never makes a
+  request wait for a refresh when it already has stale data: review found both.
 - Tests mock downstream services with `respx`; never call real services. The `app` fixture
   closes the pooled clients after each test. Run `make test SERVICE=api-gateway`.

@@ -53,6 +53,10 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Changes that remove a privilege (delete, demote) go through `ensure_not_last_super_admin` and
   must leave at least one active `super_admin` (#10). Every failure on a token endpoint returns
   the same generic error, including "the account no longer exists".
+- Every password field is bounded before hashing or verifying: bcrypt uses only 72 bytes and
+  passlib raises past 4096 characters (that was a 502). The policy refuses more than 72 bytes and
+  publishes it in `/auth/password-policy`; policy values come only from settings, never
+  duplicated as schema constants. Hostile-input tests include 5000- and 100k-character values.
 - Tests generate their own key pair in `tests/conftest.py` and use the Postgres test database
   (`TEST_DATABASE_URL`); don't make tests depend on `keys/`.
 - Run: `make test SERVICE=auth-service` (from the repo root).

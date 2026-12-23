@@ -19,6 +19,7 @@ from app.schemas import (
     ForgotPasswordRequest,
     LogoutRequest,
     MessageResponse,
+    PasswordPolicy,
     RefreshRequest,
     ResetPasswordRequest,
     ResendVerificationRequest,
@@ -41,8 +42,12 @@ from app.utils.security import (
     enforce_password_policy,
     hash_password,
     hash_token,
+    PASSWORD_MAX_BYTES,
+    WeakPassword,
     password_fingerprint_matches,
+    required_password_rules,
     verify_password,
+    weak_password_error,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -150,12 +155,9 @@ def register(
 
     try:
         enforce_password_policy(payload.password)
-    except ValueError as exc:
-        log.debug("Password policy violation", extra={"reason": str(exc)})
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=GENERIC_REQUEST_ERROR,
-        )
+    except WeakPassword as exc:
+        log.debug("Password policy violation", extra={"unmet": exc.unmet})
+        raise weak_password_error(exc) from None
     existing = db.query(User).filter(User.email == canonical_email).first()
     if existing:
         raise HTTPException(
@@ -500,6 +502,18 @@ def logout_all(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/password-policy", response_model=PasswordPolicy)
+def password_policy(settings: Settings = Depends(get_settings)) -> PasswordPolicy:
+    """What a new password must have: exactly what register, reset and PATCH /users/me check.
+
+    Public, so an app can show the rules before sending, from this server's settings rather
+    than a copy. ``requires`` lists ``upper``, ``lower``, ``digit``, ``symbol`` (those switched on).
+    """
+    return PasswordPolicy(
+        min_length=settings.PASSWORD_MIN_LENGTH, max_bytes=PASSWORD_MAX_BYTES, requires=required_password_rules()
+    )
+
+
 @router.post("/forgot-password", response_model=MessageResponse)
 def forgot_password(
     payload: ForgotPasswordRequest,
@@ -593,12 +607,9 @@ def reset_password(
 
     try:
         enforce_password_policy(payload.new_password)
-    except ValueError as exc:
-        log.debug("Password reset policy violation", extra={"reason": str(exc)})
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=GENERIC_REQUEST_ERROR,
-        )
+    except WeakPassword as exc:
+        log.debug("Password reset policy violation", extra={"unmet": exc.unmet})
+        raise weak_password_error(exc) from None
     client_host = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent")
 

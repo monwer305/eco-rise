@@ -296,6 +296,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/password-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The password rules (public)
+         * @description Exactly what register, reset-password and PATCH /v1/users/me check; a refused password is 400 `weak_password`, its message listing the rules it misses.
+         */
+        get: operations["password_policy_v1_auth_password_policy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -394,7 +414,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Per activity, most people first (period, limit, offset) */
+        /**
+         * Per activity, most people first (period, limit, offset)
+         * @description Each item has the activity's `title` and `category` (null when it's no longer listed).
+         */
         get: operations["activities_v1_community_activities_get"];
         put?: never;
         post?: never;
@@ -411,7 +434,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One activity: people, others (with a token), logs and impact (period) */
+        /**
+         * One activity: people, others (with a token), logs and impact (period)
+         * @description With the activity's `title` and `category` (null when it's no longer listed).
+         */
         get: operations["activity_v1_community_activities__activity_id__get"];
         put?: never;
         post?: never;
@@ -530,6 +556,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/favourites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My favourite activities
+         * @description The same fields as a catalogue item. Activities no longer listed are left out (they're back if listed again).
+         */
+        get: operations["get_my_favourites_v1_me_favourites_get"];
+        /**
+         * Replace my favourite activities (`{activity_ids}`, at most 12)
+         * @description The whole list, in order; `[]` clears it. Favourites whose activity is no longer listed (which GET leaves out) are kept after it while the total stays within 12.
+         */
+        put: operations["put_my_favourites_v1_me_favourites_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/summary": {
         parameters: {
             query?: never;
@@ -641,9 +691,14 @@ export interface components {
         };
         /**
          * ActivitiesExport
-         * @description The person's logs and their totals.
+         * @description The person's logs, their totals and their favourites.
          */
         ActivitiesExport: {
+            /**
+             * Favourites
+             * @description Every favourite, in order, hidden ones too
+             */
+            favourites: components["schemas"]["FavouriteExport"][];
             stats: components["schemas"]["MyStats"];
             /** Submissions */
             submissions: components["schemas"]["SubmissionExport"][];
@@ -832,7 +887,7 @@ export interface components {
          */
         ActivityTogetherPage: {
             /** Items */
-            items: components["schemas"]["ActivityTogether"][];
+            items: components["schemas"]["CommunityActivity"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -952,6 +1007,62 @@ export interface components {
             day: string;
         };
         /**
+         * CommunityActivity
+         * @description One activity's counters in the community feed, with what it is.
+         */
+        CommunityActivity: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /**
+             * Category
+             * @description Its category; null when it's no longer listed
+             */
+            category: string | null;
+            /**
+             * Cheered
+             * @description Whether the caller cheered this activity today; null without a token
+             */
+            cheered: boolean | null;
+            /**
+             * Cheers
+             * @description Cheers given to the people who did it, over the period
+             */
+            cheers: number;
+            /**
+             * Impact
+             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`
+             */
+            impact: {
+                [key: string]: number;
+            };
+            /** Logs */
+            logs: number;
+            /**
+             * Others
+             * @description People other than the caller ("you and 213 others"); null without a token
+             */
+            others: number | null;
+            /**
+             * People
+             * @description Different people who logged something
+             */
+            people: number;
+            period: components["schemas"]["Period"];
+            /**
+             * Since
+             * @description First UTC day counted; null for all time
+             */
+            since: string | null;
+            /**
+             * Title
+             * @description The activity's title; null when it's no longer listed
+             */
+            title: string | null;
+        };
+        /**
          * CommunityExport
          * @description The person's points, ranking snapshots, the days they were counted in, and their cheers.
          */
@@ -1029,6 +1140,49 @@ export interface components {
              */
             exported_at: string;
             profile: components["schemas"]["ProfileExport"];
+        };
+        /**
+         * FavouriteExport
+         * @description One favourite in a data export (also those whose activity is no longer listed).
+         */
+        FavouriteExport: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /** Activity Title */
+            activity_title: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Position
+             * @description 0 first
+             */
+            position: number;
+        };
+        /**
+         * Favourites
+         * @description The caller's favourite activities, in their order. Activities no longer listed are left
+         *     out (and come back if they're listed again).
+         */
+        Favourites: {
+            /** Items */
+            items: components["schemas"]["Activity"][];
+        };
+        /**
+         * FavouritesUpdate
+         * @description The whole new list of favourites, in order (`[]` clears it).
+         */
+        FavouritesUpdate: {
+            /**
+             * Activity Ids
+             * @description At most 12, each once; activities listed now only
+             */
+            activity_ids: string[];
         };
         /**
          * FieldError
@@ -1341,6 +1495,28 @@ export interface components {
             weekly_story?: boolean | null;
         };
         /**
+         * PasswordPolicy
+         * @description What a new password must have. A symbol is any character but a letter or a number (a space
+         *     too); letters and numbers are Unicode-aware.
+         */
+        PasswordPolicy: {
+            /**
+             * Max Bytes
+             * @description UTF-8 bytes at most (bcrypt's limit, 72): 72 letters or digits, fewer with accents or emoji
+             */
+            max_bytes: number;
+            /**
+             * Min Length
+             * @description Characters at least (never below 8)
+             */
+            min_length: number;
+            /**
+             * Requires
+             * @description Each needs at least one such character
+             */
+            requires: ("upper" | "lower" | "digit" | "symbol")[];
+        };
+        /**
          * Period
          * @description Which UTC days are counted: today, this week (since Monday), this month, or all time.
          * @enum {string}
@@ -1395,7 +1571,7 @@ export interface components {
             display_name?: string | null;
             /**
              * Password
-             * @description A new password
+             * @description A new password, checked by the password policy: 400 `weak_password`
              * @default null
              */
             password?: string | null;
@@ -1470,7 +1646,10 @@ export interface components {
              * Format: email
              */
             email: string;
-            /** Password */
+            /**
+             * Password
+             * @description Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`
+             */
             password: string;
         };
         /** ResendVerificationRequest */
@@ -1483,7 +1662,10 @@ export interface components {
         };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
-            /** New Password */
+            /**
+             * New Password
+             * @description Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`
+             */
             new_password: string;
             /**
              * Token
@@ -3180,6 +3362,39 @@ export interface operations {
             };
         };
     };
+    password_policy_v1_auth_password_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a new password must have */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordPolicy"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     refresh_v1_auth_refresh_post: {
         parameters: {
             query?: never;
@@ -3279,7 +3494,7 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
-            /** @description The request can't be done (`bad_request`); deliberately unspecific */
+            /** @description `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them; or `bad_request`: the request can't be done (deliberately unspecific) */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -3362,7 +3577,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description Any bad token: invalid, expired, already used (a link works once, and only until the password changes) or for an account that no longer exists; or a password the policy refuses (`bad_request`) */
+            /** @description `bad_request`: any bad token: invalid, expired, already used (a link works once, and only until the password changes) or for an account that no longer exists. Or `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them (checked first) */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -3590,7 +3805,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivityTogether"];
+                    "application/json": components["schemas"]["CommunityActivity"];
                 };
             };
             /** @description A token was sent but isn't valid (`unauthorized`) */
@@ -4015,6 +4230,117 @@ export interface operations {
             };
         };
     };
+    get_my_favourites_v1_me_favourites_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description My favourite activities, in my order */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favourites"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_my_favourites_v1_me_favourites_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavouritesUpdate"];
+            };
+        };
+        responses: {
+            /** @description The new list, as GET returns it */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favourites"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `validation_error` (more than 12, a duplicate, another field) or `unknown_activity`: an id that isn't an activity listed now (nothing is saved) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_summary_v1_me_summary_get: {
         parameters: {
             query?: never;
@@ -4224,7 +4550,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description A password the policy refuses (`bad_request`) */
+            /** @description `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

@@ -7,18 +7,38 @@ Order matters: /activities before /activities/{activity_id}.
 
 from __future__ import annotations
 
+import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.deps import require_bearer
 from app.api.schemas import UNAUTHORIZED, VALIDATION, error, responses
-from app.api.schemas.community import ActivityTogether, ActivityTogetherPage, Together
+from app.api.schemas.community import ActivityTogether, ActivityTogetherPage, CommunityActivity, Together
 from app.api.schemas.params import PAGE, PERIOD
 from app.services.leaderboard import LeaderboardClient
-from app.services.registry import get_leaderboard_client
+from app.services.activity_names import ActivityNames
+from app.services.registry import get_activity_names, get_leaderboard_client
 
 router = APIRouter(prefix="/community", tags=["community"])
+
+
+async def _with_names(response: Response, names: ActivityNames, *, many: bool) -> Response:
+    """Add ``title`` and ``category`` to a 200 feed answer (one cached catalogue lookup for the
+    whole page, never a call per row); anything else is returned untouched."""
+    if response.status_code != 200:
+        return response
+    try:
+        body = json.loads(response.body)
+        items = body["items"] if many else [body]
+        ids = {str(item["activity_id"]) for item in items}
+    except (ValueError, KeyError, TypeError):
+        return response  # not the shape we know: pass it on as it came
+    found = await names.lookup(ids)
+    for item in items:
+        names.add_names(item, found)
+    headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
+    return Response(json.dumps(body), status_code=200, headers=headers, media_type="application/json")
 
 
 @router.get(
@@ -36,9 +56,14 @@ async def impact(request: Request, svc: LeaderboardClient = Depends(get_leaderbo
     openapi_extra={"parameters": [PERIOD, *PAGE]},
     responses=responses(200, ActivityTogetherPage, "Activities done in the period", VALIDATION),
     summary="Per activity, most people first (period, limit, offset)",
+    description="Each item has the activity's `title` and `category` (null when it's no longer listed).",
 )
-async def activities(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
-    return await svc.forward(request, "/community/activities")
+async def activities(
+    request: Request,
+    svc: LeaderboardClient = Depends(get_leaderboard_client),
+    names: ActivityNames = Depends(get_activity_names),
+) -> Response:
+    return await _with_names(await svc.forward(request, "/community/activities"), names, many=True)
 
 
 @router.get(
@@ -46,16 +71,20 @@ async def activities(request: Request, svc: LeaderboardClient = Depends(get_lead
     openapi_extra={"parameters": [PERIOD]},
     responses=responses(
         200,
-        ActivityTogether,
+        CommunityActivity,
         "The activity's counters (zero if nobody did it); `others` and `cheered` need a token",
         {401: error("A token was sent but isn't valid (`unauthorized`)"), **VALIDATION},
     ),
     summary="One activity: people, others (with a token), logs and impact (period)",
+    description="With the activity's `title` and `category` (null when it's no longer listed).",
 )
 async def activity(
-    activity_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+    activity_id: UUID,
+    request: Request,
+    svc: LeaderboardClient = Depends(get_leaderboard_client),
+    names: ActivityNames = Depends(get_activity_names),
 ) -> Response:
-    return await svc.forward(request, f"/community/activities/{activity_id}")
+    return await _with_names(await svc.forward(request, f"/community/activities/{activity_id}"), names, many=False)
 
 
 @router.post(

@@ -162,6 +162,8 @@ Emailed links must never use the app's custom scheme (`ecorise://`), which any a
 `/v1/community/activities` items carry an `activity_id` but no title or category, so the app
 calls `GET /v1/activities/{id}` for each row (cached, but one request per new activity). Add
 `title` and `category` to the item (backend gap, planned for PR 2), then drop the lookups.
+Backend part done on `feature/app-backend-gaps`: the items now have `title` and `category`
+(null when the activity is no longer listed); the app still has to drop its lookups.
 
 ### 32. The iOS Keychain refresh token can survive a reinstall
 Keychain items outlive the app on iOS, so after deleting and reinstalling the app the stored
@@ -173,6 +175,12 @@ documents directory).
 Every workflow in `.github/workflows/` uses `actions/...@v4`-style tags, which the action's
 owner can move. Pin them to full commit SHAs (with the tag in a comment) and let Dependabot
 update them. Repo-wide.
+
+### 35. A favourite saved just as an account is deleted can stay
+`PUT /activities/my/favourites` takes the same per-person lock as the internal delete, so the two
+never interleave, but a PUT whose token check passed just before auth-service deleted the
+account and which reaches the lock after activity-service's delete saves its rows (the same
+millisecond window as #11, same fix: a tombstone checked under the lock).
 
 ## Tech debt
 
@@ -294,3 +302,10 @@ On `fix/reset-once-last-super-admin`:
   same transaction, under the user row lock. Access tokens stay valid until they expire.
 - **`/auth/reset-password` answered 401 for a deleted account** and 400 for every other bad
   token; it's the same 400 now.
+
+On `feature/app-backend-gaps`:
+- **Passwords longer than 72 bytes were cut silently, and over 4096 bytes a 502** (was #34):
+  bcrypt uses 72 bytes and passlib raised `PasswordSizeError` past 4096. New passwords over 72
+  UTF-8 bytes are 400 `weak_password` (published as `max_bytes` in `GET /auth/password-policy`),
+  and no password value over 1024 characters reaches passlib (login: the generic 401).
+  Passwords set before keep working.

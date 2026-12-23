@@ -59,7 +59,14 @@ class ActivityTogether(Together):
     cheered: bool | None = Field(description="Whether the caller cheered this activity today; null without a token")
 
 
-class ActivityTogetherPage(Page[ActivityTogether]):
+class CommunityActivity(ActivityTogether):
+    """One activity's counters in the community feed, with what it is."""
+
+    title: str | None = Field(description="The activity's title; null when it's no longer listed")
+    category: str | None = Field(description="Its category; null when it's no longer listed")
+
+
+class ActivityTogetherPage(Page[CommunityActivity]):
     """Per activity, most people first."""
 
 

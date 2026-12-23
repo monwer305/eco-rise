@@ -167,7 +167,7 @@ app-web: ## Run the app on web with live reload, http://localhost:8081 (gateway:
 _app-web:
 	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; CI=1 pnpm web)
 
-# The stack must allow the web origin: GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081 make stack-up
+# The stack's gateway allows the web origin (http://localhost:8081) by default (docker-compose.yml).
 app-e2e: ## Web end-to-end smoke test (Playwright) against the stack on :8080; E2E_SCREENSHOTS=<dir> keeps screenshots
 	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; export CI=1 $(APP_LOCAL_BUILD); pnpm build)
 ifneq ($(HAVE_PNPM),)

@@ -1,0 +1,126 @@
+name: Favourite activities
+description: >
+  A person's own ordered shortcuts to log (/v1/me/favourites): replaced as a whole, at most 12,
+  no duplicates, only activities listed now; an inactive one is hidden but comes back when it's
+  reactivated, and the export lists them all. Registers 1 user, creates 3 activities
+  (deactivated afterwards).
+tags: [activities, favourites]
+
+vars:
+  email: "bbt.fav.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: a bike activity
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Favourite bike", category: ENERGY, points: 5}}
+    expect: {status: 201}
+    capture: {bike_id: body.id}
+  - name: a bottle activity
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Favourite bottle", category: RECYCLING, points: 2}}
+    expect: {status: 201}
+    capture: {bottle_id: body.id}
+  - name: an activity that will be paused
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Favourite paused", category: OTHER, points: 1}}
+    expect: {status: 201}
+    capture: {paused_id: body.id}
+  - name: register
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: log in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {user_token: body.access_token}
+
+tests:
+  - name: favourites need a login
+    request: {method: GET, path: /v1/me/favourites}
+    expect: {status: 401}
+
+  - name: none at first
+    request: {method: GET, path: /v1/me/favourites, auth: "{{user_token}}"}
+    expect: {status: 200, body: {items: {len: 0}}}
+
+  - name: set favourites, in my order
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{bottle_id}}", "{{bike_id}}", "{{paused_id}}"]}}
+    expect:
+      status: 200
+      body:
+        items: {len: 3}
+        items.0: {subset: {id: "{{bottle_id}}", title: "BBT {{run_id}} Favourite bottle", category: RECYCLING, points: 2}}
+        items.1.id: "{{bike_id}}"
+        items.2.id: "{{paused_id}}"
+    verify:
+      - name: and they're kept
+        request: {method: GET, path: /v1/me/favourites, auth: "{{user_token}}"}
+        expect: {status: 200, body: {items.0.id: "{{bottle_id}}", items.1.id: "{{bike_id}}", items: {len: 3}}}
+
+  - name: more than 12 is refused
+    request:
+      method: PUT
+      path: /v1/me/favourites
+      auth: "{{user_token}}"
+      json: {activity_ids: ["{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}", "{{uuid()}}"]}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: the same activity twice is refused
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{bike_id}}", "{{bike_id}}"]}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: an activity that doesn't exist is refused, nothing saved
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{bike_id}}", "{{uuid()}}"]}}
+    expect: {status: 422, body: {error.code: unknown_activity}}
+    verify:
+      - name: the list is unchanged
+        request: {method: GET, path: /v1/me/favourites, auth: "{{user_token}}"}
+        expect: {status: 200, body: {items: {len: 3}}}
+
+  - name: pause one activity (admin)
+    request: {method: PATCH, path: "/v1/activities/{{paused_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: 200}
+
+  - name: a paused activity is hidden from my favourites
+    request: {method: GET, path: /v1/me/favourites, auth: "{{user_token}}"}
+    expect: {status: 200, body: {items: {len: 2, no_item: {id: "{{paused_id}}"}}}}
+
+  - name: and can't be added, with the same answer as an unknown one
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{paused_id}}"]}}
+    expect: {status: 422, body: {error.code: unknown_activity}}
+
+  - name: reorder what I see; the hidden one is kept
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{bike_id}}", "{{bottle_id}}"]}}
+    expect: {status: 200, body: {items: {len: 2}, items.0.id: "{{bike_id}}"}}
+
+  - name: the export lists every favourite, the hidden one too
+    request: {method: GET, path: /v1/me/export, auth: "{{user_token}}"}
+    expect:
+      status: 200
+      body:
+        activities.favourites: {len: 3}
+        activities.favourites.0: {subset: {activity_id: "{{bike_id}}", position: 0, activity_title: "BBT {{run_id}} Favourite bike"}}
+        activities.favourites.2: {subset: {activity_id: "{{paused_id}}", position: 2}}
+
+  - name: reactivated, it's back in my favourites
+    request: {method: PATCH, path: "/v1/activities/{{paused_id}}/activate", query: {is_active: true}, auth: "{{admin_token}}"}
+    expect: {status: 200}
+    verify:
+      - name: all three again
+        request: {method: GET, path: /v1/me/favourites, auth: "{{user_token}}"}
+        expect: {status: 200, body: {items: {len: 3}, items.2.id: "{{paused_id}}"}}
+
+  - name: an empty list clears them
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: []}}
+    expect: {status: 200, body: {items: {len: 0}}}
+
+cleanup:
+  - name: deactivate the bike activity
+    request: {method: PATCH, path: "/v1/activities/{{bike_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: deactivate the bottle activity
+    request: {method: PATCH, path: "/v1/activities/{{bottle_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: deactivate the paused activity
+    request: {method: PATCH, path: "/v1/activities/{{paused_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}

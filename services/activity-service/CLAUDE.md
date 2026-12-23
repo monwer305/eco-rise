@@ -4,7 +4,7 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
 
 - Entry point: `app/main.py`. All routers are mounted under `API_V1_PREFIX` (default `/activities`); health at `GET /health`.
 - Routes: `app/api/routes/activities.py` (catalogue CRUD), `submissions.py` (user logs, stats,
-  `/my/export`), `admin.py` (review), `internal.py` (`/internal/users/{id}`, mounted without the
+  `/my/export`), `favourites.py` (`/my/favourites`), `admin.py` (review), `internal.py` (`/internal/users/{id}`, mounted without the
   prefix; checks `X-Internal-Secret`).
 - Auth: `app/core/security.py`. Tokens are verified by calling auth-service `/auth/verify`
   through `app/services/auth_client.py`. Use `require_role(UserRole...)` for admin endpoints.
@@ -39,8 +39,8 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   `mandatory` on a channel with `on_return_raises`, or unroutable awards are silently dropped.
 - A logged activity can't be deleted (`409`), only deactivated.
 - Account deletion and export (ADR 0007): every table holding a person's data must be covered by
-  `GET /activities/my/export` and `DELETE /internal/users/{id}` (today `user_activities` and
-  `award_outbox`). Add a new one to both, with a test.
+  `GET /activities/my/export` and `DELETE /internal/users/{id}` (today `user_activities`,
+  `award_outbox` and `favourite_activities`). Add a new one to both, with a test.
 - Tests: `tests/conftest.py` forces `tests/test_config.yml`, uses the Postgres test database
   (`TEST_DATABASE_URL`), and stubs auth and the rate limiter. Run `make test SERVICE=activity-service`
   from the repo root.

@@ -52,6 +52,10 @@ tests:
     request: {method: POST, path: "/v1/community/activities/{{activity_id}}/cheers", auth: "{{user_token}}"}
     expect: {status: 200, body: {people: 1, cheers: 1, cheered: true}}
 
+  - name: make the activity a favourite
+    request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{activity_id}}"]}}
+    expect: {status: 200, body: {items.0.id: "{{activity_id}}"}}
+
   - name: the export needs a login
     request: {method: GET, path: /v1/me/export}
     expect: {status: 401}
@@ -75,6 +79,7 @@ tests:
         activities.stats: {total_points: 15, total_logs: 1, impact: {waste_kg: 0.05}}
         community.user_id: "{{user_id}}"
         community.score.total_points: 15
+        activities.favourites: {any_item: {activity_id: "{{activity_id}}", position: 0}}
         community.score_events: {any_item: {event_id: "{{submission_id}}", points: 15, activity_id: "{{activity_id}}"}}
         community.counted_in: {any_item: {activity_id: "{{activity_id}}", day: {type: str}}}
         community.cheers: {any_item: {activity_id: "{{activity_id}}"}}

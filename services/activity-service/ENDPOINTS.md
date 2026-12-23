@@ -89,6 +89,7 @@ Require bearer token for the end user.
 | `GET` | `/activities/my` | List user’s activity logs |
 | `GET` | `/activities/my/stats` | Summary statistics (`total_points`, `total_logs`, `impact`) |
 | `GET` | `/activities/my/export` | Everything kept about the caller (data export), not paginated |
+| `GET`, `PUT` | `/activities/my/favourites` | The caller's favourite activities, in their order |
 
 ### `POST /activities/log`
 ```json
@@ -153,8 +154,26 @@ Require bearer token for the end user.
                     "activity_title": "Bike to work", "earned_points": 5, "impact": {"co2_kg": 2.52},
                     "proof_url": null, "notes": "Rainy", "attributes": {"distance_km": 12},
                     "idempotency_key": null, "created_at": "..."}],
-   "stats": {"total_points": 5, "total_logs": 1, "impact": {"co2_kg": 2.52}}}
+   "stats": {"total_points": 5, "total_logs": 1, "impact": {"co2_kg": 2.52}},
+   "favourites": [{"activity_id": "UUID", "activity_title": "Bike to work", "position": 0,
+                   "created_at": "..."}]}
   ```
+  `favourites` lists every favourite, those whose activity is inactive too.
+
+### `GET /activities/my/favourites`, `PUT /activities/my/favourites`
+The person's own shortcuts to log (the gateway's `/v1/me/favourites`), in `favourite_activities`.
+- `GET` **200** – `{"items": [<activity>, ...]}`: the same fields as a catalogue item, in the
+  person's order. Activities that are inactive are left out, not forgotten: they're back once
+  reactivated.
+- `PUT` `{"activity_ids": ["UUID", ...]}` replaces the list (`[]` clears it) and answers like
+  `GET`. At most 12, no duplicates, no other fields (**422** `validation_error`). Every id must
+  be an activity listed now, else **422** `unknown_activity` (the same for a missing and an
+  inactive one, nothing saved). Favourites the caller can't see (inactive activities) stay
+  after the new list while the total stays within 12. A favourite kept across a `PUT` keeps
+  its `created_at`.
+- Per person, serialised with that person's logs and their account deletion (`lock_user_logs`);
+  the activities are locked `FOR SHARE` while checked, so one can't be deleted mid-way.
+  Deleting an activity deletes its favourite rows (cascade).
 
 ---
 
@@ -169,7 +188,7 @@ Service-to-service only (never exposed by the gateway); require `X-Internal-Secr
 
 ### `DELETE /internal/users/{user_id}`
 - Called by auth-service's account deletion outbox (ADR 0007). Deletes every `user_activities`
-  row of theirs and any award still in `award_outbox`, so nothing of theirs reaches the
+  row of theirs, their `favourite_activities` and any award still in `award_outbox`, so nothing of theirs reaches the
   leaderboard afterwards. **204**, also when there was nothing to delete (idempotent); **401**
   without the right secret.
 

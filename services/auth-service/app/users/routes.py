@@ -34,7 +34,13 @@ from app.services.refresh_tokens import revoke_refresh_tokens
 from app.services.super_admins import ensure_not_last_super_admin
 from app.user_settings import UserSettings, UserSettingsPatch, effective_settings, merge_settings
 from app.utils.rate_limiter import check_rate_limit
-from app.utils.security import enforce_password_policy, hash_password, verify_password
+from app.utils.security import (
+    WeakPassword,
+    enforce_password_policy,
+    hash_password,
+    verify_password,
+    weak_password_error,
+)
 
 log = get_logger(__name__)
 
@@ -285,7 +291,7 @@ def update_me(
     """
 
     query = db.query(User).filter(User.id == current_user.id)
-    if payload.password:
+    if payload.password is not None:
         # The same row lock as /auth/reset-password: a change and a reset can't interleave.
         query = query.with_for_update().populate_existing()
     user = query.first()
@@ -299,13 +305,11 @@ def update_me(
     if payload.visibility is not None:
         user.visibility = payload.visibility.value
 
-    if payload.password:
+    if payload.password is not None:  # "" is refused by the policy, not ignored
         try:
             enforce_password_policy(payload.password)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-            )
+        except WeakPassword as exc:
+            raise weak_password_error(exc) from None
         user.password_hash = hash_password(payload.password)
         # Every session ends, this one's refresh token too (known issue #25); same transaction.
         revoke_refresh_tokens(db, user.id)

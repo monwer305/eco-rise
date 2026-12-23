@@ -26,6 +26,7 @@ from app.api.schemas.auth import (
     LoginRequest,
     LogoutRequest,
     MyProfile,
+    PasswordPolicy,
     ProfileUpdate,
     RefreshRequest,
     RegisterRequest,
@@ -52,6 +53,10 @@ SET_COOKIE = {
 }
 CSRF = {403: error("`csrf_rejected`: with `X-Session-Mode: cookie`, from an origin not in the CORS list")}
 GENERIC_400 = {400: error("The request can't be done (`bad_request`); deliberately unspecific")}
+WEAK_PASSWORD = (
+    "`weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message "
+    "lists them"
+)
 
 
 @router.post(
@@ -63,7 +68,9 @@ GENERIC_400 = {400: error("The request can't be done (`bad_request`); deliberate
         User,
         "The new account (not yet confirmed: a link is emailed)",
         {
-            **GENERIC_400,
+            400: error(
+                f"{WEAK_PASSWORD}; or `bad_request`: the request can't be done (deliberately unspecific)"
+            ),
             409: error("`conflict`: the email can't be used (deliberately unspecific)"),
             **VALIDATION,
             **RATE_LIMITED,
@@ -73,6 +80,17 @@ GENERIC_400 = {400: error("The request can't be done (`bad_request`); deliberate
 )
 async def register(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/auth/register")
+
+
+@router.get(
+    "/auth/password-policy",
+    responses=responses(200, PasswordPolicy, "What a new password must have", {}),
+    summary="The password rules (public)",
+    description="Exactly what register, reset-password and PATCH /v1/users/me check; a refused "
+    "password is 400 `weak_password`, its message listing the rules it misses.",
+)
+async def password_policy(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/auth/password-policy")
 
 
 def _cookie_session(response: Response) -> Response:
@@ -217,9 +235,9 @@ async def forgot_password(request: Request, auth: AuthClient = Depends(get_auth_
         "valid until they expire)",
         {
             400: error(
-                "Any bad token: invalid, expired, already used (a link works once, and only until "
-                "the password changes) or for an account that no longer exists; or a password "
-                "the policy refuses (`bad_request`)"
+                "`bad_request`: any bad token: invalid, expired, already used (a link works once, "
+                "and only until the password changes) or for an account that no longer exists. "
+                f"Or {WEAK_PASSWORD} (checked first)"
             ),
             **VALIDATION,
         },
@@ -275,7 +293,7 @@ async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) 
         200,
         Message,
         "`Profile updated` (read the profile again for the new values)",
-        {**UNAUTHORIZED, 400: error("A password the policy refuses (`bad_request`)"), **VALIDATION},
+        {**UNAUTHORIZED, 400: error(WEAK_PASSWORD), **VALIDATION},
     ),
     summary="Update profile or password",
     description="A password change revokes every refresh token of the account, the caller's too: "

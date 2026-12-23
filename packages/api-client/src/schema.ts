@@ -638,7 +638,7 @@ export interface components {
         };
         /**
          * ActivitiesExport
-         * @description Everything activity-service keeps about the person.
+         * @description The person's logs and their totals.
          */
         ActivitiesExport: {
             stats: components["schemas"]["MyStats"];
@@ -950,7 +950,7 @@ export interface components {
         };
         /**
          * CommunityExport
-         * @description Everything leaderboard-service keeps about the person.
+         * @description The person's points, ranking snapshots, the days they were counted in, and their cheers.
          */
         CommunityExport: {
             /** Cheers */
@@ -1015,7 +1015,7 @@ export interface components {
         };
         /**
          * Export
-         * @description Everything EcoRise keeps about the caller, from every service.
+         * @description Everything EcoRise keeps about the caller.
          */
         Export: {
             activities: components["schemas"]["ActivitiesExport"];
@@ -1075,7 +1075,7 @@ export interface components {
             avatar_url: string | null;
             /**
              * Display Name
-             * @description Public people's chosen name, if any
+             * @description Public people's chosen name, if any; null when anonymous
              */
             display_name: string | null;
             /** Monthly Points */
@@ -1190,11 +1190,15 @@ export interface components {
         };
         /**
          * LogoutRequest
-         * @description The refresh token to revoke (web apps with `X-Session-Mode: cookie` may send no body).
+         * @description The refresh token to revoke. Web apps (`X-Session-Mode: cookie`) send `{}` or no body.
          */
         LogoutRequest: {
-            /** Refresh Token */
-            refresh_token: string;
+            /**
+             * Refresh Token
+             * @description Required in body mode (a 422 without it); leave it out in cookie mode (`X-Session-Mode: cookie`), where the cookie's token is used. One sent in cookie mode wins over the cookie
+             * @default null
+             */
+            refresh_token?: string | null;
         };
         /**
          * Message
@@ -1341,7 +1345,7 @@ export interface components {
         Period: "today" | "week" | "month" | "all";
         /**
          * ProfileExport
-         * @description Everything auth-service keeps about the person (never password or token hashes).
+         * @description The account: everything kept about it (never the password or tokens).
          */
         ProfileExport: {
             /** Audit Events */
@@ -1400,7 +1404,7 @@ export interface components {
         };
         /**
          * Readiness
-         * @description `ok` when every service answers its health check, else `degraded` (with a 503).
+         * @description `ok` when every part of the system answers its health check, else `degraded` (with a 503).
          */
         Readiness: {
             services: components["schemas"]["ReadinessServices"];
@@ -1438,11 +1442,15 @@ export interface components {
         };
         /**
          * RefreshRequest
-         * @description The refresh token (web apps with `X-Session-Mode: cookie` may send no body).
+         * @description The refresh token to exchange. Web apps (`X-Session-Mode: cookie`) send `{}` or no body.
          */
         RefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
+            /**
+             * Refresh Token
+             * @description Required in body mode (a 422 without it); leave it out in cookie mode (`X-Session-Mode: cookie`), where the cookie's token is used. One sent in cookie mode wins over the cookie
+             * @default null
+             */
+            refresh_token?: string | null;
         };
         /**
          * RegisterRequest
@@ -1662,7 +1670,7 @@ export interface components {
         };
         /**
          * Summary
-         * @description Profile, stats and rank in one call. Stats and rank are null when their service fails.
+         * @description Profile, stats and rank in one call. Stats and rank are null when they can't be loaded just now.
          */
         Summary: {
             activity_stats: components["schemas"]["MyStats"] | null;
@@ -1784,7 +1792,7 @@ export interface components {
         };
         /**
          * UserRole
-         * @description Role identifiers recognised across services.
+         * @description A person's role: `user`, or an administrator (`org_admin`, `super_admin`).
          * @enum {string}
          */
         UserRole: "user" | "org_admin" | "super_admin";
@@ -1845,11 +1853,8 @@ export interface components {
         };
         /**
          * Visibility
-         * @description How a person appears to others (Phase 1 privacy settings, docs/product.md).
-         *
-         *     Owned by auth-service; leaderboard-service asks for it when showing rankings. Everyone is
-         *     counted in the shared numbers either way; visibility only decides whether they're named.
-         *     Groups ("visible to my circles") come with Phase 4.
+         * @description How a person appears to others. Everyone is counted in the shared numbers either way;
+         *     `anonymous` (the default): never named; `public`: may be shown by display name and picture.
          * @enum {string}
          */
         Visibility: "anonymous" | "public";
@@ -2594,7 +2599,7 @@ export interface operations {
     activate_activity_v1_activities__activity_id__activate_patch: {
         parameters: {
             query?: {
-                /** @description Required by the service (a 422 without it): `true` activates, `false` deactivates. Marked optional here only because adding a required parameter to /v1 counts as a breaking change */
+                /** @description Required (a 422 without it): `true` activates, `false` deactivates. Marked optional here only because adding a required parameter to /v1 counts as a breaking change */
                 is_active?: boolean;
             };
             header?: {

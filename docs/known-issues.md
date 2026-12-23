@@ -128,6 +128,14 @@ instead of a `bearerAuth` scheme with per-operation `security`. Adding `security
 operations is flagged by oasdiff (`api-security-anonymous-access-removed`); do it with a CI
 exemption or in `/v2`, and drop the header parameter then (also a contract change).
 
+### 24. openapi.json error codes and operation ids are not typed for clients
+`ErrorDetail.code` is a free string, so an app switching on `daily_limit_reached` or
+`idempotency_key_reused` compiles with a typo. And the `operationId`s are FastAPI's generated
+ones (`log_activity_v1_activities_log_post`), which make ugly names in operation-based tooling
+(`packages/api-client` works by path, so it isn't affected today). Fix: document the stable codes
+as an enum (adding enum values to a response is not breaking) and set short `operation_id`s on
+the gateway routes. Check whether renaming operation ids counts as breaking in oasdiff first.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

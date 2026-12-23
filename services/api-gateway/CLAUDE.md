@@ -41,5 +41,9 @@ first; the full route table and behaviour are in `README.md`.
   short, no `Page_X_` (subclass `Page[X]` as `XPage`). Run `make openapi` and commit
   `openapi.json`; the black-box contract check (`tests/blackbox/bbt/contract.py`) fails when a
   real response doesn't match, so run `make blackbox` after changing a schema.
+  A request field is required only if every mode of the route needs it (`refresh_token` is
+  absent in cookie mode): cover each mode with a 2xx black-box step that sends the body as
+  `json`, so the contract check validates the request. After `make openapi`, run
+  `make api-client` and commit `packages/api-client/src/schema.ts` too (CI checks it).
 - Tests mock downstream services with `respx`; never call real services. The `app` fixture
   closes the pooled clients after each test. Run `make test SERVICE=api-gateway`.

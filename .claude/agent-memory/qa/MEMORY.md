@@ -11,3 +11,4 @@
   `docker kill` (Docker treats that as a manual stop; it needs `docker compose start`).
 - Black-box `media` steps need host port 8333 reachable; skip with `--skip-tags media` elsewhere.
 - Account deletion's outbox row is removed when done; poll storage/DB for the effect instead.
+- [Contract testing](contract-testing.md) — develop-vs-branch diff, fake upstream for 502/504, request-schema-stricter-than-reality, TS defaultNonNullable trap

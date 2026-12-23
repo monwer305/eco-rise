@@ -151,6 +151,29 @@ same. Send it with `BackgroundTasks`, as registration and resend already do.
 the password changes), but if emails become changeable, a link sent to the old address keeps
 working: compare them, with the same generic 400.
 
+### 30. The mobile apps have no verified https app links yet
+Emailed links (`{APP_URL}/reset-password?token=`, `/verify-email?token=`) are https links to the
+web app. Opening them on a phone opens the browser, not the installed app: iOS Universal Links
+(`associatedDomains` + `apple-app-site-association`) and Android App Links (`autoVerify` +
+`assetlinks.json`) need the owner's production domain. Until then the web app handles them.
+Emailed links must never use the app's custom scheme (`ecorise://`), which any app can claim.
+
+### 31. Together makes one request per activity row
+`/v1/community/activities` items carry an `activity_id` but no title or category, so the app
+calls `GET /v1/activities/{id}` for each row (cached, but one request per new activity). Add
+`title` and `category` to the item (backend gap, planned for PR 2), then drop the lookups.
+
+### 32. The iOS Keychain refresh token can survive a reinstall
+Keychain items outlive the app on iOS, so after deleting and reinstalling the app the stored
+refresh token (`expo-secure-store`) may sign the person straight back in. Optionally clear it on
+the first launch after install (a marker that isn't in the Keychain, e.g. a file in the app's
+documents directory).
+
+### 33. CI actions are pinned by tag, not by commit SHA
+Every workflow in `.github/workflows/` uses `actions/...@v4`-style tags, which the action's
+owner can move. Pin them to full commit SHAs (with the tag in a comment) and let Dependabot
+update them. Repo-wide.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -162,7 +185,7 @@ working: compare them, with the same generic 400.
 - `services/test.http` and the per-service `test.http` files call the services directly on their
   own ports, and `services/test.http` contains pasted (expired) tokens. Rewrite it against the
   gateway with request variables (`{{login.response.body.access_token}}`).
-- `services/frontend` and `monitoring/` are placeholders; `infra/` has no Terraform yet.
+- `services/frontend` is a placeholder (the apps live in `apps/client`); `infra/` has no Terraform yet.
 
 ## Fixed
 

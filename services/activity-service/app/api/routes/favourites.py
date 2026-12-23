@@ -95,5 +95,5 @@ async def put_my_favourites(
         for position, activity_id in enumerate(keep)
     )
     await session.flush()
-    log.info("Favourites replaced", extra={"user_id": str(user_id), "count": len(ids)})
+    log.info("Favourites replaced", extra={"user_id": str(user_id), "stored": len(keep), "sent": len(ids)})
     return await _favourites(session, user_id)

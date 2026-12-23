@@ -25,7 +25,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
-    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json"
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
+    "prepare": "node scripts/clean.mjs && tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "openapi-fetch": "0.17.0"

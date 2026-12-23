@@ -23,7 +23,9 @@ services/
   api-gateway/          Thin aggregation/proxy layer in front of the three services
   common/eco_common/    Shared lib: config loader, logging, DB pools, rate limiting, enums
   nginx/                Optional edge reverse proxy
-  frontend/             Placeholder (no code yet)
+  frontend/             Old placeholder (README only); the app is apps/client
+apps/client/            Expo app (iOS, Android, web): Expo Router, NativeWind, TanStack Query
+packages/ui/            Design tokens and shared components; packages/api-client/ generated from openapi.json
 docs/                   Architecture, development, configuration, testing, conventions, ADRs
 infra/k8s/              Kubernetes manifests (Kustomize base + minikube overlay); infra/local/ Postgres init
 monitoring/             Prometheus alert rules (+ tests), Alertmanager, Grafana; see docs/operations.md

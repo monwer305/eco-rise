@@ -1,11 +1,16 @@
 # Frontend memory
 
-- The apps don't exist yet (Phase 3). The roadmap plans one Expo codebase (`apps/client`,
-  `packages/api-client`, `packages/ui`); Expo-for-web vs a separate web app is still an open
-  owner decision, and so is the final visual direction (recommendation in
-  docs/frontend-guidelines.md). Don't create apps/ or packages/ui until it's decided.
+- Decided 2026-12-22 (manager, under the owner's "use your judgment"): one Expo codebase for
+  iOS, Android and web (`apps/client`, `packages/ui`, `packages/api-client`), and the
+  guidelines' "warm, tactile, grounded field notebook" direction (Fraunces + Inter, paper
+  surfaces, one green accent). PR 1 (getting in, Together read-only, Me) built on
+  feature/app-foundation; Log tab, cheers, offline queue come in PR 2/3.
 - `openapi.json` now has full request/response/error schemas, and `packages/api-client` is
   generated from it (`pnpm --filter @ecorise/api-client generate`; CI checks for drift).
 - [API client tooling](project_api_client_tooling.md): TS pinned at 5.9 (peer limits), `defaultNonNullable: false`, Node via Docker
+- [App stack gotchas](project_app_stack_gotchas.md): SDK 58 versions, css-interop dep, RN-web aria-* props, RNTL 14 async, axe roles
+- [Review round 1 rules](feedback_review_round1.md): token stripping, 401 token compare, body timeouts, radio pattern, inert overlays
 - Anonymous leaderboard entries have `user_id`, `display_name` and `avatar_url` all null: show a
   neutral placeholder, never initials.
+- The web e2e needs the gateway with `GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081`
+  (empty by default in docker-compose).

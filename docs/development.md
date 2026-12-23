@@ -104,9 +104,10 @@ Interactive API docs are at `http://localhost:<port>/docs`.
 
 ## Node and pnpm (apps and packages)
 
-The apps and their shared packages (`apps/*`, `packages/*`; today only
-`packages/api-client`, the typed gateway client) are a pnpm workspace at the repo root, separate
-from the Python services. Node 22 (`.nvmrc`, `.node-version`); pnpm through Corepack, at the
+The apps and their shared packages (`apps/client`, the Expo app for iOS, Android and web;
+`packages/api-client`, the typed gateway client; `packages/ui`, design tokens and components)
+are a pnpm workspace at the repo root, separate from the Python services. How to run the app:
+[`apps/client/README.md`](../apps/client/README.md). Node 22 (`.nvmrc`, `.node-version`); pnpm through Corepack, at the
 exact version in `package.json`'s `packageManager`.
 
 ```bash
@@ -115,6 +116,8 @@ pnpm install --frozen-lockfile   # installs every workspace package (pnpm-lock.y
 pnpm typecheck && pnpm lint && pnpm test && pnpm build   # each runs in every package
 pnpm check-generated             # the API client matches services/api-gateway/openapi.json
 pnpm --filter @ecorise/api-client generate   # after `make openapi`: regenerate, then commit both
+make app-check                   # the apps: typecheck, lint, unit tests (in Docker without Node)
+make app-web                     # the app on web with live reload, http://localhost:8081
 ```
 
 Without Node on the host, run the same commands in the Node image (as your user, so files

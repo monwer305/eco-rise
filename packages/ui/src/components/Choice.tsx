@@ -1,0 +1,244 @@
+// Choosing: a segmented switch (e.g. today / week / month / all), equal-weight choice cards
+// (e.g. anonymous / public), and a checkbox. All are real radios and checkboxes for screen
+// readers, and 44 pt or larger. Radio groups follow the ARIA radio pattern on the keyboard: one
+// Tab stop per group (the checked radio), arrow keys move and select, Space selects, Home/End
+// jump to the ends.
+import { useRef, type ComponentRef, type Ref } from "react";
+import { Pressable, View, type KeyDownEvent } from "react-native";
+import { useFocusRing } from "./FocusRing";
+import { Text } from "./Text";
+
+type RadioNode = ComponentRef<typeof Pressable>;
+
+/** What each radio of a group needs for the keyboard: its Tab stop, key handling and a ref. */
+export interface RadioKeyboardProps {
+  ref: Ref<RadioNode>;
+  tabIndex: 0 | -1;
+  onKeyDown: (event: KeyDownEvent) => void;
+}
+
+/** The ARIA radio pattern (roving tabindex) for a group of `values`. */
+export function useRadioGroupKeyboard<T>(values: readonly T[], value: T | undefined, onChange: (value: T) => void): (index: number) => RadioKeyboardProps {
+  const nodes = useRef<(RadioNode | null)[]>([]);
+  const checked = value === undefined ? -1 : values.indexOf(value);
+  const tabStop = checked >= 0 ? checked : 0;
+  return (index) => ({
+    ref: (node: RadioNode | null) => {
+      nodes.current[index] = node;
+    },
+    tabIndex: index === tabStop ? 0 : -1,
+    onKeyDown: (event) => {
+      const key = event.nativeEvent.key;
+      const last = values.length - 1;
+      let next: number | undefined;
+      if (key === "ArrowRight" || key === "ArrowDown") next = index === last ? 0 : index + 1;
+      else if (key === "ArrowLeft" || key === "ArrowUp") next = index === 0 ? last : index - 1;
+      else if (key === "Home") next = 0;
+      else if (key === "End") next = last;
+      else if (key === " " || key === "Spacebar") next = index;
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = values[next];
+      if (target === undefined) return;
+      onChange(target);
+      if (next !== index) nodes.current[next]?.focus();
+    },
+  });
+}
+
+export interface SegmentOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export interface SegmentedControlProps<T extends string> {
+  options: readonly SegmentOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  /** What the group chooses, for screen readers ("Period"). */
+  accessibilityLabel: string;
+}
+
+function Segment<T extends string>({
+  option,
+  selected,
+  onChange,
+  keyboard,
+}: {
+  option: SegmentOption<T>;
+  selected: boolean;
+  onChange: (value: T) => void;
+  keyboard: RadioKeyboardProps;
+}) {
+  const ring = useFocusRing();
+  return (
+    <View className={`flex-1 rounded-sm ${ring.ringClass}`}>
+      <Pressable
+        {...keyboard}
+        accessibilityRole="radio"
+        aria-checked={selected}
+        accessibilityLabel={option.label}
+        onFocus={ring.onFocus}
+        onBlur={ring.onBlur}
+        onPress={() => {
+          onChange(option.value);
+        }}
+        className={`min-h-touch items-center justify-center rounded-sm px-1 py-1 ${selected ? "bg-accent" : "bg-transparent"}`}
+      >
+        {/* Wraps rather than truncates: narrow screens and large text sizes get two lines. */}
+        <Text variant="label" tone={selected ? "onAccent" : "default"} className="text-center">
+          {option.label}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function SegmentedControl<T extends string>({ options, value, onChange, accessibilityLabel }: SegmentedControlProps<T>) {
+  const keyboardFor = useRadioGroupKeyboard(
+    options.map((option) => option.value),
+    value,
+    onChange,
+  );
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={accessibilityLabel}
+      className="flex-row gap-1 rounded-md border border-border-subtle bg-surface-sunken p-1"
+    >
+      {options.map((option, index) => (
+        <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
+      ))}
+    </View>
+  );
+}
+
+export interface ChoiceCardProps {
+  title: string;
+  description: string;
+  selected: boolean;
+  onSelect: () => void;
+  testID?: string;
+  /** From the group (ChoiceGroup); a card alone is a plain Tab stop. */
+  keyboard?: RadioKeyboardProps;
+}
+
+/** One of a set of equal-weight options: same size, same type, only the selection differs. */
+export function ChoiceCard({ title, description, selected, onSelect, testID, keyboard }: ChoiceCardProps) {
+  const ring = useFocusRing();
+  return (
+    <View className={`rounded-md ${ring.ringClass}`}>
+      <Pressable
+        {...keyboard}
+        testID={testID}
+        accessibilityRole="radio"
+        aria-checked={selected}
+        accessibilityLabel={`${title}. ${description}`}
+        onFocus={ring.onFocus}
+        onBlur={ring.onBlur}
+        onPress={onSelect}
+        className={`min-h-touch flex-row items-start gap-3 rounded-md border-2 p-4 ${
+          selected ? "border-accent bg-accent-soft" : "border-border-subtle bg-surface-elevated"
+        }`}
+      >
+        <View className={`mt-1 h-6 w-6 items-center justify-center rounded-full border-2 ${selected ? "border-accent" : "border-border-strong"}`}>
+          {selected ? <View className="h-3 w-3 rounded-full bg-accent" /> : null}
+        </View>
+        <View className="flex-1 gap-1">
+          <Text variant="subheading">{title}</Text>
+          <Text variant="small" tone="muted">
+            {description}
+          </Text>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+export interface ChoiceOption<T extends string> {
+  value: T;
+  title: string;
+  description: string;
+  testID?: string;
+}
+
+export interface ChoiceGroupProps<T extends string> {
+  options: readonly ChoiceOption<T>[];
+  value: T | undefined;
+  onChange: (value: T) => void;
+  /** What the group chooses, for screen readers ("How others see you"). */
+  accessibilityLabel: string;
+}
+
+/** Equal-weight choice cards as one radio group (one Tab stop, arrows move). */
+export function ChoiceGroup<T extends string>({ options, value, onChange, accessibilityLabel }: ChoiceGroupProps<T>) {
+  const keyboardFor = useRadioGroupKeyboard(
+    options.map((option) => option.value),
+    value,
+    onChange,
+  );
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel} className="gap-3">
+      {options.map((option, index) => (
+        <ChoiceCard
+          key={option.value}
+          testID={option.testID}
+          title={option.title}
+          description={option.description}
+          selected={option.value === value}
+          onSelect={() => {
+            onChange(option.value);
+          }}
+          keyboard={keyboardFor(index)}
+        />
+      ))}
+    </View>
+  );
+}
+
+export interface CheckboxProps {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  hint?: string;
+  testID?: string;
+}
+
+export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxProps) {
+  const ring = useFocusRing();
+  return (
+    <View className={`rounded-sm ${ring.ringClass}`}>
+      <Pressable
+        testID={testID}
+        accessibilityRole="checkbox"
+        aria-checked={checked}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        onFocus={ring.onFocus}
+        onBlur={ring.onBlur}
+        onPress={() => {
+          onChange(!checked);
+        }}
+        className="min-h-touch flex-row items-center gap-3 py-2"
+      >
+        <View
+          className={`h-6 w-6 items-center justify-center rounded-sm border-2 ${checked ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"}`}
+        >
+          {checked ? (
+            <Text variant="caption" tone="onAccent" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              ✓
+            </Text>
+          ) : null}
+        </View>
+        <View className="flex-1">
+          <Text variant="body">{label}</Text>
+          {hint ? (
+            <Text variant="small" tone="muted">
+              {hint}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}

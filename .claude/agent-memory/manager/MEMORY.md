@@ -15,3 +15,4 @@
 - Deferred by the owner: staging environment (not set up yet). Needs owner credentials: Google
   and Apple sign-in.
 - [Token budget](feedback_token_budget.md) — owner's usage is limited: risk-scaled checks, narrow briefs, reuse agents, cheap checker models
+- [Phase 3 decisions](project_phase3_decisions.md) — Expo + field-notebook look decided 2026-12-22; PR order; owner asks only for store accounts

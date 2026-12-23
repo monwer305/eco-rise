@@ -4,9 +4,9 @@ Rules for the EcoRise apps (Phase 3 onward). The `frontend` agent follows them, 
 and `qa` check against them. Read `docs/product.md` first: the apps exist to make people feel
 they're not alone and that their contribution matters. Every screen should feel like that.
 
-Owner decisions still open (the `product` agent asks, don't assume): the final visual direction
-below is a recommendation, and "one Expo codebase for iOS, Android and web" is the roadmap's
-recommendation (`docs/roadmap.md`, Open decisions).
+Decided on 2026-12-22: **one Expo codebase for iOS, Android and web** (`docs/roadmap.md`), and
+the visual direction in section 4, "warm, tactile, grounded". The tokens that implement it are in
+`packages/ui/src/tokens.ts` (contrast checked in `packages/ui/test/tokens.test.ts`).
 
 ## 1. Stack and structure
 
@@ -35,6 +35,24 @@ recommendation (`docs/roadmap.md`, Open decisions).
   BroadcastChannel) and retried once on 401 (ADR 0008). Mobile keeps the refresh token in
   `expo-secure-store` (Keychain/Keystore). Access tokens live in memory only: never in
   `localStorage`, `AsyncStorage`, URLs or logs.
+- **Before refreshing on a 401,** compare the access token the request was sent with to the
+  current one: if it changed meanwhile (another call refreshed), retry with the new token without
+  refreshing. A refresh rotates the refresh token, so needless refreshes cost a rotation each and,
+  on mobile, a refresh that times out after the server rotated loses the stored token. On web,
+  retry a refused refresh only after waiting for another tab's refresh (its rotation may have
+  raced); a plain expired session makes exactly one refresh call. The cross-tab lock wait has a
+  time limit, so a frozen tab can't block refreshes.
+- **Never retry a request across sessions:** if the person signed out (or someone else signed
+  in) while a request was in flight, its 401 is returned as is, never resent with the new
+  person's token (a session generation counter, not the token alone, decides).
+- **Bound the whole startup path, not one request:** add up lock waits, retries and timeouts on
+  the way to the first screen and state the worst case in the app README (review found ~50 s).
+- **Timeouts cover the whole response, body included,** not just the headers: a download that
+  stalls halfway must end as a timeout, not a spinner.
+- **Offline vs unreachable:** say "you seem to be offline" only when the device says so; when it's
+  online but the gateway doesn't answer, say EcoRise can't be reached.
+- **Limits:** say how long to wait once (the server's words for a specific limit, or ours plus the
+  `Retry-After` wait), never both.
 - **Logging an activity** sends an `Idempotency-Key` (a UUID made when the user taps, reused on
   retry), so a retry or the offline queue never counts twice. Handle `429` from daily limits and
   cooldowns with the server's kind message and `Retry-After` (clamp any server value that feeds
@@ -58,13 +76,13 @@ recommendation (`docs/roadmap.md`, Open decisions).
 Avoid the generic: no default Material/Bootstrap look, no purple-blue gradients, no unstyled
 library defaults.
 
-**Recommended direction (confirm with the owner): warm, tactile, grounded.** Think of a
+**Direction (decided 2026-12-22): warm, tactile, grounded.** Think of a
 well-made field notebook: paper-warm surfaces, ink-dark text, one living green accent, soft
 organic shapes, numbers that feel like a shared tally rather than a scoreboard. Celebration is
 communal ("you and 214 others"), never "you beat X".
 
-- **Typography:** one expressive display face for headings and big shared numbers (e.g. a
-  humanist serif such as Fraunces), one highly legible UI face (e.g. Inter), and
+- **Typography:** one expressive display face for headings and big shared numbers (Fraunces,
+  a humanist serif), one highly legible UI face (Inter), and
   `tabular-nums` for every metric and counter. A strict type scale (e.g. 12/14/16/20/24/32/48),
   slightly tight tracking on large headings.
 - **Colour tokens**, each with light and dark values, WCAG AA contrast checked:
@@ -114,6 +132,11 @@ rows are the states below, columns are what the user sees and can do.
 
 - Full keyboard navigation on web: Tab order follows the layout, Escape closes modals, Enter
   submits; focus is trapped in modals and returned afterwards; visible focus rings.
+- Custom radio groups (segmented switches, choice cards) follow the ARIA radio pattern: one Tab
+  stop per group (the checked radio), arrow keys move and select, Space selects, Home/End jump
+  to the ends (`useRadioGroupKeyboard` in `packages/ui`).
+- A full-screen overlay (opening, "can't reach EcoRise") makes what's behind it inert: nothing
+  behind it can take focus or be read out (`inert` on web, `aria-hidden` everywhere).
 - Screen readers: every interactive element has a role and an accessible label; counters
   announce changes politely; images have alt text (decorative ones are hidden).
 - Touch targets at least 44 × 44 pt. Text scales with the system font size without breaking.
@@ -127,6 +150,36 @@ rows are the states below, columns are what the user sees and can do.
   httpOnly cookie (web), and never in URLs, logs or analytics.
 - Uploads (profile pictures) go to `PUT /v1/users/me/avatar`; the server re-encodes them, but
   still check size and type before sending so the user gets a fast, friendly error.
+- **One-time tokens in URLs** (`/reset-password?token=`, `/verify-email?token=`): the screen
+  moves the token into state on its first render and strips it from the route and the address
+  bar (`history.replaceState`), so it isn't left in history, bookmarks or a `Referer`
+  (`useOneTimeToken`). The web HTML sets `<meta name="referrer" content="no-referrer">`.
+- **Emailed links into the app are https app links** (iOS Universal Links, Android App Links),
+  never a custom scheme (`ecorise://`), which any installed app can claim. Until the domain is
+  set up they open the web app (`docs/known-issues.md`).
+- **Release builds need an https gateway URL:** a production export fails without an https
+  `EXPO_PUBLIC_API_URL` (`apps/client/api-url.js`); http is allowed only for `localhost` in
+  local test builds that set `ECORISE_LOCAL_API=1`.
+- **Files with personal data on the device** (the data export) go in a randomly named folder in
+  the cache, are deleted after sharing, and leftovers are deleted at launch.
+
+### Security headers the web host must set
+
+The web export is static files; whatever serves them (CDN, nginx) must send:
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: <picture host>; font-src 'self'; connect-src 'self' <gateway origin>; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` |
+| `Referrer-Policy` | `no-referrer` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (https only) |
+| `Cache-Control` | `no-store` on `/reset-password` and `/verify-email` (they're opened with one-time tokens) |
+
+- The export has no inline scripts, so `script-src 'self'` needs no hash; react-native-web
+  injects its styles at run time, hence `style-src 'unsafe-inline'`. If a future Expo version
+  inlines a bootstrap script, add its `sha256-...` hash rather than `'unsafe-inline'`.
+- `e2e/serve.mjs` (local testing only) sends these headers, so the e2e test proves the app runs
+  under them.
 
 ## 9. Testing
 
@@ -136,4 +189,6 @@ rows are the states below, columns are what the user sees and can do.
   covering sign-up, logging an activity, the together moment, cheers, privacy settings and
   account deletion.
 - Accessibility checks in CI (axe for web) and a manual screen-reader pass per feature.
+- Tests that use fake timers restore real ones in `afterEach`, so a failing test can't leave the
+  next ones on fake time.
 - Visual check in light and dark mode, at 320 px and on a small and a large phone.

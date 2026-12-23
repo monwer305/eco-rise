@@ -184,6 +184,10 @@ eco-rise/
 │   ├── nginx/                 optional reverse proxy
 │   ├── frontend/              placeholder
 │   └── test.http              cross-service journey (VS Code REST Client)
+├── apps/client/               the app: one Expo codebase for iOS, Android and web (see its README)
+├── packages/
+│   ├── api-client/            typed TypeScript client, generated from the gateway's openapi.json
+│   └── ui/                    design tokens and shared components of the app
 ├── docs/                      architecture, development, configuration, testing, conventions, ADRs
 ├── infra/local/               Postgres init script (databases + logins per service)
 ├── infra/k8s/                 Kubernetes manifests (Kustomize), minikube overlay
@@ -193,6 +197,7 @@ eco-rise/
 ├── .claude/                   Claude Code project settings and slash commands
 ├── docker-compose.deps.yml    Postgres, Redis, RabbitMQ, MailHog (+ Flyway) for local dev
 ├── docker-compose.yml         the whole system in Docker (make stack-up)
+├── package.json / pnpm-*      the pnpm workspace (apps/*, packages/*)
 ├── Makefile                   common dev commands
 ├── CLAUDE.md / AGENTS.md      rules for AI coding agents
 └── CONTRIBUTING.md

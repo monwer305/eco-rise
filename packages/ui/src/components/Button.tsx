@@ -1,0 +1,79 @@
+// The one button. At least 44 pt tall; while `loading` it is disabled and says so, so a form
+// can't be sent twice. Shrinks slightly when pressed unless the system asks for less motion.
+import { ActivityIndicator, Pressable, View, type PressableProps } from "react-native";
+import { useReducedMotion } from "../motion";
+import { useTheme } from "../theme";
+import { motion } from "../tokens";
+import { useFocusRing } from "./FocusRing";
+import { Text, type TextTone } from "./Text";
+
+export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
+
+const containerClass: Record<ButtonVariant, string> = {
+  primary: "bg-accent",
+  secondary: "bg-surface-elevated border border-border-strong",
+  quiet: "bg-transparent",
+  danger: "bg-danger",
+};
+
+const labelTone: Record<ButtonVariant, TextTone> = {
+  primary: "onAccent",
+  secondary: "default",
+  quiet: "accent",
+  danger: "onDanger",
+};
+
+export interface ButtonProps extends Omit<PressableProps, "children" | "style"> {
+  label: string;
+  variant?: ButtonVariant;
+  /** A request is in flight: disabled, announced as busy, label kept. */
+  loading?: boolean;
+  /** Stretch to the container's width (forms on phones). */
+  block?: boolean;
+  className?: string;
+}
+
+export function Button({
+  label,
+  variant = "primary",
+  loading = false,
+  block = false,
+  disabled,
+  className,
+  onFocus,
+  onBlur,
+  ...props
+}: ButtonProps) {
+  const reduced = useReducedMotion();
+  const { colors } = useTheme();
+  const ring = useFocusRing();
+  const inactive = disabled === true || loading;
+  const spinnerColour = variant === "primary" ? colors.onAccent : variant === "danger" ? colors.onDanger : colors.accent;
+  return (
+    <View className={`rounded-md ${ring.ringClass} ${block ? "self-stretch" : "self-start"} ${className ?? ""}`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        aria-disabled={inactive}
+        aria-busy={loading}
+        disabled={inactive}
+        onFocus={(event) => {
+          ring.onFocus();
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          ring.onBlur();
+          onBlur?.(event);
+        }}
+        style={({ pressed }) => (pressed && !reduced ? { transform: [{ scale: motion.pressScale }] } : undefined)}
+        className={`min-h-touch min-w-touch flex-row items-center justify-center gap-2 rounded-sm px-4 py-2 ${containerClass[variant]} ${inactive ? "opacity-60" : ""}`}
+        {...props}
+      >
+        {loading ? <ActivityIndicator size="small" color={spinnerColour} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+        <Text variant="label" tone={labelTone[variant]} className="text-center">
+          {label}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}

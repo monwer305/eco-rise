@@ -17,6 +17,22 @@ class Message(BaseModel):
     message: str
 
 
+class Visibility(StrEnum):
+    """How a person appears to others. Everyone is counted in the shared numbers either way;
+    `anonymous` (the default): never named; `public`: may be shown by display name and picture."""
+
+    ANONYMOUS = "anonymous"
+    PUBLIC = "public"
+
+
+class UserRole(StrEnum):
+    """A person's role: `user`, or an administrator (`org_admin`, `super_admin`)."""
+
+    USER = "user"
+    ORG_ADMIN = "org_admin"
+    SUPER_ADMIN = "super_admin"
+
+
 class Period(StrEnum):
     """Which UTC days are counted: today, this week (since Monday), this month, or all time."""
 

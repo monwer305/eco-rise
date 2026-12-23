@@ -133,7 +133,7 @@ class SubmissionExport(Submission):
 
 
 class ActivitiesExport(BaseModel):
-    """Everything activity-service keeps about the person."""
+    """The person's logs and their totals."""
 
     submissions: list[SubmissionExport]
     stats: MyStats

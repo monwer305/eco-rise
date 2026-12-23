@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from eco_common.enums import UserRole
 from eco_common.pagination import DEFAULT_LIMIT, MAX_LIMIT
 
-from app.api.schemas.common import Period
+from app.api.schemas.common import Period, UserRole
 
 
 def _query(name: str, schema: dict[str, Any], description: str) -> dict[str, Any]:
@@ -33,6 +32,6 @@ ACTIVITY_FILTER = _query("activity_id", {"type": "string", "format": "uuid"}, "O
 IS_ACTIVE = _query(
     "is_active",
     {"type": "boolean"},
-    "Required by the service (a 422 without it): `true` activates, `false` deactivates. Marked optional "
+    "Required (a 422 without it): `true` activates, `false` deactivates. Marked optional "
     "here only because adding a required parameter to /v1 counts as a breaking change",
 )

@@ -15,7 +15,7 @@ ServiceState = Literal["ok", "unavailable"]
 
 
 class Summary(BaseModel):
-    """Profile, stats and rank in one call. Stats and rank are null when their service fails."""
+    """Profile, stats and rank in one call. Stats and rank are null when they can't be loaded just now."""
 
     profile: User
     activity_stats: MyStats | None
@@ -24,7 +24,7 @@ class Summary(BaseModel):
 
 
 class Export(BaseModel):
-    """Everything EcoRise keeps about the caller, from every service."""
+    """Everything EcoRise keeps about the caller."""
 
     exported_at: datetime
     profile: ProfileExport
@@ -46,7 +46,7 @@ class ReadinessServices(BaseModel):
 
 
 class Readiness(BaseModel):
-    """`ok` when every service answers its health check, else `degraded` (with a 503)."""
+    """`ok` when every part of the system answers its health check, else `degraded` (with a 503)."""
 
     status: Literal["ok", "degraded"]
     services: ReadinessServices

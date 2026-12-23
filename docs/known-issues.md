@@ -116,6 +116,18 @@ an existing /v1 operation is a breaking change for oasdiff (`new-required-reques
 although it was always required. A generated client therefore lets the call compile without
 it. Make it required in `/v2`, or with a CI exemption for this operation.
 
+### 22. Optional request fields carry `default: null` in openapi.json
+The docs-only request models (`services/api-gateway/app/api/schemas`) are pydantic models, so an
+optional field gets `"default": null`. openapi-typescript's default `defaultNonNullable: true`
+then types it as always present. Generate the client with `defaultNonNullable: false` (or strip
+null defaults when building the spec).
+
+### 23. openapi.json has no bearer security scheme
+Routes that need a token show an optional `authorization` header parameter on every operation
+instead of a `bearerAuth` scheme with per-operation `security`. Adding `security` to existing
+operations is flagged by oasdiff (`api-security-anonymous-access-removed`); do it with a CI
+exemption or in `/v2`, and drop the header parameter then (also a contract change).
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

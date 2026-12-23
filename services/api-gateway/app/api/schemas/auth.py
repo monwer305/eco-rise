@@ -9,10 +9,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from eco_common.enums import UserRole, Visibility
 from eco_common.pagination import Page
 
-from app.api.schemas.common import Email
+# Same values as eco_common.enums, with descriptions for the public spec (a test checks they match).
+from app.api.schemas.common import Email, UserRole, Visibility
 
 Units = Literal["metric", "imperial"]
 Language = Literal["en"]
@@ -33,16 +33,22 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class RefreshRequest(BaseModel):
-    """The refresh token (web apps with `X-Session-Mode: cookie` may send no body)."""
+_SESSION_TOKEN = (
+    "Required in body mode (a 422 without it); leave it out in cookie mode (`X-Session-Mode: cookie`), "
+    "where the cookie's token is used. One sent in cookie mode wins over the cookie"
+)
 
-    refresh_token: str
+
+class RefreshRequest(BaseModel):
+    """The refresh token to exchange. Web apps (`X-Session-Mode: cookie`) send `{}` or no body."""
+
+    refresh_token: str | None = Field(default=None, description=_SESSION_TOKEN)
 
 
 class LogoutRequest(BaseModel):
-    """The refresh token to revoke (web apps with `X-Session-Mode: cookie` may send no body)."""
+    """The refresh token to revoke. Web apps (`X-Session-Mode: cookie`) send `{}` or no body."""
 
-    refresh_token: str = Field(max_length=8192)
+    refresh_token: str | None = Field(default=None, max_length=8192, description=_SESSION_TOKEN)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -170,7 +176,7 @@ class AuditEventExport(BaseModel):
 
 
 class ProfileExport(BaseModel):
-    """Everything auth-service keeps about the person (never password or token hashes)."""
+    """The account: everything kept about it (never the password or tokens)."""
 
     id: UUID
     email: Email

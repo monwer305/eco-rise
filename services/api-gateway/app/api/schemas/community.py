@@ -20,7 +20,7 @@ class LeaderboardEntry(BaseModel):
     rank: int
     user_id: UUID | None = Field(description="Only for public people; null when anonymous")
     anonymous: bool = Field(description="True unless the person chose to be shown by name")
-    display_name: str | None = Field(description="Public people's chosen name, if any")
+    display_name: str | None = Field(description="Public people's chosen name, if any; null when anonymous")
     avatar_url: str | None = Field(description="Public people's profile picture, if any; null when anonymous")
     total_points: int
     monthly_points: int
@@ -112,7 +112,7 @@ class SnapshotEntryExport(BaseModel):
 
 
 class CommunityExport(BaseModel):
-    """Everything leaderboard-service keeps about the person."""
+    """The person's points, ranking snapshots, the days they were counted in, and their cheers."""
 
     user_id: UUID
     score: ScoreExport | None = Field(description="Null if they never logged anything")

@@ -14,6 +14,7 @@ client generated from openapi.json (TypeScript, ...) gets real types:
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from fastapi import FastAPI
@@ -109,23 +110,29 @@ def _request_schemas() -> dict[str, Any]:
 
 
 def build_openapi(app: FastAPI) -> dict[str, Any]:
-    spec = get_openapi(
-        title=app.title,
-        version=app.version,
-        openapi_version=app.openapi_version,
-        description=app.description,
-        routes=app.routes,
+    # A copy: FastAPI puts the dicts given to responses=/openapi_extra into the spec by
+    # reference, and the changes below must not reach those shared constants.
+    spec = copy.deepcopy(
+        get_openapi(
+            title=app.title,
+            version=app.version,
+            openapi_version=app.openapi_version,
+            description=app.description,
+            routes=app.routes,
+        )
     )
-    schemas: dict[str, Any] = spec.setdefault("components", {}).setdefault("schemas", {})
+    components = spec.setdefault("components", {})
+    schemas: dict[str, Any] = components.setdefault("schemas", {})
     for name, schema in _request_schemas().items():
         if name in schemas and schemas[name] != schema:
             # e.g. a model used both as a request and a response whose schemas differ
             raise RuntimeError(f"Schema {name} is defined twice, differently")
         schemas[name] = schema
+
     for operations in spec.get("paths", {}).values():
         for operation in operations.values():
             for response in operation.get("responses", {}).values():
-                response.setdefault("headers", {}).setdefault("X-Request-ID", REQUEST_ID_HEADER)
+                response.setdefault("headers", {}).setdefault("X-Request-ID", copy.deepcopy(REQUEST_ID_HEADER))
     return spec
 
 

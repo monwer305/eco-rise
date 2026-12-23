@@ -7,6 +7,7 @@ like the services' real answers validate against the documented schemas.
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from typing import Any
@@ -283,3 +284,35 @@ def test_activate_documents_is_active(spec):
     assert params["is_active"]["schema"] == {"type": "boolean"}
     assert params["is_active"]["required"] is False  # contract reasons: see docs/known-issues.md #21
     assert "422" in params["is_active"]["description"]
+
+
+def test_session_token_is_optional_for_cookie_mode(spec):
+    """Cookie mode (X-Session-Mode: cookie) sends `{}`: the token can't be marked required."""
+    schemas = spec["components"]["schemas"]
+    for name in ("RefreshRequest", "LogoutRequest"):
+        assert "required" not in schemas[name], name
+        assert "cookie mode" in schemas[name]["properties"]["refresh_token"]["description"]
+    assert schemas["LogoutRequest"]["properties"]["refresh_token"]["anyOf"][0]["maxLength"] == 8192
+
+
+def test_public_enums_match_the_shared_ones_with_user_facing_descriptions(spec):
+    from eco_common import enums  # pylint: disable=import-outside-toplevel
+
+    schemas = spec["components"]["schemas"]
+    assert schemas["Visibility"]["enum"] == [v.value for v in enums.Visibility]
+    assert schemas["UserRole"]["enum"] == [r.value for r in enums.UserRole]
+    for name in ("Visibility", "UserRole", "ProfileExport", "ActivitiesExport", "CommunityExport", "Export"):
+        text = schemas[name]["description"]
+        for internal in ("service", "Phase", "ADR", "docs/", "eco_common"):
+            assert internal not in text, (name, internal)
+    assert "null when anonymous" in schemas["LeaderboardEntry"]["properties"]["display_name"]["description"]
+
+
+def test_building_the_spec_leaves_shared_header_constants_alone(app):
+    from app.api.schemas._openapi import RETRY_AFTER, build_openapi  # pylint: disable=import-outside-toplevel
+
+    before = json.dumps(RETRY_AFTER, sort_keys=True)
+    build_openapi(app)
+    build_openapi(app)
+    assert json.dumps(RETRY_AFTER, sort_keys=True) == before
+    assert "X-Request-ID" not in RETRY_AFTER

@@ -18,7 +18,7 @@
         "type": "object"
       },
       "ActivitiesExport": {
-        "description": "Everything activity-service keeps about the person.",
+        "description": "The person's logs and their totals.",
         "properties": {
           "stats": {
             "$ref": "#/components/schemas/MyStats"
@@ -697,7 +697,7 @@
         "type": "object"
       },
       "CommunityExport": {
-        "description": "Everything leaderboard-service keeps about the person.",
+        "description": "The person's points, ranking snapshots, the days they were counted in, and their cheers.",
         "properties": {
           "cheers": {
             "items": {
@@ -819,7 +819,7 @@
         "type": "object"
       },
       "Export": {
-        "description": "Everything EcoRise keeps about the caller, from every service.",
+        "description": "Everything EcoRise keeps about the caller.",
         "properties": {
           "activities": {
             "$ref": "#/components/schemas/ActivitiesExport"
@@ -925,7 +925,7 @@
                 "type": "null"
               }
             ],
-            "description": "Public people's chosen name, if any",
+            "description": "Public people's chosen name, if any; null when anonymous",
             "title": "Display Name"
           },
           "monthly_points": {
@@ -1187,17 +1187,23 @@
         "type": "object"
       },
       "LogoutRequest": {
-        "description": "The refresh token to revoke (web apps with `X-Session-Mode: cookie` may send no body).",
+        "description": "The refresh token to revoke. Web apps (`X-Session-Mode: cookie`) send `{}` or no body.",
         "properties": {
           "refresh_token": {
-            "maxLength": 8192,
-            "title": "Refresh Token",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 8192,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required in body mode (a 422 without it); leave it out in cookie mode (`X-Session-Mode: cookie`), where the cookie's token is used. One sent in cookie mode wins over the cookie",
+            "title": "Refresh Token"
           }
         },
-        "required": [
-          "refresh_token"
-        ],
         "title": "LogoutRequest",
         "type": "object"
       },
@@ -1477,7 +1483,7 @@
         "type": "string"
       },
       "ProfileExport": {
-        "description": "Everything auth-service keeps about the person (never password or token hashes).",
+        "description": "The account: everything kept about it (never the password or tokens).",
         "properties": {
           "audit_events": {
             "items": {
@@ -1605,7 +1611,7 @@
         "type": "object"
       },
       "Readiness": {
-        "description": "`ok` when every service answers its health check, else `degraded` (with a 503).",
+        "description": "`ok` when every part of the system answers its health check, else `degraded` (with a 503).",
         "properties": {
           "services": {
             "$ref": "#/components/schemas/ReadinessServices"
@@ -1676,16 +1682,22 @@
         "type": "object"
       },
       "RefreshRequest": {
-        "description": "The refresh token (web apps with `X-Session-Mode: cookie` may send no body).",
+        "description": "The refresh token to exchange. Web apps (`X-Session-Mode: cookie`) send `{}` or no body.",
         "properties": {
           "refresh_token": {
-            "title": "Refresh Token",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required in body mode (a 422 without it); leave it out in cookie mode (`X-Session-Mode: cookie`), where the cookie's token is used. One sent in cookie mode wins over the cookie",
+            "title": "Refresh Token"
           }
         },
-        "required": [
-          "refresh_token"
-        ],
         "title": "RefreshRequest",
         "type": "object"
       },
@@ -2209,7 +2221,7 @@
         "type": "object"
       },
       "Summary": {
-        "description": "Profile, stats and rank in one call. Stats and rank are null when their service fails.",
+        "description": "Profile, stats and rank in one call. Stats and rank are null when they can't be loaded just now.",
         "properties": {
           "activity_stats": {
             "anyOf": [
@@ -2456,7 +2468,7 @@
         "type": "object"
       },
       "UserRole": {
-        "description": "Role identifiers recognised across services.",
+        "description": "A person's role: `user`, or an administrator (`org_admin`, `super_admin`).",
         "enum": [
           "user",
           "org_admin",
@@ -2579,7 +2591,7 @@
         "type": "object"
       },
       "Visibility": {
-        "description": "How a person appears to others (Phase 1 privacy settings, docs/product.md).\n\nOwned by auth-service; leaderboard-service asks for it when showing rankings. Everyone is\ncounted in the shared numbers either way; visibility only decides whether they're named.\nGroups (\"visible to my circles\") come with Phase 4.",
+        "description": "How a person appears to others. Everyone is counted in the shared numbers either way;\n`anonymous` (the default): never named; `public`: may be shown by display name and picture.",
         "enum": [
           "anonymous",
           "public"
@@ -4017,7 +4029,7 @@
             }
           },
           {
-            "description": "Required by the service (a 422 without it): `true` activates, `false` deactivates. Marked optional here only because adding a required parameter to /v1 counts as a breaking change",
+            "description": "Required (a 422 without it): `true` activates, `false` deactivates. Marked optional here only because adding a required parameter to /v1 counts as a breaking change",
             "in": "query",
             "name": "is_active",
             "required": false,

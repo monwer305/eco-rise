@@ -144,8 +144,13 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
 - Cheers for you (`GET /v1/me/cheers`, last 30 days): "In the last 30 days, 31 cheers from 18
   people", then "12 people cheered your "Bike ride" on Monday", paged. Nobody cheered yet: a
   warm line and a way to Together.
-- Settings save as they change: each control has its own mutation, optimistic, and only the
-  fields it touched go back if refused, with the error next to that control.
+- Settings save as they change: each control has its own mutation, optimistic; saves run one
+  after another, and a refused one puts back only the fields it touched, to the last value the
+  server confirmed, with the error next to that control. A double tap sends one save. Time
+  zones come from `Intl.supportedValuesOf`, or the bundled list (`src/features/timeZones.ts`,
+  `node scripts/time-zones.mjs`) on engines without it.
+- Once you've cheered, the toggle stays (as "Take back your cheer") even if nobody else is
+  left to cheer.
 
 ## Offline queue (iOS and Android)
 
@@ -158,8 +163,14 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
   "Send now". A log the server already counted (its answer lost) is never counted twice.
 - On replay: 422 or a retired activity marks that log "Not counted" with the reason (cancel
   it); 429 marks it "Not sent yet" with the wait and stops the round until the person sends it
-  again; no connection, a 5xx or a 401 stop the round and keep everything. Nothing retries by
-  itself in a loop.
+  again; no connection, a timeout, a 5xx or a 401 stop the round and keep everything (it says
+  it'll try again when the connection changes or the app comes back, and offers Send now).
+  Nothing retries by itself in a loop. A log waiting for the person is skipped, so logs made
+  after it can be counted before it. Logs added during a round go in the same round.
+- The queueing happens in the log mutation itself (`useLogActivity`), so a log whose screen
+  closed before the answer still lands in the queue with its key. If the phone can't write it
+  (full, or the write failed), the form says so and keeps what was entered. Stored logs are
+  checked one by one when loaded: a malformed one is dropped, the others kept.
 - Tied to the person's id: cleared on sign-out and account deletion (Me warns first when logs
   are waiting); kept when the session merely expired, for the same person; another person
   signing in removes it unread. At most 50 logs (and 256 KB); a full queue says so.
@@ -168,7 +179,8 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
   `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`). Not in secure-store itself: values there should stay
   around 2 KB, and a queue with notes (500 characters each) is bigger. Not AsyncStorage: it's
   plain text. Written to a temporary file and moved over, so a cut-short write can't damage it;
-  a file that can't be read back is removed with its key.
+  a file that can't be read back is removed with its key. Clearing deletes the key first
+  (crypto-shredding), then the file.
 - Web has no queue: a browser tab is shared and short-lived. Opening the app offline isn't
   possible yet (known issue #39).
 

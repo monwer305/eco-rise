@@ -16,9 +16,12 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/sign-up`, `/log-in`, `/forgot-password` | Getting in | signed out |
 | `/reset-password?token=` | New password from the emailed link (one use) | anyone |
 | `/verify-email?token=` | Confirms the email from the link; nothing waits for it | anyone |
-| `/onboarding` | "You're counted, not named": anonymous (preselected) or shown by name; skippable | just signed up |
+| `/onboarding` | Two skippable steps: "You're counted, not named" (anonymous preselected, or shown by name), then a few favourite activities from the catalogue | just signed up |
 | `/together` (tab) | Shared counters with a period switch, what people did (counts only) | signed in |
-| `/me` (tab) | Profile, privacy choice, email confirmation, data export, delete account, sign out (everywhere) | signed in |
+| `/log` (tab) | Favourites first, then the whole catalogue (search and categories once it's long) | signed in |
+| `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |
+| `/favourites` | Change your favourites (up to 12) | signed in |
+| `/me` (tab) | Profile, privacy choice, your part (impact in your units, your share of everyone's, latest logs), email confirmation, data export, delete account, sign out (everywhere) | signed in |
 | `/delete-account` | Deletion with the password | signed in |
 
 Which screens exist depends on the session (`Stack.Protected` in `app/_layout.tsx`): a signed-out
@@ -103,19 +106,39 @@ e2e/                 Playwright smoke test against the local stack
 
 Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platform).
 
+## Logging
+
+- Forms come from each activity's `metadata_schema` (`src/features/logForm.ts`): numbers and
+  whole numbers (decimal comma accepted, `minimum`/`maximum`), text, choices (`enum`), yes/no,
+  nested objects. They're checked as activity-service checks them; an activity whose required
+  field the app can't fill in (an array) says so instead of failing at the server.
+- Every log carries an `Idempotency-Key` made when "Log it" is tapped and sent again on a retry
+  of the same content (`src/features/logAttempt.ts`), so a retry after a timeout never counts
+  twice; changing a value makes a new key. A double tap sends one request.
+- Limits (`daily_limit_reached`, `cooldown_active`) show the server's words and the wait from
+  `Retry-After`. Offline or without an answer, the log fails at once and everything entered
+  stays on screen (the offline queue is PR 3).
+- After a log: a success haptic on iOS/Android, and the moment built from the log response's
+  `together` counters; no points, no ranks. Without counters (they timed out), a warm thank you.
+- Password rules come from `GET /v1/auth/password-policy` (cached an hour; the usual rules if it
+  can't load), and a refused password shows the server's `weak_password` message.
+
 ## Checks
 
 ```bash
 make app-check   # typecheck, lint, unit tests (packages/ui and this app)
 make app-build   # local test export against the stack: web (dist/), iOS/Android (dist-native/)
-make app-e2e     # Playwright smoke test on web against the stack: sign up -> onboarding ->
-                 # Together -> Me -> delete account, with axe (WCAG 2 AA) on every screen
+make app-e2e     # Playwright smoke test on web against the stack: sign up -> onboarding (and a
+                 # favourite) -> Together -> log it -> the moment -> my impact in Me -> delete
+                 # account, with axe (WCAG 2 AA) on every screen
 ```
 
 `make app-e2e` needs the stack (`make stack-up`; it allows `http://localhost:8081`); it builds
 the web export, serves it on :8081 and runs Playwright (in its Docker image when Node isn't
-installed). `E2E_SCREENSHOTS=/some/dir make app-e2e` keeps a screenshot of every screen, on a
+installed). It adds its own activity with the admin login (`BBT_ADMIN_EMAIL` /
+`BBT_ADMIN_PASSWORD`; the Makefile defaults to the local stack's dev super admin) and retires it
+afterwards, so it passes on an empty catalogue and a full one. `E2E_SCREENSHOTS=/some/dir make app-e2e` keeps a screenshot of every screen, on a
 320 px phone (light) and a desktop (dark).
 
-Not here yet (see `docs/roadmap.md`): logging activities and the together moment, cheers, the
-offline queue, Google and Apple sign-in, EAS builds and store releases.
+Not here yet (see `docs/roadmap.md`): the community goal on Together, cheers, the offline
+queue, a password change in Me, Google and Apple sign-in, EAS builds and store releases.

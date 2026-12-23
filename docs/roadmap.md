@@ -58,12 +58,12 @@ event, so counters, "others today" and cheers belong there.
 One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Monorepo:
 `apps/client`, `packages/api-client`, `packages/ui`.
 
-- [ ] Sign up, log in, onboarding
+- [x] Sign up, log in, onboarding
 - [ ] Home is "Together": shared counters, recent activity ("someone just planted a tree"), the
       current community goal
-- [ ] Log in seconds: forms generated from each activity's schema, favourites one tap away
-- [ ] The moment after logging: "You and 214 others biked today. Together that's 3,100 km."
-- [ ] My impact in real units, and my share of the whole
+- [x] Log in seconds: forms generated from each activity's schema, favourites one tap away
+- [x] The moment after logging: "You and 214 others biked today. Together that's 3,100 km."
+- [x] My impact in real units, and my share of the whole
 - [ ] Cheers received, profile, privacy settings, account deletion
 - [ ] Offline queue on mobile (safe with idempotency keys)
 - [ ] Releases: TestFlight / Play internal testing via EAS Build; web deployed from CI;

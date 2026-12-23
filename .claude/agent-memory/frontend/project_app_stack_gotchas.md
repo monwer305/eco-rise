@@ -31,6 +31,15 @@ Built on branch feature/app-foundation (2026-12-22/23). Things that cost time an
   had just started. Destructure stable `useCallback` functions into the deps instead.
 - The js-tabs default bar height clips the label at 12px (label line-height "normal" in a 48px
   bar): set the bar height from tokens (touch + caption line height) plus the bottom inset.
+- RN-web Pressable presses on Space only for role="button": radios need their own Space handling
+  (`useRadioGroupKeyboard`). Pressable forwards `tabIndex` and `onKeyDown` on web; RN 0.88 View
+  refs are `ComponentRef<typeof View>`, not `View`.
+- Expo web HTML template: `apps/client/public/index.html` (used by `expo export` for output
+  "single"). The export has no inline scripts, so CSP `script-src 'self'` works.
+- `expo export` runs metro.config.js with NODE_ENV=production: the https gateway-URL guard
+  lives there; local builds need `ECORISE_LOCAL_API=1 EXPO_PUBLIC_API_URL=http://localhost:8080`.
+- Jest "worker failed to exit": TanStack Query gc timers; use `gcTime: Infinity` in test clients.
+  Attach `expect(p).rejects` before advancing fake timers, or the rejection is unhandled.
 
 **How to apply:** check these before debugging a similar failure in apps/ or packages/ui.
 Related: [[api-client-tooling]]

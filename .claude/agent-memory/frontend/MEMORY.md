@@ -9,6 +9,7 @@
   generated from it (`pnpm --filter @ecorise/api-client generate`; CI checks for drift).
 - [API client tooling](project_api_client_tooling.md): TS pinned at 5.9 (peer limits), `defaultNonNullable: false`, Node via Docker
 - [App stack gotchas](project_app_stack_gotchas.md): SDK 58 versions, css-interop dep, RN-web aria-* props, RNTL 14 async, axe roles
+- [Review round 1 rules](feedback_review_round1.md): token stripping, 401 token compare, body timeouts, radio pattern, inert overlays
 - Anonymous leaderboard entries have `user_id`, `display_name` and `avatar_url` all null: show a
   neutral placeholder, never initials.
 - The web e2e needs the gateway with `GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081`

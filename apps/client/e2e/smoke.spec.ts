@@ -20,13 +20,14 @@ let activity: { id: string; title: string } | undefined;
 
 test.beforeAll(async () => {
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) throw new Error("Set BBT_ADMIN_EMAIL and BBT_ADMIN_PASSWORD (make app-e2e does).");
-  const login = await (await apiRequest.newContext({ baseURL: API_URL })).post("/v1/auth/login", {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
+  const anonymous = await apiRequest.newContext({ baseURL: API_URL });
+  const login = await anonymous.post("/v1/auth/login", { data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
   expect(login.ok(), "admin login").toBe(true);
   const { access_token: token } = (await login.json()) as { access_token: string };
+  await anonymous.dispose();
   admin = await apiRequest.newContext({ baseURL: API_URL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
-  const title = `E2E bike ride ${String(Date.now())} ${test.info().project.name}`;
+  // Ends in an 80-character unbroken word: every row must wrap it on a 320 px phone.
+  const title = `E2E bike ride ${String(Date.now())} ${test.info().project.name} ${"Supercalifragilistic".repeat(4)}`;
   const created = await admin.post("/v1/activities/", {
     data: {
       title,
@@ -63,6 +64,12 @@ function testActivity() {
 async function search(page: Page, title: string) {
   const field = page.getByLabel("Search", { exact: true });
   if (await field.isVisible()) await field.fill(title);
+}
+
+/** Nothing wider than the screen (a long word that doesn't wrap pushes the page sideways). */
+async function fitsWidth(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
 
 async function check(page: Page, name: string) {
@@ -141,12 +148,18 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   // Log it from the favourites, at the top of Log.
   await page.getByRole("tab", { name: "Log" }).click();
   await expect(page.getByTestId("log")).toBeVisible();
+  await fitsWidth(page);
   await check(page, "log");
   await page.getByTestId("favourites").getByRole("button", { name: new RegExp(`^${title}`) }).click();
   await expect(page.getByTestId("log-activity")).toBeVisible();
+  const distance = page.getByLabel("Distance (km)", { exact: true });
+  await expect(distance).toHaveAttribute("aria-required", "true");
   await page.getByRole("button", { name: "Log it" }).click();
   await expect(page.getByText("Fill this in.")).toBeVisible();
-  await page.getByLabel("Distance (km)", { exact: true }).fill("10");
+  // Focus goes to the first problem, marked invalid.
+  await expect(distance).toBeFocused();
+  await expect(distance).toHaveAttribute("aria-invalid", "true");
+  await distance.fill("10");
   await expect(page.getByText("That's about 2.1 kg CO₂ saved.")).toBeVisible();
   await check(page, "log-form");
   const logged = page.waitForRequest((sent) => sent.url().endsWith("/v1/activities/log"));
@@ -155,10 +168,12 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   // A new activity: nobody else has done it today (or the counters timed out: still warm).
   const moment = page.getByTestId("together-moment");
   await expect(moment).toBeVisible();
+  await expect(page.getByTestId("moment-heading")).toBeFocused();
   await expect(
     moment.getByText(`You're the first to do "${title}" today. Others will join you.`).or(moment.getByText(/^It's counted. Thank you/)),
   ).toBeVisible();
   await expect(moment.getByText("Your part: 2.1 kg CO₂ saved")).toBeVisible();
+  await fitsWidth(page);
   await check(page, "logged");
   await page.getByRole("button", { name: "See everyone together" }).click();
   await expect(page.getByTestId("together")).toBeVisible();
@@ -171,6 +186,7 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   await expect(mine.getByTestId("my-logs").getByText(title)).toBeVisible();
   await expect(page.getByTestId("avatar-placeholder")).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Anonymous/ })).toBeChecked();
+  await fitsWidth(page);
   await check(page, "me");
   // A reload keeps the page you were on (no redirect while the session is restored).
   await page.reload();

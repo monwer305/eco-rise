@@ -20,7 +20,7 @@ export function ActivityRow({ activity, onPress, testID }: { activity: Activity;
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={onPress}
-        className="min-h-touch flex-row items-center gap-3 rounded-lg px-2 py-3 active:bg-surface-sunken web:transition-colors web:duration-150"
+        className="min-h-touch flex-row items-start gap-3 rounded-lg px-2 py-3 active:bg-surface-sunken web:transition-colors web:duration-150"
       >
         <CategoryBadge category={activity.category} />
         <View className="min-w-0 flex-1 gap-1">
@@ -34,7 +34,7 @@ export function ActivityRow({ activity, onPress, testID }: { activity: Activity;
             </Text>
           ) : null}
         </View>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden className="self-center">
           <Ionicons name="chevron-forward" size={sizes.icon - 4} color={colors.textMuted} />
         </View>
       </Pressable>

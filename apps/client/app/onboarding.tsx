@@ -77,7 +77,7 @@ function Privacy({ onDone }: { onDone: () => void }) {
           Everything you log joins what everyone does together: "you and 214 others biked today". Your name stays hidden unless you
           choose to show it.
         </Text>
-        <SproutScene height={96} />
+        <SproutScene height={96} className="-mx-6" />
       </SoftField>
       <ChoiceGroup
         accessibilityLabel="How others see you"

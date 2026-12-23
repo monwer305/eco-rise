@@ -63,7 +63,7 @@ page): text and links use `accent`.
 - **Shadows:** `shadows[scheme].card` and `.raised` (CSS box-shadow, drawn by React Native and the
   web), from `useTheme().shadows`.
 - **Sizes:** `touch` 44 (`min-h-touch`, every control), `content` 640 (reading column), `page`
-  1080 (wide pages), `wide` 900 (from here: side navigation and two columns), `sideNav` 232,
+  1080 (wide pages), `wide` 900 (from here: side navigation and two columns), `sideNav` 256,
   `tile` 150.
 - **Motion:** 120 / 200 / 320 ms, the tally's count-up 900 ms, the sprout's settle 700 ms
   (ease-out, no overshoot), press scale 0.97, a critically damped spring for sheets. All of it

@@ -243,7 +243,7 @@ export const sizes = {
   /** From this window width on, the app has a side navigation and wider layouts. */
   wide: 900,
   /** The side navigation's width on wide screens. */
-  sideNav: 232,
+  sideNav: 256,
   /** The narrowest a metric tile gets before tiles wrap to the next row. */
   tile: 150,
   /** Icons next to a label (tab bar). */

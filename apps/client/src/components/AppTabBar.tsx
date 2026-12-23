@@ -129,7 +129,7 @@ function SideItem({ name, title, focused, onPress }: ItemProps) {
         onPress={onPress}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
-        className={`min-h-touch flex-row items-center gap-3 rounded-full px-4 py-2 ${background} ${primary && focused ? "border-2 border-accent" : ""}`}
+        className={`min-h-touch flex-row items-center gap-2 rounded-full px-3 py-2 ${background} ${primary && focused ? "border-2 border-accent" : ""}`}
       >
         <Ionicons name={focused ? (icon?.on ?? "ellipse") : (icon?.off ?? "ellipse-outline")} size={sizes.icon} color={tint} />
         <Text variant="body" tone={primary ? "onPrimary" : focused ? "accent" : "default"} className="font-semibold">

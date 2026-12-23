@@ -38,7 +38,7 @@ export default function Welcome() {
               Log the good things you do for the planet, and see everyone else doing them with you.
             </Text>
           </View>
-          <SproutScene height={wide ? 200 : 140} />
+          <SproutScene height={wide ? 200 : 140} className="-mx-6" />
         </SoftField>
         <View className={`gap-6 ${wide ? "min-w-0 flex-1 justify-center" : ""}`}>
           {reason ? (

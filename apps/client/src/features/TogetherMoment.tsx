@@ -89,8 +89,7 @@ export function TogetherMoment({
 }) {
   const words = momentWords(logged, title, units);
   return (
-    <Card testID="together-moment" tone="field" className="items-center gap-4 px-6 py-8">
-      <SproutScene settle height={120} />
+    <Card testID="together-moment" tone="field" className="items-center gap-4 px-6 pb-0 pt-8">
       <Text variant="label" tone="accent" className="text-center">
         Counted. Thank you.
       </Text>
@@ -117,6 +116,8 @@ export function TogetherMoment({
           {words.yoursLabel} {words.yours.join(" · ")}
         </Text>
       ) : null}
+      {/* Along the bottom edge: a sprout that grows and settles among the others. */}
+      <SproutScene settle height={120} className="-mx-6" />
     </Card>
   );
 }
@@ -133,8 +134,7 @@ export function queuedWords(reason: QueuedReason, title: string): { headline: st
 export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReason; title: string; headingRef?: Ref<FocusTarget> }) {
   const words = queuedWords(reason, title);
   return (
-    <Card testID="queued-moment" tone="field" className="gap-4 px-6 py-8">
-      <SproutScene height={96} />
+    <Card testID="queued-moment" tone="field" className="gap-4 px-6 pb-0 pt-8">
       <Text variant="label" tone="accent">
         Saved on this phone
       </Text>
@@ -144,6 +144,7 @@ export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReas
       <Text variant="body" tone="muted">
         {words.detail}
       </Text>
+      <SproutScene height={96} className="-mx-6" />
     </Card>
   );
 }

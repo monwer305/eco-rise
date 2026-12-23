@@ -17,12 +17,14 @@ export interface SproutSceneProps {
   height?: number;
   /** Grow and settle the sprout once when it appears (off with reduce motion). */
   settle?: boolean;
+  /** E.g. negative margins, to reach the edges of a padded card. */
+  className?: string;
   testID?: string;
 }
 
 /** Hills, a pale sun, a few small sprouts and one in front: you, among others. */
-export function SproutScene({ height = 140, settle = false, testID }: SproutSceneProps) {
-  const { colors } = useTheme();
+export function SproutScene({ height = 140, settle = false, className, testID }: SproutSceneProps) {
+  const { colors, scheme } = useTheme();
   const reduced = useReducedMotion();
   const animate = settle && !reduced;
   const [growth] = useState(() => new Animated.Value(animate ? 0 : 1));
@@ -43,16 +45,22 @@ export function SproutScene({ height = 140, settle = false, testID }: SproutScen
       run.stop();
     };
   }, [animate, growth]);
-  const width = height * (320 / 140);
   const sprout = height * 0.5;
+  // A pale sun: the soft tint by day; at night the tint is too dim, so the sun colour, faint.
+  const sun = scheme === "dark" ? { fill: colors.sun, opacity: 0.28 } : { fill: colors.sunSoft, opacity: 1 };
   return (
-    <View testID={testID} {...decorative} style={{ height }} className="w-full items-center justify-end overflow-hidden">
-      <View style={{ width, height }}>
-        <Svg width={width} height={height} viewBox="0 0 320 140">
-          <Circle cx="248" cy="44" r="26" fill={colors.sunSoft} />
-          <Circle cx="248" cy="44" r="36" fill={colors.sunSoft} opacity={0.5} />
+    <View testID={testID} {...decorative} style={{ height }} className={`self-stretch overflow-hidden ${className ?? ""}`}>
+      {/* The hills stretch to both edges whatever the width; the sun and sprouts keep their shape. */}
+      <View className="absolute inset-0">
+        <Svg width="100%" height="100%" viewBox="0 0 320 140" preserveAspectRatio="none">
           <Ellipse cx="80" cy="150" rx="150" ry="50" fill={colors.leafSoft} />
           <Ellipse cx="250" cy="156" rx="140" ry="52" fill={colors.accentSoft} />
+        </Svg>
+      </View>
+      <View className="absolute inset-0">
+        <Svg width="100%" height="100%" viewBox="0 0 320 140" preserveAspectRatio="xMidYMax meet">
+          <Circle cx="248" cy="44" r="26" fill={sun.fill} opacity={sun.opacity} />
+          <Circle cx="248" cy="44" r="36" fill={sun.fill} opacity={sun.opacity * 0.5} />
           {[
             [52, 104, 0.8],
             [96, 98, 1],
@@ -71,24 +79,25 @@ export function SproutScene({ height = 140, settle = false, testID }: SproutScen
             />
           ))}
         </Svg>
-        <Animated.View
-          style={{
-            position: "absolute",
-            left: width / 2 - sprout / 2,
-            bottom: height * 0.12,
-            width: sprout,
-            height: sprout,
-            opacity: growth,
-            transformOrigin: "bottom",
-            transform: [
-              { scale: growth.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) },
-              { translateY: growth.interpolate({ inputRange: [0, 1], outputRange: [sprout * 0.15, 0] }) },
-            ],
-          }}
-        >
-          <SproutMark size={sprout} leaf={colors.primary} stem={colors.accent} />
-        </Animated.View>
       </View>
+      <Animated.View
+        style={{
+          position: "absolute",
+          left: "50%",
+          marginLeft: -sprout / 2,
+          bottom: height * 0.12,
+          width: sprout,
+          height: sprout,
+          opacity: growth,
+          transformOrigin: "bottom",
+          transform: [
+            { scale: growth.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) },
+            { translateY: growth.interpolate({ inputRange: [0, 1], outputRange: [sprout * 0.15, 0] }) },
+          ],
+        }}
+      >
+        <SproutMark size={sprout} leaf={colors.primary} stem={colors.accent} />
+      </Animated.View>
     </View>
   );
 }

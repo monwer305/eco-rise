@@ -122,7 +122,7 @@ function MetricTile({ metric, total, units }: { metric: ImpactMetric; total: num
   const look = METRIC_LOOK[metric];
   const display = metricDisplay(metric, total, units);
   return (
-    <Card testID={`metric-${metric}`} className="gap-2 p-4" style={{ flexGrow: 1, flexBasis: sizes.tile }}>
+    <Card testID={`metric-${metric}`} className="gap-2 p-4" style={{ flexGrow: 1, flexBasis: "40%", minWidth: sizes.tile }}>
       <IconBadge icon={look.icon} tint={look.tint} size={36} />
       <Tally size="heading" value={total} format={display.format} accessibilityLabel={formatImpact(metric, total, units)} />
       <Text variant="small" tone="muted">

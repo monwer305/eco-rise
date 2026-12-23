@@ -162,6 +162,8 @@ Emailed links must never use the app's custom scheme (`ecorise://`), which any a
 `/v1/community/activities` items carry an `activity_id` but no title or category, so the app
 calls `GET /v1/activities/{id}` for each row (cached, but one request per new activity). Add
 `title` and `category` to the item (backend gap, planned for PR 2), then drop the lookups.
+Backend part done on `feature/app-backend-gaps`: the items now have `title` and `category`
+(null when the activity is no longer listed); the app still has to drop its lookups.
 
 ### 32. The iOS Keychain refresh token can survive a reinstall
 Keychain items outlive the app on iOS, so after deleting and reinstalling the app the stored
@@ -173,6 +175,18 @@ documents directory).
 Every workflow in `.github/workflows/` uses `actions/...@v4`-style tags, which the action's
 owner can move. Pin them to full commit SHAs (with the tag in a comment) and let Dependabot
 update them. Repo-wide.
+
+### 34. Passwords longer than 72 bytes are cut silently
+bcrypt uses only the first 72 bytes, and no request schema caps a password's length, so two
+long passwords that share those bytes both work (checked on the stack: a 104-character
+password, then logging in with its first 72 bytes and another ending). Cap passwords (e.g. 72
+bytes, a 422 that the password policy publishes) or pre-hash them before bcrypt.
+
+### 35. A favourite saved just as an account is deleted can stay
+`PUT /activities/my/favourites` takes the same per-person lock as the internal delete, so the two
+never interleave, but a PUT whose token check passed just before auth-service deleted the
+account and which reaches the lock after activity-service's delete saves its rows (the same
+millisecond window as #11, same fix: a tombstone checked under the lock).
 
 ## Tech debt
 

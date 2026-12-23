@@ -161,6 +161,31 @@ def _explain(error: ValidationError) -> ValidationError:
     return _explain(best_match(fitting))
 
 
+JSON_TYPES = {dict: "object", list: "array", str: "string", bool: "boolean", int: "integer", float: "number"}
+
+
+def _type_name(value: Any) -> str:
+    return "null" if value is None else JSON_TYPES.get(type(value), type(value).__name__)
+
+
+def _reason(error: ValidationError) -> str:
+    """What's wrong, without the value itself: responses and requests carry tokens and
+    passwords, and these messages reach the console, CI logs and JUnit reports. Field names
+    and the rule (from the spec) are fine; the checked value never appears, only its type."""
+
+    instance, rule = error.instance, error.validator
+    if rule == "additionalProperties" and isinstance(instance, dict):
+        known = set(error.schema.get("properties", {}))
+        return f"undocumented field(s) {sorted(str(k) for k in instance if k not in known)}"
+    if rule == "required" and isinstance(instance, dict):
+        return f"missing required field(s) {[k for k in error.validator_value if k not in instance]}"
+    if rule == "type":
+        return f"expected type {error.validator_value}, got {_type_name(instance)}"
+    if rule in ("enum", "const"):
+        return f"fails `{rule}` (a {_type_name(instance)} not allowed here)"
+    return f"fails `{rule}`: {error.validator_value!r} (got a {_type_name(instance)})"
+
+
 def _errors(registry: Registry, schema: dict[str, Any], instance: Any, where: str) -> list[str]:
     schema = copy.deepcopy(schema)
     if "$ref" in schema and schema["$ref"].startswith("#/"):
@@ -169,7 +194,7 @@ def _errors(registry: Registry, schema: dict[str, Any], instance: Any, where: st
         schema = json.loads(json.dumps(schema).replace('"#/components/', f'"{SPEC_URI}#/components/'))
     validator = Draft202012Validator(schema, registry=registry, format_checker=FormatChecker())
     errors = sorted((_explain(e) for e in validator.iter_errors(instance)), key=lambda e: list(map(str, e.absolute_path)))
-    problems = [f"{where}: at {'.'.join(map(str, e.absolute_path)) or '$'}: {e.message}" for e in errors[:MAX_ERRORS]]
+    problems = [f"{where}: at {'.'.join(map(str, e.absolute_path)) or '$'}: {_reason(e)}" for e in errors[:MAX_ERRORS]]
     if len(errors) > MAX_ERRORS:
         problems.append(f"{where}: ... and {len(errors) - MAX_ERRORS} more")
     return problems

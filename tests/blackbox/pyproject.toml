@@ -9,7 +9,7 @@ package-mode = false
 python = ">=3.13,<3.14"
 httpx = "^0.27.0"
 pyyaml = "^6.0.1"
-jsonschema = "^4.26.0"
+jsonschema = {version = "^4.26.0", extras = ["format-nongpl"]}
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.2.0"

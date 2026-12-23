@@ -105,23 +105,75 @@ def test_wrong_type_or_missing_field_fails(contract):
     problems = contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, {**THING, "name": 3}))
     assert any("at name" in p for p in problems)
     problems = contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, {"id": ITEM_ID}))
-    assert any("'name' is a required property" in p for p in problems)
+    assert any("missing required field(s) ['name']" in p for p in problems)
 
 
 def test_objects_are_closed_during_the_check_even_nested_and_through_refs(contract):
     problems = contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, {**THING, "secret": 1}))
-    assert any("'secret' was unexpected" in p for p in problems)
+    assert any("undocumented field(s) ['secret']" in p for p in problems)
     nested = {**THING, "owner": {"name": "ana", "email": "a@example.com"}}
-    assert any("at owner" in p and "'email' was unexpected" in p for p in contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, nested)))
+    assert any("at owner: undocumented field(s) ['email']" in p for p in contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, nested)))
     # an explicit additionalProperties (a map of numbers) still allows any key
     assert contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, {**THING, "tags": {"anything": 2}})) == []
     # the error body's nested object is closed too
     assert contract.check(response("GET", f"/v1/things/{ITEM_ID}", 500, {"error": {"code": "x", "trace": "..."}}))
 
 
+FORMATS = {
+    "openapi": "3.1.0",
+    "paths": {
+        "/v1/stamp": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "at": {"type": "string", "format": "date-time"},
+                                        "link": {"type": "string", "format": "uri"},
+                                        "day": {"type": "string", "format": "date"},
+                                    },
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+}
+
+
 def test_formats_are_checked(contract):
     problems = contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, {**THING, "id": "not-a-uuid"}))
-    assert any("uuid" in p for p in problems)
+    assert any("at id" in p and "uuid" in p for p in problems)
+    stamps = Contract(FORMATS, BASE)
+    good = {"at": "2026-12-22T10:00:00.123456Z", "link": "https://example.com/a.webp", "day": "2026-12-22"}
+    assert stamps.check(response("GET", "/v1/stamp", 200, good)) == []
+    for field, bad in (("at", "2026-12-22 10:00"), ("at", "2026-12-22"), ("link", "not a uri"), ("day", "22.12.2026")):
+        problems = stamps.check(response("GET", "/v1/stamp", 200, {**good, field: bad}))
+        assert any(f"at {field}" in p and "format" in p for p in problems), (field, bad)
+
+
+def test_messages_never_quote_the_checked_value(contract):
+    """Bodies carry tokens and passwords; failures reach the console, CI logs and JUnit."""
+    secret = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    bodies = [
+        {**THING, "name": {"token": secret}},  # wrong type
+        {**THING, "id": secret},  # wrong format
+        {**THING, "secret": secret},  # undocumented field
+        {**THING, "owner": {"name": secret, "password": secret}},  # nested, through anyOf
+    ]
+    for body in bodies:
+        problems = contract.check(response("GET", f"/v1/things/{ITEM_ID}", 200, body))
+        assert problems
+        assert not any(secret in p for p in problems), problems
+    request = contract.check(
+        response("POST", "/v1/things", 201, THING), request_json={"name": 12345678}, check_request=True
+    )
+    assert request and not any("12345678" in p for p in request)
 
 
 def test_a_fixed_path_wins_over_a_templated_one(contract):
@@ -202,7 +254,7 @@ def test_runner_fails_a_step_whose_response_breaks_the_contract(tmp_path):
     result = Runner(Config(base_url=BASE, variables={}, contract=contract)).run_suite(suite)
 
     outcomes = {s.name: (s.outcome, s.message) for s in result.steps}
-    assert outcomes["drifted"][0] == "failed" and "'extra' was unexpected" in outcomes["drifted"][1]
+    assert outcomes["drifted"][0] == "failed" and "undocumented field(s) ['extra']" in outcomes["drifted"][1]
     assert outcomes["bad request accepted"][0] == "failed" and "request" in outcomes["bad request accepted"][1]
     assert outcomes["garbage body only gets the response check"][0] == "passed"
     assert contract.checked == 3
@@ -226,3 +278,36 @@ def test_cli_stops_when_the_spec_is_missing(tmp_path, capsys):
     suite = _suite(tmp_path, "- request: {method: GET, path: /x}\n")
     assert main(["--base-url", BASE, "--suites", str(suite), "--openapi", str(tmp_path / "nope.json")]) == 2
     assert "--no-contract" in capsys.readouterr().err
+
+
+@respx.mock
+def test_contract_failures_are_not_excused_by_xfail(tmp_path):
+    respx.get(f"{BASE}/v1/things/{ITEM_ID}").mock(return_value=httpx.Response(200, json={**THING, "extra": 1}))
+    respx.get(f"{BASE}/v1/things/mine").mock(return_value=httpx.Response(200, json=["a"]))
+    suite = _suite(
+        tmp_path,
+        f"""
+        - name: known bug, but the answer also drifted
+          xfail: "known issue"
+          request: {{method: GET, path: /v1/things/{ITEM_ID}}}
+          expect: {{status: 200, body: {{name: car}}}}
+        - name: known bug, matching answer
+          xfail: "known issue"
+          request: {{method: GET, path: /v1/things/mine}}
+          expect: {{status: 201}}
+        - name: drift in a verify step
+          request: {{method: GET, path: /v1/things/mine}}
+          expect: {{status: 200}}
+          verify:
+            - request: {{method: GET, path: /v1/things/{ITEM_ID}}}
+              expect: {{status: 200}}
+        """,
+    )
+    result = Runner(Config(base_url=BASE, variables={}, contract=Contract(SPEC, BASE))).run_suite(suite)
+
+    outcomes = {s.name: (s.outcome, s.message) for s in result.steps}
+    drifted = outcomes["known bug, but the answer also drifted"]
+    assert drifted[0] == "failed" and "undocumented field(s) ['extra']" in drifted[1] and "and expect" in drifted[1]
+    assert outcomes["known bug, matching answer"][0] == "xfailed"
+    assert outcomes["drift in a verify step"][0] == "failed"
+    assert "verify" in outcomes["drift in a verify step"][1]

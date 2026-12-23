@@ -62,10 +62,13 @@ step's response is checked against it (`bbt/contract.py`), on top of the step's 
   purpose, only get the response check.
 
 A failure names the operation, status and field: `contract POST /v1/auth/register 201 response:
-at $: Additional properties are not allowed ('nickname' was unexpected)`. Fix the schema in
+at $: undocumented field(s) ['nickname']`. Fix the schema in
 `app/api/schemas` (or, if the service is wrong, `docs/known-issues.md`), then `make openapi`.
 The run ends with `Contract: N responses checked`. Only the final answer of a `retry` step is
-checked; `verify` sub-steps are checked too.
+checked; `verify` sub-steps are checked too. A contract failure fails the step even when it is
+`xfail` (a known bug in the behaviour doesn't excuse a drifted spec). Messages name the field and
+the rule, never the value (bodies carry tokens and passwords); formats include `date-time` and
+`uri` (`jsonschema[format-nongpl]`).
 
 ### What runs where
 

@@ -170,7 +170,8 @@ _app-web:
 # Fast click-through: the web export from app-build's path, served by nginx (no Metro, no file
 # watching, so no slow reloads over the /mnt/c mount). Code changes need another `make app-preview`.
 APP_PREVIEW_IMAGE ?= nginx:1.27-alpine
-APP_PREVIEW_PORT  ?= 8081  # the gateway's dev CORS allows only :8081; change only for a quick look
+# The gateway's dev CORS allows only :8081; change the port only for a quick look.
+APP_PREVIEW_PORT  ?= 8081
 
 app-preview: ## Build the web export, serve it on http://localhost:8081 (detached; stop: make app-preview-down)
 	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; export CI=1 $(APP_LOCAL_BUILD); pnpm build)

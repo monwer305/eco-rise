@@ -1,0 +1,12 @@
+# Expo
+.expo/
+dist/
+dist-native/
+web-build/
+expo-env.d.ts
+# Local settings (copy .env.example)
+.env
+.env.local
+# Playwright
+test-results/
+playwright-report/

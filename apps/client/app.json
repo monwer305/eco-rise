@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "EcoRise",
+    "slug": "ecorise",
+    "scheme": "ecorise",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.ecorise.app"
+    },
+    "android": {
+      "package": "org.ecorise.app",
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "EcoRise",
+      "shortName": "EcoRise",
+      "lang": "en",
+      "themeColor": "#2F6B3F",
+      "backgroundColor": "#F6F1E7"
+    },
+    "plugins": ["expo-router", "expo-secure-store", "expo-font"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

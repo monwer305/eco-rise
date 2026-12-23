@@ -158,6 +158,12 @@ jobs:
     # The gateway's openapi.json is the contract with the web and mobile apps. A pull request
     # may extend it, but not break it (remove or rename paths, add required parameters,
     # change types...). A breaking change belongs in a new version (/v2).
+    # One exemption (.github/scripts/contract_filter.py): `new-required-request-property` on an
+    # operation whose request body on the base branch was the untyped placeholder
+    # {"type": "object"}. That body accepted "any object" on paper, but the services always
+    # required those fields, so documenting them breaks no working client. It is permanently
+    # safe: it looks only at the base spec, so once a body has a real schema on the base branch,
+    # a new required property in it fails again. Every other ERR fails the job.
     name: API contract (no breaking changes)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -176,8 +182,11 @@ jobs:
             exit 0
           fi
           cp "$spec" /tmp/specs/head.json
+          # No --fail-on: the filter decides. A crash of oasdiff still fails the step (set -e).
           docker run --rm -v /tmp/specs:/specs:ro "$OASDIFF_IMAGE" \
-            breaking /specs/base.json /specs/head.json --fail-on ERR
+            breaking /specs/base.json /specs/head.json --format json > /tmp/specs/oasdiff.json
+          python3 .github/scripts/contract_filter.py \
+            /tmp/specs/base.json /tmp/specs/head.json /tmp/specs/oasdiff.json
 
   monitoring:
     # Alert rules are code: a broken rule would fail silently in production, so CI checks the

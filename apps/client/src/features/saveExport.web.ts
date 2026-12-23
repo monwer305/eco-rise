@@ -15,3 +15,8 @@ export function saveExport(data: Schemas["Export"]): Promise<void> {
   }, 1000);
   return Promise.resolve();
 }
+
+/** Web keeps no files (the download is the browser's). */
+export function removeStaleExports(): void {
+  // Nothing to do.
+}

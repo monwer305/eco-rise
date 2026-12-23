@@ -158,13 +158,6 @@ web app. Opening them on a phone opens the browser, not the installed app: iOS U
 `assetlinks.json`) need the owner's production domain. Until then the web app handles them.
 Emailed links must never use the app's custom scheme (`ecorise://`), which any app can claim.
 
-### 31. Together makes one request per activity row
-`/v1/community/activities` items carry an `activity_id` but no title or category, so the app
-calls `GET /v1/activities/{id}` for each row (cached, but one request per new activity). Add
-`title` and `category` to the item (backend gap, planned for PR 2), then drop the lookups.
-Backend part done on `feature/app-backend-gaps`: the items now have `title` and `category`
-(null when the activity is no longer listed); the app still has to drop its lookups.
-
 ### 32. The iOS Keychain refresh token can survive a reinstall
 Keychain items outlive the app on iOS, so after deleting and reinstalling the app the stored
 refresh token (`expo-secure-store`) may sign the person straight back in. Optionally clear it on
@@ -309,3 +302,8 @@ On `feature/app-backend-gaps`:
   UTF-8 bytes are 400 `weak_password` (published as `max_bytes` in `GET /auth/password-policy`),
   and no password value over 1024 characters reaches passlib (login: the generic 401).
   Passwords set before keep working.
+
+On `feature/app-logging`:
+- **Together made one request per activity row** (was #31): `/v1/community/activities` items
+  now carry `title` and `category` (`feature/app-backend-gaps`), and the app shows them
+  directly, without a `GET /v1/activities/{id}` per row.

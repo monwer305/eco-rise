@@ -12,3 +12,4 @@
 - Black-box `media` steps need host port 8333 reachable; skip with `--skip-tags media` elsewhere.
 - Account deletion's outbox row is removed when done; poll storage/DB for the effect instead.
 - [Contract testing](contract-testing.md) — develop-vs-branch diff, fake upstream for 502/504, request-schema-stricter-than-reality, TS defaultNonNullable trap
+- Scratch files (ids, payloads, scripts) go only in the scratchpad, never under the repo: a stray `services/api-gateway/f_acts.json` blocked a merge (PR #22).

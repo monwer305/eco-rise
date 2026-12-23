@@ -200,8 +200,8 @@ jobs:
             /tmp/specs/base.json /tmp/specs/head.json /tmp/specs/oasdiff.json
 
   api-client:
-    # The typed TypeScript client for the gateway (packages/api-client) and the rest of the pnpm
-    # workspace. check-generated fails if src/schema.ts is stale against openapi.json: run
+    # The typed TypeScript client for the gateway (packages/api-client); the app packages have
+    # their own job below. check-generated fails if src/schema.ts is stale against openapi.json: run
     # `make api-client` after `make openapi` and commit both. Runs on every push and PR (a path
     # filter would leave a skipped check, which doesn't count as green).
     name: TypeScript API client
@@ -228,10 +228,63 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Generated client matches services/api-gateway/openapi.json
         run: pnpm check-generated
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm build
+      - run: pnpm --filter @ecorise/api-client typecheck
+      - run: pnpm --filter @ecorise/api-client lint
+      - run: pnpm --filter @ecorise/api-client test
+      - run: pnpm --filter @ecorise/api-client build
+
+  app:
+    # The app (apps/client: Expo for iOS, Android and web) and its design system (packages/ui):
+    # typecheck, lint, unit and component tests (with the tokens' WCAG AA check), the web and
+    # native exports, then the web end-to-end smoke test (Playwright + axe) on the full stack.
+    name: App (Expo) and web end-to-end
+    runs-on: ubuntu-latest
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      CI: "1"
+      # The web app's dev origin, allowed by the stack's gateway (CORS with credentials, ADR 0008).
+      GATEWAY_CORS_ALLOW_ORIGINS: http://localhost:8081
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Enable corepack (pinned pnpm)
+        run: |
+          corepack enable
+          pnpm --version
+          echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc', 'package.json') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ecorise/ui --filter @ecorise/client typecheck
+      - run: pnpm --filter @ecorise/ui --filter @ecorise/client lint
+      - run: pnpm --filter @ecorise/ui --filter @ecorise/client test
+      - name: Export the native bundles (iOS, Android)
+        run: pnpm --filter @ecorise/client build:native
+      - name: Install the Playwright browser
+        run: pnpm --filter @ecorise/client exec playwright install --with-deps chromium
+      - name: Start the stack (builds the images, runs migrations, waits until healthy)
+        run: make keys && make stack-up
+      - name: Web end-to-end smoke test (builds the web export first)
+        run: make app-e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            apps/client/playwright-report
+            apps/client/test-results
+          if-no-files-found: ignore
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
 
   monitoring:
     # Alert rules are code: a broken rule would fail silently in production, so CI checks the

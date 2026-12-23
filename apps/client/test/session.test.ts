@@ -141,6 +141,26 @@ describe("refresh and retry", () => {
     expect(crossTab.exclusive).toBe(1);
   });
 
+  it("doesn't refresh again when the token was renewed while the call was in flight", async () => {
+    const { gateway, refreshes } = expiringGateway({
+      // Slow: its 401 arrives after another call has already refreshed.
+      "GET /v1/users/me/settings": async (request: Request) => {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return request.headers.get("Authorization") === "Bearer access-1" ? apiError(401, "unauthorized", "Expired") : json(200, { ok: true });
+      },
+    });
+    const session = makeSession(gateway);
+    await session.logIn("a@b.co", "pw");
+    const slow = session.api.GET("/v1/users/me/settings");
+    const fast = await session.api.GET("/v1/users/me");
+    expect(fast.response.status).toBe(200);
+    const { response } = await slow;
+    expect(response.status).toBe(200);
+    expect(refreshes()).toBe(1);
+    const settings = gateway.callsTo("GET /v1/users/me/settings");
+    expect(settings.map((call) => call.headers.get("Authorization"))).toEqual(["Bearer access-1", "Bearer access-new-1"]);
+  });
+
   it("retries only once: a second 401 is returned, not looped", async () => {
     const gateway = mockGateway({
       "POST /v1/auth/login": tokens,
@@ -215,7 +235,15 @@ describe("web (cookie mode)", () => {
     expect(session.getSnapshot().status).toBe("signed-in");
   });
 
-  it("tries a refused refresh once more: another tab may just have rotated the cookie", async () => {
+  it("a plain expired session makes exactly one refresh call", async () => {
+    const gateway = mockGateway({ "POST /v1/auth/refresh": apiError(401, "unauthorized", "No cookie") });
+    const session = makeSession(gateway, { mode: "cookie" });
+    await session.restore();
+    expect(gateway.callsTo("POST /v1/auth/refresh")).toHaveLength(1);
+    expect(session.getSnapshot().status).toBe("signed-out");
+  });
+
+  it("after waiting for another tab's refresh, tries a refused refresh once more (the cookie just rotated)", async () => {
     let calls = 0;
     const gateway = mockGateway({
       "POST /v1/auth/refresh": () => {
@@ -223,15 +251,15 @@ describe("web (cookie mode)", () => {
         return calls === 1 ? apiError(401, "unauthorized", "Rotated") : json(200, { access_token: "access-2", token_type: "bearer" });
       },
     });
-    const session = makeSession(gateway, { mode: "cookie" });
+    const session = makeSession(gateway, { mode: "cookie", crossTab: fakeCrossTab({ waited: true }) });
     await session.restore();
     expect(calls).toBe(2);
     expect(session.getSnapshot().status).toBe("signed-in");
   });
 
-  it("gives up after the second 401", async () => {
+  it("after waiting, gives up after the second 401", async () => {
     const gateway = mockGateway({ "POST /v1/auth/refresh": apiError(401, "unauthorized", "No cookie") });
-    const session = makeSession(gateway, { mode: "cookie" });
+    const session = makeSession(gateway, { mode: "cookie", crossTab: fakeCrossTab({ waited: true }) });
     await session.restore();
     expect(gateway.callsTo("POST /v1/auth/refresh")).toHaveLength(2);
     expect(session.getSnapshot().status).toBe("signed-out");

@@ -55,14 +55,15 @@ export function memoryStore(initial: string | null = null): RefreshTokenStore & 
   return store;
 }
 
-export function fakeCrossTab(): CrossTab & { published: CrossTabEvent[]; emit: (event: CrossTabEvent) => void; exclusive: number } {
+/** `waited`: pretend another tab held the refresh lock first. */
+export function fakeCrossTab({ waited = false } = {}): CrossTab & { published: CrossTabEvent[]; emit: (event: CrossTabEvent) => void; exclusive: number } {
   const listeners = new Set<(event: CrossTabEvent) => void>();
   const tab = {
     published: [] as CrossTabEvent[],
     exclusive: 0,
-    runExclusive: <T,>(task: () => Promise<T>) => {
+    runExclusive: <T,>(task: (waited: boolean) => Promise<T>) => {
       tab.exclusive += 1;
-      return task();
+      return task(waited);
     },
     publish: (event: CrossTabEvent) => {
       tab.published.push(event);
@@ -118,7 +119,11 @@ export function together(period: string, people: number, extra: Record<string, u
 
 /** Renders inside the app's providers. With `signedIn`, the session is restored first. */
 export async function renderWithApp(ui: ReactElement, session: Session) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // gcTime Infinity: no garbage-collection timers left running after a test (they kept Jest's
+  // workers alive for 5 minutes and Jest force-exited them).
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } },
+  });
   const result = await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <ThemeProvider scheme="light">

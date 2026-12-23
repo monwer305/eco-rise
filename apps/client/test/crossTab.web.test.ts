@@ -20,19 +20,62 @@ class FakeChannel {
   }
 }
 
+interface LockOptions {
+  ifAvailable?: boolean;
+  signal?: AbortSignal;
+}
+
+/** Web Locks with one exclusive lock name: queueing, ifAvailable and abort signals. */
 function fakeLocks() {
-  const queues = new Map<string, Promise<unknown>>();
-  const order: string[] = [];
+  let held = false;
+  const waiting: (() => void)[] = [];
+  const names: string[] = [];
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else held = false;
+  };
+  const acquire = (signal?: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      if (!held) {
+        held = true;
+        resolve();
+        return;
+      }
+      const onAbort = () => {
+        waiting.splice(waiting.indexOf(grant), 1);
+        reject(new Error("AbortError"));
+      };
+      const grant = () => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      };
+      signal?.addEventListener("abort", onAbort);
+      waiting.push(grant);
+    });
   return {
-    order,
-    request: (name: string, task: () => Promise<unknown>) => {
-      const previous = queues.get(name) ?? Promise.resolve();
-      const next = previous.then(task, task);
-      queues.set(name, next.catch(() => undefined));
-      order.push(name);
-      return next;
+    names,
+    /** A frozen tab: takes the lock and never lets go. */
+    holdForever: () => {
+      held = true;
+    },
+    request: async (name: string, options: LockOptions, callback: (lock: { name: string } | null) => Promise<unknown>) => {
+      names.push(name);
+      if (options.ifAvailable === true && held) return callback(null);
+      await acquire(options.signal);
+      try {
+        return await callback({ name });
+      } finally {
+        release();
+      }
     },
   };
+}
+
+function useLocks() {
+  const locks = fakeLocks();
+  Object.defineProperty(globalThis.navigator, "locks", { value: locks, configurable: true });
+  return locks;
 }
 
 const original = { BroadcastChannel: globalThis.BroadcastChannel, locks: Object.getOwnPropertyDescriptor(globalThis.navigator, "locks") };
@@ -49,27 +92,41 @@ afterEach(() => {
 });
 
 describe("web cross-tab coordination", () => {
-  it("runs refreshes one at a time under the ecorise-refresh lock", async () => {
-    const locks = fakeLocks();
-    Object.defineProperty(globalThis.navigator, "locks", { value: locks, configurable: true });
+  it("runs refreshes one at a time under the ecorise-refresh lock, and says who waited", async () => {
+    const locks = useLocks();
     const tabA = createCrossTab();
     const tabB = createCrossTab();
     const log: string[] = [];
-    const slow = (name: string) => async () => {
-      log.push(`${name} start`);
+    const slow = (name: string) => async (waited: boolean) => {
+      log.push(`${name} start${waited ? " (waited)" : ""}`);
       await new Promise((resolve) => setTimeout(resolve, 10));
       log.push(`${name} end`);
       return name;
     };
     const results = await Promise.all([tabA.runExclusive(slow("a")), tabB.runExclusive(slow("b"))]);
     expect(results).toEqual(["a", "b"]);
-    expect(log).toEqual(["a start", "a end", "b start", "b end"]);
-    expect(locks.order).toEqual(["ecorise-refresh", "ecorise-refresh"]);
+    expect(log).toEqual(["a start", "a end", "b start (waited)", "b end"]);
+    expect(new Set(locks.names)).toEqual(new Set(["ecorise-refresh"]));
+  });
+
+  it("doesn't wait forever for a frozen tab: refreshes anyway after the wait", async () => {
+    const locks = useLocks();
+    locks.holdForever();
+    const task = jest.fn((waited: boolean) => Promise.resolve(waited ? "after waiting" : "at once"));
+    await expect(createCrossTab(30).runExclusive(task)).resolves.toBe("after waiting");
+    expect(task).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the task's own failure through without running it again", async () => {
+    useLocks();
+    const task = jest.fn(() => Promise.reject(new Error("refresh failed")));
+    await expect(createCrossTab().runExclusive(task)).rejects.toThrow("refresh failed");
+    expect(task).toHaveBeenCalledTimes(1);
   });
 
   it("still runs the task without Web Locks", async () => {
     Reflect.deleteProperty(globalThis.navigator, "locks");
-    await expect(createCrossTab().runExclusive(() => Promise.resolve(7))).resolves.toBe(7);
+    await expect(createCrossTab().runExclusive((waited) => Promise.resolve(waited ? 0 : 7))).resolves.toBe(7);
   });
 
   it("tells other tabs about sign-in and sign-out, nothing else", () => {

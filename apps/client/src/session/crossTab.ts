@@ -4,7 +4,7 @@ import type { CrossTab } from "./session";
 
 export function createCrossTab(): CrossTab {
   return {
-    runExclusive: (task) => task(),
+    runExclusive: (task) => task(false),
     publish: () => undefined,
     subscribe: () => () => undefined,
   };

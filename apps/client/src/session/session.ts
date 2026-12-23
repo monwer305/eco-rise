@@ -1,12 +1,13 @@
 // The session, per ADR 0008 and docs/frontend-guidelines.md section 2:
 // - the access token lives in this object's memory only (never in storage, URLs or logs);
 // - web ("cookie" mode): the refresh token is the gateway's httpOnly cookie. Refresh is
-//   single-flight inside the tab and across tabs (Web Locks), and a refresh that gets a 401
-//   is tried once more, because another tab may just have rotated the cookie;
+//   single-flight inside the tab and across tabs (Web Locks). A refresh that had to wait for
+//   another tab's and then gets a 401 is tried once more (the cookie may have just rotated);
 // - mobile ("token" mode): the refresh token is in the platform's secure storage
 //   (expo-secure-store: Keychain / Keystore), rotated on every refresh;
-// - an API call that gets a 401 refreshes once and is retried once; if the refresh is refused
-//   the person is signed out.
+// - an API call that gets a 401 is retried once. If the access token changed while it was in
+//   flight, the retry uses the new one without refreshing; otherwise it refreshes first. If the
+//   refresh is refused the person is signed out.
 import { createApiClient, type ApiClient, type SessionMode, type TokenPair } from "@ecorise/api-client";
 import { AppError, fromResponse, fromThrown, unwrap } from "../api/errors";
 import type { Fetch } from "../api/http";
@@ -32,8 +33,11 @@ export type CrossTabEvent = "signed-in" | "signed-out";
 
 /** Coordination between tabs (web); a no-op on mobile, where there is one app instance. */
 export interface CrossTab {
-  /** Runs `task` while no other tab runs one under the same lock. */
-  runExclusive<T>(task: () => Promise<T>): Promise<T>;
+  /**
+   * Runs `task` while no other tab runs one under the same lock. `waited` says whether another
+   * tab held the lock first (so it may have just rotated the shared cookie).
+   */
+  runExclusive<T>(task: (waited: boolean) => Promise<T>): Promise<T>;
   publish(event: CrossTabEvent): void;
   subscribe(listener: (event: CrossTabEvent) => void): () => void;
 }
@@ -190,15 +194,17 @@ export class Session {
    */
   refresh(): Promise<string | null> {
     this.inflight ??= this.crossTab
-      .runExclusive(() => this.doRefresh())
+      .runExclusive((waited) => this.doRefresh(waited))
       .finally(() => {
         this.inflight = null;
       });
     return this.inflight;
   }
 
-  private async doRefresh(): Promise<string | null> {
-    const attempts = this.mode === "cookie" ? 2 : 1;
+  private async doRefresh(waited: boolean): Promise<string | null> {
+    // One call, except on web after waiting for another tab: its rotation may not have reached
+    // this tab's request yet, so a 401 then is worth one more try.
+    const attempts = this.mode === "cookie" && waited ? 2 : 1;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       const refreshToken = this.mode === "token" ? await this.store.get() : null;
       if (this.mode === "token" && !refreshToken) return null;
@@ -218,7 +224,7 @@ export class Session {
         return pair.access_token;
       }
       if (result.response.status !== 401) throw fromResponse(result.error, result.response);
-      // 401. With the cookie, another tab may have rotated it a moment ago: try once more.
+      // 401: the session is over (or, after waiting, try once more).
     }
     if (this.mode === "token") await this.store.clear();
     return null;
@@ -226,24 +232,31 @@ export class Session {
 
   // --- the authenticated fetch -----------------------------------------------------------------
 
-  private async send(request: Request): Promise<Response> {
+  /** Sends with the current access token; says which token that was. */
+  private async send(request: Request): Promise<{ response: Response; usedToken: string | null }> {
     if (this.inflight) await this.inflight.catch(() => null);
-    if (this.accessToken && !request.headers.has("Authorization")) {
-      request.headers.set("Authorization", `Bearer ${this.accessToken}`);
+    const usedToken = this.accessToken;
+    if (usedToken && !request.headers.has("Authorization")) {
+      request.headers.set("Authorization", `Bearer ${usedToken}`);
     }
-    return this.network(request);
+    return { response: await this.network(request), usedToken };
   }
 
   private async authedFetch(request: Request): Promise<Response> {
     const refreshable = !NO_REFRESH.test(new URL(request.url).pathname);
     const copy = refreshable ? request.clone() : null;
     const first = await this.send(request);
-    if (first.status !== 401 || !copy || this.snapshot.status !== "signed-in") return first;
+    if (first.response.status !== 401 || !copy || this.snapshot.status !== "signed-in") return first.response;
+    // Renewed while this request was in flight (another call refreshed): just use the new one.
+    // Refreshing again would rotate the refresh token for nothing.
+    if (this.accessToken !== null && this.accessToken !== first.usedToken) {
+      return (await this.send(copy)).response;
+    }
     const token = await this.refresh(); // throws an AppError when unreachable
     if (!token) {
       await this.endLocally("expired");
-      return first;
+      return first.response;
     }
-    return this.send(copy);
+    return (await this.send(copy)).response;
   }
 }

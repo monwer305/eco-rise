@@ -40,6 +40,22 @@ Built on branch feature/app-foundation (2026-12-22/23). Things that cost time an
   lives there; local builds need `ECORISE_LOCAL_API=1 EXPO_PUBLIC_API_URL=http://localhost:8080`.
 - Jest "worker failed to exit": TanStack Query gc timers; use `gcTime: Infinity` in test clients.
   Attach `expect(p).rejects` before advancing fake timers, or the rejection is unhandled.
+- `packages/api-client` is consumed from its `dist/`: after a new openapi.json, rebuild it
+  (`pnpm --filter @ecorise/api-client build`) or the app's typecheck misses new schemas.
+- A file `Foo.tsx` next to `foo.ts` breaks tsc (TS1149, case-only difference): name them apart.
+- TanStack mutations pause while offline (default `networkMode: "online"`): the button spins
+  forever. Use `networkMode: "always"` when offline must fail at once (log, favourites).
+- Jest's cache is in the container's /tmp, so every Docker run is cold: the first render test
+  of a file can take 20+ s (testTimeout is 60 s); a later test in the same file then looks
+  broken because the timed-out one is still running.
+- eslint `react-hooks/immutability` refuses writing into a ref passed as a prop
+  (`props.ref.current[key] = x`): pass a register callback made with useCallback instead.
+- Text-input focus isn't observable in jest-expo (TextInput is mocked): assert focus moves in
+  the Playwright e2e (`toBeFocused`), and native screen-reader focus via
+  `AccessibilityInfo.sendAccessibilityEvent`.
+- RN-web ignores `accessibilityElementsHidden`: an ActivityIndicator inside a button needs
+  `aria-hidden` or axe flags an unnamed progressbar.
+- activity metadata_schema is JSONB: property order is lost (known issue #38).
 
 **How to apply:** check these before debugging a similar failure in apps/ or packages/ui.
 Related: [[api-client-tooling]]

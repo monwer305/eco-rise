@@ -1,4 +1,4 @@
-// The signed-in tabs. Only finished tabs are here: Together and Me (Log comes next).
+// The signed-in tabs: Together, Log and Me.
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { fonts, sizes, spacing, typeScale, useTheme } from "@ecorise/ui";
 import { Tabs } from "expo-router/js-tabs";
@@ -36,6 +36,16 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: "Together",
           tabBarIcon: ({ focused }) => (
             <Ionicons name={focused ? "people" : "people-outline"} color={focused ? colors.accent : colors.textMuted} size={sizes.icon} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="log"
+        options={{
+          title: "Log",
+          tabBarAccessibilityLabel: "Log",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name={focused ? "add-circle" : "add-circle-outline"} color={focused ? colors.accent : colors.textMuted} size={sizes.icon} />
           ),
         }}
       />

@@ -3,12 +3,13 @@
 - Decided 2026-12-22 (manager, under the owner's "use your judgment"): one Expo codebase for
   iOS, Android and web (`apps/client`, `packages/ui`, `packages/api-client`), and the
   guidelines' "warm, tactile, grounded field notebook" direction (Fraunces + Inter, paper
-  surfaces, one green accent). PR 1 (getting in, Together read-only, Me) built on
-  feature/app-foundation; Log tab, cheers, offline queue come in PR 2/3.
+  surfaces, one green accent). PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
+  (Log tab, the moment, my impact, favourites, password policy) on feature/app-logging
+  (2026-12-23); cheers and the offline queue come in PR 3.
 - `openapi.json` now has full request/response/error schemas, and `packages/api-client` is
   generated from it (`pnpm --filter @ecorise/api-client generate`; CI checks for drift).
 - [API client tooling](project_api_client_tooling.md): TS pinned at 5.9 (peer limits), `defaultNonNullable: false`, Node via Docker
-- [App stack gotchas](project_app_stack_gotchas.md): SDK 58 versions, css-interop dep, RN-web aria-* props, RNTL 14 async, axe roles
+- [App stack gotchas](project_app_stack_gotchas.md): SDK 58 versions, css-interop, RN-web aria-*, RNTL 14, api-client dist, offline mutations, cold jest
 - [Review round 1 rules](feedback_review_round1.md): token stripping, 401 token compare, body timeouts, radio pattern, inert overlays
 - Anonymous leaderboard entries have `user_id`, `display_name` and `avatar_url` all null: show a
   neutral placeholder, never initials.

@@ -2,7 +2,9 @@
 // as on a phone) with React Native Testing Library. No network: fetch is always a mock.
 module.exports = {
   preset: "jest-expo",
-  testTimeout: 20000,
+  // Generous: the first test of a file pays for transforming React Native lazily (cold cache
+  // in Docker on a slow mount can take over 20 s).
+  testTimeout: 60000,
   testMatch: ["<rootDir>/test/**/*.test.ts?(x)"],
   setupFiles: ["<rootDir>/test/setup.ts"],
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" },

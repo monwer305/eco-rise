@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ComponentRef, type RefObject } from "
 import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { connectQueryToPlatform, createQueryClient } from "../src/api/queryClient";
+import { clearLogAttempts } from "../src/features/logAttempt";
 import { OnboardingProvider, useOnboarding } from "../src/features/onboarding";
 import { removeStaleExports } from "../src/features/saveExport";
 import { createAppSession, SessionProvider, useSession, useSessionState } from "../src/session/SessionProvider";
@@ -70,6 +71,7 @@ function AppNavigator({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (status !== "signed-out") return;
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "community" && query.queryKey[0] !== "activity" });
+    clearLogAttempts();
     finishOnboarding();
   }, [status, queryClient, finishOnboarding]);
 
@@ -93,6 +95,8 @@ function AppNavigator({ ready }: { ready: boolean }) {
             <Stack.Protected guard={signedIn} redirectTo="index">
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="delete-account" options={{ title: "Delete your account", presentation: "modal" }} />
+              <Stack.Screen name="log/[id]" options={{ title: "Log it" }} />
+              <Stack.Screen name="favourites" options={{ title: "Your favourites", presentation: "modal" }} />
             </Stack.Protected>
             <Stack.Screen name="reset-password" options={{ title: "Choose a new password" }} />
             <Stack.Screen name="verify-email" options={{ title: "Confirm your email" }} />

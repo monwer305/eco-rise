@@ -1,23 +1,60 @@
 // What people did over the period, per activity, most people first. Nobody is named: these
-// are counts. Paged with "Show more"; titles come from the catalogue.
+// are counts. Paged with "Show more"; each item says what the activity is (title is null when
+// it's no longer listed).
 import type { Schemas } from "@ecorise/api-client";
 import { Button, Card, LoadingRegion, Notice, Skeleton, Text, typeScale } from "@ecorise/ui";
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
-import { useActivity, useCommunityActivities } from "../api/queries";
+import { useCommunityActivities } from "../api/queries";
 import { impactLines, nothingYet, people, times, type Period, type Units } from "../format";
 
-function ActivityRow({ item, units }: { item: Schemas["ActivityTogether"]; units: Units }) {
-  const activity = useActivity(item.activity_id);
-  const title = activity.isPending ? null : (activity.data?.title ?? "An activity that's no longer listed");
+type Item = Schemas["CommunityActivity"];
+
+/**
+ * Activities that are no longer listed all look the same, so they're one line: their logs and
+ * impact added up (not their people: one person may have done several of them).
+ */
+export function collapseUnlisted(items: readonly Item[]): (Item | { unlisted: true; logs: number; impact: Record<string, number> })[] {
+  const rows: (Item | { unlisted: true; logs: number; impact: Record<string, number> })[] = [];
+  let unlisted: { unlisted: true; logs: number; impact: Record<string, number> } | null = null;
+  for (const item of items) {
+    if (item.title !== null) {
+      rows.push(item);
+      continue;
+    }
+    if (!unlisted) {
+      unlisted = { unlisted: true, logs: 0, impact: {} };
+      rows.push(unlisted);
+    }
+    unlisted.logs += item.logs;
+    for (const [metric, value] of Object.entries(item.impact)) unlisted.impact[metric] = (unlisted.impact[metric] ?? 0) + value;
+  }
+  return rows;
+}
+
+function UnlistedRow({ logs, impact, units }: { logs: number; impact: Record<string, number>; units: Units }) {
+  const lines = impactLines(impact, units);
+  return (
+    <View testID="community-activity-unlisted" className="gap-1 border-t border-border-subtle py-3">
+      <Text variant="subheading">Activities that are no longer listed</Text>
+      <Text variant="small" tone="muted" numeric>
+        Logged {times(logs)}
+      </Text>
+      {lines.length > 0 ? (
+        <Text variant="small" numeric>
+          {lines.join(" · ")}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ActivityRow({ item, units }: { item: Item; units: Units }) {
+  const title = item.title ?? "An activity that's no longer listed";
   const lines = impactLines(item.impact, units);
   return (
     <View testID="community-activity" className="gap-1 border-t border-border-subtle py-3">
-      {title === null ? (
-        <Skeleton height={typeScale.subheading.lineHeight} width="60%" />
-      ) : (
-        <Text variant="subheading">{title}</Text>
-      )}
+      <Text variant="subheading">{title}</Text>
       <Text variant="small" tone="muted" numeric>
         {people(item.people)}, {times(item.logs)}
       </Text>
@@ -71,9 +108,13 @@ export function ActivitiesPanel({ period, units, onSeeAllTime }: { period: Perio
     } else {
       content = (
         <View>
-          {items.map((item) => (
-            <ActivityRow key={item.activity_id} item={item} units={units} />
-          ))}
+          {collapseUnlisted(items).map((row) =>
+            "unlisted" in row ? (
+              <UnlistedRow key="unlisted" logs={row.logs} impact={row.impact} units={units} />
+            ) : (
+              <ActivityRow key={row.activity_id} item={row} units={units} />
+            ),
+          )}
           {query.isFetchNextPageError ? (
             <Notice tone="danger" message={`We couldn't load more. ${messageFor(query.error)}`} />
           ) : null}

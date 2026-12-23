@@ -54,7 +54,7 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | GET | `/leaderboard/me/export` | Everything kept about the caller (data export): `score` (or null), `score_events`, `counted_in` (days and activities they were counted in), `cheers`, `leaderboard_snapshots` (their entries in stored snapshots) | Bearer |
 | GET | `/community/impact` | Everyone together: `people`, `logs`, `impact` (`period` = today, week, month, all) | Public |
 | GET | `/community/activities` | Page of the same, per activity, most people first | Public |
-| GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller and `cheered` = whether they cheered it today | Public (token optional) |
+| GET | `/community/activities/{id}` | One activity; with a token, `others` = people other than the caller, `others_logs` / `others_impact` = their logs and impact (the caller's own events subtracted, so the same whether or not those have arrived yet) and `cheered` = whether they cheered it today | Public (token optional) |
 | POST | `/community/activities/{id}/cheers` | Cheer everyone who did it today (once per person per day; again is a no-op); returns today's counters. `404 nothing_to_cheer` if nobody did it today | User |
 | DELETE | `/community/activities/{id}/cheers` | Take back today's cheer | User |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |

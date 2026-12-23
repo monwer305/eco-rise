@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl
 
 from app.schemas.favourite import FavouriteExport
+
+
+MAX_NOTES_LENGTH = 500
 
 
 class UserActivityCreate(BaseModel):
     activity_id: UUID
     proof_url: HttpUrl | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
     attributes: dict[str, Any] | None = None
 
 
@@ -31,6 +34,20 @@ class UserActivityOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class MyDayForActivity(BaseModel):
+    """The caller's own logs of one activity on one UTC day, the new one included."""
+
+    day: date
+    logs: int
+    impact: dict[str, float] = {}
+
+
+class LoggedActivityOut(UserActivityOut):
+    """The new log (POST /log), with the caller's whole day for that activity."""
+
+    today: MyDayForActivity
 
 
 class UserStats(BaseModel):

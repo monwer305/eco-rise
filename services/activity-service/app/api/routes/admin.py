@@ -19,6 +19,7 @@ from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.schemas.activity import ActivityCreate, ActivityOut, ActivityUpdate
 from app.services.impact import validate_impact
+from app.services.metadata_schema import validate_metadata_schema
 from app.services.scoring import validate_scoring_rule
 from app.schemas.submission import UserActivityOut
 
@@ -36,13 +37,7 @@ def _parse_admin_uuid(current_user: AuthenticatedUser) -> UUID:
 
 
 def _validate_metadata_schema(schema: dict[str, Any] | None) -> None:
-    if schema is None:
-        return
-    if not isinstance(schema, dict):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="metadata_schema must be a JSON object",
-        )
+    validate_metadata_schema(schema)
 
 
 @router.post("/", response_model=ActivityOut, status_code=status.HTTP_201_CREATED)

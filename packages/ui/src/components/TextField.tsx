@@ -14,13 +14,15 @@ export interface TextFieldProps extends Omit<TextInputProps, "style" | "secureTe
   /** A human message about what's wrong; the field is marked invalid while it's set. */
   error?: string | undefined;
   /** A short line of help under the field. */
-  hint?: string;
+  hint?: string | undefined;
   /** A password: hidden, with a Show / Hide control. */
   password?: boolean;
+  /** Required: announced as such (web: aria-required). */
+  required?: boolean;
 }
 
 export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextField(
-  { label, error, hint, password = false, onFocus, onBlur, editable = true, ...props },
+  { label, error, hint, password = false, required = false, onFocus, onBlur, editable = true, ...props },
   ref,
 ) {
   const { colors } = useTheme();
@@ -32,7 +34,11 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
   const description = error ?? hint;
   // react-native-web renders these as aria attributes; the native types don't list them yet.
   const webAria = (Platform.OS === "web"
-    ? { "aria-describedby": description ? describedBy : undefined, "aria-invalid": error ? true : undefined }
+    ? {
+        "aria-describedby": description ? describedBy : undefined,
+        "aria-invalid": error ? true : undefined,
+        "aria-required": required || undefined,
+      }
     : {}) as unknown as Partial<TextInputProps>;
   return (
     <View className="gap-1">

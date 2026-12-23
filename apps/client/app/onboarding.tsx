@@ -1,18 +1,47 @@
-// Onboarding, right after sign-up: what EcoRise is for, and how you appear to others.
-// Anonymous is preselected; both choices look the same; skipping keeps anonymous (the server's
-// default). A second screen (favourite activities) waits for an API that can store them.
+// Onboarding, right after sign-up, two skippable steps. (a) What EcoRise is for, and how you
+// appear to others: anonymous is preselected, both choices look the same, skipping keeps
+// anonymous (the server's default). (b) A few favourite activities from the real catalogue,
+// one tap away in Log (changeable there any time).
 import { Button, ChoiceGroup, Notice, Screen, Text, TextField } from "@ecorise/ui";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../src/api/errors";
 import { useProfile, useUpdateProfile } from "../src/api/queries";
+import { FavouritesPicker } from "../src/features/FavouritesPicker";
 import { useOnboarding } from "../src/features/onboarding";
 import { checkName } from "../src/features/validation";
 
 type Visibility = "anonymous" | "public";
 
+function Favourites({ onDone }: { onDone: () => void }) {
+  return (
+    <Screen testID="onboarding-favourites">
+      <View className="gap-3">
+        <Text variant="label" tone="accent">
+          Step 2 of 2
+        </Text>
+        <Text variant="title">What do you do most?</Text>
+        <Text variant="body">Pick a few favourites to log them in one tap. You can change them any time in Log.</Text>
+      </View>
+      <FavouritesPicker onDone={onDone} saveLabel="Save and start" skipLabel="Skip for now" />
+    </Screen>
+  );
+}
+
 export default function Onboarding() {
+  const [step, setStep] = useState<"privacy" | "favourites">("privacy");
   const onboarding = useOnboarding();
+  if (step === "favourites") return <Favourites onDone={onboarding.finish} />;
+  return (
+    <Privacy
+      onDone={() => {
+        setStep("favourites");
+      }}
+    />
+  );
+}
+
+function Privacy({ onDone }: { onDone: () => void }) {
   const profile = useProfile();
   const update = useUpdateProfile();
   const [choice, setChoice] = useState<Visibility>("anonymous");
@@ -21,12 +50,12 @@ export default function Onboarding() {
   const shownName = name ?? profile.data?.display_name ?? "";
 
   function save() {
-    if (update.isPending) return;
+    if (update.isPending || profile.isPending) return;
     if (choice === "anonymous") {
       if (profile.data?.visibility === "public") {
-        update.mutate({ visibility: "anonymous" }, { onSuccess: onboarding.finish });
+        update.mutate({ visibility: "anonymous" }, { onSuccess: onDone });
       } else {
-        onboarding.finish();
+        onDone();
       }
       return;
     }
@@ -34,14 +63,14 @@ export default function Onboarding() {
     const problem = trimmed ? checkName(trimmed) : "Add the name people will see, or stay anonymous.";
     setNameError(problem);
     if (problem) return;
-    update.mutate({ visibility: "public", display_name: trimmed }, { onSuccess: onboarding.finish });
+    update.mutate({ visibility: "public", display_name: trimmed }, { onSuccess: onDone });
   }
 
   return (
     <Screen testID="onboarding">
       <View className="gap-3">
         <Text variant="label" tone="accent">
-          Welcome to EcoRise
+          Welcome to EcoRise · Step 1 of 2
         </Text>
         <Text variant="title">You're counted, not named.</Text>
         <Text variant="body">
@@ -79,8 +108,9 @@ export default function Onboarding() {
       </Text>
       {update.isError ? <Notice tone="danger" message={`We couldn't save your choice. ${messageFor(update.error)}`} /> : null}
       <View className="gap-3">
-        <Button block label="Continue" loading={update.isPending} onPress={save} />
-        <Button block variant="quiet" label="Skip for now" disabled={update.isPending} onPress={onboarding.finish} />
+        {/* Waits for the profile: saving needs to know how they're shown now. */}
+        <Button block label="Continue" loading={update.isPending || profile.isPending} onPress={save} />
+        <Button block variant="quiet" label="Skip for now" disabled={update.isPending} onPress={onDone} />
       </View>
     </Screen>
   );

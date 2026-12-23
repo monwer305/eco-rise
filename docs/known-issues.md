@@ -158,13 +158,6 @@ web app. Opening them on a phone opens the browser, not the installed app: iOS U
 `assetlinks.json`) need the owner's production domain. Until then the web app handles them.
 Emailed links must never use the app's custom scheme (`ecorise://`), which any app can claim.
 
-### 31. Together makes one request per activity row
-`/v1/community/activities` items carry an `activity_id` but no title or category, so the app
-calls `GET /v1/activities/{id}` for each row (cached, but one request per new activity). Add
-`title` and `category` to the item (backend gap, planned for PR 2), then drop the lookups.
-Backend part done on `feature/app-backend-gaps`: the items now have `title` and `category`
-(null when the activity is no longer listed); the app still has to drop its lookups.
-
 ### 32. The iOS Keychain refresh token can survive a reinstall
 Keychain items outlive the app on iOS, so after deleting and reinstalling the app the stored
 refresh token (`expo-secure-store`) may sign the person straight back in. Optionally clear it on
@@ -182,6 +175,26 @@ never interleave, but a PUT whose token check passed just before auth-service de
 account and which reaches the lock after activity-service's delete saves its rows (the same
 millisecond window as #11, same fix: a tombstone checked under the lock).
 
+### 36. Activities saved before metadata schemas were checked may hold unsupported ones
+Since `metadata_schema` is checked on create and update (`app/services/metadata_schema.py`),
+logging skips whatever part of a stored schema it can't apply (a list `type`, a string
+`minimum`) instead of failing with a 500, so those parts are simply not enforced. An existing
+activity keeps such a schema until an admin saves a supported one. A one-off query over
+`activities.metadata_schema` in each environment would find them.
+
+### 37. The app copies activity-service's impact cap
+The log form's impact preview (`apps/client/src/features/logForm.ts`) mirrors
+`MAX_IMPACT_PER_LOG` from `services/activity-service/app/services/impact.py` and the impact
+rules. A unit test reads impact.py and fails if the cap changes, but a change to the rules
+themselves would make the preview drift until the app follows. Publishing the cap (or a preview
+endpoint) would remove the copy.
+
+### 38. Log form fields can't follow the schema's key order
+`metadata_schema` is stored as JSONB, which doesn't keep object key order, so the API returns
+`properties` in Postgres' order (shorter keys first). The app asks required fields first, then
+the rest as received, and honours an optional `x-order` list of property names in the schema.
+Storing the schema as `json` or documenting `x-order` for admins would make the order explicit.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -196,6 +209,16 @@ millisecond window as #11, same fix: a tombstone checked under the lock).
 - `services/frontend` is a placeholder (the apps live in `apps/client`); `infra/` has no Terraform yet.
 
 ## Fixed
+
+- **"You and N others" depended on timing**: the `together` counters returned with a new log
+  were read before the leaderboard had received that log (outbox, RabbitMQ), so they sometimes
+  left it out. The gateway now adds the caller's own day for the activity (from activity-service,
+  exact at once) to everyone else's counters (from leaderboard-service, the caller's events
+  subtracted), and says so with `together.includes_this_log` (services/api-gateway/README.md).
+- **A metadata schema with a list `type` made logging fail with a 500**: `"type": ["number",
+  "null"]` reached the log-time validator. Unsupported schemas are now a 422 when an admin
+  creates or updates the activity, and the validator skips what it can't apply (#36).
+- **Log notes had no length cap**: `notes` is now at most 500 characters (422).
 
 - **A disabled account could still refresh**: `POST /auth/refresh` checked `is_active` but not
   `disabled`, so a disabled person kept getting access tokens (leaderboard-service, which verifies
@@ -309,3 +332,8 @@ On `feature/app-backend-gaps`:
   UTF-8 bytes are 400 `weak_password` (published as `max_bytes` in `GET /auth/password-policy`),
   and no password value over 1024 characters reaches passlib (login: the generic 401).
   Passwords set before keep working.
+
+On `feature/app-logging`:
+- **Together made one request per activity row** (was #31): `/v1/community/activities` items
+  now carry `title` and `category` (`feature/app-backend-gaps`), and the app shows them
+  directly, without a `GET /v1/activities/{id}` per row.

@@ -49,7 +49,7 @@ export function formatImpact(metric: ImpactMetric, value: number, units: Units =
 }
 
 /** The known metrics with a positive total, in order. */
-export function impactLines(impact: Record<string, number>, units: Units = "metric"): string[] {
+export function impactLines(impact: Partial<Record<string, number>>, units: Units = "metric"): string[] {
   return IMPACT_METRICS.filter((metric) => (impact[metric] ?? 0) > 0).map((metric) => formatImpact(metric, impact[metric] ?? 0, units));
 }
 

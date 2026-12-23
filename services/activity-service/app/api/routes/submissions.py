@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any, Sequence
 from uuid import UUID
 
@@ -21,6 +22,8 @@ from app.models.user_activity import UserActivity
 from app.schemas.favourite import FavouriteExport
 from app.schemas.submission import (
     ActivitiesExport,
+    LoggedActivityOut,
+    MyDayForActivity,
     SubmissionExport,
     UserActivityCreate,
     UserActivityOut,
@@ -52,7 +55,13 @@ def _parse_user_uuid(current_user: AuthenticatedUser) -> UUID:
 
 
 def _validate_schema_fragment(schema: dict[str, Any], value: Any, path: str = "") -> None:
+    # Activities saved before metadata_schema was validated (app/services/metadata_schema.py)
+    # may hold anything: whatever this can't apply is skipped, never a 500.
+    if not isinstance(schema, dict):
+        return
     schema_type = schema.get("type")
+    if not isinstance(schema_type, str):
+        schema_type = None
     if schema_type:
         checker = {
             "string": lambda v: isinstance(v, str),
@@ -68,8 +77,8 @@ def _validate_schema_fragment(schema: dict[str, Any], value: Any, path: str = ""
                 detail=f"Metadata field '{path or '<root>'}' must be of type {schema_type}",
             )
     if schema_type in {"number", "integer"}:
-        minimum = schema.get("minimum")
-        maximum = schema.get("maximum")
+        minimum = schema.get("minimum") if _is_number(schema.get("minimum")) else None
+        maximum = schema.get("maximum") if _is_number(schema.get("maximum")) else None
         if minimum is not None and value < minimum:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -80,16 +89,18 @@ def _validate_schema_fragment(schema: dict[str, Any], value: Any, path: str = ""
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Metadata field '{path}' must be <= {maximum}",
             )
-    if schema_type == "string" and "enum" in schema:
+    if schema_type == "string" and isinstance(schema.get("enum"), list):
         if value not in schema["enum"]:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Metadata field '{path}' must be one of {schema['enum']}",
             )
     if schema_type == "object":
-        properties = schema.get("properties", {})
-        required = schema.get("required", [])
+        properties = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        required = schema.get("required") if isinstance(schema.get("required"), list) else []
         for key in required:
+            if not isinstance(key, str):
+                continue
             if key not in value:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -101,9 +112,13 @@ def _validate_schema_fragment(schema: dict[str, Any], value: Any, path: str = ""
                 _validate_schema_fragment(subschema, value[key], child_path)
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _validate_metadata(schema: dict[str, Any] | None, metadata: dict[str, Any] | None) -> dict[str, Any]:
     metadata = metadata or {}
-    if schema:
+    if isinstance(schema, dict) and schema:
         if schema.get("type") == "object" and not isinstance(metadata, dict):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -113,7 +128,39 @@ def _validate_metadata(schema: dict[str, Any] | None, metadata: dict[str, Any] |
     return metadata
 
 
-@router.post("/log", response_model=UserActivityOut, status_code=status.HTTP_201_CREATED)
+async def _my_day(session: AsyncSession, submission: UserActivity) -> MyDayForActivity:
+    """The person's logs of this activity on the submission's UTC day (it included), from this
+    service's own table: exact at once, unlike the leaderboard's counters, which receive the
+    log a moment later. The gateway adds it to everyone else's ("you and N others")."""
+    day = submission.created_at.astimezone(dt.UTC).date()
+    start = dt.datetime.combine(day, dt.time(), dt.UTC)
+    in_day = (
+        UserActivity.user_id == submission.user_id,
+        UserActivity.activity_id == submission.activity_id,
+        UserActivity.created_at >= start,
+        UserActivity.created_at < start + dt.timedelta(days=1),
+    )
+    row = (
+        await session.execute(
+            select(
+                func.count().label("logs"),  # pylint: disable=not-callable
+                *(
+                    func.coalesce(func.sum(UserActivity.impact[metric].as_float()), 0).label(metric)
+                    for metric in IMPACT_METRICS
+                ),
+            ).where(*in_day)
+        )
+    ).one()
+    impact = {m: round(float(v), 3) for m, v in row._mapping.items() if m != "logs" and v}
+    return MyDayForActivity(day=day, logs=int(row.logs), impact=impact)
+
+
+async def _logged(session: AsyncSession, submission: UserActivity) -> LoggedActivityOut:
+    out = UserActivityOut.model_validate(submission, from_attributes=True)
+    return LoggedActivityOut(**out.model_dump(), today=await _my_day(session, submission))
+
+
+@router.post("/log", response_model=LoggedActivityOut, status_code=status.HTTP_201_CREATED)
 async def log_activity(
     payload: UserActivityCreate,
     request: Request,
@@ -126,7 +173,7 @@ async def log_activity(
     ),
     current_user: AuthenticatedUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> UserActivityOut:
+) -> LoggedActivityOut:
     key = parse_idempotency_key(idempotency_key)
     client_host = request.client.host if request.client else "unknown"
     await get_submission_rate_limiter().hit(f"{current_user.id}:{client_host}")
@@ -157,7 +204,7 @@ async def log_activity(
         if replay is not None:
             # Already counted (and already in the outbox): return the first result unchanged.
             response.headers["Idempotent-Replayed"] = "true"
-            return UserActivityOut.model_validate(replay, from_attributes=True)
+            return await _logged(session, replay)
     await check_limits(session, activity, user_uuid)
 
     earned_points = score_submission(
@@ -197,7 +244,8 @@ async def log_activity(
     enqueue_award(session, submission)
     background_tasks.add_task(deliver_award_now, submission.id)
 
-    return UserActivityOut.model_validate(submission, from_attributes=True)
+    # Still under the per-user lock: no other log of theirs can slip in between.
+    return await _logged(session, submission)
 
 
 @router.get("/my", response_model=Page[UserActivityOut])

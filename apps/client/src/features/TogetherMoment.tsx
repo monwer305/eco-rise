@@ -1,0 +1,108 @@
+// The moment after logging: not points, not a rank, but who else did the same today and what
+// it adds up to together ("You and 213 others did this today. Together that's 3.1 t CO₂
+// saved."). Every number comes from a field documented to include this log:
+// - people = you + `others` (everyone but you, so it never depends on timing);
+// - the shared impact is `together.impact` when `includes_this_log` is true, otherwise
+//   `others_impact` plus your own day (`today`), and left out if neither is there;
+// - "your part" is `today` (your logs of this activity today, this one included).
+// When the counters couldn't be loaded, it still says thank you warmly: the log has succeeded.
+import type { Schemas } from "@ecorise/api-client";
+import { Card, Tally, Text } from "@ecorise/ui";
+import type { Ref } from "react";
+import { Platform, View } from "react-native";
+import type { FocusTarget } from "../components/focus";
+import { formatCount, impactLines, times, type Units } from "../format";
+
+type Logged = Schemas["LoggedSubmission"];
+type Impact = Partial<Record<string, number>>;
+
+function add(a: Impact, b: Impact): Record<string, number> {
+  const sum: Record<string, number> = {};
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) sum[key] = (a[key] ?? 0) + (b[key] ?? 0);
+  return sum;
+}
+
+export interface MomentWords {
+  headline: string;
+  /** Everyone who did it today, you included; null when unknown. */
+  people: number | null;
+  together: string[];
+  yoursLabel: string;
+  yours: string[];
+}
+
+/** What the moment says, as plain sentences. */
+export function momentWords(logged: Logged, title: string, units: Units): MomentWords {
+  const mine: Impact = logged.today?.impact ?? logged.impact ?? {};
+  const myLogs = logged.today?.logs ?? 1;
+  const yours = impactLines(mine, units);
+  const yoursLabel = myLogs > 1 ? `Your part today (${times(myLogs)}):` : "Your part:";
+  const counters = logged.together;
+  const includes = counters?.includes_this_log === true;
+  const others = counters ? (counters.others ?? (includes ? Math.max(counters.people - 1, 0) : null)) : null;
+  if (!counters || others === null) {
+    return {
+      headline: `It's counted. Thank you for "${title}": it's part of everything people are doing today.`,
+      people: null,
+      together: [],
+      yoursLabel,
+      yours,
+    };
+  }
+  if (others === 0) {
+    return { headline: `You're the first to do "${title}" today. Others will join you.`, people: 1, together: [], yoursLabel, yours };
+  }
+  const shared = includes ? counters.impact : counters.others_impact ? add(counters.others_impact, mine) : null;
+  const lines = shared ? impactLines(shared, units) : [];
+  return {
+    headline: `You and ${formatCount(others)} ${others === 1 ? "other" : "others"} did "${title}" today.`,
+    people: others + 1,
+    together: lines.length > 0 ? [`Together that's ${lines[0] ?? ""}`, ...lines.slice(1)] : [],
+    yoursLabel,
+    yours,
+  };
+}
+
+export function TogetherMoment({
+  logged,
+  title,
+  units,
+  headingRef,
+}: {
+  logged: Logged;
+  title: string;
+  units: Units;
+  /** Focus moves here once it appears (web: tabIndex -1; native: screen reader focus). */
+  headingRef?: Ref<FocusTarget>;
+}) {
+  const words = momentWords(logged, title, units);
+  return (
+    <Card testID="together-moment" className="gap-4">
+      <Text variant="label" tone="accent">
+        Counted. Thank you.
+      </Text>
+      {words.people !== null && words.people > 1 ? (
+        <Tally value={words.people} format={formatCount} accessibilityLabel={`${formatCount(words.people)} people did this today, you included`} />
+      ) : null}
+      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
+        <Text variant="heading" numberOfLines={3}>
+          {words.headline}
+        </Text>
+      </View>
+      {words.together.length > 0 ? (
+        <View className="gap-1">
+          {words.together.map((line) => (
+            <Text key={line} variant="body" numeric>
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {words.yours.length > 0 ? (
+        <Text variant="small" tone="muted" numeric>
+          {words.yoursLabel} {words.yours.join(" · ")}
+        </Text>
+      ) : null}
+    </Card>
+  );
+}

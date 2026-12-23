@@ -174,7 +174,7 @@ ifneq ($(HAVE_PNPM),)
 	cd apps/client && CI=1 pnpm e2e
 else
 	docker run --rm --network host --ipc host --user "$$(id -u):$$(id -g)" -e HOME=/tmp -e CI=1 \
-	  -e E2E_SCREENSHOTS -v "$(CURDIR)":/repo -w /repo/apps/client $(PLAYWRIGHT_IMAGE) node_modules/.bin/playwright test
+	  -e E2E_SCREENSHOTS -e BBT_ADMIN_EMAIL -e BBT_ADMIN_PASSWORD -v "$(CURDIR)":/repo -w /repo/apps/client $(PLAYWRIGHT_IMAGE) node_modules/.bin/playwright test
 endif
 
 # Black-box API tests. Defaults target the local stack with its dev super admin; for any other

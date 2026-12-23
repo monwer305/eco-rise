@@ -41,7 +41,13 @@ def _as_out(item, model):
         impact=item.impact,
         cheers=item.cheers,
         **(
-            {"activity_id": item.activity_id, "others": item.others, "cheered": item.cheered}
+            {
+                "activity_id": item.activity_id,
+                "others": item.others,
+                "cheered": item.cheered,
+                "others_logs": item.others_logs,
+                "others_impact": item.others_impact,
+            }
             if model is ActivityTogetherOut
             else {}
         ),

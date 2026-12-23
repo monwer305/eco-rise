@@ -1,8 +1,10 @@
-// Me: who you are here and how others see you, your data, and signing out.
+// Me: who you are here and how others see you, your part of what everyone does, your data,
+// and signing out.
 import { Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, sizes } from "@ecorise/ui";
 import { useProfile } from "../../src/api/queries";
 import { messageFor } from "../../src/api/errors";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
+import { MyImpact } from "../../src/features/MyImpact";
 import { DataSection, NameSection, ProfileHeader, SessionSection, VerifyEmailNotice, VisibilitySection } from "../../src/features/MeSections";
 
 export default function Me() {
@@ -41,6 +43,9 @@ export default function Me() {
       <>
         <ProfileHeader profile={data} />
         <VerifyEmailNotice profile={data} />
+        <PanelBoundary what="your impact">
+          <MyImpact units={data.settings.units} />
+        </PanelBoundary>
         <PanelBoundary what="your privacy choice">
           <VisibilitySection profile={data} />
         </PanelBoundary>

@@ -47,6 +47,31 @@ describe("Onboarding", () => {
     expect(await gateway.callsTo("PATCH /v1/users/me")[0]?.json()).toEqual({ visibility: "public", display_name: "Ada" });
   });
 
+  it("Continue waits until the profile has loaded", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const gateway = mockGateway({
+      "POST /v1/auth/refresh": tokens,
+      "GET /v1/users/me": () =>
+        new Promise<Response>((done) => {
+          answer = done;
+        }),
+    });
+    const session = makeSession(gateway, { store: memoryStore("refresh-1") });
+    await session.restore();
+    await renderWithApp(<Onboarding />, session);
+    const button = screen.getByRole("button", { name: "Continue" });
+    expect(button).toBeDisabled();
+    await fireEvent.press(button);
+    expect(screen.getByText("You're counted, not named.")).toBeOnTheScreen();
+    await act(async () => {
+      answer(json(200, profile));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Continue" })).not.toBeDisabled();
+    });
+  });
+
   it("asks for a name before showing one", async () => {
     const { gateway, session } = await signedIn({ "GET /v1/users/me": { ...profile, display_name: null } });
     await renderWithApp(<Onboarding />, session);
@@ -64,37 +89,39 @@ describe("Together", () => {
       "GET /v1/community/impact": (request: Request) => json(200, together(new URL(request.url).searchParams.get("period") ?? "today", people, { impact: { co2_kg: 3400, trees: 1 }, cheers: 4 })),
       "GET /v1/community/activities": (request: Request) =>
         json(200, {
-          items: items.map((item) => ({ ...together("today", item.people), ...item, others: null, cheered: null })),
+          items: items.map((item) => ({
+            ...together("today", item.people),
+            ...item,
+            others: null,
+            cheered: null,
+            title: catalogue[item.activity_id] ?? null,
+            category: catalogue[item.activity_id] ? "OTHER" : null,
+          })),
           total: items.length,
           limit: 20,
           offset: Number(new URL(request.url).searchParams.get("offset") ?? 0),
         }),
     };
   }
-  function activityRoute(): Handler {
-    return (request) => {
-      const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
-      const title = catalogue[id];
-      return title ? json(200, { id, title }) : apiError(404, "not_found", "Activity not found");
-    };
-  }
-
-  it("shows the shared counters and what people did, nobody named", async () => {
-    const { session } = await signedIn({
-      ...communityRoutes(214, [
+  it("shows the shared counters and what people did (titles from the feed, no lookups), nobody named", async () => {
+    const { gateway, session } = await signedIn(
+      communityRoutes(214, [
         { activity_id: "a-1", people: 120 },
         { activity_id: "gone", people: 1 },
+        { activity_id: "gone-too", people: 2 },
       ]),
-      "GET /v1/activities/a-1": activityRoute(),
-      "GET /v1/activities/gone": activityRoute(),
-    });
+    );
     await renderWithApp(<Together />, session);
     expect(await screen.findByLabelText("214 people took part today")).toBeOnTheScreen();
     expect(screen.getByText("3.4 t CO₂ saved")).toBeOnTheScreen();
     expect(screen.getByText("1 tree planted")).toBeOnTheScreen();
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();
-    expect(await screen.findByText("An activity that's no longer listed")).toBeOnTheScreen();
+    // Two retired activities: one line, their logs added up (1×2 + 2×2), not their people.
+    expect(await screen.findByText("Activities that are no longer listed")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("community-activity-unlisted")).toHaveLength(1);
+    expect(screen.getByText("Logged 6 times")).toBeOnTheScreen();
     expect(screen.queryByText("Ada")).toBeNull();
+    expect(gateway.calls.filter((request) => new URL(request.url).pathname.startsWith("/v1/activities/"))).toHaveLength(0);
   });
 
   it("switches period", async () => {
@@ -139,10 +166,13 @@ describe("Together", () => {
         page += 1;
         const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
         const id = offset === 0 ? "a-1" : "a-2";
-        return json(200, { items: [{ ...together("today", 3), activity_id: id, others: null, cheered: null }], total: 2, limit: 20, offset });
+        return json(200, {
+          items: [{ ...together("today", 3), activity_id: id, others: null, cheered: null, title: catalogue[id] ?? null, category: "OTHER" }],
+          total: 2,
+          limit: 20,
+          offset,
+        });
       },
-      "GET /v1/activities/a-1": activityRoute(),
-      "GET /v1/activities/a-2": activityRoute(),
     });
     await renderWithApp(<Together />, session);
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();

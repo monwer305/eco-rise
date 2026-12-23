@@ -80,6 +80,12 @@ class ActivityTogetherOut(TogetherOut):
     cheered: bool | None = Field(
         default=None, description="Whether the caller cheered this activity today; only when logged in"
     )
+    others_logs: int | None = Field(
+        default=None, description="Logs by everyone but the caller over the period; only when logged in"
+    )
+    others_impact: dict[str, float] | None = Field(
+        default=None, description="Impact of everyone but the caller over the period; only when logged in"
+    )
 
 
 class ScoreExport(BaseModel):

@@ -108,8 +108,11 @@ export function fromResponse(body: unknown, response: Response): AppError {
   return new AppError({ kind, status, code, userMessage, fields: fieldErrors(body), retryAfter });
 }
 
-/** Mentions a wait already ("try again later", "wait an hour"). */
-const SAYS_WAIT = /\b(wait|try again|retry)\b/i;
+/**
+ * Mentions a wait already ("try again later", "wait an hour", activity-service's "you can log it
+ * again in 90 seconds", "it resets at midnight UTC"): then the wait isn't said a second time.
+ */
+const SAYS_WAIT = /\b(wait|try again|retry|again in|resets)\b/i;
 
 /**
  * A limit, said once: the server's own words for specific limits (a cooldown, a daily cap),

@@ -3,8 +3,8 @@
 // readers, and 44 pt or larger. Radio groups follow the ARIA radio pattern on the keyboard: one
 // Tab stop per group (the checked radio), arrow keys move and select, Space selects, Home/End
 // jump to the ends.
-import { useRef, type ComponentRef, type Ref } from "react";
-import { Pressable, View, type KeyDownEvent } from "react-native";
+import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
+import { Platform, Pressable, View, type KeyDownEvent, type ViewProps } from "react-native";
 import { useFocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -196,11 +196,101 @@ export function ChoiceGroup<T extends string>({ options, value, onChange, access
   );
 }
 
+export interface ChipGroupProps<T extends string> {
+  options: readonly SegmentOption<T>[];
+  value: T | undefined;
+  onChange: (value: T) => void;
+  accessibilityLabel: string;
+  testID?: string;
+  /** `.focus()` moves to the checked chip (or the first): forms send focus to an error. */
+  focusRef?: Ref<{ focus: () => void }>;
+  /** Marks the group required / invalid for assistive tech (web: aria-required, aria-invalid). */
+  required?: boolean;
+  invalid?: boolean;
+  /** nativeID of the text that describes the group (its error or hint). */
+  describedBy?: string | undefined;
+}
+
+function Chip<T extends string>({
+  option,
+  selected,
+  onChange,
+  keyboard,
+}: {
+  option: SegmentOption<T>;
+  selected: boolean;
+  onChange: (value: T) => void;
+  keyboard: RadioKeyboardProps;
+}) {
+  const ring = useFocusRing();
+  return (
+    <View className={`rounded-full ${ring.ringClass}`}>
+      <Pressable
+        {...keyboard}
+        accessibilityRole="radio"
+        aria-checked={selected}
+        accessibilityLabel={option.label}
+        onFocus={ring.onFocus}
+        onBlur={ring.onBlur}
+        onPress={() => {
+          onChange(option.value);
+        }}
+        className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 ${
+          selected ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"
+        }`}
+      >
+        <Text variant="label" tone={selected ? "onAccent" : "default"}>
+          {option.label}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A wrapping row of pill-shaped radios (filters, short choices): any number of options. */
+export function ChipGroup<T extends string>({
+  options,
+  value,
+  onChange,
+  accessibilityLabel,
+  testID,
+  focusRef,
+  required = false,
+  invalid = false,
+  describedBy,
+}: ChipGroupProps<T>) {
+  const values = options.map((option) => option.value);
+  const keyboardFor = useRadioGroupKeyboard(values, value, onChange);
+  const chips = useRef<(RadioNode | null)[]>([]);
+  useImperativeHandle(focusRef, () => ({
+    focus: () => {
+      const checked = value === undefined ? -1 : values.indexOf(value);
+      chips.current[Math.max(checked, 0)]?.focus();
+    },
+  }));
+  // react-native-web renders these as aria attributes; the native types don't list them.
+  const webAria = (Platform.OS === "web"
+    ? { "aria-required": required || undefined, "aria-invalid": invalid || undefined, "aria-describedby": describedBy }
+    : {}) as unknown as Partial<ViewProps>;
+  return (
+    <View testID={testID} accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel} className="flex-row flex-wrap gap-2" {...webAria}>
+      {options.map((option, index) => {
+        const keyboard = keyboardFor(index);
+        const ref = (node: RadioNode | null) => {
+          chips.current[index] = node;
+          if (typeof keyboard.ref === "function") keyboard.ref(node);
+        };
+        return <Chip key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={{ ...keyboard, ref }} />;
+      })}
+    </View>
+  );
+}
+
 export interface CheckboxProps {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  hint?: string;
+  hint?: string | undefined;
   testID?: string;
 }
 
@@ -230,7 +320,7 @@ export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxPro
             </Text>
           ) : null}
         </View>
-        <View className="flex-1">
+        <View className="min-w-0 flex-1">
           <Text variant="body">{label}</Text>
           {hint ? (
             <Text variant="small" tone="muted">

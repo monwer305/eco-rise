@@ -25,3 +25,10 @@
   encodes only 2 bits (A/Q/g/w), so `x[:-1] + "A"` equals x a quarter of the time (flaky test).
 - Black-box: a dangerous step can be gated: put it in `verify` under a step whose `expect`
   checks the precondition (verify runs only if expect passed), plus a tag to skip it elsewhere.
+- oasdiff also flags a new request `maxLength` (`request-property-max-length-set`: enforce in the
+  service, document in the description) and swapping `together: A | None` to a subclass model
+  (`response-property-any-of-added`: add optional fields to A instead).
+- New gateway response fields: make them optional (`default=None`). Required ones break the TS
+  object-literal fixtures in packages/api-client and apps/ (`make api-client-check` typecheck).
+- Black-box `body:` nested dicts match exactly; use dotted keys (`together.people: 2`) to check
+  a few fields of an object.

@@ -26,6 +26,7 @@ from app.api.schemas.params import ACTIVITY_FILTER, IS_ACTIVE, PAGE, USER_FILTER
 from app.services.activity import ActivityClient
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import get_activity_client, get_leaderboard_client
+from app.services.together import with_this_log
 
 router = APIRouter(prefix="/activities", tags=["activities"])
 authed = [Depends(require_bearer)]
@@ -87,8 +88,11 @@ async def list_activities(request: Request, svc: ActivityClient = Depends(get_ac
     description=(
         "The logged submission, plus `together`: today's counters for the same activity "
         "(`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "
-        "\"you and 213 others did this today\". `together` is null when the counters are "
-        "unavailable; the log itself has still succeeded.\n\n"
+        "\"you and 213 others did this today\". When `together.includes_this_log` is true "
+        "(normally), `people`, `logs` and `impact` include this log and your earlier ones today, "
+        "however soon you ask; `others`, `others_logs` and `others_impact` are everyone but you. "
+        "`today` is your own day for this activity (this log included). `together` is null when "
+        "the counters are unavailable; the log itself has still succeeded.\n\n"
         "An activity can have light limits (`daily_limit`, `cooldown_seconds`): logging past one "
         "is a 429 with code `daily_limit_reached` or `cooldown_active`, a kind message to show "
         "as is, and `Retry-After`."
@@ -107,7 +111,9 @@ async def log_activity(
         activity_id = UUID(str(submission.get("activity_id")))
     except (AttributeError, ValueError):
         return response  # not the shape we know: pass it through untouched
-    submission["together"] = await community.together_today(request, activity_id)
+    submission["together"] = with_this_log(
+        await community.together_today(request, activity_id), submission.get("today")
+    )
     headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
     return Response(json.dumps(submission), status_code=201, headers=headers, media_type="application/json")
 

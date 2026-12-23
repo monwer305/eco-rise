@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createApiClient, errorCode, fieldErrors, isApiError, retryAfterSeconds } from "../src/index.js";
+import {
+  createApiClient,
+  errorCode,
+  fieldErrors,
+  isApiError,
+  MAX_RETRY_AFTER_SECONDS,
+  retryAfterSeconds,
+} from "../src/index.js";
 import { ACTIVITY_ID, BASE, apiError, json, mockFetch } from "./helpers.js";
 
 describe("typed error answers", () => {
@@ -95,6 +102,21 @@ describe("retryAfterSeconds", () => {
   it("reads an HTTP date relative to now, never negative", () => {
     expect(retryAfterSeconds(new Headers({ "Retry-After": "Tue, 22 Dec 2026 10:01:30 GMT" }), now)).toBe(90);
     expect(retryAfterSeconds(new Headers({ "Retry-After": "Tue, 22 Dec 2026 09:00:00 GMT" }), now)).toBe(0);
+  });
+
+  it("clamps huge values to MAX_RETRY_AFTER_SECONDS (one day)", () => {
+    expect(MAX_RETRY_AFTER_SECONDS).toBe(86_400);
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "86400" }))).toBe(86_400);
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "86401" }))).toBe(86_400);
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "99999999999999999999999" }))).toBe(86_400);
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT" }), now)).toBe(86_400);
+  });
+
+  it("accepts only IMF-fixdate dates, not anything Date.parse reads", () => {
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "Foo 1" }), now)).toBeUndefined();
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "2026-12-22T10:01:00Z" }), now)).toBeUndefined();
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "December 22, 2026 10:01:00" }), now)).toBeUndefined();
+    expect(retryAfterSeconds(new Headers({ "Retry-After": "Tue, 22 Dec 2026 10:01:00 UTC" }), now)).toBeUndefined();
   });
 
   it("is undefined when missing or unreadable", () => {

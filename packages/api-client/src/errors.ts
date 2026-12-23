@@ -40,13 +40,21 @@ export function fieldErrors(value: unknown): Record<string, string> {
 }
 
 const SECONDS = /^\s*(\d+)\s*$/;
-/** Looks numeric but isn't whole seconds ("-5", "1.5"): unreadable, not a date. */
-const NUMERIC = /^\s*[-+.\d]/;
+/** An IMF-fixdate, the HTTP date form: `Sun, 06 Nov 1994 08:49:37 GMT`. */
+const IMF_FIXDATE =
+  /^\s*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT\s*$/;
+
+/**
+ * The longest wait `retryAfterSeconds` returns (one day). Larger values are clamped, so a
+ * bogus header can't overflow `setTimeout` (about 24.8 days, 2^31 - 1 ms).
+ */
+export const MAX_RETRY_AFTER_SECONDS = 86_400;
 
 /**
  * Seconds to wait from a response's `Retry-After` header (429 limits and cooldowns, 503
- * `avatars_busy`). Accepts both forms the header allows: a number of seconds or an HTTP date
- * (counted from `now`, never negative). Undefined when the header is missing or unreadable.
+ * `avatars_busy`). Accepts both forms the header allows: whole seconds, or an HTTP date
+ * (IMF-fixdate, counted from `now`, never negative). The result is at most
+ * `MAX_RETRY_AFTER_SECONDS`. Undefined when the header is missing or in any other form.
  */
 export function retryAfterSeconds(
   source: Response | Headers | null | undefined,
@@ -57,9 +65,9 @@ export function retryAfterSeconds(
   const value = headers.get("Retry-After");
   if (value === null) return undefined;
   const seconds = SECONDS.exec(value);
-  if (seconds?.[1] !== undefined) return Number.parseInt(seconds[1], 10);
-  if (NUMERIC.test(value)) return undefined;
+  if (seconds?.[1] !== undefined) return Math.min(MAX_RETRY_AFTER_SECONDS, Number.parseInt(seconds[1], 10));
+  if (!IMF_FIXDATE.test(value)) return undefined;
   const at = Date.parse(value);
   if (Number.isNaN(at)) return undefined;
-  return Math.max(0, Math.ceil((at - now) / 1000));
+  return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(0, Math.ceil((at - now) / 1000)));
 }

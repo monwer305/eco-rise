@@ -57,6 +57,12 @@ const api = createApiClient({
 });
 ```
 
+**`refresh_token` is optional in the types, but not in token mode.** The generated
+`RefreshRequest` and `LogoutRequest` mark `refresh_token` optional (and the body itself) because
+cookie mode leaves it out: the gateway reads the cookie instead. In token mode (mobile) you must
+send `{ refresh_token }` on `/v1/auth/refresh` and `/v1/auth/logout`, or the answer is a 422
+`validation_error`; the compiler won't catch a missing one.
+
 Every call is typed from the spec and resolves to `{ data, error, response }`: `data` for a 2xx,
 `error` (the `ErrorResponse` body) otherwise. A network failure or timeout rejects, as `fetch`
 does: catch it and show the offline/timeout state.
@@ -151,8 +157,10 @@ switch (errorCode(error)) {
 ```
 
 - `isApiError(x)` narrows any value to `ApiError` (the spec's `ErrorResponse`).
-- `retryAfterSeconds(responseOrHeaders, now?)` reads both forms of `Retry-After` (seconds or an
-  HTTP date). It is set on 429s and on `503 avatars_busy`.
+- `retryAfterSeconds(responseOrHeaders, now?)` reads both forms of `Retry-After`: whole seconds,
+  or an HTTP date in IMF-fixdate form (`Tue, 22 Dec 2026 10:01:00 GMT`); anything else is
+  `undefined`. The result is clamped to `MAX_RETRY_AFTER_SECONDS` (one day), so it is always
+  safe to pass to `setTimeout`. It is set on 429s and on `503 avatars_busy`.
 
 ### Types
 

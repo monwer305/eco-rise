@@ -8,6 +8,13 @@ export {
   type ApiClientOptions,
   type SessionMode,
 } from "./client.js";
-export { errorCode, fieldErrors, isApiError, retryAfterSeconds, type ApiError } from "./errors.js";
+export {
+  errorCode,
+  fieldErrors,
+  isApiError,
+  MAX_RETRY_AFTER_SECONDS,
+  retryAfterSeconds,
+  type ApiError,
+} from "./errors.js";
 export { newIdempotencyKey, type IdempotencyKeyGenerator } from "./idempotency.js";
 export type * from "./types.js";

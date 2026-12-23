@@ -37,7 +37,8 @@ recommendation (`docs/roadmap.md`, Open decisions).
   `localStorage`, `AsyncStorage`, URLs or logs.
 - **Logging an activity** sends an `Idempotency-Key` (a UUID made when the user taps, reused on
   retry), so a retry or the offline queue never counts twice. Handle `429` from daily limits and
-  cooldowns with the server's kind message and `Retry-After`.
+  cooldowns with the server's kind message and `Retry-After` (clamp any server value that feeds
+  a timer or countdown: `setTimeout` fires at once above ~24.8 days).
 - **Offline (mobile):** queue logs with their idempotency keys, show them as "waiting to send",
   replay in order when back online.
 - Honour the user's settings: `units` (metric/imperial), `time_zone`, `language`.

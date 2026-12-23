@@ -26,6 +26,7 @@ from app.schemas import (
     UserOut,
     VerifyEmailRequest,
 )
+from app.services.refresh_tokens import revoke_refresh_tokens
 from app.utils.audit import record_audit_event
 from app.utils.jwt import (
     create_access_token,
@@ -493,11 +494,7 @@ def logout_all(
     """Revoke every refresh token of the caller (log out on all devices). Needs an access token;
     access tokens already issued stay valid until they expire."""
 
-    revoked = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == current_user.id, RefreshToken.revoked.is_(False))
-        .update({RefreshToken.revoked: True}, synchronize_session=False)
-    )
+    revoked = revoke_refresh_tokens(db, current_user.id)
     db.commit()
     log.info("All refresh tokens revoked", extra={"user_id": str(current_user.id), "revoked": revoked})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -672,8 +669,9 @@ def reset_password(
             success=False,
             details={"reason": "user_not_found"},
         )
+        # The same answer as every other bad token: nothing tells a deleted account apart.
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_AUTH_ERROR,
         )
 
@@ -700,6 +698,8 @@ def reset_password(
     user.password_hash = hash_password(payload.new_password)
     user.updated_by = user.id
     db.add(user)
+    # Whoever had a session (often the reason for the reset) loses it; same transaction.
+    revoked = revoke_refresh_tokens(db, user.id)
     db.commit()
 
     reset_principal_email = user.email
@@ -713,5 +713,5 @@ def reset_password(
         success=True,
         details=None,
     )
-    log.info("Password reset completed", extra={"user_id": str(user_id)})
+    log.info("Password reset completed", extra={"user_id": str(user_id), "refresh_tokens_revoked": revoked})
     return MessageResponse(message="Password updated")

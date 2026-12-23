@@ -30,6 +30,7 @@ from app.schemas import (
 )
 from app.services import avatar_storage, avatars
 from app.services.account_deletion import delete_account, process_deletion_now
+from app.services.refresh_tokens import revoke_refresh_tokens
 from app.services.super_admins import ensure_not_last_super_admin
 from app.user_settings import UserSettings, UserSettingsPatch, effective_settings, merge_settings
 from app.utils.rate_limiter import check_rate_limit
@@ -283,7 +284,11 @@ def update_me(
         MessageResponse: Confirmation that the update was applied.
     """
 
-    user = db.query(User).filter(User.id == current_user.id).first()
+    query = db.query(User).filter(User.id == current_user.id)
+    if payload.password:
+        # The same row lock as /auth/reset-password: a change and a reset can't interleave.
+        query = query.with_for_update().populate_existing()
+    user = query.first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
@@ -302,6 +307,8 @@ def update_me(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             )
         user.password_hash = hash_password(payload.password)
+        # Every session ends, this one's refresh token too (known issue #25); same transaction.
+        revoke_refresh_tokens(db, user.id)
 
     user.updated_by = current_user.id
     db.add(user)

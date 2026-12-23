@@ -12,7 +12,7 @@ import jwt
 from fastapi.testclient import TestClient
 
 from app.enums import AuditEventType
-from app.models import AuditEvent, User
+from app.models import AuditEvent, RefreshToken, User
 from app.utils import jwt as jwt_utils
 from app.utils.security import password_fingerprint
 
@@ -188,3 +188,123 @@ def test_the_same_link_used_twice_at_once_resets_once(sent_emails, monkeypatch, 
     winner = next(p for p, code in results.items() if code == 200)
     loser = next(p for p, code in results.items() if code == 400)
     assert _can_log_in(client, email, winner) and not _can_log_in(client, email, loser)
+
+
+def test_a_token_for_a_deleted_account_gets_the_same_answer(client: TestClient, db_session):
+    user_id, email = _register(client)
+    current = password_fingerprint(db_session.get(User, uuid.UUID(user_id)).password_hash)
+    db_session.query(User).filter(User.id == uuid.UUID(user_id)).delete()
+    db_session.commit()
+
+    response = _reset(client, _signed({"sub": user_id, "email": email, "pwv": current}), "NewPass!7")
+    assert response.status_code == 400 and response.json() == INVALID
+    unknown = _reset(client, _signed({"sub": str(uuid.uuid4()), "email": email, "pwv": current}), "NewPass!7")
+    assert unknown.status_code == 400 and unknown.json() == INVALID
+
+
+# --- a password change ends every session (known issue #25) ---
+
+
+def _login(client: TestClient, email: str, password: str = PASSWORD) -> dict:
+    response = client.post("/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _refresh(client: TestClient, refresh_token: str):
+    return client.post("/auth/refresh", json={"refresh_token": refresh_token})
+
+
+def test_a_reset_revokes_every_refresh_token(client: TestClient, db_session, sent_emails):
+    user_id, email = _register(client)
+    sessions = [_login(client, email), _login(client, email)]
+    token = _reset_link_token(client, email, sent_emails)
+
+    assert _reset(client, token, "NewPass!7").status_code == 200
+    for session in sessions:
+        refused = _refresh(client, session["refresh_token"])
+        assert refused.status_code == 401 and refused.json()["error"]["code"] == "unauthorized"
+    live = db_session.query(RefreshToken).filter(
+        RefreshToken.user_id == uuid.UUID(user_id), RefreshToken.revoked.is_(False)
+    )
+    assert live.count() == 0
+    # A new login gets a working session again.
+    assert _refresh(client, _login(client, email, "NewPass!7")["refresh_token"]).status_code == 200
+
+
+def test_a_password_change_in_the_profile_revokes_every_refresh_token(client: TestClient):
+    _, email = _register(client)
+    other_device, this_one = _login(client, email), _login(client, email)
+    changed = client.patch(
+        "/users/me",
+        headers={"Authorization": f"Bearer {this_one['access_token']}"},
+        json={"password": "Changed!10"},
+    )
+    assert changed.status_code == 200, changed.text
+
+    for session in (other_device, this_one):
+        assert _refresh(client, session["refresh_token"]).status_code == 401
+    # Access tokens stay valid until they expire (documented).
+    assert client.get("/users/me", headers={"Authorization": f"Bearer {this_one['access_token']}"}).status_code == 200
+    assert _refresh(client, _login(client, email, "Changed!10")["refresh_token"]).status_code == 200
+
+
+def test_a_profile_update_without_a_password_keeps_the_sessions(client: TestClient):
+    _, email = _register(client)
+    session = _login(client, email)
+    renamed = client.patch(
+        "/users/me", headers={"Authorization": f"Bearer {session['access_token']}"}, json={"display_name": "New"}
+    )
+    assert renamed.status_code == 200
+    assert _refresh(client, session["refresh_token"]).status_code == 200
+
+
+def test_a_profile_password_change_racing_a_reset_leaves_one_consistent_result(
+    sent_emails, monkeypatch, test_settings
+):
+    """A reset and a profile password change at once end in one consistent password.
+
+    Both take the user row lock. This passes without the profile lock too (Postgres already
+    serialises the two UPDATEs and the reset re-reads the hash under its own lock), so it guards
+    the outcome, not that lock: the lock is there so the profile change reads the row it
+    changes, as the reset does."""
+    from app.auth import routes as auth_routes
+    from app.main import app
+    from app.users import routes as user_routes
+
+    client = TestClient(app)
+    _, email = _register(client)
+    session = _login(client, email)
+    token = _reset_link_token(client, email, sent_emails)
+
+    real_hash = auth_routes.hash_password
+
+    def slow_hash(password: str) -> str:
+        time.sleep(0.3)
+        return real_hash(password)
+
+    monkeypatch.setattr(auth_routes, "hash_password", slow_hash)
+    monkeypatch.setattr(user_routes, "hash_password", slow_hash)
+    results: dict[str, int] = {}
+
+    def reset() -> None:
+        results["reset"] = _reset(TestClient(app), token, "NewPass!7").status_code
+
+    def change() -> None:
+        results["change"] = TestClient(app).patch(
+            "/users/me", headers={"Authorization": f"Bearer {session['access_token']}"}, json={"password": "Changed!10"}
+        ).status_code
+
+    threads = [threading.Thread(target=reset), threading.Thread(target=change)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+
+    assert results["change"] == 200, results
+    assert results["reset"] in (200, 400), results
+    # Whatever the order, the last committed password is the one that works, and only one does.
+    works = [p for p in ("NewPass!7", "Changed!10") if _can_log_in(client, email, p)]
+    assert len(works) == 1, (results, works)
+    if results["reset"] == 400:
+        assert works == ["Changed!10"]

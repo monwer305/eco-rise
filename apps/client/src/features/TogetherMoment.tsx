@@ -106,3 +106,31 @@ export function TogetherMoment({
     </Card>
   );
 }
+
+export type QueuedReason = "offline" | "unreachable";
+
+/** What the moment says for a log saved to send later. */
+export function queuedWords(reason: QueuedReason, title: string): { headline: string; detail: string } {
+  return {
+    headline: reason === "offline" ? "Saved, it'll be counted when you're back online." : "Saved, it'll be counted as soon as EcoRise can be reached.",
+    detail: `"${title}" is waiting to send, under Log. You can cancel it there until it's sent.`,
+  };
+}
+
+/** The moment for a log made offline: saved on this phone, counted once it's sent. */
+export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReason; title: string; headingRef?: Ref<FocusTarget> }) {
+  const words = queuedWords(reason, title);
+  return (
+    <Card testID="queued-moment" className="gap-4">
+      <Text variant="label" tone="accent">
+        Saved on this phone
+      </Text>
+      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
+        <Text variant="heading">{words.headline}</Text>
+      </View>
+      <Text variant="body" tone="muted">
+        {words.detail}
+      </Text>
+    </Card>
+  );
+}

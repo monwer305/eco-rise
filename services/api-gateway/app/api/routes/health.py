@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+from app.api.schemas.gateway import Health, Readiness
 from app.config_utils import ConfigMapper
 from app.services.activity import ActivityClient
 from app.services.auth import AuthClient
@@ -14,12 +15,24 @@ from app.services.registry import get_activity_client, get_auth_client, get_lead
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health", summary="Liveness: the gateway process is up")
+@router.get(
+    "/health",
+    response_model=None,  # documented only (responses=), returned as is
+    responses={200: {"model": Health, "description": "The gateway process is up"}},
+    summary="Liveness: the gateway process is up",
+)
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/health/ready", summary="Readiness: every downstream service answers its health check")
+@router.get(
+    "/health/ready",
+    responses={
+        200: {"model": Readiness, "description": "Every service answers (`ok`)"},
+        503: {"model": Readiness, "description": "At least one doesn't (`degraded`)"},
+    },
+    summary="Readiness: every downstream service answers its health check",
+)
 async def ready(
     auth: AuthClient = Depends(get_auth_client),
     activity: ActivityClient = Depends(get_activity_client),

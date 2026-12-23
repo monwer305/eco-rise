@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
 from app.api.routes import activities, admin, auth, community, gateway, health, leaderboard
+from app.api.schemas import install_openapi
 from app.api.session_cookie import SESSION_MODE_HEADER
 from app.config_utils import ConfigMapper
 from app.logging_config import get_gateway_logger, setup_logging
@@ -58,6 +59,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     for module in (auth, activities, leaderboard, community, gateway, admin):
         app.include_router(module.router, prefix=API_PREFIX)
+
+    install_openapi(app)  # docs-only request/response schemas (app/api/schemas)
 
     logger.info("API Gateway initialised", extra={"cors_origins": settings.CORS_ALLOW_ORIGINS})
     return app

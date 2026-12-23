@@ -18,15 +18,59 @@ from app.api.session_cookie import (
     set_refresh_cookie,
     wants_cookie,
 )
-from app.api.routes._forwarding import JSON_BODY, MULTIPART_FILE_BODY, OPTIONAL_JSON_BODY
+from app.api.routes._forwarding import MULTIPART_FILE_BODY
+from app.api.schemas import RATE_LIMITED, RETRY_AFTER, UNAUTHORIZED, VALIDATION, error, json_body, responses
+from app.api.schemas.auth import (
+    AccountDeletionRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    LogoutRequest,
+    MyProfile,
+    ProfileUpdate,
+    RefreshRequest,
+    RegisterRequest,
+    ResendVerificationRequest,
+    ResetPasswordRequest,
+    TokenPair,
+    User,
+    UserSettings,
+    UserSettingsPatch,
+    VerifyEmailRequest,
+)
+from app.api.schemas.common import Message
 from app.config_utils import ConfigMapper
 from app.services.auth import AuthClient
 from app.services.registry import get_auth_client
 
 router = APIRouter(tags=["auth"])
 
+SET_COOKIE = {
+    "Set-Cookie": {
+        "description": "With `X-Session-Mode: cookie`: the httpOnly refresh cookie (`ecorise_refresh`, path `/v1/auth`)",
+        "schema": {"type": "string"},
+    }
+}
+CSRF = {403: error("`csrf_rejected`: with `X-Session-Mode: cookie`, from an origin not in the CORS list")}
+GENERIC_400 = {400: error("The request can't be done (`bad_request`); deliberately unspecific")}
 
-@router.post("/auth/register", status_code=201, openapi_extra=JSON_BODY, summary="Create an account")
+
+@router.post(
+    "/auth/register",
+    status_code=201,
+    openapi_extra=json_body(RegisterRequest),
+    responses=responses(
+        201,
+        User,
+        "The new account (not yet confirmed: a link is emailed)",
+        {
+            **GENERIC_400,
+            409: error("`conflict`: the email can't be used (deliberately unspecific)"),
+            **VALIDATION,
+            **RATE_LIMITED,
+        },
+    ),
+    summary="Create an account",
+)
 async def register(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/auth/register")
 
@@ -50,7 +94,19 @@ def _cookie_session(response: Response) -> Response:
 
 @router.post(
     "/auth/login",
-    openapi_extra={**JSON_BODY, "parameters": [SESSION_MODE_PARAM]},
+    openapi_extra={**json_body(LoginRequest), "parameters": [SESSION_MODE_PARAM]},
+    responses=responses(
+        200,
+        TokenPair,
+        "Tokens (web, `X-Session-Mode: cookie`: without `refresh_token`, set as a cookie)",
+        {
+            401: error("Wrong email or password (`unauthorized`; the same answer for both)"),
+            403: error("`email_not_verified` (confirm the email first) or `csrf_rejected`"),
+            **VALIDATION,
+            **RATE_LIMITED,
+        },
+        headers=SET_COOKIE,
+    ),
     summary="Log in, get access and refresh tokens",
     description="`{access_token, refresh_token, token_type}`. With `X-Session-Mode: cookie` (web) the "
     "refresh token is set as an httpOnly cookie instead and the body has `access_token` and `token_type` only.",
@@ -64,7 +120,18 @@ async def login(request: Request, auth: AuthClient = Depends(get_auth_client)) -
 
 @router.post(
     "/auth/refresh",
-    openapi_extra={**OPTIONAL_JSON_BODY, "parameters": [SESSION_MODE_PARAM]},
+    openapi_extra={**json_body(RefreshRequest, required=False), "parameters": [SESSION_MODE_PARAM]},
+    responses=responses(
+        200,
+        TokenPair,
+        "New tokens (web, `X-Session-Mode: cookie`: without `refresh_token`, set as a cookie)",
+        {
+            401: error("Invalid, expired, revoked or already used refresh token, or no cookie (`unauthorized`)"),
+            **CSRF,
+            **VALIDATION,
+        },
+        headers=SET_COOKIE,
+    ),
     summary="Exchange a refresh token",
     description="Body `{refresh_token}`: new access and refresh tokens (the old refresh token stops working). "
     "With `X-Session-Mode: cookie` the body may be empty: the cookie's token is used (a token in the body "
@@ -86,7 +153,14 @@ async def refresh(request: Request, auth: AuthClient = Depends(get_auth_client))
 @router.post(
     "/auth/logout",
     status_code=204,
-    openapi_extra={**OPTIONAL_JSON_BODY, "parameters": [SESSION_MODE_PARAM]},
+    openapi_extra={**json_body(LogoutRequest, required=False), "parameters": [SESSION_MODE_PARAM]},
+    responses=responses(
+        204,
+        None,
+        "Logged out (also for an unknown, invalid or revoked token); the cookie is cleared",
+        {**CSRF, **VALIDATION},
+        headers=SET_COOKIE,
+    ),
     summary="Log out this device (`{refresh_token}`, or the cookie with `X-Session-Mode: cookie`)",
     description="Revokes that refresh token: 204, also for an unknown, invalid or already revoked token "
     "(422 only for a body without `refresh_token` in body mode; 5xx if auth-service fails). The answer "
@@ -111,6 +185,7 @@ async def logout(request: Request, auth: AuthClient = Depends(get_auth_client)) 
     "/auth/logout-all",
     status_code=204,
     dependencies=[Depends(require_bearer)],
+    responses=responses(204, None, "Every refresh token revoked; the cookie is cleared", UNAUTHORIZED, headers=SET_COOKIE),
     summary="Log out on every device",
     description="Revokes all of the caller's refresh tokens (bearer access token) and clears this browser's "
     "session cookie. Access tokens already issued stay valid until they expire.",
@@ -122,19 +197,44 @@ async def logout_all(request: Request, auth: AuthClient = Depends(get_auth_clien
     return response
 
 
-@router.post("/auth/forgot-password", openapi_extra=JSON_BODY, summary="Request a password reset email")
+@router.post(
+    "/auth/forgot-password",
+    openapi_extra=json_body(ForgotPasswordRequest),
+    responses=responses(200, Message, "The same answer whether or not the account exists", {**VALIDATION, **RATE_LIMITED}),
+    summary="Request a password reset email",
+)
 async def forgot_password(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/auth/forgot-password")
 
 
-@router.post("/auth/reset-password", openapi_extra=JSON_BODY, summary="Set a new password with a reset token")
+@router.post(
+    "/auth/reset-password",
+    openapi_extra=json_body(ResetPasswordRequest),
+    responses=responses(
+        200,
+        Message,
+        "Password changed",
+        {
+            400: error("Invalid or expired token, or a password the policy refuses (`bad_request`)"),
+            401: error("The token's account no longer exists (`unauthorized`)"),
+            **VALIDATION,
+        },
+    ),
+    summary="Set a new password with a reset token",
+)
 async def reset_password(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/auth/reset-password")
 
 
 @router.post(
     "/auth/verify-email",
-    openapi_extra=JSON_BODY,
+    openapi_extra=json_body(VerifyEmailRequest),
+    responses=responses(
+        200,
+        User,
+        "The profile, with `email_verified: true`",
+        {400: error("`invalid_verification_token`: invalid or expired link"), **VALIDATION},
+    ),
     summary="Confirm an email address with the token from the link (`{token}`)",
     description="Returns the profile with `email_verified: true`. 400 `invalid_verification_token` "
     "for an invalid or expired link.",
@@ -145,20 +245,35 @@ async def verify_email(request: Request, auth: AuthClient = Depends(get_auth_cli
 
 @router.post(
     "/auth/verify-email/resend",
-    openapi_extra=JSON_BODY,
+    openapi_extra=json_body(ResendVerificationRequest),
+    responses=responses(200, Message, "The same answer whether or not it exists", {**VALIDATION, **RATE_LIMITED}),
     summary="Send the confirmation link again (`{email}`; same answer whether or not it exists)",
 )
 async def resend_verification_email(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/auth/verify-email/resend")
 
 
-@router.get("/users/me", dependencies=[Depends(require_bearer)], summary="Current user's profile")
+@router.get(
+    "/users/me",
+    dependencies=[Depends(require_bearer)],
+    responses=responses(200, MyProfile, "The caller's profile and settings", UNAUTHORIZED),
+    summary="Current user's profile",
+)
 async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/users/me")
 
 
 @router.patch(
-    "/users/me", dependencies=[Depends(require_bearer)], openapi_extra=JSON_BODY, summary="Update profile or password"
+    "/users/me",
+    dependencies=[Depends(require_bearer)],
+    openapi_extra=json_body(ProfileUpdate),
+    responses=responses(
+        200,
+        Message,
+        "`Profile updated` (read the profile again for the new values)",
+        {**UNAUTHORIZED, 400: error("A password the policy refuses (`bad_request`)"), **VALIDATION},
+    ),
+    summary="Update profile or password",
 )
 async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/users/me")
@@ -168,7 +283,13 @@ async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client
     "/users/me",
     dependencies=[Depends(require_bearer)],
     status_code=202,
-    openapi_extra=JSON_BODY,
+    openapi_extra=json_body(AccountDeletionRequest),
+    responses=responses(
+        202,
+        Message,
+        "The account is gone; activities, points and cheers are removed within minutes",
+        {**UNAUTHORIZED, **VALIDATION, **RATE_LIMITED},
+    ),
     summary="Delete my account (`{password}`)",
     description="Needs the password again (wrong: the generic 401). 202: the account is gone at once; "
     "activities, points and cheers are removed within minutes.",
@@ -180,6 +301,7 @@ async def delete_me(request: Request, auth: AuthClient = Depends(get_auth_client
 @router.get(
     "/users/me/settings",
     dependencies=[Depends(require_bearer)],
+    responses=responses(200, UserSettings, "The full settings, defaults filled in", UNAUTHORIZED),
     summary="My settings (units, time zone, language, notifications)",
     description="Defaults filled in. Preferences only for now: nothing sends notifications yet.",
 )
@@ -190,7 +312,8 @@ async def get_my_settings(request: Request, auth: AuthClient = Depends(get_auth_
 @router.patch(
     "/users/me/settings",
     dependencies=[Depends(require_bearer)],
-    openapi_extra=JSON_BODY,
+    openapi_extra=json_body(UserSettingsPatch),
+    responses=responses(200, UserSettings, "The full settings after the change", {**UNAUTHORIZED, **VALIDATION}),
     summary="Change some settings",
     description="Partial: only the keys sent change (nested `notifications` too); `null` resets one to its "
     "default; unknown keys or invalid values (e.g. a time zone that isn't an IANA name) are 422. "
@@ -213,6 +336,23 @@ def _too_large() -> HTTPException:
     "/users/me/avatar",
     dependencies=[Depends(require_bearer)],
     openapi_extra=MULTIPART_FILE_BODY,
+    responses=responses(
+        200,
+        MyProfile,
+        "The profile, with the new `avatar_url`",
+        {
+            **UNAUTHORIZED,
+            413: error("`payload_too_large`: over 2 MB"),
+            415: error("`unsupported_media_type`: not JPEG, PNG or WebP (by its bytes), or not multipart"),
+            422: error("`invalid_image` (unreadable, too many pixels) or `validation_error` (malformed body)"),
+            429: error("`rate_limited`: too many uploads (10 an hour)", headers=RETRY_AFTER),
+            503: error(
+                "`avatars_busy` (too many pictures being processed; Retry-After) or `avatars_unavailable` "
+                "(picture storage down); any other 503 is the gateway's `service_unavailable`",
+                headers=RETRY_AFTER,
+            ),
+        },
+    ),
     summary="Set my profile picture (multipart `file`: JPEG, PNG or WebP, at most 2 MB)",
     description="Stored re-encoded as a 256x256 WebP without metadata; returns the profile with `avatar_url`. "
     "413 too large, 415 not JPEG/PNG/WebP (by its bytes) or not multipart, 422 unreadable, too many "
@@ -237,6 +377,12 @@ async def put_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_cl
     "/users/me/avatar",
     dependencies=[Depends(require_bearer)],
     status_code=204,
+    responses=responses(
+        204,
+        None,
+        "Removed (also when there was none)",
+        {**UNAUTHORIZED, 503: error("`avatars_unavailable`: picture storage is down; try later")},
+    ),
     summary="Remove my profile picture",
     description="204, also when there is none. 503 if picture storage is unavailable.",
 )

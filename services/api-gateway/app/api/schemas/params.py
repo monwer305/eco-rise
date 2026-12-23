@@ -1,0 +1,32 @@
+"""Query parameters the services read, documented on the gateway routes that forward them.
+
+Documentation only (``openapi_extra``): the gateway passes the query string through and the
+service validates it (a bad value is the service's 422). Same names, types and limits as there.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from eco_common.enums import UserRole
+from eco_common.pagination import DEFAULT_LIMIT, MAX_LIMIT
+
+from app.api.schemas.common import Period
+
+
+def _query(name: str, schema: dict[str, Any], description: str) -> dict[str, Any]:
+    return {"name": name, "in": "query", "required": False, "schema": schema, "description": description}
+
+
+LIMIT = _query("limit", {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "default": DEFAULT_LIMIT}, "Items per page")
+OFFSET = _query("offset", {"type": "integer", "minimum": 0, "default": 0}, "Items to skip")
+PAGE = [LIMIT, OFFSET]
+PERIOD = _query(
+    "period",
+    {"type": "string", "enum": [p.value for p in Period], "default": Period.TODAY.value},
+    "today, week (since Monday), month, or all (UTC days)",
+)
+EMAIL_FILTER = _query("email", {"type": "string"}, "Only users whose email contains this")
+ROLE_FILTER = _query("role", {"type": "string", "enum": [r.value for r in UserRole]}, "Only users with this role")
+USER_FILTER = _query("user_id", {"type": "string", "format": "uuid"}, "Only this person's submissions")
+ACTIVITY_FILTER = _query("activity_id", {"type": "string", "format": "uuid"}, "Only this activity's submissions")

@@ -1,0 +1,185 @@
+"""Auth, profile, settings and user admin bodies (mirror auth-service's ``app/schemas.py`` and
+``app/user_settings.py``)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from eco_common.enums import UserRole, Visibility
+from eco_common.pagination import Page
+
+from app.api.schemas.common import Email
+
+Units = Literal["metric", "imperial"]
+Language = Literal["en"]
+
+# --- requests ---
+
+
+class RegisterRequest(BaseModel):
+    """A new account; a confirmation link is emailed."""
+
+    email: Email
+    password: str = Field(min_length=8)
+    display_name: str | None = None
+
+
+class LoginRequest(BaseModel):
+    email: Email
+    password: str
+
+
+class RefreshRequest(BaseModel):
+    """The refresh token (web apps with `X-Session-Mode: cookie` may send no body)."""
+
+    refresh_token: str
+
+
+class LogoutRequest(BaseModel):
+    """The refresh token to revoke (web apps with `X-Session-Mode: cookie` may send no body)."""
+
+    refresh_token: str = Field(max_length=8192)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: Email
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(description="From the reset email")
+    new_password: str = Field(min_length=8)
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=4096, description="From the confirmation link")
+
+
+class ResendVerificationRequest(BaseModel):
+    email: Email
+
+
+class ProfileUpdate(BaseModel):
+    """Only the fields sent change."""
+
+    display_name: str | None = Field(default=None, max_length=80)
+    visibility: Visibility | None = Field(
+        default=None, description="`anonymous`: counted, never named (default); `public`: may be shown by name"
+    )
+    password: str | None = Field(default=None, min_length=8, description="A new password")
+
+
+class AccountDeletionRequest(BaseModel):
+    """The password again, so a stolen session alone can't delete the account."""
+
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class NotificationSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cheers: bool | None = None
+    milestones: bool | None = None
+    weekly_story: bool | None = None
+    product_email: bool | None = None
+
+
+class UserSettingsPatch(BaseModel):
+    """A partial change: only the keys sent change (nested `notifications` too); `null` resets one
+    to its default. Booleans must be `true`/`false`; unknown keys are a 422."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    units: Units | None = None
+    time_zone: str | None = Field(default=None, max_length=64, description="IANA name, e.g. Europe/Berlin")
+    language: Language | None = None
+    notifications: NotificationSettingsPatch | None = None
+
+
+class RoleUpdate(BaseModel):
+    roles: list[UserRole] = Field(min_length=1)
+
+
+# --- responses ---
+
+
+class TokenPair(BaseModel):
+    """Login and refresh. With `X-Session-Mode: cookie` (web) there is no `refresh_token`: it is
+    set as an httpOnly cookie instead."""
+
+    access_token: str = Field(description="Short-lived (15 min); keep it in memory")
+    refresh_token: str | None = Field(
+        default=None, description="Rotated on every refresh; mobile apps keep it in secure storage"
+    )
+    token_type: str = Field(description="`bearer`")
+
+
+class User(BaseModel):
+    """A person's account."""
+
+    id: UUID
+    email: Email
+    display_name: str | None
+    visibility: Visibility
+    email_verified: bool
+    roles: list[UserRole]
+    avatar_url: str | None = Field(description="Profile picture (256x256 WebP), if any")
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class NotificationSettings(BaseModel):
+    cheers: bool = Field(description="Someone cheered something you did")
+    milestones: bool = Field(description="Your own milestones")
+    weekly_story: bool = Field(description="The weekly story of what everyone did")
+    product_email: bool = Field(description="Product news by email (opt-in)")
+
+
+class UserSettings(BaseModel):
+    """The full settings, defaults filled in."""
+
+    units: Units
+    time_zone: str = Field(max_length=64, description="IANA name, e.g. Europe/Berlin")
+    language: Language
+    notifications: NotificationSettings
+
+
+class MyProfile(User):
+    """The caller's own profile, with their settings."""
+
+    settings: UserSettings
+
+
+class UserPage(Page[User]):
+    """A page of users."""
+
+
+class AuditEventExport(BaseModel):
+    """One security event about the person (failed logins, password resets)."""
+
+    event_type: str
+    success: bool
+    ip_address: str | None
+    user_agent: str | None
+    details: dict[str, Any] | None
+    created_at: datetime
+
+
+class ProfileExport(BaseModel):
+    """Everything auth-service keeps about the person (never password or token hashes)."""
+
+    id: UUID
+    email: Email
+    display_name: str | None
+    visibility: Visibility
+    role: UserRole
+    email_verified: bool
+    avatar_url: str | None
+    settings: UserSettings
+    created_at: datetime
+    updated_at: datetime
+    audit_events: list[AuditEventExport]

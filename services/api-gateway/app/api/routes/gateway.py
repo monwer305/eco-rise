@@ -6,13 +6,14 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from eco_common.errors import api_error
 
 from app.api.deps import require_bearer
-from app.api.schemas import UNAUTHORIZED, error, responses
+from app.api.schemas import UNAUTHORIZED, error, json_body, responses
+from app.api.schemas.activities import Favourites, FavouritesUpdate
 from app.api.schemas.gateway import Export, Summary
 from app.logging_config import get_gateway_logger
 from app.services.activity import ActivityClient
@@ -66,6 +67,42 @@ async def get_summary(
         else:
             parts[name] = result
     return {"profile": profile, **parts, "unavailable": unavailable}
+
+
+@router.get(
+    "/me/favourites",
+    dependencies=[Depends(require_bearer)],
+    responses=responses(200, Favourites, "My favourite activities, in my order", UNAUTHORIZED),
+    summary="My favourite activities",
+    description="The same fields as a catalogue item. Activities no longer listed are left out "
+    "(they're back if listed again).",
+)
+async def get_my_favourites(request: Request, activity: ActivityClient = Depends(get_activity_client)) -> Response:
+    return await activity.forward(request, "/activities/my/favourites")
+
+
+@router.put(
+    "/me/favourites",
+    dependencies=[Depends(require_bearer)],
+    openapi_extra=json_body(FavouritesUpdate),
+    responses=responses(
+        200,
+        Favourites,
+        "The new list, as GET returns it",
+        {
+            **UNAUTHORIZED,
+            422: error(
+                "`validation_error` (more than 12, a duplicate, another field) or `unknown_activity`: "
+                "an id that isn't an activity listed now (nothing is saved)"
+            ),
+        },
+    ),
+    summary="Replace my favourite activities (`{activity_ids}`, at most 12)",
+    description="The whole list, in order; `[]` clears it. Favourites whose activity is no longer "
+    "listed (which GET leaves out) are kept after it while the total stays within 12.",
+)
+async def put_my_favourites(request: Request, activity: ActivityClient = Depends(get_activity_client)) -> Response:
+    return await activity.forward(request, "/activities/my/favourites")
 
 
 EXPORT_FILENAME = "ecorise-export.json"

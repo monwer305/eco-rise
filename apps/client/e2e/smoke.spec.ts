@@ -41,7 +41,7 @@ test.beforeAll(async () => {
   const created = await admin.post("/v1/activities/", {
     data: {
       title,
-      category: "ENERGY",
+      category: "TRANSPORT",
       points: 5,
       description: "A test activity from the app's end-to-end run; it's removed when the run ends.",
       metadata_schema: {
@@ -148,6 +148,28 @@ async function feedRow(page: Page, title: string) {
 }
 
 /**
+ * The app font's space is narrow (0.17 em): without the extra word spacing words ran together
+ * ("Alltime"). Measures "All time" against "Alltime" in the body face and checks the gap is at
+ * least 0.2 em.
+ */
+async function wordsHaveRoom(page: Page) {
+  const gapEm = await page.evaluate(() => {
+    const host = document.querySelector("#root div[dir], #root div") ?? document.body;
+    const probe = (text: string) => {
+      const span = document.createElement("span");
+      span.textContent = text;
+      span.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-family:PlusJakartaSans_600SemiBold;font-size:20px";
+      host.appendChild(span);
+      const width = span.getBoundingClientRect().width;
+      span.remove();
+      return width;
+    };
+    return (probe("All time") - probe("Alltime")) / 20;
+  });
+  expect(gapEm, "the space between two words, in em").toBeGreaterThanOrEqual(0.2);
+}
+
+/**
  * "Today" is a UTC day: a test that logs and then looks at today must not straddle midnight.
  * Close to it, wait until just after (the test gets the time on top of its own).
  */
@@ -162,20 +184,41 @@ async function clearOfMidnight() {
 
 test("sign up, onboarding, Together, log, my impact, delete account", async ({ page }) => {
   await clearOfMidnight();
-  const { title } = testActivity();
+  const target = await logTarget();
   const email = `e2e-${String(Date.now())}-${test.info().project.name}@example.org`;
   const password = "A long & happy password 1";
   try {
-    await signUpToDeletion(page, title, email, password);
+    await signUpToDeletion(page, target, email, password);
   } finally {
     await removePerson(email, password);
   }
 });
 
-async function signUpToDeletion(page: Page, title: string, email: string, password: string) {
+/**
+ * What the main test favourites and logs: on a seeded stack (`make seed`) a real activity, so the
+ * screenshots look like the app people use; on a fresh one (CI) the test's own. The long-word
+ * test activity is still checked at 320 px in Log's list and in the cheer test.
+ */
+async function logTarget(): Promise<{ title: string; kgPerKm: number }> {
+  const seeded = "Cycle instead of driving";
+  const catalogue = await admin?.get(`/v1/activities/?limit=100`);
+  const items = catalogue?.ok() ? ((await catalogue.json()) as { items: { title: string; impact?: Record<string, { per?: string; amount?: number }> }[] }).items : [];
+  const found = items.find((item) => item.title === seeded && item.impact?.co2_kg?.per === "distance_km");
+  if (found?.impact?.co2_kg?.amount !== undefined) return { title: seeded, kgPerKm: found.impact.co2_kg.amount };
+  return { title: testActivity().title, kgPerKm: 0.21 };
+}
+
+/** "2.1 kg CO₂ saved" for 10 km at `kgPerKm`. */
+function tenKm(kgPerKm: number): string {
+  return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(10 * kgPerKm)} kg CO₂ saved`;
+}
+
+async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: number }, email: string, password: string) {
+  const { title } = target;
   await page.goto("/");
   await expect(page.getByText("Small things, done together.")).toBeVisible();
   await expect(page.getByTestId("shared-count")).toBeVisible();
+  await wordsHaveRoom(page);
   await check(page, "welcome");
 
   await page.getByRole("button", { name: "Join EcoRise" }).click();
@@ -226,8 +269,8 @@ async function signUpToDeletion(page: Page, title: string, email: string, passwo
   } else {
     await expect(page.getByTestId("impact")).toBeVisible();
     await expect(page.getByTestId("impact").getByRole("img", { name: `${peopleLabel(people)} took part so far`, exact: true })).toBeVisible();
-    // The field of sprouts says the same number in words.
-    await expect(page.getByTestId("people-field").getByRole("img", { name: new RegExp(`^${escapeRegExp(peopleLabel(people))} took part so far, shown as a field of sprouts`) })).toBeVisible();
+    // The meadow says the same number in words.
+    await expect(page.getByTestId("meadow")).toHaveAccessibleName(new RegExp(`^${escapeRegExp(peopleLabel(people))} took part so far, shown as a meadow`));
   }
   await check(page, "together");
 
@@ -250,20 +293,28 @@ async function signUpToDeletion(page: Page, title: string, email: string, passwo
   await expect(distance).toBeFocused();
   await expect(distance).toHaveAttribute("aria-invalid", "true");
   await distance.fill("10");
-  await expect(page.getByText("That's about 2.1 kg CO₂ saved.")).toBeVisible();
+  await expect(page.getByText(`That's about ${tenKm(target.kgPerKm)}.`)).toBeVisible();
   await check(page, "log-form");
   const logged = page.waitForRequest((sent) => sent.url().endsWith("/v1/activities/log"));
   await page.getByRole("button", { name: "Log it" }).click();
   expect((await logged).headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
-  // A new activity: nobody else has done it today (or the counters timed out: still warm).
+  // Others may have done it today (seeded), or nobody yet, or the counters timed out: always warm.
   const moment = page.getByTestId("together-moment");
   await expect(moment).toBeVisible();
   await expect(page.getByTestId("moment-heading")).toBeFocused();
-  await expect(moment.getByText("You're the first", { exact: true }).or(moment.getByText("It's counted.", { exact: true }))).toBeVisible();
   await expect(
-    moment.getByText(`to do "${title}" today. Others will join you.`).or(moment.getByText(`Thank you for "${title}": it's part of everything people are doing today.`)),
+    moment
+      .getByText(/^You and \S+ others?$/)
+      .or(moment.getByText("You're the first", { exact: true }))
+      .or(moment.getByText("It's counted.", { exact: true })),
   ).toBeVisible();
-  await expect(moment.getByText("Your part: 2.1 kg CO₂ saved")).toBeVisible();
+  await expect(
+    moment
+      .getByText(`did "${title}" today.`, { exact: true })
+      .or(moment.getByText(`to do "${title}" today. Others will join you.`))
+      .or(moment.getByText(`Thank you for "${title}": it's part of everything people are doing today.`)),
+  ).toBeVisible();
+  await expect(moment.getByText(`Your part: ${tenKm(target.kgPerKm)}`)).toBeVisible();
   await fitsWidth(page);
   await check(page, "logged");
   await page.getByRole("button", { name: "See everyone together" }).click();
@@ -273,10 +324,11 @@ async function signUpToDeletion(page: Page, title: string, email: string, passwo
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   const mine = page.getByTestId("my-impact");
   await expect(mine.getByRole("img", { name: "You've logged once" })).toBeVisible();
-  await expect(mine.getByTestId("my-impact-totals").getByText("2.1 kg CO₂ saved", { exact: true })).toBeVisible();
+  await expect(mine.getByTestId("my-impact-totals").getByText(tenKm(target.kgPerKm), { exact: true })).toBeVisible();
   await expect(mine.getByTestId("my-logs").getByText(title)).toBeVisible();
   await expect(page.getByTestId("avatar-placeholder")).toBeVisible();
-  await expect(page.getByTestId("cheers-empty")).toBeVisible();
+  // A seeded activity may already have today's cheers, and they reach everyone who did it today.
+  await expect(page.getByTestId("cheers-empty").or(page.getByTestId("cheers-list"))).toBeVisible();
   await fitsWidth(page);
   await check(page, "me");
   // A reload keeps the page you were on (no redirect while the session is restored).

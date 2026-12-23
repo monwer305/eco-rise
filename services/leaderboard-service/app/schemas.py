@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from eco_common.pagination import Page
+
 from app.services.community import InvalidImpact, Period, clean_impact
 
 
@@ -147,3 +149,21 @@ class CommunityExport(BaseModel):
     counted_in: list[CountedInExport]
     cheers: list[CheerExport]
     leaderboard_snapshots: list[SnapshotEntryExport] = Field(default_factory=list)
+
+
+class CheersReceivedOut(BaseModel):
+    """Cheers for one activity the caller logged on one UTC day."""
+
+    day: date
+    activity_id: UUID
+    cheers: int = Field(description="Different other people who cheered this activity that day")
+
+
+class CheersReceivedPage(Page[CheersReceivedOut]):
+    """Cheers the caller's logs received, newest day first; only days and activities with cheers.
+    `total` counts those items; `cheers` and `people` sum up the whole window."""
+
+    days: int = Field(description="The window, in UTC days, today included")
+    since: date = Field(description="First UTC day of the window")
+    cheers: int = Field(description="All cheers received over the window (one per person, activity and day)")
+    people: int = Field(description="Different people who cheered any of them over the window")

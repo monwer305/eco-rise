@@ -290,3 +290,72 @@ async def together_by_activity(
         for r in rows
     ]
     return items, int(total or 0)
+
+
+MAX_CHEERS_DAYS = 365
+DEFAULT_CHEERS_DAYS = 30
+
+
+@dataclass
+class CheersReceived:
+    """Cheers one person's logs got over a window of UTC days. Counts only, never who."""
+
+    since: dt.date
+    items: list[tuple[dt.date, UUID, int]]  # (day, activity_id, cheers), newest first
+    total: int  # (day, activity) pairs with cheers > 0
+    cheers: int  # sum over the window
+    people: int  # different people who cheered any of them
+
+
+async def cheers_received(
+    session: AsyncSession, user_id: UUID, days: int, limit: int, offset: int
+) -> CheersReceived:
+    """Per (UTC day, activity) the person logged: how many *other* people cheered that activity
+    that day. A cheer is for everyone who did the activity that day, so it counts for every one
+    of them, whenever in the day they logged. Built from the existing counters' rows
+    (activity_daily_people = who logged what, activity_daily_cheers), nothing is stored."""
+    since = utcnow().date() - dt.timedelta(days=days - 1)
+    mine = ActivityDailyPerson
+    cheer_row = ActivityDailyCheer
+    joined = (
+        select(mine.day, mine.activity_id, cheer_row.user_id.label("cheerer"))
+        .join(
+            cheer_row,
+            and_(
+                cheer_row.day == mine.day,
+                cheer_row.activity_id == mine.activity_id,
+                cheer_row.user_id != mine.user_id,  # your own cheer isn't one you received
+            ),
+        )
+        .where(mine.user_id == user_id, mine.day >= since)
+        .subquery()
+    )
+    per_item = (
+        select(joined.c.day, joined.c.activity_id, func.count().label("cheers"))  # pylint: disable=not-callable
+        .group_by(joined.c.day, joined.c.activity_id)
+        .subquery()
+    )
+    summary = (
+        await session.execute(
+            select(
+                select(func.count()).select_from(per_item).scalar_subquery(),  # pylint: disable=not-callable
+                select(func.count()).select_from(joined).scalar_subquery(),  # pylint: disable=not-callable
+                select(func.count(func.distinct(joined.c.cheerer))).scalar_subquery(),
+            )
+        )
+    ).one()
+    rows = (
+        await session.execute(
+            select(per_item)
+            .order_by(desc(per_item.c.day), desc(per_item.c.cheers), per_item.c.activity_id)
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return CheersReceived(
+        since=since,
+        items=[(r.day, r.activity_id, int(r.cheers)) for r in rows],
+        total=int(summary[0] or 0),
+        cheers=int(summary[1] or 0),
+        people=int(summary[2] or 0),
+    )

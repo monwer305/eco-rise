@@ -101,6 +101,7 @@ consent for photos, how long they're kept, sending only what's needed.
 
 ## Open decisions
 
-- First audience: individuals or organisations? Decides whether Phase 4 or 5 comes first.
+- ~~First audience: individuals or organisations?~~ Decided 2026-12-23: individuals first, so
+  Phase 4 (Belonging) comes before Phase 5 (Organisations).
 - ~~Expo for all three platforms (recommended) or a separate web app.~~ Decided 2026-12-22: one
   Expo codebase for iOS, Android and web (`apps/client`).

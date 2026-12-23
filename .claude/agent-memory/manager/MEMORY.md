@@ -15,4 +15,6 @@
 - Deferred by the owner: staging environment (not set up yet). Needs owner credentials: Google
   and Apple sign-in.
 - [Token budget](feedback_token_budget.md) — owner's usage is limited: risk-scaled checks, narrow briefs, reuse agents, cheap checker models
-- [Phase 3 decisions](project_phase3_decisions.md) — Expo + field-notebook look decided 2026-12-22; PR order; owner asks only for store accounts
+- [Phase 3 decisions](project_phase3_decisions.md) — Expo + field-notebook look 2026-12-22; individuals first 2026-12-23; PR order; owner asks only for accounts/domain
+- Frontend/coder never push, even for a CI fix: send the new commit to `merger`. CI stacks start empty:
+  tell frontend that e2e must not assume existing data (PR #21 failed on that).

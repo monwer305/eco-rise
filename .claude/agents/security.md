@@ -2,7 +2,7 @@
 name: security
 description: Attacker's-eye security and privacy review of an EcoRise change - auth and tokens, injection, uploads, resource exhaustion, network exposure, secrets, dependencies, what anonymous people expose. Runs in parallel with reviewer and qa. Use for every change that touches auth, input handling, storage, infra or personal data.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 color: red
 memory: project
 ---

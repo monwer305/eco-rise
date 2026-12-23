@@ -2,7 +2,7 @@
 name: product
 description: Checks an EcoRise feature plan against the product purpose (belonging, not competition; private by default; light trust) before coding starts, keeps docs/roadmap.md current, and lists the decisions only the owner can make. Use at the start of every feature task.
 tools: Read, Grep, Glob, Edit
-model: inherit
+model: sonnet
 color: cyan
 memory: project
 ---

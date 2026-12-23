@@ -2,7 +2,7 @@
 name: qa
 description: Tests an EcoRise branch for real - runs every suite, then exercises the running Docker stack by hand with hostile inputs, races, outages, load and privacy checks. Never edits tracked files. Use after the manager has rebuilt the stack on the branch.
 tools: Read, Grep, Glob, Bash, Write
-model: inherit
+model: sonnet
 color: yellow
 memory: project
 ---

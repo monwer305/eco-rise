@@ -53,20 +53,27 @@ and set `EXPO_PUBLIC_API_URL` (Android emulator: `http://10.0.2.2:8080`; a phone
 
 | Variable | Default | What |
 | --- | --- | --- |
-| `EXPO_PUBLIC_API_URL` | `http://localhost:8080` | The gateway's origin, without `/v1` (behind nginx: `https://host/api`). Inlined at build time: never put a secret in an `EXPO_PUBLIC_` variable. |
+| `EXPO_PUBLIC_API_URL` | `http://localhost:8080` (dev) | The gateway's origin, without `/v1` (behind nginx: `https://host/api`). Inlined at build time: never put a secret in an `EXPO_PUBLIC_` variable. A production export (`pnpm build`, `build:native`) fails unless it's https (`api-url.js`). |
+| `ECORISE_LOCAL_API` | unset | `1` lets a production export use `http://localhost` / `http://127.0.0.1`: local test builds only (`make app-build`, `make app-e2e` and CI set it). |
+
+The web HTML is `public/index.html` (it sets `<meta name="referrer" content="no-referrer">`); the
+headers the web host must send are in `docs/frontend-guidelines.md` section 8.
 
 ## Sessions (ADR 0008)
 
 All in `src/session/`:
 
 - **Access token: in memory only** (`Session`), never in storage, URLs or logs. Every call
-  through `session.api` adds it; a 401 refreshes once and retries the call once; if the refresh
-  is refused the person is signed out (`reason: "expired"`). Auth routes never trigger a refresh.
+  through `session.api` adds it. A 401 is retried once: with the current token if it changed
+  while the call was in flight, otherwise after one refresh. If the refresh is refused the
+  person is signed out (`reason: "expired"`). Auth routes never trigger a refresh. Timeouts
+  (15 s) cover the body too.
 - **Web: the refresh cookie.** `X-Session-Mode: cookie` and `credentials: "include"` on login,
   refresh and logout (the API client does it). JavaScript never sees the refresh token, and
   nothing is kept in `localStorage` (`refreshStore.web.ts` is empty on purpose). Refresh is
-  single-flight within the tab and across tabs (a Web Lock, `crossTab.web.ts`); a refresh that
-  gets a 401 is tried once more, because another tab may just have rotated the cookie. Signing
+  single-flight within the tab and across tabs (a Web Lock, `crossTab.web.ts`, waited on for at
+  most 20 s so a frozen tab can't block it). A refresh that had to wait for another tab's and
+  then gets a 401 is tried once more (the cookie may have just rotated); otherwise one call. Signing
   in or out is broadcast to other tabs (events only, never a token). A page load restores the
   session from the cookie.
 - **iOS / Android: the refresh token in `expo-secure-store`** (Keychain / Keystore,
@@ -93,7 +100,7 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
 
 ```bash
 make app-check   # typecheck, lint, unit tests (packages/ui and this app)
-make app-build   # web export (dist/) and the iOS/Android bundles (dist-native/)
+make app-build   # local test export against the stack: web (dist/), iOS/Android (dist-native/)
 make app-e2e     # Playwright smoke test on web against the stack: sign up -> onboarding ->
                  # Together -> Me -> delete account, with axe (WCAG 2 AA) on every screen
 ```

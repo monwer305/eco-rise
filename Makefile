@@ -149,13 +149,17 @@ api-client-check: ## Check the TypeScript client: generated code current, typech
 
 # --- Apps (apps/client, packages/ui; Expo for iOS, Android and web) -----------------------------
 APP_PACKAGES     = --filter @ecorise/ui --filter @ecorise/client
+# Local test builds talk to the stack on this machine over http; a release build needs
+# EXPO_PUBLIC_API_URL=https://... and fails without it (apps/client/api-url.js).
+APP_LOCAL_BUILD  = ECORISE_LOCAL_API=1 EXPO_PUBLIC_API_URL=http://localhost:8080
+# Keep the tag's version equal to @playwright/test in apps/client/package.json (CI checks it).
 PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 
 app-check: ## Typecheck, lint and unit-test the apps (packages/ui, apps/client)
 	$(call pnpm_run,$(PNPM_INSTALL); pnpm $(APP_PACKAGES) typecheck; pnpm $(APP_PACKAGES) lint; pnpm $(APP_PACKAGES) test)
 
-app-build: ## Export the app: web (apps/client/dist) and the iOS/Android bundles (apps/client/dist-native)
-	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; CI=1 pnpm build; CI=1 pnpm build:native)
+app-build: ## Local test export against the stack: web (apps/client/dist) and iOS/Android bundles (dist-native)
+	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; export CI=1 $(APP_LOCAL_BUILD); pnpm build; pnpm build:native)
 
 app-web: ## Run the app on web with live reload, http://localhost:8081 (gateway: EXPO_PUBLIC_API_URL)
 	$(MAKE) --no-print-directory _app-web NODE_DOCKER_ARGS="$(NODE_DOCKER_ARGS) -p 8081:8081 -e EXPO_PUBLIC_API_URL"
@@ -165,7 +169,7 @@ _app-web:
 
 # The stack must allow the web origin: GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081 make stack-up
 app-e2e: ## Web end-to-end smoke test (Playwright) against the stack on :8080; E2E_SCREENSHOTS=<dir> keeps screenshots
-	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; CI=1 pnpm build)
+	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; export CI=1 $(APP_LOCAL_BUILD); pnpm build)
 ifneq ($(HAVE_PNPM),)
 	cd apps/client && CI=1 pnpm e2e
 else

@@ -14,5 +14,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["app", "src", "test", "e2e", "playwright.config.ts", "nativewind-env.d.ts", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": ["app", "src", "test", "e2e", "playwright.config.ts", "api-url.d.ts", "nativewind-env.d.ts", ".expo/types/**/*.ts", "expo-env.d.ts"]
 }

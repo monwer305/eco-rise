@@ -1,5 +1,6 @@
-// The way in and out, on the real stack: sign up, onboarding, Together, Me, delete the account.
-// Checks every screen on the way with axe (WCAG 2 AA) and keeps a screenshot of each.
+// The way in and out, on the real stack: sign up, onboarding, Together, Me, delete the account;
+// an emailed reset link; the gateway unreachable on load. Served with the production security
+// headers (e2e/serve.mjs). Checks every screen with axe (WCAG 2 AA), keeps a screenshot of each.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -31,8 +32,19 @@ test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
   await page.getByRole("button", { name: "Create my account" }).click();
 
   await expect(page.getByText("You're counted, not named.")).toBeVisible();
-  await expect(page.getByRole("radio", { name: /^Stay anonymous/ })).toBeChecked();
+  const anonymous = page.getByRole("radio", { name: /^Stay anonymous/ });
+  const shown = page.getByRole("radio", { name: /^Show my name/ });
+  await expect(anonymous).toBeChecked();
   await check(page, "onboarding");
+  // The ARIA radio pattern: one Tab stop (the checked radio), arrows move and select.
+  await expect(anonymous).toHaveAttribute("tabindex", "0");
+  await expect(shown).toHaveAttribute("tabindex", "-1");
+  await anonymous.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(shown).toBeChecked();
+  await expect(shown).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(anonymous).toBeChecked();
   await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(page.getByTestId("together")).toBeVisible();
@@ -51,6 +63,10 @@ test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
   await expect(page.getByTestId("avatar-placeholder")).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Anonymous/ })).toBeChecked();
   await check(page, "me");
+  // A reload keeps the page you were on (no redirect while the session is restored).
+  await page.reload();
+  await expect(page).toHaveURL(/\/me$/);
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Delete my account" }).click();
   await expect(page.getByTestId("delete-account")).toBeVisible();
@@ -61,5 +77,33 @@ test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
   await expect(page.getByText("Your account is deleted. Thank you for everything you did with EcoRise.")).toBeVisible();
   // The cookie is gone with the account: a reload stays signed out.
   await page.reload();
+  await expect(page.getByTestId("welcome")).toBeVisible();
+});
+
+test("an emailed reset link: the token leaves the address bar at once, and is still used", async ({ page }) => {
+  await page.goto("/reset-password?token=not-a-real-token");
+  await expect(page.getByTestId("reset-password")).toBeVisible();
+  await expect(page).toHaveURL(/\/reset-password$/);
+  expect(await page.evaluate(() => window.location.search)).toBe("");
+  expect(await page.locator('meta[name="referrer"]').getAttribute("content")).toBe("no-referrer");
+  await page.getByLabel("New password", { exact: true }).fill("A brand new one 1!");
+  await page.getByLabel("New password again", { exact: true }).fill("A brand new one 1!");
+  const reset = page.waitForRequest((request) => request.url().endsWith("/v1/auth/reset-password"));
+  await page.getByRole("button", { name: "Save my new password" }).click();
+  expect((await reset).postDataJSON()).toMatchObject({ token: "not-a-real-token" });
+  await expect(page.getByText(/already been used or has expired/)).toBeVisible();
+  await expect(page).toHaveURL(/\/reset-password$/);
+  await check(page, "reset-password");
+});
+
+test("EcoRise unreachable on load: one clear message, one Try again, nothing behind it", async ({ page }) => {
+  await page.route("**/v1/auth/refresh", (route) => route.abort("connectionrefused"));
+  await page.goto("/");
+  await expect(page.getByText("We can't reach EcoRise right now")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Join EcoRise" })).toHaveCount(0);
+  await check(page, "unreachable");
+  await page.unroute("**/v1/auth/refresh");
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByTestId("welcome")).toBeVisible();
 });

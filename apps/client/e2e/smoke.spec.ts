@@ -1,12 +1,69 @@
-// The way in and out, on the real stack: sign up, onboarding, Together, Me, delete the account;
-// an emailed reset link; the gateway unreachable on load. Served with the production security
-// headers (e2e/serve.mjs). Checks every screen with axe (WCAG 2 AA), keeps a screenshot of each.
+// The way in and out, on the real stack: sign up, onboarding (privacy, then favourites),
+// Together, log an activity and see the moment, my impact in Me, delete the account; an emailed
+// reset link; the gateway unreachable on load. Served with the production security headers
+// (e2e/serve.mjs). Checks every screen with axe (WCAG 2 AA), keeps a screenshot of each.
+//
+// The catalogue may be empty (CI's fresh stack) or full (a used one): each run adds its own
+// activity with the admin login (BBT_ADMIN_EMAIL / BBT_ADMIN_PASSWORD, as the black-box suites
+// do) and removes it afterwards (retires it, once it has been logged).
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, request as apiRequest, test, type APIRequestContext, type Page } from "@playwright/test";
 import { people as peopleLabel } from "../src/format";
 
 const SHOTS = process.env.E2E_SCREENSHOTS;
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
+const ADMIN_EMAIL = process.env.BBT_ADMIN_EMAIL;
+const ADMIN_PASSWORD = process.env.BBT_ADMIN_PASSWORD;
+
+let admin: APIRequestContext | undefined;
+let activity: { id: string; title: string } | undefined;
+
+test.beforeAll(async () => {
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) throw new Error("Set BBT_ADMIN_EMAIL and BBT_ADMIN_PASSWORD (make app-e2e does).");
+  const login = await (await apiRequest.newContext({ baseURL: API_URL })).post("/v1/auth/login", {
+    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+  });
+  expect(login.ok(), "admin login").toBe(true);
+  const { access_token: token } = (await login.json()) as { access_token: string };
+  admin = await apiRequest.newContext({ baseURL: API_URL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
+  const title = `E2E bike ride ${String(Date.now())} ${test.info().project.name}`;
+  const created = await admin.post("/v1/activities/", {
+    data: {
+      title,
+      category: "ENERGY",
+      points: 5,
+      description: "Made by the app's end-to-end test; removed when it finishes.",
+      metadata_schema: {
+        type: "object",
+        properties: { distance_km: { type: "number", minimum: 0.1, maximum: 500 } },
+        required: ["distance_km"],
+      },
+      impact: { co2_kg: { per: "distance_km", amount: 0.21 } },
+    },
+  });
+  expect(created.status(), "create the test activity").toBe(201);
+  activity = { id: ((await created.json()) as { id: string }).id, title };
+});
+
+test.afterAll(async () => {
+  if (!admin || !activity) return;
+  const removed = await admin.delete(`/v1/activities/${activity.id}`);
+  // Someone logged it: it can't be deleted, only retired.
+  if (removed.status() === 409) await admin.patch(`/v1/activities/${activity.id}/activate?is_active=false`);
+  else expect([200, 204, 404]).toContain(removed.status());
+  await admin.dispose();
+});
+
+function testActivity() {
+  if (!activity) throw new Error("The test activity wasn't created.");
+  return activity;
+}
+
+/** Finds the test's activity in a list that may be long (then it has a search field). */
+async function search(page: Page, title: string) {
+  const field = page.getByLabel("Search", { exact: true });
+  if (await field.isVisible()) await field.fill(title);
+}
 
 async function check(page: Page, name: string) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -16,7 +73,8 @@ async function check(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
 }
 
-test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
+test("sign up, onboarding, Together, log, my impact, delete account", async ({ page }) => {
+  const { title } = testActivity();
   const email = `e2e-${String(Date.now())}-${test.info().project.name}@example.org`;
   const password = "A long & happy password 1";
 
@@ -49,6 +107,14 @@ test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
   await expect(anonymous).toBeChecked();
   await page.getByRole("button", { name: "Continue" }).click();
 
+  // Step 2: a favourite from the real catalogue.
+  await expect(page.getByText("What do you do most?")).toBeVisible();
+  await search(page, title);
+  await page.getByRole("checkbox", { name: new RegExp(`^${title}`) }).click();
+  await expect(page.getByText("1 of 12 picked.")).toBeVisible();
+  await check(page, "onboarding-favourites");
+  await page.getByRole("button", { name: "Save and start" }).click();
+
   await expect(page.getByTestId("together")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Today" })).toBeChecked();
   await expect(page.getByTestId("impact").or(page.getByTestId("impact-empty"))).toBeVisible();
@@ -72,8 +138,37 @@ test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId("together")).toBeVisible();
 
+  // Log it from the favourites, at the top of Log.
+  await page.getByRole("tab", { name: "Log" }).click();
+  await expect(page.getByTestId("log")).toBeVisible();
+  await check(page, "log");
+  await page.getByTestId("favourites").getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await expect(page.getByTestId("log-activity")).toBeVisible();
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByText("Fill this in.")).toBeVisible();
+  await page.getByLabel("Distance (km)", { exact: true }).fill("10");
+  await expect(page.getByText("That's about 2.1 kg CO₂ saved.")).toBeVisible();
+  await check(page, "log-form");
+  const logged = page.waitForRequest((sent) => sent.url().endsWith("/v1/activities/log"));
+  await page.getByRole("button", { name: "Log it" }).click();
+  expect((await logged).headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
+  // A new activity: nobody else has done it today (or the counters timed out: still warm).
+  const moment = page.getByTestId("together-moment");
+  await expect(moment).toBeVisible();
+  await expect(
+    moment.getByText(`You're the first to do "${title}" today. Others will join you.`).or(moment.getByText(/^It's counted. Thank you/)),
+  ).toBeVisible();
+  await expect(moment.getByText("Your part: 2.1 kg CO₂ saved")).toBeVisible();
+  await check(page, "logged");
+  await page.getByRole("button", { name: "See everyone together" }).click();
+  await expect(page.getByTestId("together")).toBeVisible();
+
   await page.getByRole("tab", { name: "Me" }).click();
   await expect(page.getByText(email, { exact: true })).toBeVisible();
+  const mine = page.getByTestId("my-impact");
+  await expect(mine.getByRole("img", { name: "You've logged once" })).toBeVisible();
+  await expect(mine.getByText("2.1 kg CO₂ saved", { exact: true })).toBeVisible();
+  await expect(mine.getByText(title)).toBeVisible();
   await expect(page.getByTestId("avatar-placeholder")).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Anonymous/ })).toBeChecked();
   await check(page, "me");

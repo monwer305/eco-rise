@@ -29,7 +29,7 @@ infra/k8s/              Kubernetes manifests (Kustomize base + minikube overlay)
 monitoring/             Prometheus alert rules (+ tests), Alertmanager, Grafana; see docs/operations.md
 tests/blackbox/         Black-box API suites (YAML) run against any deployed environment
 docker-compose.deps.yml Local Redis, RabbitMQ, MailHog
-docker-compose.yml      Full stack (currently broken, see docs/known-issues.md)
+docker-compose.yml      Full stack (`make stack-up`)
 Makefile                Entry point for common commands
 ```
 

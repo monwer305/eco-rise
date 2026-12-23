@@ -2883,6 +2883,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The user is the only active super admin and the new role isn't super_admin (`last_super_admin`): make someone else a super admin first */
+            409: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description The request is invalid (`validation_error`, with `fields`) */
             422: {
                 headers: {
@@ -3348,7 +3359,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description Invalid or expired token, or a password the policy refuses (`bad_request`) */
+            /** @description Invalid, expired or already used token (a link works once, and only until the password changes), or a password the policy refuses (`bad_request`) */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -4139,6 +4150,17 @@ export interface operations {
                 headers: {
                     /** @description `Bearer` when the token is missing */
                     "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller is the only active super admin (`last_super_admin`): make someone else a super admin first */
+            409: {
+                headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;
                     [name: string]: unknown;

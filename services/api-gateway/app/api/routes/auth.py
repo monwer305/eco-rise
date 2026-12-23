@@ -215,7 +215,10 @@ async def forgot_password(request: Request, auth: AuthClient = Depends(get_auth_
         Message,
         "Password changed",
         {
-            400: error("Invalid or expired token, or a password the policy refuses (`bad_request`)"),
+            400: error(
+                "Invalid, expired or already used token (a link works once, and only until the "
+                "password changes), or a password the policy refuses (`bad_request`)"
+            ),
             401: error("The token's account no longer exists (`unauthorized`)"),
             **VALIDATION,
         },
@@ -288,7 +291,15 @@ async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client
         202,
         Message,
         "The account is gone; activities, points and cheers are removed within minutes",
-        {**UNAUTHORIZED, **VALIDATION, **RATE_LIMITED},
+        {
+            **UNAUTHORIZED,
+            409: error(
+                "The caller is the only active super admin (`last_super_admin`): make someone "
+                "else a super admin first"
+            ),
+            **VALIDATION,
+            **RATE_LIMITED,
+        },
     ),
     summary="Delete my account (`{password}`)",
     description="Needs the password again (wrong: the generic 401). 202: the account is gone at once; "

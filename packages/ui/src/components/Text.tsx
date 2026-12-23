@@ -1,6 +1,6 @@
 // Text in the type scale. The variant sets size and face; the tone sets the colour (so two
 // colour classes never fight). Headings are announced as headings.
-import { Text as RNText, type TextProps as RNTextProps } from "react-native";
+import { Platform, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
 export type TextVariant = "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
 export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onAccent" | "onDanger";
@@ -28,6 +28,13 @@ const toneClass: Record<TextTone, string> = {
   onDanger: "text-on-danger",
 };
 
+/**
+ * Web: a long unbroken word (a pasted link, "Supercalifragilistic...") wraps instead of pushing
+ * the layout wider than a 320 px phone; `anywhere` also lets a flex item shrink below it. iOS and
+ * Android already break such words.
+ */
+const wrapClass = Platform.OS === "web" ? "[overflow-wrap:anywhere]" : "";
+
 const headings: ReadonlySet<TextVariant> = new Set(["display", "title", "heading"]);
 
 /** Large text may grow with the system font size, but not so far that it can't fit a phone. */
@@ -43,7 +50,7 @@ export interface TextProps extends RNTextProps {
 
 export function Text({ variant = "body", tone, numeric = false, className, ...props }: TextProps) {
   const colour = toneClass[tone ?? (variant === "caption" ? "muted" : "default")];
-  const classes = [variantClass[variant], colour, numeric ? "tabular-nums" : "", className ?? ""].filter(Boolean).join(" ");
+  const classes = [variantClass[variant], colour, numeric ? "tabular-nums" : "", wrapClass, className ?? ""].filter(Boolean).join(" ");
   return (
     <RNText
       accessibilityRole={headings.has(variant) ? "header" : undefined}

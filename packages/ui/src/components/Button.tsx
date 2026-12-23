@@ -69,7 +69,10 @@ export function Button({
         className={`min-h-touch min-w-touch flex-row items-center justify-center gap-2 rounded-sm px-4 py-2 ${containerClass[variant]} ${inactive ? "opacity-60" : ""}`}
         {...props}
       >
-        {loading ? <ActivityIndicator size="small" color={spinnerColour} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+        {/* Hidden from assistive tech everywhere (web too: aria-hidden); the button says busy. */}
+        {loading ? (
+          <ActivityIndicator size="small" color={spinnerColour} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+        ) : null}
         <Text variant="label" tone={labelTone[variant]} className="text-center">
           {label}
         </Text>

@@ -22,13 +22,15 @@ To reply to a question, just answer in the main session: it forwards your answer
 
 | Agent | Job | Can change | Never |
 |---|---|---|---|
-| `manager` | Plans, briefs the others, runs the review loop, opens and merges the PR | Agent files, docs about the workflow, the PR | Writes product code itself; merges on anything but all-green CI |
+| `manager` | Plans, briefs the others, runs the review loop, decides when a branch is ready | Agent files, docs about the workflow | Writes product code itself |
 | `product` | Checks a feature plan against `docs/product.md` before coding; keeps `docs/roadmap.md` up to date; lists the questions only the owner can answer | `docs/roadmap.md`, `docs/product.md` (wording only) | Decides product questions on the owner's behalf |
-| `coder` | Implements on a branch with tests and docs; fixes review findings | Code, tests, docs, migrations, config | Pushes, opens PRs, runs the shared Docker stack while QA uses it |
+| `coder` | Implements backend changes on a branch with tests and docs; fixes review findings; commits | Services, tests, docs, migrations, config | Pushes, opens PRs, runs the shared Docker stack while QA uses it |
+| `frontend` | Designs and builds the apps (one Expo codebase for iOS, Android, web) following [frontend-guidelines.md](frontend-guidelines.md); commits | `apps/`, `packages/` | Changes backend services (asks for API changes instead); stores tokens outside secure storage |
 | `infra` | Docker Compose, Kubernetes, nginx, storage, monitoring, CI | `docker-compose*.yml`, `infra/`, `services/nginx/`, `monitoring/`, `.github/` | Touches the user's own containers or production |
 | `reviewer` | Reads the diff for bugs, broken repo rules, missing tests and docs | Nothing (its own memory only) | Runs tests or Docker (QA does) |
 | `security` | Attacker's-eye review: auth, tokens, injection, uploads, network exposure, secrets, dependencies, privacy | Nothing (its own memory only) | Exploits anything outside the local stack; prints a secret |
-| `qa` | Runs every suite, then tries the feature by hand on the running stack: hostile input, races, outages, load | Throwaway users, `qa-*` containers, scratch files | Edits tracked files; reconfigures the stack beyond what the brief allows |
+| `qa` | Runs every suite, then tries the feature by hand on the running stack: hostile input, races, outages, load; for apps, every UI state, accessibility and devices | Throwaway users, `qa-*` containers, scratch files | Edits tracked files; reconfigures the stack beyond what the brief allows |
+| `merger` | Ships a reviewed branch: checks it's clean and is what was reviewed, rebases, pushes, opens the PR, watches CI, merges only on all-green | The remote branch and the PR | Changes code, resolves conflicts, merges on red, touches `main` |
 
 The manager may add a specialist when a task needs one (for example `mobile` for the Expo app in
 Phase 3). It writes `.claude/agents/<name>.md` following the existing files, adds a row to this
@@ -37,7 +39,7 @@ table, and gives it a memory folder. New agent files are usable immediately.
 ## The loop
 
 ```
-task ──► manager ──► product (features only) ──► coder (+ infra)
+task ──► manager ──► product (features only) ──► coder / frontend (+ infra)
                                                     │
                      ┌──────────────────────────────┤ commit on a branch, not pushed
                      ▼              ▼               ▼
@@ -47,7 +49,7 @@ task ──► manager ──► product (features only) ──► coder (+ infr
                     findings? ──yes──► coder fixes ──► re-check (qa, and reviewer if the fix is large)
                         │no
                         ▼
-              manager: push, open PR into develop, wait for CI, merge when every check is green
+              merger: push, open PR into develop, wait for CI, merge when every check is green
 ```
 
 1. **Plan.** The manager reads the task, `docs/roadmap.md`, `docs/known-issues.md` and the code it
@@ -55,17 +57,20 @@ task ──► manager ──► product (features only) ──► coder (+ infr
    scope. For a feature, `product` checks the brief first. Anything only the owner can decide
    (product choices, credentials, spending, anything public) goes back to the owner as a
    question before coding.
-2. **Build.** The coder works on `feature/...`, `fix/...` or `chore/...` from `develop`, with
-   tests, black-box steps and docs, and commits locally. It reports exact test and lint results.
+2. **Build.** The coder (backend) or frontend (apps) works on `feature/...`, `fix/...` or
+   `chore/...` from `develop`, with tests, black-box steps and docs, and commits locally. It
+   reports exact test and lint results. Frontend work starts with a design-token list and a
+   state matrix ([frontend-guidelines.md](frontend-guidelines.md)).
 3. **Check.** The manager rebuilds the stack (`make stack-up`) and runs `make blackbox`, then
    starts `reviewer`, `security` and `qa` in parallel. Reviewer and security read code only, so
    they can run while QA uses the stack.
 4. **Fix.** All findings go to the coder in one round. QA re-checks the fixes on a rebuilt stack.
    Repeat until no BLOCKER or MAJOR finding is left. MINOR findings are fixed or logged in
    `docs/known-issues.md`.
-5. **Ship.** The manager pushes, opens a PR into `develop` (body ends with the attribution lines
-   from the session), waits for every CI check, and merges only when all are green. A red or
-   skipped check is fixed, never merged around.
+5. **Ship.** The merger checks the branch is clean and is exactly what was reviewed, rebases on
+   `develop`, pushes, opens a PR into `develop` (body ends with the attribution lines from the
+   session), waits for every CI check, and merges only when all are green. A red or skipped
+   check goes back to the manager to be fixed, never merged around.
 6. **Learn.** Every confirmed BLOCKER or MAJOR finding (and any repeated MINOR) becomes an
    instruction that would have prevented it, added where it will be read next time: the coder's
    checklist, a reviewer's or QA's checklist, an agent's memory, a service `CLAUDE.md`, or the

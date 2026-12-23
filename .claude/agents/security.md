@@ -50,7 +50,11 @@ cookie), 0009 (pictures), and the touched services' `CLAUDE.md`.
 - **Privacy:** anonymous people never named or pictured to others; public URLs unguessable;
   export complete and limited to the person's own data; deletion complete (tombstones, stand-in
   ids, objects in storage); no raw emails in logs.
-- **Dependencies and images:** new packages and images pinned, maintained, no known CVEs.
+- **Dependencies and images:** new packages and images pinned, maintained, no known CVEs
+  (`pnpm audit` for the apps).
+- **Apps:** tokens only in `expo-secure-store` (mobile) and the httpOnly cookie (web), never in
+  `localStorage`/`AsyncStorage`, URLs, logs or analytics; refresh single-flight; no HTML rendered
+  from user content; deep links validated; no secrets in the bundle (`EXPO_PUBLIC_*` is public).
 
 ## Preventing repeats
 

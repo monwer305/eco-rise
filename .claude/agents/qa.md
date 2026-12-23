@@ -52,6 +52,10 @@ Read first: root `CLAUDE.md`, `docs/agent-workflow.md`, `docs/testing.md`,
    (`memory.current`, `memory.peak`) before, at peak and 20/60 s after, at 1/8/16/40 parallel
    requests from different users (rate limits).
 8. **Logs:** grep for tokens, secrets, raw emails; report yes/no only.
+   **Apps:** walk every row of the feature's state matrix (throttle or cut the network, make the
+   API fail, use long names, empty accounts, 500-item lists); keyboard-only and screen reader on
+   web; 320 px and a small phone; light and dark; system font size at maximum; reduce motion;
+   double-tap every submit; Playwright (web) / Maestro (mobile) runs.
 9. **Clean up:** your users deleted, your containers removed, everything healthy
    (`/health/ready`).
 

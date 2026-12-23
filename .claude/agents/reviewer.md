@@ -40,6 +40,12 @@ Read first: root `CLAUDE.md` (the rules you check against), `docs/agent-workflow
 - **Tests:** they fail without the change (not vacuous), cover the failure paths, use the
   fixtures (no network/Redis/RabbitMQ in unit tests).
 - **Docs:** endpoints, config, architecture, ADR, roadmap, known issues updated and accurate.
+- **Apps** (`apps/`, `packages/`): check against `docs/frontend-guidelines.md`. Every screen has
+  its state matrix implemented (loading skeleton, empty with a next step, error with retry per
+  panel, optimistic update with rollback, long text, missing pictures, big lists, form
+  validation and no double submit); tokens only (no inline colours or sizes); strict types from
+  the generated client; idempotency key on logs; anonymous people show no name, picture or
+  initials; accessibility labels, focus handling, 44 pt targets.
 
 Verify each finding in the code before reporting it. Say "I recall" when relying on memory of a
 library's behaviour you couldn't check in the repo.

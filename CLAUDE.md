@@ -9,9 +9,9 @@ and `docs/roadmap.md` for what's planned. It is a Python monorepo of FastAPI mic
 Read this file first. Each service also has its own `CLAUDE.md` with service-specific rules,
 and `docs/` holds the longer reference material (start at `docs/README.md`).
 
-Work is done by a saved agent team (manager, product, coder, infra, reviewer, security, qa) in
+Work is done by a saved agent team (manager, product, coder, frontend, infra, reviewer, security, qa, merger) in
 `.claude/agents/`, started with `/task <description>`: see `docs/agent-workflow.md` for the loop
-and the ground rules every agent follows.
+and the ground rules every agent follows. App work follows `docs/frontend-guidelines.md`.
 
 ## Layout
 

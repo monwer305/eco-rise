@@ -144,3 +144,23 @@ class CommunityExport(BaseModel):
     counted_in: list[CountedInExport]
     cheers: list[CheerExport]
     leaderboard_snapshots: list[SnapshotEntryExport]
+
+
+class CheersReceived(BaseModel):
+    """Cheers for one activity the caller logged on one UTC day. Counts only, never who."""
+
+    day: date = Field(description="The UTC day the caller logged the activity")
+    activity_id: UUID
+    title: str | None = Field(description="The activity's title; null when it's no longer listed")
+    category: str | None = Field(description="Its category; null when it's no longer listed")
+    cheers: int = Field(description="Different other people who cheered this activity that day (always > 0)")
+
+
+class CheersReceivedPage(Page[CheersReceived]):
+    """Cheers the caller's logs received, newest day first; only days and activities with cheers.
+    `total` counts those items; `cheers` and `people` add up the whole window."""
+
+    days: int = Field(description="The window in UTC days, today included (the `days` asked for)")
+    since: date = Field(description="First UTC day of the window")
+    cheers: int = Field(description="All cheers received over the window (one per person, activity and day)")
+    people: int = Field(description="Different people who cheered any of them over the window")

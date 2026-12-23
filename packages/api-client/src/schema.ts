@@ -536,6 +536,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/cheers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cheers I received: per day and activity I logged, how many others cheered it
+         * @description For each UTC day and activity the caller logged in the last `days` (default 30, at most 365): how many *other* people cheered that activity that day (a cheer is for everyone who did it that day, so it counts whenever in the day you logged). Only items with cheers, newest day first, with the activity's `title` and `category`. `cheers` and `people` add up the whole window. Counts only: never who cheered.
+         */
+        get: operations["get_my_cheers_v1_me_cheers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/export": {
         parameters: {
             query?: never;
@@ -1022,6 +1042,74 @@ export interface components {
              * Format: date
              */
             day: string;
+        };
+        /**
+         * CheersReceived
+         * @description Cheers for one activity the caller logged on one UTC day. Counts only, never who.
+         */
+        CheersReceived: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /**
+             * Category
+             * @description Its category; null when it's no longer listed
+             */
+            category: string | null;
+            /**
+             * Cheers
+             * @description Different other people who cheered this activity that day (always > 0)
+             */
+            cheers: number;
+            /**
+             * Day
+             * Format: date
+             * @description The UTC day the caller logged the activity
+             */
+            day: string;
+            /**
+             * Title
+             * @description The activity's title; null when it's no longer listed
+             */
+            title: string | null;
+        };
+        /**
+         * CheersReceivedPage
+         * @description Cheers the caller's logs received, newest day first; only days and activities with cheers.
+         *     `total` counts those items; `cheers` and `people` add up the whole window.
+         */
+        CheersReceivedPage: {
+            /**
+             * Cheers
+             * @description All cheers received over the window (one per person, activity and day)
+             */
+            cheers: number;
+            /**
+             * Days
+             * @description The window in UTC days, today included (the `days` asked for)
+             */
+            days: number;
+            /** Items */
+            items: components["schemas"]["CheersReceived"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * People
+             * @description Different people who cheered any of them over the window
+             */
+            people: number;
+            /**
+             * Since
+             * Format: date
+             * @description First UTC day of the window
+             */
+            since: string;
+            /** Total */
+            total: number;
         };
         /**
          * CommunityActivity
@@ -4204,6 +4292,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeaderboardPage"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_my_cheers_v1_me_cheers_get: {
+        parameters: {
+            query?: {
+                /** @description UTC days back, today included */
+                days?: number;
+                /** @description Items per page */
+                limit?: number;
+                /** @description Items to skip */
+                offset?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cheers my logs received, newest day first */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheersReceivedPage"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description The request is invalid (`validation_error`, with `fields`) */

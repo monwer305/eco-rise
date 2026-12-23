@@ -60,6 +60,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/me/summary` | GET | all three | user |
 | `/me/export` | GET | all three (one JSON file) | user |
 | `/me/favourites` (PUT: `{activity_ids}`, at most 12) | GET, PUT | activity (`/activities/my/favourites`) | user |
+| `/me/cheers` (`days`, `limit`, `offset`) | GET | leaderboard (`/community/me/cheers`) + activity names | user |
 | `/health` | GET | none (liveness) | public |
 | `/health/ready` | GET | all three health checks | public |
 

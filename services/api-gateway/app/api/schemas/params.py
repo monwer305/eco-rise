@@ -35,3 +35,8 @@ IS_ACTIVE = _query(
     "Required (a 422 without it): `true` activates, `false` deactivates. Marked optional "
     "here only because adding a required parameter to /v1 counts as a breaking change",
 )
+CHEERS_DAYS = _query(
+    "days",
+    {"type": "integer", "minimum": 1, "maximum": 365, "default": 30},
+    "UTC days back, today included",
+)

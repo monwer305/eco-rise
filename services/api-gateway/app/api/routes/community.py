@@ -23,7 +23,7 @@ from app.services.registry import get_activity_names, get_leaderboard_client
 router = APIRouter(prefix="/community", tags=["community"])
 
 
-async def _with_names(response: Response, names: ActivityNames, *, many: bool) -> Response:
+async def with_names(response: Response, names: ActivityNames, *, many: bool) -> Response:
     """Add ``title`` and ``category`` to a 200 feed answer (one cached catalogue lookup for the
     whole page, never a call per row); anything else is returned untouched."""
     if response.status_code != 200:
@@ -63,7 +63,7 @@ async def activities(
     svc: LeaderboardClient = Depends(get_leaderboard_client),
     names: ActivityNames = Depends(get_activity_names),
 ) -> Response:
-    return await _with_names(await svc.forward(request, "/community/activities"), names, many=True)
+    return await with_names(await svc.forward(request, "/community/activities"), names, many=True)
 
 
 @router.get(
@@ -84,7 +84,7 @@ async def activity(
     svc: LeaderboardClient = Depends(get_leaderboard_client),
     names: ActivityNames = Depends(get_activity_names),
 ) -> Response:
-    return await _with_names(await svc.forward(request, f"/community/activities/{activity_id}"), names, many=False)
+    return await with_names(await svc.forward(request, f"/community/activities/{activity_id}"), names, many=False)
 
 
 @router.post(

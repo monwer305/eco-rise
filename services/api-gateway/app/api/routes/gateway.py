@@ -12,14 +12,23 @@ from fastapi.responses import JSONResponse
 from eco_common.errors import api_error
 
 from app.api.deps import require_bearer
-from app.api.schemas import UNAUTHORIZED, error, json_body, responses
+from app.api.schemas import UNAUTHORIZED, VALIDATION, error, json_body, responses
+from app.api.routes.community import with_names
 from app.api.schemas.activities import Favourites, FavouritesUpdate
+from app.api.schemas.community import CheersReceivedPage
 from app.api.schemas.gateway import Export, Summary
+from app.api.schemas.params import CHEERS_DAYS, PAGE
+from app.services.activity_names import ActivityNames
 from app.logging_config import get_gateway_logger
 from app.services.activity import ActivityClient
 from app.services.auth import AuthClient
 from app.services.leaderboard import LeaderboardClient
-from app.services.registry import get_activity_client, get_auth_client, get_leaderboard_client
+from app.services.registry import (
+    get_activity_client,
+    get_activity_names,
+    get_auth_client,
+    get_leaderboard_client,
+)
 
 router = APIRouter(tags=["gateway"])
 log = get_gateway_logger(__name__)
@@ -103,6 +112,30 @@ async def get_my_favourites(request: Request, activity: ActivityClient = Depends
 )
 async def put_my_favourites(request: Request, activity: ActivityClient = Depends(get_activity_client)) -> Response:
     return await activity.forward(request, "/activities/my/favourites")
+
+
+@router.get(
+    "/me/cheers",
+    dependencies=[Depends(require_bearer)],
+    openapi_extra={"parameters": [CHEERS_DAYS, *PAGE]},
+    responses=responses(
+        200, CheersReceivedPage, "Cheers my logs received, newest day first", {**UNAUTHORIZED, **VALIDATION}
+    ),
+    summary="Cheers I received: per day and activity I logged, how many others cheered it",
+    description=(
+        "For each UTC day and activity the caller logged in the last `days` (default 30, at most "
+        "365): how many *other* people cheered that activity that day (a cheer is for everyone who "
+        "did it that day, so it counts whenever in the day you logged). Only items with cheers, "
+        "newest day first, with the activity's `title` and `category`. `cheers` and `people` "
+        "add up the whole window. Counts only: never who cheered."
+    ),
+)
+async def get_my_cheers(
+    request: Request,
+    leaderboard: LeaderboardClient = Depends(get_leaderboard_client),
+    names: ActivityNames = Depends(get_activity_names),
+) -> Response:
+    return await with_names(await leaderboard.forward(request, "/community/me/cheers"), names, many=True)
 
 
 EXPORT_FILENAME = "ecorise-export.json"

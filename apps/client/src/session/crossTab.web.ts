@@ -17,16 +17,18 @@ export const LOCK_WAIT_MS = REQUEST_TIMEOUT_MS + 5_000;
 export function createCrossTab(waitMs = LOCK_WAIT_MS): CrossTab {
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
   const locks = typeof navigator !== "undefined" && "locks" in navigator ? navigator.locks : undefined;
-  async function runExclusive<T>(task: (waited: boolean) => Promise<T>): Promise<T> {
+  async function runExclusive<T>(task: (waited: boolean) => Promise<T>, options?: { maxWaitMs?: number }): Promise<T> {
     if (!locks) return task(false);
     // Free right now: take it without waiting.
     const now = await locks.request(LOCK, { ifAvailable: true }, async (lock) => (lock ? { value: await task(false) } : null));
     if (now) return now.value;
     // Another tab is refreshing: wait for it, but not forever (a frozen or suspended tab can hold
     // the lock). After the wait, refresh anyway: a rare double refresh beats a stuck app.
+    // Safari 15.4 to 15.x has Web Locks but not AbortSignal.timeout: the call below throws before
+    // the lock is requested, and the catch runs the task without the lock (as without Web Locks).
     const state = { ran: false };
     try {
-      const later = await locks.request(LOCK, { signal: AbortSignal.timeout(waitMs) }, async () => {
+      const later = await locks.request(LOCK, { signal: AbortSignal.timeout(options?.maxWaitMs ?? waitMs) }, async () => {
         state.ran = true;
         return { value: await task(true) };
       });

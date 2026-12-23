@@ -73,7 +73,14 @@ All in `src/session/`:
   nothing is kept in `localStorage` (`refreshStore.web.ts` is empty on purpose). Refresh is
   single-flight within the tab and across tabs (a Web Lock, `crossTab.web.ts`, waited on for at
   most 20 s so a frozen tab can't block it). A refresh that had to wait for another tab's and
-  then gets a 401 is tried once more (the cookie may have just rotated); otherwise one call. Signing
+  then gets a 401 is tried once more (the cookie may have just rotated); otherwise one call.
+- **Opening time is bounded.** At launch the restore waits for another tab's refresh at most
+  5 s and makes one attempt (15 s timeout, body included), so the opening screen lasts at most
+  about **20 s on web and 15 s on iOS/Android** before the app shows signed out or "We can't
+  reach EcoRise right now" with Try again.
+- **No request crosses sessions.** Every sign-in, sign-out and restore starts a new session
+  generation; a request that started in an earlier one is never given the new token or retried,
+  so nothing sent while one person was signed in is resent as someone else. Signing
   in or out is broadcast to other tabs (events only, never a token). A page load restores the
   session from the cookie.
 - **iOS / Android: the refresh token in `expo-secure-store`** (Keychain / Keystore,

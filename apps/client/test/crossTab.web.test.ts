@@ -117,6 +117,14 @@ describe("web cross-tab coordination", () => {
     expect(task).toHaveBeenCalledTimes(1);
   });
 
+  it("a caller can wait less than the default (the launch refresh)", async () => {
+    const locks = useLocks();
+    locks.holdForever();
+    const started = Date.now();
+    await expect(createCrossTab(60_000).runExclusive((waited) => Promise.resolve(waited), { maxWaitMs: 30 })).resolves.toBe(true);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
   it("passes the task's own failure through without running it again", async () => {
     useLocks();
     const task = jest.fn(() => Promise.reject(new Error("refresh failed")));

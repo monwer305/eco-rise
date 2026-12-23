@@ -10,7 +10,11 @@ const problem = apiUrlProblem({
   production: process.env.NODE_ENV === "production",
   allowLocal: process.env.ECORISE_LOCAL_API === "1",
 });
-if (problem) throw new Error(problem);
+if (problem) {
+  // The message is the whole story: no stack trace.
+  console.error(`\n${problem}\n`);
+  process.exit(1);
+}
 
 const config = getDefaultConfig(__dirname);
 

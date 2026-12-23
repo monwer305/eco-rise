@@ -71,6 +71,6 @@ The `smoke`/`readonly` tags are safe against production.
   `ruff check app`, `pylint app --errors-only` and `pytest --cov` (drift test included).
 - **eco_common**: pytest with a Redis service container.
 - **API contract** (pull requests): compares the gateway's `openapi.json` with the base branch's using oasdiff and fails on breaking changes. The gateway's own tests fail if `openapi.json` is stale (`make openapi`).
-- **Black-box**: builds and starts the full Docker stack and runs every suite (JUnit report uploaded).
+- **Black-box**: builds and starts the full Docker stack and runs every suite (JUnit report uploaded); every response is also checked against the gateway's `openapi.json` (contract check, `tests/blackbox/README.md`).
 - **Flyway migrations**: for each service, `migrate` on an empty database, `validate`, and a
   second `migrate` that must report the schema is up to date.

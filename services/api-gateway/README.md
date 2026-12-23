@@ -15,8 +15,19 @@ client ─▶ (nginx /api/) ─▶ api-gateway ─┬─▶ auth-service        
 
 Everything below is served under **`/v1`** (`/v1/auth/login`, `/v1/me/summary`, ...), except
 `/health` and `/health/ready`. The full contract is [`openapi.json`](openapi.json), generated
-from the code (`make openapi`) and checked in CI: a pull request that breaks it fails. Lists
-return `{items, total, limit, offset}`; errors return `{"error": {"code", "message"}}`.
+from the code (`make openapi`) and checked in CI: a pull request that breaks it fails. It
+describes every request and response body, the query parameters, the error statuses and the
+headers that matter (`Retry-After`, `Idempotent-Replayed`, `Set-Cookie`, `X-Request-ID`), so
+a typed client can be generated from it. Lists return `{items, total, limit, offset}`
+(`ActivityPage`, `SubmissionPage`, ...); errors return `{"error": {"code", "message",
+"fields"?}}` (`ErrorResponse`), and every operation has a `default` error response besides the
+statuses with a specific meaning.
+
+The schemas are documentation only (`app/api/schemas/`, one module per area): hand-written to
+mirror the services' own, attached with `responses=` and `openapi_extra`, never used to parse or
+filter a body. The gateway still forwards bodies as they came and returns the services' answers
+unchanged, and query parameters are validated by the service, not here. The black-box suites
+check every real response against them (contract check, `tests/blackbox/README.md`).
 
 | Path | Method | Goes to | Auth |
 | --- | --- | --- | --- |
@@ -197,6 +208,8 @@ app/
   request_context.py      X-Request-ID + access log middleware
   api/deps.py             require_bearer
   api/session_cookie.py   web sessions: X-Session-Mode, the refresh cookie, origin check
+  api/schemas/            docs-only OpenAPI models: auth, activities, community, gateway,
+                          errors, params (query); _openapi.py adds them to the spec
   api/routes/             one module per area: auth (+ /users), activities, leaderboard, admin,
                           gateway (/me/summary), health
   services/http_client.py ServiceClient: pooled httpx client, forward(), error mapping
@@ -205,7 +218,8 @@ app/
 ```
 
 Adding a pass-through route is one function: declare the path (UUID-typed ids), add
-`Depends(require_bearer)` if it needs a user, and `return await client.forward(request, "<downstream path>")`.
+`Depends(require_bearer)` if it needs a user, describe its bodies (`openapi_extra=json_body(...)`,
+`responses=responses(...)`, see `CLAUDE.md`) and `return await client.forward(request, "<downstream path>")`.
 
 ## Tests
 

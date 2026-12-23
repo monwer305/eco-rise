@@ -109,6 +109,13 @@ keep-alive ("Server disconnected without sending a response"). Other gateway rou
 it too, more rarely. Fix: retry once when an idle pooled connection was dropped, or keep the
 client's idle keep-alive (`httpx.Limits(keepalive_expiry=...)`) below uvicorn's 5 s.
 
+### 21. `is_active` of `PATCH /v1/activities/{id}/activate` is not in openapi.json
+activity-service requires `?is_active=true|false` (a 422 without it), but the gateway's spec
+doesn't list the parameter: adding a required parameter to an existing operation is a breaking
+change for oasdiff (`new-required-request-parameter`), although it was always required. Only
+the summary mentions it, so a generated client has no `is_active` in its query type. Add it
+(`required: true`) together with an oasdiff exception for this operation, or in `/v2`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

@@ -3168,7 +3168,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -3659,7 +3659,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -3905,7 +3905,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -4799,7 +4799,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6207,7 +6207,7 @@
     },
     "/v1/community/activities": {
       "get": {
-        "description": "Each item has the activity's `title` and `category` (null when it's no longer listed). With a token, each item's `others` leaves the caller out and `cheered` says whether they cheered it today; both are null without one.",
+        "description": "Each item has the activity's `title` and `category` (null when it's no longer listed). With a token, each item's `others` leaves the caller out and `cheered` says whether they cheered it today; both are null without one. The token is optional, but one that is sent and invalid (e.g. expired) is a 401 `unauthorized`, so the app knows to refresh it; send none to read anonymously.",
         "operationId": "activities_v1_community_activities_get",
         "parameters": [
           {
@@ -6239,7 +6239,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6260,6 +6260,25 @@
               }
             },
             "description": "Activities done in the period",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -6317,7 +6336,7 @@
     },
     "/v1/community/activities/{activity_id}": {
       "get": {
-        "description": "With the activity's `title` and `category` (null when it's no longer listed).",
+        "description": "With the activity's `title` and `category` (null when it's no longer listed). The token is optional, but one that is sent and invalid (e.g. expired) is a 401 `unauthorized`, so the app knows to refresh it; send none to read anonymously.",
         "operationId": "activity_v1_community_activities__activity_id__get",
         "parameters": [
           {
@@ -6375,7 +6394,7 @@
                 }
               }
             },
-            "description": "A token was sent but isn't valid (`unauthorized`)",
+            "description": "A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -6794,7 +6813,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -6979,7 +6998,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -7101,7 +7120,7 @@
             }
           },
           {
-            "description": "Items to skip",
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
             "in": "query",
             "name": "offset",
             "required": false,

@@ -65,6 +65,8 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/health/ready` | GET | all three health checks | public |
 
 Not exposed on purpose: `/internal/...` (service-to-service), `/auth/verify`, JWKS.
+On the public routes that take an optional token (`/community/activities[/{id}]`), a token that is
+sent but invalid is a 401 `unauthorized` (the app's signal to refresh); send none to read anonymously.
 OpenAPI docs: `http://localhost:8080/docs`.
 
 **After logging** (`POST /v1/activities/log`), the gateway adds `together`: today's counters

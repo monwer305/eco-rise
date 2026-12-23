@@ -416,7 +416,7 @@ export interface paths {
         };
         /**
          * Per activity, most people first (period, limit, offset)
-         * @description Each item has the activity's `title` and `category` (null when it's no longer listed). With a token, each item's `others` leaves the caller out and `cheered` says whether they cheered it today; both are null without one.
+         * @description Each item has the activity's `title` and `category` (null when it's no longer listed). With a token, each item's `others` leaves the caller out and `cheered` says whether they cheered it today; both are null without one. The token is optional, but one that is sent and invalid (e.g. expired) is a 401 `unauthorized`, so the app knows to refresh it; send none to read anonymously.
          */
         get: operations["activities_v1_community_activities_get"];
         put?: never;
@@ -436,7 +436,7 @@ export interface paths {
         };
         /**
          * One activity: people, others (with a token), logs and impact (period)
-         * @description With the activity's `title` and `category` (null when it's no longer listed).
+         * @description With the activity's `title` and `category` (null when it's no longer listed). The token is optional, but one that is sent and invalid (e.g. expired) is a 401 `unauthorized`, so the app knows to refresh it; send none to read anonymously.
          */
         get: operations["activity_v1_community_activities__activity_id__get"];
         put?: never;
@@ -2261,7 +2261,7 @@ export interface operations {
             query?: {
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: never;
@@ -2508,7 +2508,7 @@ export interface operations {
             query?: {
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: {
@@ -2624,7 +2624,7 @@ export interface operations {
                 activity_id?: string;
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: {
@@ -3084,7 +3084,7 @@ export interface operations {
                 role?: "user" | "org_admin" | "super_admin";
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: {
@@ -3888,7 +3888,7 @@ export interface operations {
                 period?: "today" | "week" | "month" | "all";
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: never;
@@ -3906,6 +3906,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityTogetherPage"];
+                };
+            };
+            /** @description A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously */
+            401: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description The request is invalid (`validation_error`, with `fields`) */
@@ -3957,7 +3968,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommunityActivity"];
                 };
             };
-            /** @description A token was sent but isn't valid (`unauthorized`) */
+            /** @description A token was sent but isn't valid (`unauthorized`): refresh it, or send none to read anonymously */
             401: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -4177,7 +4188,7 @@ export interface operations {
             query?: {
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: never;
@@ -4274,7 +4285,7 @@ export interface operations {
             query?: {
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: never;
@@ -4325,7 +4336,7 @@ export interface operations {
                 days?: number;
                 /** @description Items per page */
                 limit?: number;
-                /** @description Items to skip */
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
                 offset?: number;
             };
             header?: {

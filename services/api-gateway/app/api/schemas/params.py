@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from eco_common.pagination import DEFAULT_LIMIT, MAX_LIMIT
+from eco_common.pagination import DEFAULT_LIMIT, MAX_LIMIT, MAX_OFFSET
 
 from app.api.schemas.common import Period, UserRole
 
@@ -18,7 +18,13 @@ def _query(name: str, schema: dict[str, Any], description: str) -> dict[str, Any
 
 
 LIMIT = _query("limit", {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "default": DEFAULT_LIMIT}, "Items per page")
-OFFSET = _query("offset", {"type": "integer", "minimum": 0, "default": 0}, "Items to skip")
+# No schema `maximum`: setting one on /v1 counts as a breaking change (oasdiff
+# request-parameter-max-set). The services refuse more with a 422 (eco_common.pagination).
+OFFSET = _query(
+    "offset",
+    {"type": "integer", "minimum": 0, "default": 0},
+    f"Items to skip (at most {MAX_OFFSET:,}; more is a 422)",
+)
 PAGE = [LIMIT, OFFSET]
 PERIOD = _query(
     "period",

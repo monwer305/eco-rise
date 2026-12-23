@@ -62,6 +62,10 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | DELETE | `/internal/users/{id}` | A deleted account (auth-service's outbox, ADR 0007): deletes their score and cheers; replaces their id in `score_events`, `activity_daily_people` and snapshot entries with one random stand-in (people counts stay true, event ids still dedupe); totals untouched; writes a tombstone (`deleted_users`) so later score events for the id are ignored (200, `applied: false`) and its cheers are refused (401); clears the board cache. 204, idempotent | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
 
+Public (token optional) routes: a token that is sent but invalid (expired, wrong type) is a **401**
+`unauthorized`, never an anonymous answer, so the app knows to refresh it; send none to read
+anonymously.
+
 ### RabbitMQ Mode
 - When `RABBITMQ_URL` is set the service connects to the declared exchange/queue and consumes `activity.completed` events.
 - Successful messages update user scores and invalidate the cache. Duplicates (same `event_id`) are acknowledged and ignored.

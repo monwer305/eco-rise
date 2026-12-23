@@ -1,6 +1,6 @@
 // The parts of Me, each with its own loading, error and success states.
 import type { MyProfile } from "@ecorise/api-client";
-import { Avatar, Button, Card, ChoiceCard, Notice, Text, TextField } from "@ecorise/ui";
+import { Avatar, Button, Card, ChoiceGroup, Notice, Text, TextField } from "@ecorise/ui";
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -71,26 +71,15 @@ export function VisibilitySection({ profile }: { profile: MyProfile }) {
       <Text variant="small" tone="muted">
         Either way, everything you do counts in the shared numbers.
       </Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="How others see you" className="gap-3">
-        <ChoiceCard
-          testID="me-anonymous"
-          title="Anonymous"
-          description="You're part of the count. Nobody sees your name or picture."
-          selected={current === "anonymous"}
-          onSelect={() => {
-            choose("anonymous");
-          }}
-        />
-        <ChoiceCard
-          testID="me-public"
-          title="Show my name"
-          description="People can see your name and picture next to what you do."
-          selected={current === "public"}
-          onSelect={() => {
-            choose("public");
-          }}
-        />
-      </View>
+      <ChoiceGroup
+        accessibilityLabel="How others see you"
+        value={current}
+        onChange={choose}
+        options={[
+          { value: "anonymous", testID: "me-anonymous", title: "Anonymous", description: "You're part of the count. Nobody sees your name or picture." },
+          { value: "public", testID: "me-public", title: "Show my name", description: "People can see your name and picture next to what you do." },
+        ]}
+      />
       {update.isError ? (
         <Notice
           tone="danger"

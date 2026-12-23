@@ -14,7 +14,12 @@ export { Notice, type NoticeProps, type NoticeTone } from "./components/Notice";
 export {
   SegmentedControl,
   ChoiceCard,
+  ChoiceGroup,
   Checkbox,
+  useRadioGroupKeyboard,
+  type RadioKeyboardProps,
+  type ChoiceOption,
+  type ChoiceGroupProps,
   type SegmentOption,
   type SegmentedControlProps,
   type ChoiceCardProps,

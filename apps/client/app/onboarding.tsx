@@ -1,7 +1,7 @@
 // Onboarding, right after sign-up: what EcoRise is for, and how you appear to others.
 // Anonymous is preselected; both choices look the same; skipping keeps anonymous (the server's
 // default). A second screen (favourite activities) waits for an API that can store them.
-import { Button, ChoiceCard, Notice, Screen, Text, TextField } from "@ecorise/ui";
+import { Button, ChoiceGroup, Notice, Screen, Text, TextField } from "@ecorise/ui";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../src/api/errors";
@@ -49,26 +49,15 @@ export default function Onboarding() {
           choose to show it.
         </Text>
       </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel="How others see you" className="gap-3">
-        <ChoiceCard
-          testID="choice-anonymous"
-          title="Stay anonymous"
-          description="You're part of the count. Nobody sees your name or picture."
-          selected={choice === "anonymous"}
-          onSelect={() => {
-            setChoice("anonymous");
-          }}
-        />
-        <ChoiceCard
-          testID="choice-public"
-          title="Show my name"
-          description="People can see your name and picture next to what you do."
-          selected={choice === "public"}
-          onSelect={() => {
-            setChoice("public");
-          }}
-        />
-      </View>
+      <ChoiceGroup
+        accessibilityLabel="How others see you"
+        value={choice}
+        onChange={setChoice}
+        options={[
+          { value: "anonymous", testID: "choice-anonymous", title: "Stay anonymous", description: "You're part of the count. Nobody sees your name or picture." },
+          { value: "public", testID: "choice-public", title: "Show my name", description: "People can see your name and picture next to what you do." },
+        ]}
+      />
       {choice === "public" ? (
         <TextField
           label="The name people will see"

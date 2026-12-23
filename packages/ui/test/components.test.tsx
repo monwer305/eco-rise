@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   ChoiceCard,
+  ChoiceGroup,
   initialsOf,
   Notice,
   paletteIndex,
@@ -158,6 +159,60 @@ describe("choices", () => {
     expect(radio).toBeChecked();
     await fireEvent.press(radio);
     expect(onSelect).toHaveBeenCalled();
+  });
+
+  it("radio groups have one Tab stop, the checked radio", async () => {
+    await render(
+      withTheme(
+        <ChoiceGroup
+          accessibilityLabel="How others see you"
+          value="public"
+          onChange={jest.fn()}
+          options={[
+            { value: "anonymous", title: "Anonymous", description: "Counted." },
+            { value: "public", title: "Public", description: "Named." },
+          ]}
+        />,
+      ),
+    );
+    expect(screen.getByRole("radio", { name: "Public. Named." })).toHaveProp("tabIndex", 0);
+    expect(screen.getByRole("radio", { name: "Anonymous. Counted." })).toHaveProp("tabIndex", -1);
+  });
+
+  it("arrow keys move the choice (wrapping), Space selects, other keys do nothing", async () => {
+    const onChange = jest.fn();
+    await render(
+      withTheme(
+        <SegmentedControl
+          accessibilityLabel="Period"
+          value="today"
+          onChange={onChange}
+          options={[
+            { value: "today", label: "Today" },
+            { value: "week", label: "This week" },
+            { value: "all", label: "All time" },
+          ]}
+        />,
+      ),
+    );
+    const key = async (name: string, radio: string) => {
+      const preventDefault = jest.fn();
+      await fireEvent(screen.getByRole("radio", { name: radio }), "keyDown", { nativeEvent: { key: name }, preventDefault });
+      return preventDefault;
+    };
+    expect(await key("ArrowRight", "Today")).toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith("week");
+    await key("ArrowLeft", "Today");
+    expect(onChange).toHaveBeenLastCalledWith("all");
+    await key("ArrowDown", "All time");
+    expect(onChange).toHaveBeenLastCalledWith("today");
+    await key("End", "Today");
+    expect(onChange).toHaveBeenLastCalledWith("all");
+    await key(" ", "This week");
+    expect(onChange).toHaveBeenLastCalledWith("week");
+    onChange.mockClear();
+    expect(await key("a", "Today")).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("Checkbox toggles", async () => {

@@ -4,12 +4,14 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { AccessibilityInfo } from "react-native";
 import Log from "../app/(tabs)/log";
 import LogOne from "../app/log/[id]";
 import Onboarding from "../app/onboarding";
 import { FavouritesPicker, MAX_FAVOURITES, toggleFavourite } from "../src/features/FavouritesPicker";
 import { logsLabel, MyImpact, shareOf } from "../src/features/MyImpact";
 import { limitsText } from "../src/features/LogActivity";
+import { clearLogAttempts } from "../src/features/logAttempt";
 import { momentWords } from "../src/features/TogetherMoment";
 import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderWithApp, together, tokens, type Handler } from "./helpers";
 
@@ -73,7 +75,17 @@ function logged(extra: Record<string, unknown> = {}) {
     notes: null,
     created_at: "2026-12-23T08:00:00Z",
     attributes: { distance_km: 10 },
-    together: { ...together("today", 214), activity_id: bike.id, others: 213, cheered: null, impact: { co2_kg: 3100 } },
+    today: { day: "2026-12-23", logs: 1, impact: { co2_kg: 2.1 } },
+    together: {
+      ...together("today", 214),
+      activity_id: bike.id,
+      others: 213,
+      cheered: null,
+      impact: { co2_kg: 3100 },
+      others_logs: 300,
+      others_impact: { co2_kg: 3097.9 },
+      includes_this_log: true,
+    },
     ...extra,
   };
 }
@@ -81,6 +93,7 @@ function logged(extra: Record<string, unknown> = {}) {
 afterEach(() => {
   jest.clearAllMocks();
   onlineManager.setOnline(true);
+  clearLogAttempts();
 });
 
 describe("the Log tab", () => {
@@ -137,6 +150,19 @@ describe("the Log tab", () => {
     fail = false;
     await fireEvent.press(within(screen.getByTestId("catalogue")).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();
+  });
+
+  it("says when the catalogue is longer than it shows", async () => {
+    const many = Array.from({ length: 1000 }, (_, index) => activity(`c-${String(index)}`, `Activity ${String(index)}`));
+    const { session } = await signedIn({
+      "GET /v1/activities/": (request: Request) => {
+        const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
+        return json(200, { items: many.slice(offset, offset + 200), total: 1200, limit: 200, offset });
+      },
+      "GET /v1/me/favourites": { items: [] },
+    });
+    await renderWithApp(<Log />, session);
+    expect(await screen.findByText("Showing the first 1,000 of 1,200. Search finds only these.")).toBeOnTheScreen();
   });
 
   it("loads every page of a long catalogue and offers search and categories", async () => {
@@ -209,7 +235,7 @@ describe("logging one activity", () => {
     await renderWithApp(<LogOne />, session);
     await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
     await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
-    expect(await screen.findByText(/trying again won't count it twice/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Sending it again won't count it twice; changing a value logs a new one/)).toBeOnTheScreen();
     expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("10");
     await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
     expect(await screen.findByTestId("together-moment")).toBeOnTheScreen();
@@ -295,6 +321,132 @@ describe("logging one activity", () => {
     });
   });
 
+  it("a log still on its way when the screen closes keeps its key: sending it again never counts twice", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const answers: ((request: Request) => Response | Promise<Response>)[] = [
+      () =>
+        new Promise<Response>((done) => {
+          answer = done;
+        }),
+      () => json(201, logged(), { "Idempotent-Replayed": "true" }),
+    ];
+    const { gateway, session } = await signedIn({
+      "GET /v1/activities/a-bike": bike,
+      "POST /v1/activities/log": (request: Request) => (answers.shift() ?? (() => apiError(500, "x", "x")))(request),
+    });
+    const first = await renderWithApp(<LogOne />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    // They leave before the answer; the answer is lost (a timeout, a dropped connection).
+    await first.unmount();
+    await act(async () => {
+      answer(apiError(504, "gateway_timeout", "upstream timeout"));
+      await Promise.resolve();
+    });
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    expect(await screen.findByTestId("together-moment")).toBeOnTheScreen();
+    const keys = gateway.callsTo("POST /v1/activities/log").map((request) => request.headers.get("Idempotency-Key"));
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("a log that succeeded after the screen closed is settled: the next one is new", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    let calls = 0;
+    const { gateway, session } = await signedIn({
+      "GET /v1/activities/a-bike": bike,
+      "POST /v1/activities/log": () => {
+        calls += 1;
+        return calls === 1
+          ? new Promise<Response>((done) => {
+              answer = done;
+            })
+          : json(201, logged({ id: "s-2" }));
+      },
+    });
+    const first = await renderWithApp(<LogOne />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    await first.unmount();
+    await act(async () => {
+      answer(json(201, logged()));
+      await Promise.resolve();
+    });
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    await screen.findByTestId("together-moment");
+    const keys = gateway.callsTo("POST /v1/activities/log").map((request) => request.headers.get("Idempotency-Key"));
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it("retired while the form was open: kind words and a way back, never the server's text", async () => {
+    const { session } = await signedIn({
+      "GET /v1/activities/a-litter": litter,
+      "POST /v1/activities/log": apiError(404, "activity_not_found", "Activity 1234 not found or inactive"),
+    });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: litter.id });
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.press(await screen.findByRole("button", { name: "Log it" }));
+    expect(await screen.findByText("This one isn't available any more. Everything you logged before still counts.")).toBeOnTheScreen();
+    expect(screen.queryByText(/1234/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "See what you can log" }));
+    expect(router.dismissTo).toHaveBeenCalledWith("/log");
+  });
+
+  it("moves the screen reader to the moment after logging (the field focus on errors is checked on web, in the e2e)", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    const { session } = await signedIn({ "GET /v1/activities/a-bike": bike, "POST /v1/activities/log": json(201, logged()) });
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    await screen.findByTestId("together-moment");
+    await waitFor(() => {
+      expect(announce).toHaveBeenCalledWith(expect.anything(), "focus");
+    });
+  });
+
+  it("an optional choice can be cleared again", async () => {
+    const choosy = activity("a-commute", "Commuted", {
+      metadata_schema: { type: "object", properties: { mode: { type: "string", enum: ["bike", "walk"] } } },
+    });
+    const { gateway, session } = await signedIn({ "GET /v1/activities/a-commute": choosy, "POST /v1/activities/log": json(201, logged()) });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: choosy.id });
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Bike" }));
+    expect(screen.getByRole("radio", { name: "Bike" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("button", { name: "Clear mode" }));
+    expect(screen.getByRole("radio", { name: "Bike" })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    await screen.findByTestId("together-moment");
+    expect(await gateway.callsTo("POST /v1/activities/log")[0]?.json()).toMatchObject({ attributes: null });
+  });
+
+  it("the offline message goes once the device is back online", async () => {
+    const { session } = await signedIn({
+      "GET /v1/activities/a-litter": litter,
+      "POST /v1/activities/log": () => {
+        throw new TypeError("Network request failed");
+      },
+    });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: litter.id });
+    await renderWithApp(<LogOne />, session);
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: "Log it" }));
+    expect(await screen.findByTestId("log-problem")).toBeOnTheScreen();
+    await act(() => {
+      onlineManager.setOnline(true);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId("log-problem")).toBeNull();
+    });
+  });
+
   it("an activity that's no longer listed says so", async () => {
     const { session } = await signedIn({ "GET /v1/activities/a-bike": apiError(404, "not_found", "Activity not found") });
     await renderWithApp(<LogOne />, session);
@@ -320,12 +472,33 @@ describe("the moment's words", () => {
   const log = logged() as Parameters<typeof momentWords>[0];
   const counters = { ...logged().together, period: "today" as const };
 
-  it("celebrates together, never a rank", () => {
+  it("celebrates together, never a rank: people = you + others, totals that include this log", () => {
     expect(momentWords(log, "Biked", "metric")).toEqual({
       headline: 'You and 213 others did "Biked" today.',
+      people: 214,
       together: ["Together that's 3.1 t CO₂ saved"],
+      yoursLabel: "Your part:",
       yours: ["2.1 kg CO₂ saved"],
     });
+  });
+
+  it("when the counters may not include this log, adds your day to everyone else's", () => {
+    // Stale counters (around UTC midnight): people and impact without this log.
+    const stale = { ...counters, people: 213, impact: { co2_kg: 3000 }, includes_this_log: false };
+    const words = momentWords({ ...log, together: stale }, "Biked", "metric");
+    expect(words.people).toBe(214);
+    expect(words.headline).toBe('You and 213 others did "Biked" today.');
+    expect(words.together).toEqual(["Together that's 3.1 t CO₂ saved"]);
+    // Absent counts as not included; without everyone else's impact, no total is guessed.
+    const unknown = { ...counters, includes_this_log: undefined, others_impact: null };
+    expect(momentWords({ ...log, together: unknown }, "Biked", "metric").together).toEqual([]);
+    expect(momentWords({ ...log, together: unknown }, "Biked", "metric").people).toBe(214);
+  });
+
+  it("your part is your whole day of it", () => {
+    const words = momentWords({ ...log, today: { day: "2026-12-23", logs: 3, impact: { co2_kg: 6.3 } } }, "Biked", "metric");
+    expect(words.yoursLabel).toBe("Your part today (3 times):");
+    expect(words.yours).toEqual(["6.3 kg CO₂ saved"]);
   });
 
   it("the first today, and one other", () => {

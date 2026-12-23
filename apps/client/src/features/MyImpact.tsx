@@ -53,7 +53,7 @@ function RecentLogs({ units }: { units: Units }) {
     );
   }
   if (logs.data.items.length === 0) return null;
-  const titles = new Map((catalogue.data ?? []).map((activity) => [activity.id, activity.title]));
+  const titles = new Map((catalogue.data?.items ?? []).map((activity) => [activity.id, activity.title]));
   return (
     <View className="gap-2" testID="my-logs">
       <Text variant="subheading">Latest</Text>
@@ -63,7 +63,7 @@ function RecentLogs({ units }: { units: Units }) {
         return (
           <View key={item.id} className="gap-0.5 border-t border-border-subtle pt-2">
             <View className="flex-row justify-between gap-3">
-              <Text variant="body" className="flex-1">
+              <Text variant="body" className="min-w-0 flex-1">
                 {title}
               </Text>
               <Text variant="small" tone="muted" numeric>

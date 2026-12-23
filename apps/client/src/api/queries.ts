@@ -4,6 +4,7 @@ import type { MyProfile, Schemas } from "@ecorise/api-client";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../session/SessionProvider";
 import type { Period } from "../format";
+import { settleAttempt } from "../features/logAttempt";
 import { FALLBACK_PASSWORD_POLICY, type PasswordPolicy } from "../features/validation";
 import { AppError, unwrap } from "./errors";
 
@@ -138,14 +139,20 @@ export type Activity = Schemas["Activity"];
 
 /** The catalogue fetched whole (pages of 200, up to 1,000): small enough to search on the device. */
 const CATALOGUE_PAGE = 200;
-const CATALOGUE_MAX = 1000;
+export const CATALOGUE_MAX = 1000;
 
-/** Every active activity, by title. Changes rarely: fresh for 10 minutes. */
+export interface Catalogue {
+  items: Activity[];
+  /** How many there are; more than `items.length` when the catalogue is over CATALOGUE_MAX. */
+  total: number;
+}
+
+/** Every active activity (up to CATALOGUE_MAX), by title. Changes rarely: fresh for 10 minutes. */
 export function useCatalogue() {
   const api = useApi();
   return useQuery({
     queryKey: queryKeys.catalogue,
-    queryFn: async () => {
+    queryFn: async (): Promise<Catalogue> => {
       const items: Activity[] = [];
       let total: number;
       do {
@@ -154,7 +161,7 @@ export function useCatalogue() {
         total = page.total;
         if (page.items.length === 0) break;
       } while (items.length < total && items.length < CATALOGUE_MAX);
-      return items;
+      return { items, total: Math.max(total, items.length) };
     },
     staleTime: 10 * 60 * 1000,
   });
@@ -215,7 +222,19 @@ export function useLogActivity() {
     // Offline, fail at once with a kind message (no silent queue until PR 3's offline queue):
     // TanStack's default would pause the mutation with the button spinning.
     networkMode: "always",
-    onSuccess: () => {
+    // Settled here, not in mutate()'s own callbacks: those don't run once the screen is gone,
+    // and an unsettled key would wrongly be reused for the next, different log.
+    onError: (error, { activity, idempotencyKey }) => {
+      // A key the server has seen with other content can't be retried: the next tap is new.
+      if (error instanceof AppError && error.code === "idempotency_key_reused") settleAttempt(activity.id, idempotencyKey);
+      // Retired while the form was open: the lists shouldn't offer it any more.
+      if (error instanceof AppError && (error.kind === "not_found" || error.code?.endsWith("_not_found") === true)) {
+        void client.invalidateQueries({ queryKey: queryKeys.catalogue });
+        void client.invalidateQueries({ queryKey: queryKeys.favourites });
+      }
+    },
+    onSuccess: (_logged, { activity, idempotencyKey }) => {
+      settleAttempt(activity.id, idempotencyKey);
       // My numbers and everyone's have moved.
       void client.invalidateQueries({ queryKey: queryKeys.myStats });
       void client.invalidateQueries({ queryKey: queryKeys.myLogs });

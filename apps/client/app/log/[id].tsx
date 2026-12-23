@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../../src/api/errors";
-import { queryKeys, useActivity, useProfile, type Activity } from "../../src/api/queries";
+import { queryKeys, useActivity, useProfile, type Catalogue } from "../../src/api/queries";
 import { BackButton } from "../../src/components/BackButton";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
@@ -18,7 +18,7 @@ import { categoryLabel } from "../../src/features/catalogueFilter";
 export default function LogOne() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const queryClient = useQueryClient();
-  const known = queryClient.getQueryData<Activity[]>(queryKeys.catalogue)?.find((activity) => activity.id === id);
+  const known = queryClient.getQueryData<Catalogue>(queryKeys.catalogue)?.items.find((activity) => activity.id === id);
   const fetched = useActivity(known ? null : (id ?? null));
   const profile = useProfile();
   const units = profile.data?.settings.units ?? "metric";
@@ -35,7 +35,9 @@ export default function LogOne() {
           <Text variant="caption" tone="muted">
             {categoryLabel(activity.category)}
           </Text>
-          <Text variant="title">{activity.title}</Text>
+          <Text variant="title" numberOfLines={3}>
+            {activity.title}
+          </Text>
           {activity.description ? (
             <Text variant="body" tone="muted">
               {activity.description}

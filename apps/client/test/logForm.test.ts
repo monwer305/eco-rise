@@ -1,4 +1,17 @@
-import { buildAttributes, checkAll, checkField, estimateImpact, formFromSchema, initialValues, parseNumber } from "../src/features/logForm";
+import { readFileSync } from "fs";
+import { join } from "path";
+import {
+  buildAttributes,
+  checkAll,
+  checkField,
+  estimateImpact,
+  formFromSchema,
+  initialValues,
+  isRequired,
+  MAX_IMPACT_PER_LOG,
+  parseNumber,
+  sentObjects,
+} from "../src/features/logForm";
 
 const schema = {
   type: "object",
@@ -23,10 +36,12 @@ describe("forms from an activity's schema", () => {
   };
 
   it("makes one field per supported type, with labels, units, ranges and defaults", () => {
+    // Required first (JSONB doesn't keep the schema's key order), then the rest as received.
+    // trip.from is required by its object, but trip itself is optional.
     expect(spec.fields.map((item) => [item.key, item.kind, item.required])).toEqual([
       ["distance_km", "number", true],
-      ["passengers", "integer", false],
       ["mode", "choice", true],
+      ["passengers", "integer", false],
       ["where", "text", false],
       ["rained", "boolean", false],
       ["trip.from", "text", true],
@@ -42,7 +57,7 @@ describe("forms from an activity's schema", () => {
   it("can't log a required field the app can't fill in, nor a non-object schema", () => {
     expect(formFromSchema({ type: "object", properties: { tags: { type: "array" } }, required: ["tags"] }).unsupported).toEqual(["Tags"]);
     expect(formFromSchema({ type: "string" }).unsupported).toEqual(["details"]);
-    expect(formFromSchema(null)).toEqual({ fields: [], requiredObjects: [], unsupported: [] });
+    expect(formFromSchema(null)).toEqual({ fields: [], objects: [], unsupported: [] });
   });
 
   it("checks values as activity-service does", () => {
@@ -56,12 +71,43 @@ describe("forms from an activity's schema", () => {
     expect(checkField(field("mode"), "")).toBe("Choose one.");
     expect(checkField(field("mode"), "car")).toBe("Choose one of the options.");
     expect(checkField(field("rained"), false)).toBeUndefined();
-    expect(Object.keys(checkAll(spec, initialValues(spec)))).toEqual(["distance_km", "mode", "trip.from"]);
+    // trip is optional and empty: its required field isn't asked for.
+    expect(Object.keys(checkAll(spec, initialValues(spec)))).toEqual(["distance_km", "mode"]);
   });
 
   it("sends typed values and leaves out empty optional ones", () => {
     const values = { ...initialValues(spec), distance_km: "3,5", mode: "bike", passengers: "", "trip.from": "Home", rained: true };
     expect(buildAttributes(spec, values)).toEqual({ distance_km: 3.5, mode: "bike", rained: true, trip: { from: "Home" } });
+  });
+
+  it("follows x-order when the activity sets one", () => {
+    const ordered = formFromSchema({
+      type: "object",
+      "x-order": ["b", "a"],
+      properties: { a: { type: "string" }, c: { type: "string" }, b: { type: "string" } },
+      required: ["c"],
+    });
+    expect(ordered.fields.map((item) => item.key)).toEqual(["b", "a", "c"]);
+  });
+
+  it("a required field of an optional object is required only once the object is filled in", () => {
+    const nested = formFromSchema({
+      type: "object",
+      properties: {
+        trip: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, shared: { type: "boolean" } }, required: ["from"] },
+      },
+    });
+    const from = nested.fields.find((item) => item.key === "trip.from");
+    if (!from) throw new Error("no trip.from");
+    const empty = initialValues(nested);
+    expect(isRequired(from, sentObjects(nested, empty))).toBe(false);
+    expect(checkAll(nested, empty)).toEqual({});
+    // Nothing filled in: the optional object isn't sent at all (an unticked box doesn't count).
+    expect(buildAttributes(nested, empty)).toEqual({});
+    const started = { ...empty, "trip.to": "Work" };
+    expect(isRequired(from, sentObjects(nested, started))).toBe(true);
+    expect(checkAll(nested, started)).toEqual({ "trip.from": "Fill this in." });
+    expect(buildAttributes(nested, { ...started, "trip.from": "Home" })).toEqual({ trip: { from: "Home", to: "Work", shared: false } });
   });
 
   it("reads decimal commas and refuses anything else", () => {
@@ -77,5 +123,12 @@ describe("forms from an activity's schema", () => {
     expect(estimateImpact({ co2_kg: { per: "distance_km", amount: 0.21 } }, {})).toEqual({});
     expect(estimateImpact({ water_l: 1e9, waste_kg: -2 }, {})).toEqual({ water_l: 10000 });
     expect(estimateImpact(null, {})).toEqual({});
+  });
+
+  it("caps a log's impact like activity-service (the same number as impact.py)", () => {
+    // Copied, not shared (docs/known-issues.md): this fails if the server's cap changes.
+    const impactPy = readFileSync(join(__dirname, "../../../services/activity-service/app/services/impact.py"), "utf8");
+    const match = /^MAX_IMPACT_PER_LOG = ([\d_.]+)/m.exec(impactPy);
+    expect(Number(match?.[1]?.replace(/_/g, ""))).toBe(MAX_IMPACT_PER_LOG);
   });
 });

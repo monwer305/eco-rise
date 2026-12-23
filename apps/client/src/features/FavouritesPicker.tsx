@@ -33,7 +33,7 @@ export function FavouritesPicker({
   const save = useSaveFavourites();
   const [picked, setPicked] = useState<string[] | null>(null);
   const [full, setFull] = useState(false);
-  const filter = useCatalogueFilter(catalogue.data ?? []);
+  const filter = useCatalogueFilter(catalogue.data?.items ?? []);
   const selected = picked ?? favourites.data?.map((activity) => activity.id) ?? [];
 
   const skip = skipLabel ? <Button block variant="quiet" label={skipLabel} disabled={save.isPending} onPress={onDone} /> : null;
@@ -70,7 +70,7 @@ export function FavouritesPicker({
       </View>
     );
   }
-  const activities = catalogue.data ?? [];
+  const activities = catalogue.data?.items ?? [];
   if (activities.length === 0) {
     return (
       <View className="gap-4" testID="favourites-none">

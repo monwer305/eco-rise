@@ -1,4 +1,4 @@
-import { LogAttempt, stableStringify } from "../src/features/logAttempt";
+import { attemptFor, clearLogAttempts, LogAttempt, settleAttempt, stableStringify } from "../src/features/logAttempt";
 
 describe("one Idempotency-Key per log", () => {
   function attempt() {
@@ -23,6 +23,27 @@ describe("one Idempotency-Key per log", () => {
     expect(changed).not.toBe(first);
     log.settle();
     expect(log.keyFor({ activity_id: "a", attributes: { km: 4 } })).not.toBe(changed);
+  });
+
+  it("settling an older key leaves the current one alone", () => {
+    const log = attempt();
+    const first = log.keyFor({ km: 3 });
+    const second = log.keyFor({ km: 4 });
+    log.settle(first);
+    expect(log.keyFor({ km: 4 })).toBe(second);
+    log.settle(second);
+    expect(log.keyFor({ km: 4 })).not.toBe(second);
+  });
+
+  it("keeps one attempt per activity above the screens, until sign-out", () => {
+    const generate = jest.fn().mockReturnValueOnce("k-1").mockReturnValueOnce("k-2").mockReturnValueOnce("k-3");
+    const key = attemptFor("bike", generate).keyFor({ km: 3 });
+    // The screen is gone and back: same activity, same content, same key.
+    expect(attemptFor("bike", generate).keyFor({ km: 3 })).toBe(key);
+    settleAttempt("bike", key);
+    expect(attemptFor("bike", generate).keyFor({ km: 3 })).toBe("k-2");
+    clearLogAttempts();
+    expect(attemptFor("bike", generate).keyFor({ km: 3 })).toBe("k-3");
   });
 
   it("compares content, not key order", () => {

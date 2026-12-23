@@ -24,15 +24,27 @@ export interface FormField {
   unit: string | undefined;
   /** Initial value from the schema's `default`. */
   initial: FieldValue;
+  /** The object it sits in ("" at the top level). */
+  parent: string;
+}
+
+/** A nested object of the schema. An optional one is sent (and its own rules apply) only once
+ * one of its fields is filled in, as the server checks it only when it's there. */
+export interface FormObject {
+  key: string;
+  path: string[];
+  required: boolean;
+  parent: string;
 }
 
 export type FieldValue = string | boolean;
 export type FormValues = Record<string, FieldValue>;
 
 export interface LogFormSpec {
+  /** In schema order (the API keeps the schema's key order). */
   fields: FormField[];
-  /** Required objects that must be sent even when none of their fields are filled. */
-  requiredObjects: string[][];
+  /** Nested objects, parents before children. */
+  objects: FormObject[];
   /** Labels of required fields this app can't ask for (then the activity can't be logged here). */
   unsupported: string[];
 }
@@ -86,10 +98,29 @@ function fieldKind(schema: Schema): FieldKind | "object" | null {
   return null;
 }
 
+/**
+ * The order to ask in. The API stores schemas as JSONB, which doesn't keep key order, so an
+ * activity can set `x-order` (property names); otherwise required fields come first, then the
+ * rest in the order received (docs/known-issues.md).
+ */
+function orderedEntries(properties: Schema, schema: Schema, required: Set<string>): [string, unknown][] {
+  const entries = Object.entries(properties);
+  const order = Array.isArray(schema["x-order"]) ? schema["x-order"].filter((key): key is string => typeof key === "string") : [];
+  const rank = (key: string) => {
+    const index = order.indexOf(key);
+    if (index >= 0) return index;
+    return order.length + (required.has(key) ? 0 : 1);
+  };
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => rank(a.entry[0]) - rank(b.entry[0]) || a.index - b.index)
+    .map(({ entry }) => entry);
+}
+
 function collect(schema: Schema, prefix: string[], parentLabel: string | undefined, spec: LogFormSpec): void {
   const properties = isSchema(schema.properties) ? schema.properties : {};
   const required = new Set(Array.isArray(schema.required) ? schema.required.filter((key): key is string => typeof key === "string") : []);
-  for (const [key, raw] of Object.entries(properties)) {
+  for (const [key, raw] of orderedEntries(properties, schema, required)) {
     const child = isSchema(raw) ? raw : {};
     const path = [...prefix, key];
     const named = humanize(key);
@@ -98,7 +129,7 @@ function collect(schema: Schema, prefix: string[], parentLabel: string | undefin
     const kind = fieldKind(child);
     const isRequired = required.has(key);
     if (kind === "object") {
-      if (isRequired) spec.requiredObjects.push(path);
+      spec.objects.push({ key: path.join("."), path, required: isRequired, parent: prefix.join(".") });
       collect(child, path, label, spec);
       continue;
     }
@@ -124,13 +155,14 @@ function collect(schema: Schema, prefix: string[], parentLabel: string | undefin
       options,
       unit,
       initial,
+      parent: prefix.join("."),
     });
   }
 }
 
 /** The fields an activity asks for. No schema, or one without properties: no fields. */
 export function formFromSchema(schema: Record<string, unknown> | null | undefined): LogFormSpec {
-  const spec: LogFormSpec = { fields: [], requiredObjects: [], unsupported: [] };
+  const spec: LogFormSpec = { fields: [], objects: [], unsupported: [] };
   if (!schema) return spec;
   if (schema.type !== undefined && schema.type !== "object") {
     // The server checks `attributes` (an object) against it: nothing the app can send fits.
@@ -158,12 +190,43 @@ function withUnit(value: number, unit: string | undefined): string {
   return unit ? `${String(value)} ${unit}` : String(value);
 }
 
-/** What's wrong with one field's value, or undefined. */
-export function checkField(field: FormField, value: FieldValue | undefined): string | undefined {
+function filled(field: FormField, value: FieldValue | undefined): boolean {
+  return field.kind === "boolean" ? value === true : typeof value === "string" && value.trim() !== "";
+}
+
+/**
+ * The objects that will be sent: the required ones (inside sent objects) and every object
+ * around a filled-in field. "" (the top level) is always sent.
+ */
+export function sentObjects(spec: LogFormSpec, values: FormValues): Set<string> {
+  const sent = new Set<string>([""]);
+  const parentOf = new Map(spec.objects.map((object) => [object.key, object.parent]));
+  for (const field of spec.fields) {
+    if (!filled(field, values[field.key])) continue;
+    let key: string | undefined = field.parent;
+    while (key !== undefined && !sent.has(key)) {
+      sent.add(key);
+      key = parentOf.get(key);
+    }
+  }
+  // Parents come before children: one pass adds required objects inside sent ones.
+  for (const object of spec.objects) {
+    if (object.required && sent.has(object.parent)) sent.add(object.key);
+  }
+  return sent;
+}
+
+/** Required here: required by the schema, in an object that will be sent. */
+export function isRequired(field: FormField, sent: Set<string>): boolean {
+  return field.required && sent.has(field.parent);
+}
+
+/** What's wrong with one field's value, or undefined. `required` defaults to the schema's. */
+export function checkField(field: FormField, value: FieldValue | undefined, required: boolean = field.required): string | undefined {
   if (field.kind === "boolean") return undefined;
   const text = typeof value === "string" ? value : "";
   if (!text.trim()) {
-    if (!field.required) return undefined;
+    if (!required) return undefined;
     return field.kind === "choice" ? "Choose one." : "Fill this in.";
   }
   if (field.kind === "number" || field.kind === "integer") {
@@ -179,8 +242,9 @@ export function checkField(field: FormField, value: FieldValue | undefined): str
 
 export function checkAll(spec: LogFormSpec, values: FormValues): Record<string, string> {
   const errors: Record<string, string> = {};
+  const sent = sentObjects(spec, values);
   for (const field of spec.fields) {
-    const problem = checkField(field, values[field.key]);
+    const problem = checkField(field, values[field.key], isRequired(field, sent));
     if (problem) errors[field.key] = problem;
   }
   return errors;
@@ -205,8 +269,10 @@ function setPath(target: Record<string, unknown>, path: string[], value: unknown
 /** The `attributes` to send: typed values, empty optional fields left out. */
 export function buildAttributes(spec: LogFormSpec, values: FormValues): Record<string, unknown> {
   const attributes: Record<string, unknown> = {};
-  for (const path of spec.requiredObjects) setPath(attributes, path, {});
+  const sent = sentObjects(spec, values);
+  for (const object of spec.objects) if (sent.has(object.key)) setPath(attributes, object.path, {});
   for (const field of spec.fields) {
+    if (!sent.has(field.parent)) continue;
     const value = values[field.key];
     if (field.kind === "boolean") {
       setPath(attributes, field.path, value === true);
@@ -219,8 +285,11 @@ export function buildAttributes(spec: LogFormSpec, values: FormValues): Record<s
   return attributes;
 }
 
-/** activity-service caps one log's impact per metric (impact.py MAX_IMPACT_PER_LOG). */
-const MAX_IMPACT_PER_LOG = 10_000;
+/**
+ * activity-service caps one log's impact per metric (impact.py MAX_IMPACT_PER_LOG). Copied, not
+ * shared: a unit test pins it, and docs/known-issues.md notes the drift risk.
+ */
+export const MAX_IMPACT_PER_LOG = 10_000;
 
 /**
  * What one log adds, per metric, as activity-service computes it (impact.py compute_impact):

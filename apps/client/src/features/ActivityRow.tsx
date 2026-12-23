@@ -21,7 +21,7 @@ export function ActivityRow({ activity, onPress, testID }: { activity: Activity;
         className="min-h-touch gap-1 rounded-md border-t border-border-subtle px-1 py-3 active:bg-surface-sunken"
       >
         <View className="flex-row items-start justify-between gap-3">
-          <Text variant="subheading" className="flex-1">
+          <Text variant="subheading" className="min-w-0 flex-1">
             {activity.title}
           </Text>
           <Text variant="caption" tone="muted">

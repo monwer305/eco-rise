@@ -8,6 +8,7 @@ import { RefreshControl, View } from "react-native";
 import { messageFor } from "../../src/api/errors";
 import { queryKeys, useCatalogue, useFavourites, type Activity } from "../../src/api/queries";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
+import { formatCount } from "../../src/format";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivityRow } from "../../src/features/ActivityRow";
 import { useCatalogueFilter } from "../../src/features/CatalogueSearch";
@@ -71,7 +72,7 @@ function Favourites() {
 
 function Catalogue() {
   const catalogue = useCatalogue();
-  const filter = useCatalogueFilter(catalogue.data ?? []);
+  const filter = useCatalogueFilter(catalogue.data?.items ?? []);
   let body;
   if (catalogue.isPending) {
     body = <RowsSkeleton label="Loading what you can log" />;
@@ -83,7 +84,7 @@ function Catalogue() {
         action={{ label: "Try again", loading: catalogue.isFetching, onPress: () => void catalogue.refetch() }}
       />
     );
-  } else if (catalogue.data.length === 0) {
+  } else if (catalogue.data.items.length === 0) {
     body = (
       <Text variant="body" tone="muted" testID="catalogue-empty">
         There's nothing to log yet. Activities appear here as soon as they're added.
@@ -92,6 +93,11 @@ function Catalogue() {
   } else {
     body = (
       <>
+        {catalogue.data.total > catalogue.data.items.length ? (
+          <Text variant="small" tone="muted" testID="catalogue-capped" numeric>
+            Showing the first {formatCount(catalogue.data.items.length)} of {formatCount(catalogue.data.total)}. Search finds only these.
+          </Text>
+        ) : null}
         {filter.controls}
         {filter.noMatch}
         <View>

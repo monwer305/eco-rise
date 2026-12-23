@@ -24,6 +24,12 @@ export function shareLine(mine: Partial<Record<string, number>>, everyone: Parti
   return `That's ${share} of the ${formatImpact(metric, everyone[metric] ?? 0, units)} by everyone together.`;
 }
 
+/** "1 log", "12 logs"; the count-up passes in-between values, so the plural follows what's shown. */
+export function logsLabel(value: number): string {
+  const shown = formatCount(value);
+  return `${shown} ${shown === "1" ? "log" : "logs"}`;
+}
+
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 
 function RecentLogs({ units }: { units: Units }) {
@@ -111,7 +117,7 @@ export function MyImpact({ units }: { units: Units }) {
         <Tally
           value={stats.data.total_logs}
           size="title"
-          format={(value) => `${formatCount(value)} ${value === 1 ? "log" : "logs"}`}
+          format={logsLabel}
           accessibilityLabel={`You've logged ${times(stats.data.total_logs)}`}
         />
         {lines.length > 0 ? (

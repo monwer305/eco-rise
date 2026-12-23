@@ -8,7 +8,7 @@ import Log from "../app/(tabs)/log";
 import LogOne from "../app/log/[id]";
 import Onboarding from "../app/onboarding";
 import { FavouritesPicker, MAX_FAVOURITES, toggleFavourite } from "../src/features/FavouritesPicker";
-import { MyImpact, shareOf } from "../src/features/MyImpact";
+import { logsLabel, MyImpact, shareOf } from "../src/features/MyImpact";
 import { limitsText } from "../src/features/LogActivity";
 import { momentWords } from "../src/features/TogetherMoment";
 import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderWithApp, together, tokens, type Handler } from "./helpers";
@@ -282,17 +282,26 @@ describe("logging one activity", () => {
     await renderWithApp(<LogOne />, session);
     await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "7");
     await fireEvent.changeText(screen.getByLabelText("Anything to add? (optional)"), "To the market");
-    onlineManager.setOnline(false);
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.getByText("You're offline")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
     expect(await screen.findByText(/You're offline. What you entered is still here/)).toBeOnTheScreen();
     expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("7");
     expect(screen.getByLabelText("Anything to add? (optional)")).toHaveDisplayValue("To the market");
+    await act(() => {
+      onlineManager.setOnline(true);
+    });
   });
 
   it("an activity that's no longer listed says so", async () => {
     const { session } = await signedIn({ "GET /v1/activities/a-bike": apiError(404, "not_found", "Activity not found") });
     await renderWithApp(<LogOne />, session);
     expect(await screen.findByTestId("activity-gone")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "See what you can log" }));
+    // Back to the Log tab already underneath, not a second copy of the tabs.
+    expect(router.dismissTo).toHaveBeenCalledWith("/log");
   });
 
   it("'Log another' starts a fresh form", async () => {
@@ -300,7 +309,9 @@ describe("logging one activity", () => {
     await renderWithApp(<LogOne />, session);
     await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
     await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
-    await fireEvent.press(await screen.findByRole("button", { name: "Log another" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "See everyone together" }));
+    expect(router.dismissTo).toHaveBeenCalledWith("/together");
+    await fireEvent.press(screen.getByRole("button", { name: "Log another" }));
     expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("");
   });
 });
@@ -425,6 +436,13 @@ describe("my impact", () => {
     });
     await renderWithApp(<MyImpact units="metric" />, session);
     expect(await screen.findByText(/We couldn't load your impact/)).toBeOnTheScreen();
+  });
+
+  it("says '1 log' even while counting up to it", () => {
+    expect(logsLabel(0.97)).toBe("1 log");
+    expect(logsLabel(1)).toBe("1 log");
+    expect(logsLabel(12)).toBe("12 logs");
+    expect(logsLabel(0)).toBe("0 logs");
   });
 
   it("puts tiny shares kindly", () => {

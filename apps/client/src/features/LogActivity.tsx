@@ -124,7 +124,7 @@ export function LogActivity({
         <TogetherMoment logged={logged} title={activity.title} units={units} />
         <View className="gap-3">
           <Button block label="Log another" onPress={onAnother} />
-          <Button block variant="secondary" label="See everyone together" onPress={() => { router.navigate("/together"); }} />
+          <Button block variant="secondary" label="See everyone together" onPress={() => { router.dismissTo("/together"); }} />
         </View>
       </View>
     );

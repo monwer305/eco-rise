@@ -80,7 +80,7 @@ export default function LogOne() {
         <Text variant="body" tone="muted">
           It may have been retired. Everything you logged before still counts.
         </Text>
-        <Button label="See what you can log" onPress={() => { router.replace("/log"); }} />
+        <Button label="See what you can log" onPress={() => { router.dismissTo("/log"); }} />
       </View>
     );
   }

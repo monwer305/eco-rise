@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import base64
 import datetime
 import uuid
@@ -13,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from app.config_utils import ConfigMapper
 from app.enums import UserRole
 from app.logging_config import get_logger
+from app.utils.security import password_fingerprint
 
 ALGORITHM = "RS256"
 LEEWAY_SECONDS = 60
@@ -100,12 +103,20 @@ def _base_claims(subject: str) -> Dict[str, Any]:
     return claims
 
 
-def create_reset_token(subject: str, email: str, expires_minutes: int = 30) -> str:
-    """Issue a short-lived password reset token.
+def create_reset_token(
+    subject: str, email: str, password_hash: str | None, expires_minutes: int = 30
+) -> str:
+    """Issue a short-lived password reset token that works once.
+
+    The ``pwv`` claim is a fingerprint of the user's current password hash
+    (``password_fingerprint``): ``/auth/reset-password`` accepts the token only while it still
+    matches, so the link stops working once it has been used, or the password changed any other
+    way. Only auth-service reads reset tokens; ``pwv`` is not part of the cross-service claims.
 
     Args:
         subject (str): The user identifier encoded in the token.
         email (str): Email address used for validation during reset.
+        password_hash (str | None): The user's stored password hash, as it is now.
         expires_minutes (int, optional): Token lifespan in minutes. Defaults to 30.
 
     Returns:
@@ -118,6 +129,7 @@ def create_reset_token(subject: str, email: str, expires_minutes: int = 30) -> s
         {
             "email": email,
             "type": "reset",
+            "pwv": password_fingerprint(password_hash),
             "exp": int(exp.timestamp()),
         }
     )

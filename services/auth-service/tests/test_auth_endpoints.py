@@ -240,7 +240,7 @@ def test_forgot_password_triggers_email(client: TestClient, monkeypatch):
     assert "Reset" in captured["subject"]
 
 
-def test_reset_password_updates_credentials(client: TestClient):
+def test_reset_password_updates_credentials(client: TestClient, db_session: Session):
     email = _unique_email()
     old_password = "OldPass!6"
     new_password = "NewPass!7"
@@ -251,7 +251,9 @@ def test_reset_password_updates_credentials(client: TestClient):
     )
     user_id = register_resp.json()["id"]
 
-    reset_token = create_reset_token(subject=user_id, email=email)
+    user = db_session.get(User, uuid.UUID(user_id))
+    reset_token = create_reset_token(subject=user_id, email=email, password_hash=user.password_hash)
+    db_session.rollback()
     reset_resp = client.post(
         "/auth/reset-password",
         json={"token": reset_token, "new_password": new_password},

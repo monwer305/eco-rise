@@ -40,6 +40,7 @@ from app.utils.security import (
     enforce_password_policy,
     hash_password,
     hash_token,
+    password_fingerprint_matches,
     verify_password,
 )
 
@@ -553,7 +554,7 @@ def forgot_password(
         )
         return MessageResponse(message="Reset link sent if email exists")
 
-    token = create_reset_token(subject=str(user.id), email=user.email)
+    token = create_reset_token(subject=str(user.id), email=user.email, password_hash=user.password_hash)
     reset_link = f"{settings.APP_URL.rstrip('/')}/reset-password?token={token}"
     subject = "Password Reset Request"
     body = (
@@ -654,7 +655,14 @@ def reset_password(
 
     token_email = token_payload.get("email")
 
-    user = db.query(User).filter(User.id == user_id).first()
+    # Locked until the commit: two requests with the same link can't both see the old password.
+    user = (
+        db.query(User)
+        .filter(User.id == user_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
     if not user:
         record_audit_event(
             AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
@@ -666,6 +674,26 @@ def reset_password(
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_AUTH_ERROR,
+        )
+
+    # One use (known issue #9): the token carries a fingerprint of the password hash it was
+    # issued for, so it stops matching once the password has changed (by this link, a newer one,
+    # or PATCH /users/me). Tokens without one (issued before this check) never match. Same
+    # answer as an invalid token.
+    if not password_fingerprint_matches(token_payload.get("pwv"), user.password_hash):
+        db.rollback()
+        record_audit_event(
+            AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+            principal_id=user.id,
+            principal_email=token_email or "unknown",
+            ip_address=client_host,
+            user_agent=user_agent,
+            success=False,
+            details={"reason": "token_used_or_superseded"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_AUTH_ERROR,
         )
 

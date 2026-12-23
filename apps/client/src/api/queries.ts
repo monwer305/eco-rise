@@ -9,6 +9,10 @@ import { AppError, unwrap } from "./errors";
 
 export const queryKeys = {
   passwordPolicy: ["password-policy"] as const,
+  catalogue: ["catalogue"] as const,
+  favourites: ["me", "favourites"] as const,
+  myStats: ["me", "stats"] as const,
+  myLogs: ["me", "logs"] as const,
   impact: (period: Period) => ["community", "impact", period] as const,
   activities: (period: Period) => ["community", "activities", period] as const,
   activity: (id: string) => ["activity", id] as const,
@@ -44,14 +48,15 @@ export function useCommunityActivities(period: Period) {
   });
 }
 
-/** One catalogue activity (for its title). Null when it's no longer listed. */
-export function useActivity(id: string) {
+/** One activity (null when it's missing or no longer listed); `null` id: not needed, not fetched. */
+export function useActivity(id: string | null) {
   const api = useApi();
   return useQuery({
-    queryKey: queryKeys.activity(id),
+    queryKey: queryKeys.activity(id ?? ""),
+    enabled: id !== null,
     queryFn: async () => {
       try {
-        return await unwrap(api.GET("/v1/activities/{activity_id}", { params: { path: { activity_id: id } } }));
+        return await unwrap(api.GET("/v1/activities/{activity_id}", { params: { path: { activity_id: id ?? "" } } }));
       } catch (error) {
         if (error instanceof AppError && error.kind === "not_found") return null;
         throw error;
@@ -127,4 +132,111 @@ export function usePasswordPolicy(): PasswordPolicy {
     staleTime: 60 * 60 * 1000,
   });
   return query.data ?? FALLBACK_PASSWORD_POLICY;
+}
+
+export type Activity = Schemas["Activity"];
+
+/** The catalogue fetched whole (pages of 200, up to 1,000): small enough to search on the device. */
+const CATALOGUE_PAGE = 200;
+const CATALOGUE_MAX = 1000;
+
+/** Every active activity, by title. Changes rarely: fresh for 10 minutes. */
+export function useCatalogue() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.catalogue,
+    queryFn: async () => {
+      const items: Activity[] = [];
+      let total: number;
+      do {
+        const page = await unwrap(api.GET("/v1/activities/", { params: { query: { limit: CATALOGUE_PAGE, offset: items.length } } }));
+        items.push(...page.items);
+        total = page.total;
+        if (page.items.length === 0) break;
+      } while (items.length < total && items.length < CATALOGUE_MAX);
+      return items;
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useFavourites() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.favourites,
+    queryFn: async () => (await unwrap(api.GET("/v1/me/favourites"))).items,
+  });
+}
+
+/** Replaces the favourites, optimistically (rolls back if the server refuses). */
+export function useSaveFavourites() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (activities: Activity[]) =>
+      (await unwrap(api.PUT("/v1/me/favourites", { body: { activity_ids: activities.map((activity) => activity.id) } }))).items,
+    networkMode: "always",
+    onMutate: async (activities) => {
+      await client.cancelQueries({ queryKey: queryKeys.favourites });
+      const previous = client.getQueryData<Activity[]>(queryKeys.favourites);
+      client.setQueryData<Activity[]>(queryKeys.favourites, activities);
+      return { previous };
+    },
+    onError: (_error, _activities, context) => {
+      client.setQueryData(queryKeys.favourites, context?.previous);
+    },
+    onSuccess: (items) => {
+      client.setQueryData(queryKeys.favourites, items);
+    },
+  });
+}
+
+export interface LogInput {
+  activity: Activity;
+  attributes: Record<string, unknown>;
+  notes: string | null;
+  /** The attempt's Idempotency-Key (LogAttempt): the same on every retry of this log. */
+  idempotencyKey: string;
+}
+
+/** Logs an activity. Never retried automatically: the person retries, with the same key. */
+export function useLogActivity() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ activity, attributes, notes, idempotencyKey }: LogInput) =>
+      unwrap(
+        api.POST("/v1/activities/log", {
+          body: { activity_id: activity.id, attributes: Object.keys(attributes).length > 0 ? attributes : null, notes },
+          params: { header: { "Idempotency-Key": idempotencyKey } },
+        }),
+      ),
+    retry: false,
+    // Offline, fail at once with a kind message (no silent queue until PR 3's offline queue):
+    // TanStack's default would pause the mutation with the button spinning.
+    networkMode: "always",
+    onSuccess: () => {
+      // My numbers and everyone's have moved.
+      void client.invalidateQueries({ queryKey: queryKeys.myStats });
+      void client.invalidateQueries({ queryKey: queryKeys.myLogs });
+      void client.invalidateQueries({ queryKey: ["community"] });
+    },
+  });
+}
+
+export function useMyStats() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.myStats,
+    queryFn: () => unwrap(api.GET("/v1/activities/my/stats")),
+  });
+}
+
+/** My latest logs, newest first. */
+export function useMyLogs(limit = 5) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...queryKeys.myLogs, limit],
+    queryFn: () => unwrap(api.GET("/v1/activities/my", { params: { query: { limit } } })),
+  });
 }

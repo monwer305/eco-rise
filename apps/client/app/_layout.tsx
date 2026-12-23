@@ -93,6 +93,8 @@ function AppNavigator({ ready }: { ready: boolean }) {
             <Stack.Protected guard={signedIn} redirectTo="index">
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="delete-account" options={{ title: "Delete your account", presentation: "modal" }} />
+              <Stack.Screen name="log/[id]" options={{ title: "Log it" }} />
+              <Stack.Screen name="favourites" options={{ title: "Your favourites", presentation: "modal" }} />
             </Stack.Protected>
             <Stack.Screen name="reset-password" options={{ title: "Choose a new password" }} />
             <Stack.Screen name="verify-email" options={{ title: "Confirm your email" }} />

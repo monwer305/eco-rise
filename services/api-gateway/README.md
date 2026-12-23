@@ -36,6 +36,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/auth/logout-all` | POST | auth (204) | user |
 | `/auth/forgot-password`, `/auth/reset-password` | POST | auth | public |
 | `/auth/verify-email`, `/auth/verify-email/resend` | POST | auth | public |
+| `/auth/password-policy` | GET | auth | public |
 | `/users/me` | GET, PATCH | auth | user |
 | `/users/me` (`{"password"}`) | DELETE | auth (202; the rest follows, ADR 0007) | user |
 | `/users/me/settings` | GET, PATCH (partial, merged) | auth | user |
@@ -50,13 +51,15 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/activities/submissions` | GET | activity | admin |
 | `/leaderboard/global`, `/leaderboard/monthly` (`limit`, `offset`) | GET | leaderboard | public |
 | `/leaderboard/me` | GET | leaderboard | user |
-| `/community/impact`, `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard | public |
-| `/community/activities/{id}` (`period`) | GET | leaderboard | public; a token makes `others` leave the caller out |
+| `/community/impact` (`period`) | GET | leaderboard | public |
+| `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard (+ activity names, below) | public |
+| `/community/activities/{id}` (`period`) | GET | leaderboard (+ activity names) | public; a token makes `others` leave the caller out |
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/me/summary` | GET | all three | user |
 | `/me/export` | GET | all three (one JSON file) | user |
+| `/me/favourites` (PUT: `{activity_ids}`, at most 12) | GET, PUT | activity (`/activities/my/favourites`) | user |
 | `/health` | GET | none (liveness) | public |
 | `/health/ready` | GET | all three health checks | public |
 
@@ -68,6 +71,17 @@ for that activity from leaderboard-service (`people`, `others`, `logs`, `impact`
 say "you and 213 others did this today". It's one extra call with the caller's token and a
 `TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null` and the log still
 succeeds.
+
+**Activity names in the community feed.** leaderboard-service counts activities by id only;
+the gateway adds each item's `title` and `category` to `/community/activities` and
+`/community/activities/{id}` (null when the activity is no longer listed) from activity-service's
+public catalogue, cached in memory (`app/services/activity_names.py`): one catalogue read
+(`GET /activities/?limit=200`, more pages only for a bigger catalogue, at most
+`ACTIVITY_NAMES_MAX`) every `ACTIVITY_NAMES_TTL_SECONDS` (60 s), with its own
+`ACTIVITY_NAMES_TIMEOUT_SECONDS` (2 s); never a call per row. An id it doesn't know yet (an
+activity created a moment ago) refreshes early, at most every 5 s. If the catalogue can't be
+read, the last names stay (or names are null); the feed itself never fails because of them.
+Errors from leaderboard-service pass through untouched.
 
 The gateway passes `Idempotency-Key` down and `Idempotent-Replayed` and `Retry-After` back, so
 apps can retry a log safely and show a light-limit refusal (`429 daily_limit_reached` /

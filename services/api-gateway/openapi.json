@@ -18,8 +18,16 @@
         "type": "object"
       },
       "ActivitiesExport": {
-        "description": "The person's logs and their totals.",
+        "description": "The person's logs, their totals and their favourites.",
         "properties": {
+          "favourites": {
+            "description": "Every favourite, in order, hidden ones too",
+            "items": {
+              "$ref": "#/components/schemas/FavouriteExport"
+            },
+            "title": "Favourites",
+            "type": "array"
+          },
           "stats": {
             "$ref": "#/components/schemas/MyStats"
           },
@@ -33,7 +41,8 @@
         },
         "required": [
           "submissions",
-          "stats"
+          "stats",
+          "favourites"
         ],
         "title": "ActivitiesExport",
         "type": "object"
@@ -428,7 +437,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ActivityTogether"
+              "$ref": "#/components/schemas/CommunityActivity"
             },
             "title": "Items",
             "type": "array"
@@ -696,6 +705,117 @@
         "title": "CheerExport",
         "type": "object"
       },
+      "CommunityActivity": {
+        "description": "One activity's counters in the community feed, with what it is.",
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its category; null when it's no longer listed",
+            "title": "Category"
+          },
+          "cheered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the caller cheered this activity today; null without a token",
+            "title": "Cheered"
+          },
+          "cheers": {
+            "description": "Cheers given to the people who did it, over the period",
+            "title": "Cheers",
+            "type": "integer"
+          },
+          "impact": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`",
+            "title": "Impact",
+            "type": "object"
+          },
+          "logs": {
+            "title": "Logs",
+            "type": "integer"
+          },
+          "others": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "People other than the caller (\"you and 213 others\"); null without a token",
+            "title": "Others"
+          },
+          "people": {
+            "description": "Different people who logged something",
+            "title": "People",
+            "type": "integer"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First UTC day counted; null for all time",
+            "title": "Since"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The activity's title; null when it's no longer listed",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "period",
+          "since",
+          "people",
+          "logs",
+          "impact",
+          "cheers",
+          "activity_id",
+          "others",
+          "cheered",
+          "title",
+          "category"
+        ],
+        "title": "CommunityActivity",
+        "type": "object"
+      },
       "CommunityExport": {
         "description": "The person's points, ranking snapshots, the days they were counted in, and their cheers.",
         "properties": {
@@ -843,6 +963,84 @@
           "community"
         ],
         "title": "Export",
+        "type": "object"
+      },
+      "FavouriteExport": {
+        "description": "One favourite in a data export (also those whose activity is no longer listed).",
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "activity_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Title"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "position": {
+            "description": "0 first",
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "activity_id",
+          "activity_title",
+          "position",
+          "created_at"
+        ],
+        "title": "FavouriteExport",
+        "type": "object"
+      },
+      "Favourites": {
+        "description": "The caller's favourite activities, in their order. Activities no longer listed are left\nout (and come back if they're listed again).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Favourites",
+        "type": "object"
+      },
+      "FavouritesUpdate": {
+        "additionalProperties": false,
+        "description": "The whole new list of favourites, in order (`[]` clears it).",
+        "properties": {
+          "activity_ids": {
+            "description": "At most 12, each once; activities listed now only",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Activity Ids",
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "activity_ids"
+        ],
+        "title": "FavouritesUpdate",
         "type": "object"
       },
       "FieldError": {
@@ -5772,6 +5970,7 @@
     },
     "/v1/community/activities": {
       "get": {
+        "description": "Each item has the activity's `title` and `category` (null when it's no longer listed).",
         "operationId": "activities_v1_community_activities_get",
         "parameters": [
           {
@@ -5881,6 +6080,7 @@
     },
     "/v1/community/activities/{activity_id}": {
       "get": {
+        "description": "With the activity's `title` and `category` (null when it's no longer listed).",
         "operationId": "activity_v1_community_activities__activity_id__get",
         "parameters": [
           {
@@ -5915,7 +6115,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActivityTogether"
+                  "$ref": "#/components/schemas/CommunityActivity"
                 }
               }
             },
@@ -6731,6 +6931,219 @@
           }
         },
         "summary": "Download everything EcoRise keeps about me (one JSON file)",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/v1/me/favourites": {
+      "get": {
+        "description": "The same fields as a catalogue item. Activities no longer listed are left out (they're back if listed again).",
+        "operationId": "get_my_favourites_v1_me_favourites_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favourites"
+                }
+              }
+            },
+            "description": "My favourite activities, in my order",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "My favourite activities",
+        "tags": [
+          "gateway"
+        ]
+      },
+      "put": {
+        "description": "The whole list, in order; `[]` clears it. Favourites whose activity is no longer listed (which GET leaves out) are kept after it while the total stays within 12.",
+        "operationId": "put_my_favourites_v1_me_favourites_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavouritesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favourites"
+                }
+              }
+            },
+            "description": "The new list, as GET returns it",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`validation_error` (more than 12, a duplicate, another field) or `unknown_activity`: an id that isn't an activity listed now (nothing is saved)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replace my favourite activities (`{activity_ids}`, at most 12)",
         "tags": [
           "gateway"
         ]

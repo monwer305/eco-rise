@@ -35,6 +35,11 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     READINESS_TIMEOUT_SECONDS: float = 2.0
     # "You and N others" after logging: a best-effort extra call; logging never waits longer.
     TOGETHER_TIMEOUT_SECONDS: float = 1.0
+    # Titles and categories added to the community feed, from activity-service's catalogue
+    # (app/services/activity_names.py): kept this long, read with this timeout, at most this many.
+    ACTIVITY_NAMES_TTL_SECONDS: float = 60.0
+    ACTIVITY_NAMES_TIMEOUT_SECONDS: float = 2.0
+    ACTIVITY_NAMES_MAX: int = 2000
     # PUT /v1/users/me/avatar: the whole multipart body, refused (413) as soon as it's over this.
     # A little above auth-service's AVATAR_MAX_BYTES (2 MiB), for the multipart framing.
     AVATAR_UPLOAD_MAX_BYTES: int = 2 * 1024 * 1024 + 256 * 1024

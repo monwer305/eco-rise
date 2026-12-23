@@ -10,6 +10,10 @@ ACTIVITY_HEALTH_PATH: "/health"
 LEADERBOARD_HEALTH_PATH: "/health"
 READINESS_TIMEOUT_SECONDS: 2.0
 TOGETHER_TIMEOUT_SECONDS: 1.0
+# Community feed titles/categories from the catalogue: cache lifetime, read timeout, most kept.
+ACTIVITY_NAMES_TTL_SECONDS: 60.0
+ACTIVITY_NAMES_TIMEOUT_SECONDS: 2.0
+ACTIVITY_NAMES_MAX: 2000
 # PUT /v1/users/me/avatar: largest body (multipart), a little above auth's 2 MiB picture limit.
 AVATAR_UPLOAD_MAX_BYTES: 2359296
 # Browser origins allowed to call the gateway, e.g. ["http://localhost:3000"]. Empty: CORS off.

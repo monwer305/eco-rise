@@ -4,9 +4,11 @@
 // link; the gateway unreachable on load. Served with the production security headers
 // (e2e/serve.mjs). Checks every screen with axe (WCAG 2 AA), keeps a screenshot of each.
 //
-// The catalogue may be empty (CI's fresh stack) or full (a used one): each run adds its own
-// activity with the admin login (BBT_ADMIN_EMAIL / BBT_ADMIN_PASSWORD, as the black-box suites
-// do) and removes it afterwards (retires it, once it has been logged).
+// The catalogue may be empty (CI's fresh stack) or full (a used one, e.g. after `make seed`):
+// each run adds its own activity with the admin login (BBT_ADMIN_EMAIL / BBT_ADMIN_PASSWORD, as
+// the black-box suites do) and removes it afterwards, also when a test failed: deleted, or,
+// once it has been logged, renamed to sort last and retired. People made by a test are deleted
+// in a `finally`. With E2E_SCREENSHOTS set, every checked screen is kept in light and dark.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, request as apiRequest, test, type APIRequestContext, type Page } from "@playwright/test";
 import { people as peopleLabel } from "../src/format";
@@ -15,6 +17,11 @@ const SHOTS = process.env.E2E_SCREENSHOTS;
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 const ADMIN_EMAIL = process.env.BBT_ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.BBT_ADMIN_PASSWORD;
+
+/** A real 80-letter word (no spaces): every row must wrap it on a 320 px phone. */
+const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitaenswitwenrentenversicherungsanstalten";
+/** How a retired test activity is renamed: obviously test data, sorted after everything else. */
+const RETIRED_PREFIX = "zz Test activity, retired";
 
 let admin: APIRequestContext | undefined;
 let activity: { id: string; title: string } | undefined;
@@ -27,14 +34,16 @@ test.beforeAll(async () => {
   const { access_token: token } = (await login.json()) as { access_token: string };
   await anonymous.dispose();
   admin = await apiRequest.newContext({ baseURL: API_URL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
-  // Ends in an 80-character unbroken word: every row must wrap it on a 320 px phone.
-  const title = `E2E bike ride ${String(Date.now())} ${test.info().project.name} ${"Supercalifragilistic".repeat(4)}`;
+  expect(LONG_WORD.length).toBeGreaterThanOrEqual(78);
+  // Unique per run and project (found by search), readable in screenshots.
+  const tag = `${test.info().project.name} ${Date.now().toString(36)}`;
+  const title = `Test ride to the ${LONG_WORD} · ${tag}`;
   const created = await admin.post("/v1/activities/", {
     data: {
       title,
       category: "ENERGY",
       points: 5,
-      description: "Made by the app's end-to-end test; removed when it finishes.",
+      description: "A test activity from the app's end-to-end run; it's removed when the run ends.",
       metadata_schema: {
         type: "object",
         properties: { distance_km: { type: "number", minimum: 0.1, maximum: 500 } },
@@ -47,14 +56,38 @@ test.beforeAll(async () => {
   activity = { id: ((await created.json()) as { id: string }).id, title };
 });
 
+// Runs after the tests whether they passed or not.
 test.afterAll(async () => {
-  if (!admin || !activity) return;
-  const removed = await admin.delete(`/v1/activities/${activity.id}`);
-  // Someone logged it: it can't be deleted, only retired.
-  if (removed.status() === 409) await admin.patch(`/v1/activities/${activity.id}/activate?is_active=false`);
-  else expect([200, 204, 404]).toContain(removed.status());
-  await admin.dispose();
+  if (!admin) return;
+  try {
+    if (!activity) return;
+    const removed = await admin.delete(`/v1/activities/${activity.id}`);
+    if (removed.status() === 409) {
+      // Someone logged it: it can't be deleted, only renamed out of the way and retired.
+      const renamed = await admin.put(`/v1/activities/${activity.id}`, { data: { title: `${RETIRED_PREFIX} ${activity.id}` } });
+      const retired = await admin.patch(`/v1/activities/${activity.id}/activate?is_active=false`);
+      expect(renamed.ok(), "rename the test activity").toBe(true);
+      expect(retired.ok(), "retire the test activity").toBe(true);
+    } else {
+      expect([200, 204, 404]).toContain(removed.status());
+    }
+  } finally {
+    await admin.dispose();
+  }
 });
+
+/** Deletes a test person through the API if they still exist (a test failed before it did). */
+async function removePerson(email: string, password: string) {
+  const api = await apiRequest.newContext({ baseURL: API_URL });
+  try {
+    const login = await api.post("/v1/auth/login", { data: { email, password } });
+    if (!login.ok()) return; // already deleted (or never made)
+    const { access_token: token } = (await login.json()) as { access_token: string };
+    await api.delete("/v1/users/me", { headers: { Authorization: `Bearer ${token}` }, data: { password } });
+  } finally {
+    await api.dispose();
+  }
+}
 
 function testActivity() {
   if (!activity) throw new Error("The test activity wasn't created.");
@@ -82,7 +115,36 @@ async function check(page: Page, name: string) {
   expect(results.violations.map(
       (violation) => `${name}: ${violation.id}: ${violation.help}: ${violation.nodes.map((node) => node.html).join(" | ")}`,
     )).toEqual([]);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: true });
+  if (!SHOTS) return;
+  // The app follows the system's scheme live: one screenshot in each, then back to the project's.
+  const project = test.info().project.name;
+  const own = test.info().project.use.colorScheme ?? "light";
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${project}-${scheme}-${name}.png`, fullPage: true });
+  }
+  await page.emulateMedia({ colorScheme: own === "dark" ? "dark" : "light" });
+}
+
+/**
+ * The row of `title` in Together's "What people did", most people first and paged: on a used
+ * stack a new activity with a couple of people is often past the first page, so this pages
+ * with Show more, as a person would, until it's there.
+ */
+async function feedRow(page: Page, title: string) {
+  const rows = page.getByTestId("activities").getByTestId("community-activity").filter({ hasText: title });
+  const more = page.getByTestId("activities").getByRole("button", { name: "Show more" });
+  await expect(page.getByTestId("activities").getByTestId("community-activity").first()).toBeVisible();
+  for (let pages = 0; pages < 50 && (await rows.count()) === 0; pages += 1) {
+    if (!(await more.isVisible())) break;
+    const answered = page.waitForResponse((response) => response.url().includes("/v1/community/activities"));
+    await more.click();
+    await answered;
+    await expect(more.or(rows).first()).toBeVisible();
+  }
+  await expect(rows).toHaveCount(1);
+  return rows;
 }
 
 /**
@@ -103,7 +165,14 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   const { title } = testActivity();
   const email = `e2e-${String(Date.now())}-${test.info().project.name}@example.org`;
   const password = "A long & happy password 1";
+  try {
+    await signUpToDeletion(page, title, email, password);
+  } finally {
+    await removePerson(email, password);
+  }
+});
 
+async function signUpToDeletion(page: Page, title: string, email: string, password: string) {
   await page.goto("/");
   await expect(page.getByText("Small things, done together.")).toBeVisible();
   await expect(page.getByTestId("shared-count")).toBeVisible();
@@ -136,7 +205,7 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   // Step 2: a favourite from the real catalogue.
   await expect(page.getByText("What do you do most?")).toBeVisible();
   await search(page, title);
-  await page.getByRole("checkbox", { name: new RegExp(`^${title}`) }).click();
+  await page.getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(title)}`) }).click();
   await expect(page.getByText("1 of 12 picked.")).toBeVisible();
   await check(page, "onboarding-favourites");
   await page.getByRole("button", { name: "Save and start" }).click();
@@ -156,7 +225,9 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
     await expect(page.getByText("Nothing logged yet. Be the first.")).toBeVisible();
   } else {
     await expect(page.getByTestId("impact")).toBeVisible();
-    await expect(page.getByTestId("impact").getByRole("img", { name: `${peopleLabel(people)} took part so far` })).toBeVisible();
+    await expect(page.getByTestId("impact").getByRole("img", { name: `${peopleLabel(people)} took part so far`, exact: true })).toBeVisible();
+    // The field of sprouts says the same number in words.
+    await expect(page.getByTestId("people-field").getByRole("img", { name: new RegExp(`^${escapeRegExp(peopleLabel(people))} took part so far, shown as a field of sprouts`) })).toBeVisible();
   }
   await check(page, "together");
 
@@ -165,11 +236,11 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   await expect(page.getByTestId("together")).toBeVisible();
 
   // Log it from the favourites, at the top of Log.
-  await page.getByRole("tab", { name: "Log" }).click();
+  await page.getByRole("tab", { name: /^Log/ }).click();
   await expect(page.getByTestId("log")).toBeVisible();
   await fitsWidth(page);
   await check(page, "log");
-  await page.getByTestId("favourites").getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await page.getByTestId("favourites").getByRole("button", { name: new RegExp(`^${escapeRegExp(title)}`) }).click();
   await expect(page.getByTestId("log-activity")).toBeVisible();
   const distance = page.getByLabel("Distance (km)", { exact: true });
   await expect(distance).toHaveAttribute("aria-required", "true");
@@ -188,8 +259,9 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   const moment = page.getByTestId("together-moment");
   await expect(moment).toBeVisible();
   await expect(page.getByTestId("moment-heading")).toBeFocused();
+  await expect(moment.getByText("You're the first", { exact: true }).or(moment.getByText("It's counted.", { exact: true }))).toBeVisible();
   await expect(
-    moment.getByText(`You're the first to do "${title}" today. Others will join you.`).or(moment.getByText(/^It's counted. Thank you/)),
+    moment.getByText(`to do "${title}" today. Others will join you.`).or(moment.getByText(`Thank you for "${title}": it's part of everything people are doing today.`)),
   ).toBeVisible();
   await expect(moment.getByText("Your part: 2.1 kg CO₂ saved")).toBeVisible();
   await fitsWidth(page);
@@ -197,7 +269,7 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   await page.getByRole("button", { name: "See everyone together" }).click();
   await expect(page.getByTestId("together")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Me" }).click();
+  await page.getByRole("tab", { name: "Me", exact: true }).click();
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   const mine = page.getByTestId("my-impact");
   await expect(mine.getByRole("img", { name: "You've logged once" })).toBeVisible();
@@ -225,7 +297,7 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
   // The cookie is gone with the account: a reload stays signed out.
   await page.reload();
   await expect(page.getByTestId("welcome")).toBeVisible();
-});
+}
 
 /** A person made through the API, who has logged the test activity today. */
 async function personWhoLogged(name: string) {
@@ -270,8 +342,7 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     // The cheerer did it too: the cheer goes to everyone (else) who did it today, as a group.
     await logIn(page, cheerer.email, cheerer.password);
     await expect(page.getByTestId("together")).toBeVisible();
-    const rows = page.getByTestId("community-activity").filter({ hasText: title });
-    await expect(rows).toHaveCount(1);
+    const rows = await feedRow(page, title);
     // Both people did it, so the cheerer cheers the others: a number, never "you" among them.
     const cheer = rows.getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ });
     await expect(cheer).toHaveAttribute("aria-pressed", "false");
@@ -284,12 +355,13 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     await check(page, "together-cheered");
     // Saved, not just shown: still cheered after a reload.
     await page.reload();
-    await expect(
-      page.getByTestId("community-activity").filter({ hasText: title }).getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect((await feedRow(page, title)).getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     // A setting, saved and still there after a reload.
-    await page.getByRole("tab", { name: "Me" }).click();
+    await page.getByRole("tab", { name: "Me", exact: true }).click();
     await page.getByRole("button", { name: "Open privacy and settings" }).click();
     await expect(page.getByTestId("settings")).toBeVisible();
     const imperial = page.getByRole("radio", { name: "Imperial (lb, gal)" });
@@ -310,7 +382,7 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     // The other person sees that one person cheered, never who.
     await logIn(page, logger.email, logger.password);
     await expect(page.getByTestId("together")).toBeVisible();
-    await page.getByRole("tab", { name: "Me" }).click();
+    await page.getByRole("tab", { name: "Me", exact: true }).click();
     const received = page.getByTestId("cheers-received");
     // Today, or yesterday if midnight passed since the cheer.
     await expect(received.getByText(new RegExp(`^1 person cheered your "${escapeRegExp(title)}" (today|yesterday)\\.$`))).toBeVisible();

@@ -1,9 +1,10 @@
 # Frontend memory
 
 - Decided 2026-12-22 (manager, under the owner's "use your judgment"): one Expo codebase for
-  iOS, Android and web (`apps/client`, `packages/ui`, `packages/api-client`), and the
-  guidelines' "warm, tactile, grounded field notebook" direction (Fraunces + Inter, paper
-  surfaces, one green accent). PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
+  iOS, Android and web (`apps/client`, `packages/ui`, `packages/api-client`). Visual direction
+  replaced 2026-12-23 after the owner found it "ugly, very basic, not lively": now "fresh, kind,
+  together" (Plus Jakarta Sans, bright green fill + deeper green text, sky/sun/leaf tints, soft
+  fields, own SVG icons, sprout avatar, no initials), PR feature/app-visual-design. PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
   (Log tab, the moment, my impact, favourites, password policy) on feature/app-logging
   (2026-12-23); PR 3 (cheers, settings screen, mobile offline queue) on
   feature/app-cheers-privacy-offline (2026-12-23).

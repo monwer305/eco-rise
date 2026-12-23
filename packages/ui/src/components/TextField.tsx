@@ -61,7 +61,7 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           autoCorrect={password ? false : props.autoCorrect}
           editable={editable}
           onFocus={(event) => {
-            ring.onFocus();
+            ring.onFocus(event);
             onFocus?.(event);
           }}
           onBlur={(event) => {

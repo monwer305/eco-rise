@@ -1,16 +1,13 @@
-// Calm, bundled illustrations, drawn here: a morning scene with a sprout (welcome, empty states
-// and the moment after logging) and the shared field (one sprout per fixed number of people,
-// a picture that only grows: there is no "remaining" part and no target). Decorative except
-// the field, which says in words what it shows.
+// Calm, bundled illustrations, drawn here: a morning scene with a sprout (welcome, onboarding
+// and the moment after logging), decorative. The shared meadow is in Band.tsx.
 import { useEffect, useState } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 import { useReducedMotion } from "../motion";
 import { useTheme } from "../theme";
 import { motion } from "../tokens";
-import { SeedMark, SproutMark } from "./Icons";
+import { SproutMark } from "./Icons";
 import { decorative } from "./SoftField";
-import { Text } from "./Text";
 
 export interface SproutSceneProps {
   /** Height in px; the scene keeps its proportions and centres in the width it has. */
@@ -60,7 +57,7 @@ export function SproutScene({ height = 140, settle = false, className, testID }:
       <View className="absolute inset-0">
         <Svg width="100%" height="100%" viewBox="0 0 320 140" preserveAspectRatio="xMidYMax meet">
           <Circle cx="248" cy="44" r="26" fill={sun.fill} opacity={sun.opacity} />
-          <Circle cx="248" cy="44" r="36" fill={sun.fill} opacity={sun.opacity * 0.5} />
+          <Circle cx="248" cy="44" r="34" fill="none" stroke={colors.sun} strokeWidth={3} opacity={0.3} />
           {[
             [52, 104, 0.8],
             [96, 98, 1],
@@ -112,38 +109,4 @@ export function fieldUnit(people: number, max = 60): number {
       if (Math.floor(people / unit) <= max) return unit;
     }
   }
-}
-
-export interface PeopleFieldProps {
-  people: number;
-  /** "people did something good today" style phrase for screen readers, after the number. */
-  description: string;
-  /** The formatted count, e.g. "1,204 people". */
-  peopleLabel: string;
-  testID?: string;
-}
-
-/**
- * The shared field: one sprout per `unit` people, and a seed for the rest. Labelled with what
- * each sprout stands for; screen readers hear the real number, not the marks.
- */
-export function PeopleField({ people, description, peopleLabel, testID }: PeopleFieldProps) {
-  const { colors } = useTheme();
-  const unit = fieldUnit(people);
-  const whole = Math.floor(people / unit);
-  const rest = people - whole * unit;
-  const legend = unit === 1 ? "Each sprout is one person." : `Each sprout is ${String(unit)} people${rest > 0 ? "; the seed is the rest of you" : ""}.`;
-  return (
-    <View testID={testID} className="gap-2">
-      <View accessible accessibilityRole="image" accessibilityLabel={`${peopleLabel} ${description}, shown as a field of sprouts. ${legend}`} className="flex-row flex-wrap gap-1">
-        {Array.from({ length: whole }, (_, index) => (
-          <SproutMark key={index} size={22} leaf={colors.accent} />
-        ))}
-        {rest > 0 ? <SeedMark size={22} color={colors.accent} /> : null}
-      </View>
-      <Text variant="caption" tone="muted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        {legend}
-      </Text>
-    </View>
-  );
 }

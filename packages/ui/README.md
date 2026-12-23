@@ -17,30 +17,35 @@ for the system's light or dark scheme. Components that need a raw value use `use
 
 | Token | Class | Light | Dark | Ratio measured |
 | --- | --- | --- | --- | --- |
-| `surface` | `bg-surface` | `#F3F8F2` (15.14:1) | `#0D1913` (16.08:1) | text on it |
-| `surfaceElevated` | `bg-surface-elevated` | `#FFFFFF` (16.29:1) | `#15241B` (14.41:1) | text on it |
-| `surfaceSunken` | `bg-surface-sunken` | `#E7F0E6` (13.96:1) | `#09130E` (16.86:1) | text on it |
+| `surface` | `bg-surface` | `#E6F0E4` (13.92:1) | `#0A140F` (16.73:1) | text on it |
+| `surfaceElevated` | `bg-surface-elevated` | `#FFFFFF` (16.29:1) | `#182A1F` (13.48:1) | text on it |
+| `surfaceSunken` | `bg-surface-sunken` | `#DAE8D8` (12.81:1) | `#060E0A` (17.43:1) | text on it |
 | `borderSubtle` | `border-border-subtle` | `#D9E5D8` | `#243629` | decorative |
-| `borderStrong` | `border-border-strong` | `#6F8276` (3.80:1) | `#71907C` (5.13:1) | on surface |
-| `text` | `text-ink` | `#10241A` (15.14:1) | `#E9F5EC` (16.08:1) | on surface |
-| `textMuted` | `text-ink-muted` | `#4A5D51` (6.56:1) | `#A5BAAC` (8.77:1) | on surface |
-| `accent` | `text-accent` | `#1A7340` (5.47:1) | `#7EDB9F` (10.74:1) | on surface |
+| `borderStrong` | `border-border-strong` | `#6F8276` (3.22:1) | `#71907C` (4.30:1) | worst surface |
+| `text` | `text-ink` | `#10241A` (12.81:1) | `#E9F5EC` (13.48:1) | worst surface |
+| `textMuted` | `text-ink-muted` | `#4A5D51` (5.55:1) | `#A5BAAC` (7.35:1) | worst surface |
+| `accent` | `text-accent` | `#1A7340` (4.63:1) | `#7EDB9F` (9.01:1) | worst surface |
 | `accentSoft` | `bg-accent-soft` | `#DCF2E1` (13.83:1) | `#173A25` (11.23:1) | text on it |
 | `primary` | `bg-primary` | `#2FB463` (6.13:1) | `#5CD68A` (8.96:1) | onPrimary on it |
 | `onPrimary` | `text-on-primary` | `#04250F` (6.13:1) | `#04250F` (8.96:1) | on primary |
-| `success` | `text-success` | `#1A7340` (5.47:1) | `#7EDB9F` (10.74:1) | on surface |
-| `warning` | `text-warning` | `#8A5A00` (5.51:1) | `#F0C068` (10.68:1) | on surface |
-| `danger` | `text-danger` | `#B3261E` (6.08:1) | `#FF9C8F` (8.93:1) | on surface |
+| `success` | `text-success` | `#1A7340` (4.63:1) | `#7EDB9F` (9.01:1) | worst surface |
+| `warning` | `text-warning` | `#8A5A00` (4.66:1) | `#F0C068` (8.95:1) | worst surface |
+| `danger` | `text-danger` | `#B3261E` (5.14:1) | `#FF9C8F` (7.49:1) | worst surface |
 | `onDanger` | `text-on-danger` | `#FFFFFF` (6.54:1) | `#2A0905` (9.13:1) | on danger |
-| `info` | `text-info` | `#1F5F99` (6.19:1) | `#8EC5F5` (9.83:1) | on surface |
-| `sky` | `text-sky` | `#24679C` (5.58:1) | `#8EC5F5` (9.83:1) | on surface |
-| `skySoft` | `bg-sky-soft` | `#E0EEFA` (13.79:1) | `#132C3E` (12.86:1) | text on it |
-| `sun` | `text-sun` | `#8A5A00` (5.51:1) | `#F0C870` (11.33:1) | on surface |
-| `sunSoft` | `bg-sun-soft` | `#FFF2D3` (14.65:1) | `#33290F` (12.79:1) | text on it |
-| `leaf` | `text-leaf` | `#3D7420` (5.25:1) | `#B3DD82` (11.65:1) | on surface |
-| `leafSoft` | `bg-leaf-soft` | `#E8F4D6` (14.23:1) | `#1D3317` (12.18:1) | text on it |
+| `info` | `text-info` | `#1F5F99` (5.23:1) | `#8EC5F5` (8.24:1) | worst surface |
+| `sky` | `text-sky` | `#24679C` (4.77:1) | `#8EC5F5` (6.85:1) | on its soft tint |
+| `skySoft` | `bg-sky-soft` | `#D3E8F8` (12.93:1) | `#17364D` (11.21:1) | text on it |
+| `sun` | `text-sun` | `#8A5A00` (5.03:1) | `#F0C870` (8.28:1) | on its soft tint |
+| `sunSoft` | `bg-sun-soft` | `#FFEBB8` (13.83:1) | `#3A2F12` (11.75:1) | text on it |
+| `leaf` | `text-leaf` | `#2E6618` (5.68:1) | `#B3DD82` (7.76:1) | on its soft tint |
+| `leafSoft` | `bg-leaf-soft` | `#DDEFC4` (13.35:1) | `#223D1B` (10.70:1) | text on it |
 | `fieldFrom` | `bg-field-from` | `#E2F1FC` (14.13:1) | `#0F2738` (13.70:1) | text on it |
 | `fieldTo` | `bg-field-to` | `#E3F6E3` (14.39:1) | `#11301E` (12.79:1) | text on it |
+| `band` | `bg-band` | `#2FB463` (6.13:1) | `#174D2E` (8.77:1) | onBand on it |
+| `bandTo` | `bg-band-to` | `#45C777` (7.59:1) | `#1C5E37` (6.93:1) | onBand on it |
+| `onBand` | `text-on-band` | `#04250F` (6.13:1) | `#E9F5EC` (6.93:1) | on the band (worst end) |
+| `bandAccent` | `text-band-accent` | `#04250F` (6.13:1) | `#9BE8B6` (5.40:1) | on the band (worst end) |
+| `meadow` | `bg-meadow` | `#A8E6BE` (11.54:1) | `#24704A` (4.18:1) | bandAccent sprouts on it |
 | `shadow` | `bg-shadow` | `#10241A` | `#000000` | decorative |
 
 The ratio is the one that matters for the role: text on a surface or tint, a colour on the page,
@@ -74,7 +79,7 @@ page): text and links use `accent`.
 `Screen` (safe areas, keyboard avoiding, a reading column or a wide page, pull to refresh),
 `Text` (variants and tones), `Button` (pills: primary / secondary / quiet / danger; `loading`
 disables it and marks it busy), `TextField` (visible label, error announced, password
-show/hide), `Card` (default, `soft` or on the `field`), `SoftField` (the soft colour field),
+show/hide), `Card` (default, `soft` or on the `field`; `padded={false}` for a card with its own edges), `SoftField` (the soft colour field),
 `Tally` (the big shared number: counts up, screen readers hear only the final value), `Avatar`
 (privacy rules below), `Skeleton` + `LoadingRegion`, `Notice` (inline messages with a retry;
 errors are alerts), `SegmentedControl`, `ChoiceCard` and `Checkbox` (real radios and checkboxes),
@@ -85,8 +90,10 @@ focus ring for keyboard users.
 `Icon` (transport, water, energy, nature, waste, food, sprout, air, people), `IconBadge` and
 `CategoryBadge` (an icon on its soft tint; `categoryKind` maps a catalogue category to its
 family, with a sprout as the fallback), `SproutMark` and `SeedMark`, `SproutScene` (the morning
-scene; `settle` grows the sprout once) and `PeopleField` (one sprout per `fieldUnit` people, a
-seed for the rest, labelled). All decorative except `PeopleField`, which says the number.
+scene; `settle` grows the sprout once), `Band` (the hero band: full-bleed on phones, a card when
+wide; `variant="strip"` across the top of a card) and `Meadow` (one sprout per `fieldUnit(n, 40)`
+people at fixed, seeded spots, a seed for the rest, the newest sprout growing in 400 ms). All
+decorative except `Meadow`, which says the number in one label.
 
 **Avatar and privacy (ADR 0006):** a public person shows their picture when the API gives one.
 Everyone else (anonymous people, public people without a picture, a picture that fails) gets the

@@ -105,7 +105,7 @@ export const categoryLook: Record<CategoryKind, { icon: IconName; tint: Tint }> 
 };
 
 /** An icon on its soft tint, in a rounded square: a category or a metric. Decorative. */
-export function IconBadge({ icon, tint, size = 40, testID }: { icon: IconName; tint: Tint; size?: number; testID?: string }) {
+export function IconBadge({ icon, tint, size = 44, testID }: { icon: IconName; tint: Tint; size?: number; testID?: string }) {
   const { colors } = useTheme();
   const roles = tintRoles[tint];
   return (
@@ -115,7 +115,7 @@ export function IconBadge({ icon, tint, size = 40, testID }: { icon: IconName; t
       style={{ width: size, height: size, backgroundColor: colors[roles.background] }}
       className="items-center justify-center rounded-md"
     >
-      <Icon name={icon} size={Math.round(size * 0.55)} color={colors[roles.icon]} />
+      <Icon name={icon} size={Math.round(size * 0.5)} color={colors[roles.icon]} />
     </View>
   );
 }
@@ -123,5 +123,5 @@ export function IconBadge({ icon, tint, size = 40, testID }: { icon: IconName; t
 /** A catalogue category's badge. */
 export function CategoryBadge({ category, size, testID }: { category: string; size?: number; testID?: string }) {
   const look = categoryLook[categoryKind(category)];
-  return <IconBadge icon={look.icon} tint={look.tint} size={size ?? 40} testID={testID} />;
+  return <IconBadge icon={look.icon} tint={look.tint} size={size ?? 44} testID={testID} />;
 }

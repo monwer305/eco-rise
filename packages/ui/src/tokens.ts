@@ -54,15 +54,24 @@ export interface ColorTokens {
   /** The soft colour field behind the big moments, from its top-left to its bottom-right. */
   fieldFrom: string;
   fieldTo: string;
+  /** The hero band at the top of Together and Me: one green, from its top-left to bottom-right. */
+  band: string;
+  bandTo: string;
+  /** Text and icons on the band (secondary lines too: one type step smaller, never grey). */
+  onBand: string;
+  /** The big shared number and the meadow's sprouts on the band. */
+  bandAccent: string;
+  /** The meadow's hill at the foot of the band. */
+  meadow: string;
   /** Shadows (decorative): the colour, used at a low opacity. */
   shadow: string;
 }
 
 export const colors: Record<ColorScheme, ColorTokens> = {
   light: {
-    surface: "#F3F8F2",
+    surface: "#E6F0E4",
     surfaceElevated: "#FFFFFF",
-    surfaceSunken: "#E7F0E6",
+    surfaceSunken: "#DAE8D8",
     borderSubtle: "#D9E5D8",
     borderStrong: "#6F8276",
     text: "#10241A",
@@ -77,19 +86,24 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onDanger: "#FFFFFF",
     info: "#1F5F99",
     sky: "#24679C",
-    skySoft: "#E0EEFA",
+    skySoft: "#D3E8F8",
     sun: "#8A5A00",
-    sunSoft: "#FFF2D3",
-    leaf: "#3D7420",
-    leafSoft: "#E8F4D6",
+    sunSoft: "#FFEBB8",
+    leaf: "#2E6618",
+    leafSoft: "#DDEFC4",
     fieldFrom: "#E2F1FC",
     fieldTo: "#E3F6E3",
+    band: "#2FB463",
+    bandTo: "#45C777",
+    onBand: "#04250F",
+    bandAccent: "#04250F",
+    meadow: "#A8E6BE",
     shadow: "#10241A",
   },
   dark: {
-    surface: "#0D1913",
-    surfaceElevated: "#15241B",
-    surfaceSunken: "#09130E",
+    surface: "#0A140F",
+    surfaceElevated: "#182A1F",
+    surfaceSunken: "#060E0A",
     borderSubtle: "#243629",
     borderStrong: "#71907C",
     text: "#E9F5EC",
@@ -104,13 +118,18 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onDanger: "#2A0905",
     info: "#8EC5F5",
     sky: "#8EC5F5",
-    skySoft: "#132C3E",
+    skySoft: "#17364D",
     sun: "#F0C870",
-    sunSoft: "#33290F",
+    sunSoft: "#3A2F12",
     leaf: "#B3DD82",
-    leafSoft: "#1D3317",
+    leafSoft: "#223D1B",
     fieldFrom: "#0F2738",
     fieldTo: "#11301E",
+    band: "#174D2E",
+    bandTo: "#1C5E37",
+    onBand: "#E9F5EC",
+    bandAccent: "#9BE8B6",
+    meadow: "#24704A",
     shadow: "#000000",
   },
 };
@@ -165,6 +184,12 @@ export const contrastPairs: readonly {
   ...surfaces.map((background) => ({ foreground: "accent" as const, background, minimum: 3 as const })),
   { foreground: "accent", background: "fieldFrom", minimum: 3 },
   { foreground: "accent", background: "fieldTo", minimum: 3 },
+  // The hero band: text at both ends of its gradient, the big number, the meadow's sprouts.
+  ...(["onBand", "bandAccent"] as const).flatMap((foreground) =>
+    (["band", "bandTo"] as const).map((background) => ({ foreground, background, minimum: 4.5 as const })),
+  ),
+  { foreground: "bandAccent", background: "meadow", minimum: 3 },
+  { foreground: "onBand", background: "meadow", minimum: 4.5 },
 ];
 
 /** Font families, by the names expo-font registers (@expo-google-fonts/plus-jakarta-sans). */
@@ -223,7 +248,7 @@ export const radius = {
  */
 export const shadows: Record<ColorScheme, { card: string; raised: string }> = {
   light: {
-    card: "0px 1px 2px rgba(16, 36, 26, 0.05), 0px 6px 18px rgba(16, 36, 26, 0.06)",
+    card: "0px 1px 2px rgba(16, 36, 26, 0.06), 0px 8px 24px rgba(16, 36, 26, 0.08)",
     raised: "0px 2px 4px rgba(16, 36, 26, 0.06), 0px 12px 32px rgba(16, 36, 26, 0.10)",
   },
   dark: {

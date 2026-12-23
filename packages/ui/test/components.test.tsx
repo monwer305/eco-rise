@@ -3,6 +3,7 @@ import { AccessibilityInfo } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   Avatar,
+  Band,
   Button,
   Checkbox,
   ChoiceCard,
@@ -12,7 +13,9 @@ import {
   CategoryBadge,
   fieldUnit,
   Notice,
-  PeopleField,
+  Meadow,
+  MEADOW_MAX,
+  sproutSpot,
   SegmentedControl,
   Sheet,
   SproutScene,
@@ -143,7 +146,7 @@ describe("category icons", () => {
 });
 
 describe("illustrations", () => {
-  it("picks a nice number of people per sprout so the field stays small", () => {
+  it("picks a nice number of people per sprout", () => {
     expect(fieldUnit(1)).toBe(1);
     expect(fieldUnit(60)).toBe(1);
     expect(fieldUnit(61)).toBe(2);
@@ -151,24 +154,56 @@ describe("illustrations", () => {
     expect(fieldUnit(1_000_000)).toBe(20_000);
   });
 
-  it("draws one sprout per unit and a seed for the rest, and says the real number", async () => {
-    await render(withTheme(<PeopleField people={465} peopleLabel="465 people" description="took part today" testID="field" />));
-    // Shown, but not read out twice: the picture's name already says it.
-    expect(screen.getByText("Each sprout is 10 people; the seed is the rest of you.", { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText("465 people took part today, shown as a field of sprouts. Each sprout is 10 people; the seed is the rest of you."),
-    ).toBeOnTheScreen();
+  it("keeps the meadow to 40 sprouts or fewer", () => {
+    expect(fieldUnit(40, MEADOW_MAX)).toBe(1);
+    expect(fieldUnit(41, MEADOW_MAX)).toBe(2);
+    expect(fieldUnit(481, MEADOW_MAX)).toBe(20);
+  });
+
+  it("puts each sprout in a place of its own that never moves, 18-28 px, tilted at most 6 degrees", () => {
+    expect(sproutSpot(7)).toEqual(sproutSpot(7));
+    for (let index = 0; index < MEADOW_MAX; index += 1) {
+      const spot = sproutSpot(index);
+      expect(spot.size).toBeGreaterThanOrEqual(18);
+      expect(spot.size).toBeLessThanOrEqual(28);
+      expect(Math.abs(spot.tilt)).toBeLessThanOrEqual(6);
+      expect(spot.x).toBeGreaterThan(0);
+      expect(spot.x).toBeLessThan(1);
+      expect(spot.y).toBeLessThanOrEqual(0.94);
+    }
+  });
+
+  it("reads the meadow as one sentence and shows what each sprout stands for", async () => {
+    await render(withTheme(<Meadow people={481} peopleLabel="481 people" phrase="so far" height={120} testID="meadow" />));
+    expect(screen.getByLabelText("481 people so far, shown as a meadow. Each sprout is 20 people.")).toBeOnTheScreen();
+    expect(screen.getByText("Each sprout is 20 people · 481 people so far", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
   it("says one person per sprout for a small group", async () => {
-    await render(withTheme(<PeopleField people={3} peopleLabel="3 people" description="took part today" />));
-    expect(screen.getByText("Each sprout is one person.", { includeHiddenElements: true })).toBeOnTheScreen();
+    await render(withTheme(<Meadow people={3} peopleLabel="3 people" phrase="today" height={120} />));
+    expect(screen.getByText("Each sprout is one person · 3 people today", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
   it("renders the scene still when the system asks for less motion", async () => {
     jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
     await render(withTheme(<SproutScene settle testID="scene" />));
     expect(screen.getByTestId("scene", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("Band", () => {
+  it("holds its content and the meadow at its foot", async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        {withTheme(
+          <Band foot={<Text>foot</Text>} testID="band">
+            <Text tone="onBand">Together</Text>
+          </Band>,
+        )}
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByText("Together")).toBeOnTheScreen();
+    expect(screen.getByText("foot")).toBeOnTheScreen();
   });
 });
 

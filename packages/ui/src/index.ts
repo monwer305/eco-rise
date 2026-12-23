@@ -20,7 +20,8 @@ export {
   type IconProps,
   type CategoryKind,
 } from "./components/Icons";
-export { SproutScene, PeopleField, fieldUnit, type SproutSceneProps, type PeopleFieldProps } from "./components/Illustrations";
+export { SproutScene, fieldUnit, type SproutSceneProps } from "./components/Illustrations";
+export { Band, Meadow, MEADOW_MAX, sproutSpot, type BandProps, type MeadowProps, type SproutSpot } from "./components/Band";
 export { Sheet, type SheetProps } from "./components/Sheet";
 export { Tally, useCountUp, type TallyProps } from "./components/Tally";
 export { Avatar, type AvatarPerson, type AvatarProps, type AvatarSize } from "./components/Avatar";

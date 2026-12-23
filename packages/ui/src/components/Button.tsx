@@ -66,7 +66,7 @@ export function Button({
         {...toggle}
         disabled={inactive}
         onFocus={(event) => {
-          ring.onFocus();
+          ring.onFocus(event);
           onFocus?.(event);
         }}
         onBlur={(event) => {

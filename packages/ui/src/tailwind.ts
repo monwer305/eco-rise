@@ -28,6 +28,11 @@ type ColorName =
   | "leaf-soft"
   | "field-from"
   | "field-to"
+  | "band"
+  | "band-to"
+  | "on-band"
+  | "band-accent"
+  | "meadow"
   | "shadow";
 
 /** Class-name colour (`bg-surface`, `text-ink-muted`) to token role. */
@@ -56,6 +61,11 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "leaf-soft": "leafSoft",
   "field-from": "fieldFrom",
   "field-to": "fieldTo",
+  band: "band",
+  "band-to": "bandTo",
+  "on-band": "onBand",
+  "band-accent": "bandAccent",
+  meadow: "meadow",
   shadow: "shadow",
 };
 

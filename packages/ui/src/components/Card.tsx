@@ -1,5 +1,5 @@
-// A layer one step up from the page: rounded, with a quiet shadow (and a hairline in dark mode,
-// where shadows barely show). `soft` is a green-washed card for a highlight; `field` sits on the
+// A layer one step up from the page: white (forest green at night), rounded, with a 1 px hairline
+// and a quiet shadow. `soft` is a green-washed card for a highlight; `field` sits on the
 // soft colour field used for the big moments.
 import { View, type ViewProps } from "react-native";
 import { useTheme } from "../theme";
@@ -10,11 +10,13 @@ export type CardTone = "default" | "soft" | "field";
 export interface CardProps extends ViewProps {
   className?: string;
   tone?: CardTone;
+  /** Off for a card that lays out its own edges (e.g. a tinted strip at the top). */
+  padded?: boolean;
 }
 
-export function Card({ className, tone = "default", style, children, ...props }: CardProps) {
-  const { scheme, shadows } = useTheme();
-  const base = `gap-3 rounded-lg p-5 ${className ?? ""}`;
+export function Card({ className, tone = "default", padded = true, style, children, ...props }: CardProps) {
+  const { shadows } = useTheme();
+  const base = `rounded-lg ${padded ? "gap-3 p-5" : "overflow-hidden"} ${className ?? ""}`;
   if (tone === "field") {
     return (
       <SoftField className={base} style={style} {...props}>
@@ -22,7 +24,7 @@ export function Card({ className, tone = "default", style, children, ...props }:
       </SoftField>
     );
   }
-  const surface = tone === "soft" ? "bg-accent-soft" : `bg-surface-elevated ${scheme === "dark" ? "border border-border-subtle" : ""}`;
+  const surface = tone === "soft" ? "bg-accent-soft" : "border border-border-subtle bg-surface-elevated";
   return (
     <View className={`${surface} ${base}`} style={[tone === "default" ? { boxShadow: shadows.card } : null, style]} {...props}>
       {children}

@@ -1,0 +1,187 @@
+// The hero band at the top of Together and Me: one green, a gentle top-left to bottom-right
+// gradient (a single hue, behind text only: never on a number fill, never a "reward" sweep).
+// Text on it uses `onBand` (checked at both ends of the gradient), the big number `bandAccent`.
+// On phones it reaches the screen's edges and top and rounds off at the bottom; on wide screens
+// it's a card. The meadow sits along its foot.
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { Animated, Easing, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { useReducedMotion } from "../motion";
+import { useTheme } from "../theme";
+import { sizes } from "../tokens";
+import { SeedMark, SproutMark } from "./Icons";
+import { fieldUnit } from "./Illustrations";
+import { decorative } from "./SoftField";
+import { Text } from "./Text";
+
+export interface BandProps {
+  children: ReactNode;
+  /** Drawn along the bottom edge, edge to edge (the meadow). */
+  foot?: ReactNode;
+  /** `strip`: a smaller band across the top of a card (no bleeding, no rounding of its own). */
+  variant?: "hero" | "strip";
+  testID?: string;
+}
+
+export function Band({ children, foot, variant = "hero", testID }: BandProps) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const wide = useWindowDimensions().width >= sizes.wide;
+  const id = `band-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  // Phones: undo the screen's padding (px-5, py-6) so the band reaches the edges and the top.
+  const strip = variant === "strip";
+  const shape = strip ? "" : wide ? "rounded-xl" : "-mx-5 -mt-6 rounded-b-xl";
+  const padding = strip ? "px-6 py-4" : `pb-6 ${wide ? "px-8 pt-8" : "px-5 pt-6"}`;
+  return (
+    <View testID={testID} className={`overflow-hidden ${shape}`} style={wide || strip ? undefined : { paddingTop: insets.top }}>
+      <View {...decorative} className="absolute inset-0">
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={colors.band} />
+              <Stop offset="1" stopColor={colors.bandTo} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100" height="100" fill={`url(#${id})`} />
+        </Svg>
+      </View>
+      <View className={`gap-4 ${padding}`}>{children}</View>
+      {foot}
+    </View>
+  );
+}
+
+/** Most sprouts the meadow shows: the unit grows (1, 2, 5, 10, 20, 50…) to stay under it. */
+export const MEADOW_MAX = 40;
+
+/** A small deterministic random number generator (mulberry32): the same seed, the same meadow. */
+function random(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The hill's top edge, as a share of the meadow's height, at `x` (0 to 1 across). */
+function hillTop(x: number): number {
+  return 0.22 + 0.3 * (2 * x - 1) ** 2;
+}
+
+export interface SproutSpot {
+  /** Across, 0 to 1. */
+  x: number;
+  /** Down to the sprout's base, 0 to 1 of the meadow's height. */
+  y: number;
+  size: number;
+  /** Degrees. */
+  tilt: number;
+}
+
+/**
+ * Where sprout `index` grows: from its index alone (a golden-ratio sequence across, a seeded
+ * depth, size 18–28 px and tilt ±6°), so a new sprout never moves the ones already there.
+ */
+export function sproutSpot(index: number): SproutSpot {
+  const next = random(0xec0 + index * 7919);
+  const x = 0.05 + 0.9 * ((0.5 + index * 0.6180339887) % 1);
+  const top = hillTop(x);
+  const y = top + 0.12 + next() * (0.94 - top - 0.12);
+  return { x, y, size: Math.round(18 + next() * 10), tilt: Math.round((next() * 2 - 1) * 6) };
+}
+
+export interface MeadowProps {
+  people: number;
+  /** "481 people". */
+  peopleLabel: string;
+  /** "so far", "today"… */
+  phrase: string;
+  /** Height in px: 120 on phones, 160 wide. */
+  height: number;
+  testID?: string;
+}
+
+/**
+ * The collective picture: a hill with one sprout per `unit` people and a small seed for the
+ * rest. It only grows, has no empty or "to go" part, and is read as one sentence.
+ */
+export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowProps) {
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const unit = fieldUnit(people, MEADOW_MAX);
+  const whole = Math.floor(people / unit);
+  const rest = people - whole * unit;
+  const each = unit === 1 ? "Each sprout is one person" : `Each sprout is ${String(unit)} people`;
+  const legend = `${each} · ${peopleLabel} ${phrase}`;
+  const spots = Array.from({ length: whole + (rest > 0 ? 1 : 0) }, (_, index) => ({ index, ...sproutSpot(index), seed: index === whole }));
+  // Farther up the hill first, so nearer sprouts are drawn over them.
+  const drawn = [...spots].sort((a, b) => a.y - b.y);
+  const newest = whole - 1;
+  const [growth] = useState(() => new Animated.Value(reduced ? 1 : 0));
+  useEffect(() => {
+    if (reduced) {
+      growth.setValue(1);
+      return undefined;
+    }
+    const run = Animated.timing(growth, { toValue: 1, duration: 400, easing: Easing.bezier(0.33, 1, 0.68, 1), useNativeDriver: true });
+    run.start();
+    return () => {
+      run.stop();
+    };
+  }, [growth, reduced]);
+  return (
+    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={`${peopleLabel} ${phrase}, shown as a meadow. ${each}.`} className="w-full">
+      <View
+        {...decorative}
+        style={{ height }}
+        onLayout={(event: LayoutChangeEvent) => {
+          setWidth(event.nativeEvent.layout.width);
+        }}
+      >
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <Path d="M0 52 C 20 12, 80 12, 100 52 L 100 100 L 0 100 Z" fill={colors.meadow} />
+        </Svg>
+        {width > 0
+          ? drawn.map((spot) => {
+              const style = {
+                position: "absolute" as const,
+                left: spot.x * width - spot.size / 2,
+                top: spot.y * height - spot.size,
+                width: spot.size,
+                height: spot.size,
+                transformOrigin: "bottom" as const,
+              };
+              const mark = spot.seed ? (
+                <SeedMark size={spot.size * 0.7} color={colors.bandAccent} />
+              ) : (
+                <SproutMark size={spot.size} leaf={colors.bandAccent} />
+              );
+              if (spot.index === newest) {
+                return (
+                  <Animated.View key={spot.index} style={[style, { transform: [{ rotate: `${String(spot.tilt)}deg` }, { scale: growth }] }]}>
+                    {mark}
+                  </Animated.View>
+                );
+              }
+              return (
+                <View key={spot.index} style={[style, { transform: [{ rotate: `${String(spot.tilt)}deg` }] }]} className="items-center justify-end">
+                  {mark}
+                </View>
+              );
+            })
+          : null}
+      </View>
+      {/* The legend on the hill's own colour, under the sprouts. */}
+      <View {...decorative} className="items-center bg-meadow px-4 pb-3">
+        <Text variant="caption" tone="onBand" numeric className="text-center font-semibold">
+          {legend}
+        </Text>
+      </View>
+    </View>
+  );
+}

@@ -4,7 +4,8 @@
 // Tab stop per group (the checked radio), arrow keys move and select, Space selects, Home/End
 // jump to the ends.
 import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
-import { Platform, Pressable, View, type KeyDownEvent, type ViewProps } from "react-native";
+import { Platform, Pressable, ScrollView, View, type KeyDownEvent, type ViewProps } from "react-native";
+import { useReducedMotion } from "../motion";
 import { useFocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -71,8 +72,10 @@ function Segment<T extends string>({
   keyboard: RadioKeyboardProps;
 }) {
   const ring = useFocusRing();
+  const reduced = useReducedMotion();
   return (
-    <View className={`flex-1 rounded-full ${ring.ringClass}`}>
+    <View className="relative">
+      <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
         accessibilityRole="radio"
@@ -83,10 +86,12 @@ function Segment<T extends string>({
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch items-center justify-center rounded-full border-2 px-1 py-1 web:transition-colors web:duration-200 ${selected ? "border-accent bg-primary" : "border-transparent bg-transparent active:bg-surface-elevated"}`}
+        className={`min-h-touch items-center justify-center rounded-full px-3 ${reduced ? "" : "web:transition-colors web:duration-150"} ${
+          selected ? "bg-primary" : "bg-transparent"
+        }`}
       >
-        {/* Wraps rather than truncates: narrow screens and large text sizes get two lines. */}
-        <Text variant="label" tone={selected ? "onPrimary" : "default"} className="text-center">
+        {/* One line, sized to its words: the track scrolls sideways if a narrow screen needs it. */}
+        <Text variant="small" tone={selected ? "onPrimary" : "default"} numberOfLines={1} className="text-center font-semibold">
           {option.label}
         </Text>
       </Pressable>
@@ -101,15 +106,13 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
     onChange,
   );
   return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={accessibilityLabel}
-      className="flex-row gap-1 rounded-full bg-surface-sunken p-1"
-    >
-      {options.map((option, index) => (
-        <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
-      ))}
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0" contentContainerClassName="grow-0">
+      <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel} className="flex-row rounded-full bg-surface-sunken p-1">
+        {options.map((option, index) => (
+          <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -224,7 +227,8 @@ function Chip<T extends string>({
 }) {
   const ring = useFocusRing();
   return (
-    <View className={`rounded-full ${ring.ringClass}`}>
+    <View className="relative">
+      <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
         accessibilityRole="radio"

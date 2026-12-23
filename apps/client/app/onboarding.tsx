@@ -50,7 +50,7 @@ function Privacy({ onDone }: { onDone: () => void }) {
   const shownName = name ?? profile.data?.display_name ?? "";
 
   function save() {
-    if (update.isPending) return;
+    if (update.isPending || profile.isPending) return;
     if (choice === "anonymous") {
       if (profile.data?.visibility === "public") {
         update.mutate({ visibility: "anonymous" }, { onSuccess: onDone });
@@ -108,7 +108,8 @@ function Privacy({ onDone }: { onDone: () => void }) {
       </Text>
       {update.isError ? <Notice tone="danger" message={`We couldn't save your choice. ${messageFor(update.error)}`} /> : null}
       <View className="gap-3">
-        <Button block label="Continue" loading={update.isPending} onPress={save} />
+        {/* Waits for the profile: saving needs to know how they're shown now. */}
+        <Button block label="Continue" loading={update.isPending || profile.isPending} onPress={save} />
         <Button block variant="quiet" label="Skip for now" disabled={update.isPending} onPress={onDone} />
       </View>
     </Screen>

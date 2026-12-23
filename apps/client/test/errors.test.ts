@@ -62,6 +62,17 @@ describe("API error mapping", () => {
     );
     expect(limited.retryAfter).toBe(90);
     expect(messageFor(limited)).toBe("You logged this a moment ago. Please wait about 2 minutes.");
+    // activity-service's own words already say the wait: it isn't said twice (nor rounded up).
+    const cooldown = fromResponse(
+      { error: { code: "cooldown_active", message: "You logged this a moment ago. Thanks! You can log it again in 90 seconds." } },
+      json(429, {}, { "Retry-After": "90" }),
+    );
+    expect(messageFor(cooldown)).toBe("You logged this a moment ago. Thanks! You can log it again in 90 seconds.");
+    const daily = fromResponse(
+      { error: { code: "daily_limit_reached", message: "You've logged this 3 times today, which is all that counts for one day. Thank you! It resets at midnight UTC." } },
+      json(429, {}, { "Retry-After": "18000" }),
+    );
+    expect(messageFor(daily)).not.toMatch(/Please wait/);
     const generic = fromResponse(
       { error: { code: "rate_limited", message: "Rate limit exceeded. Please try again later." } },
       json(429, {}, { "Retry-After": "60" }),

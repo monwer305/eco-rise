@@ -4,9 +4,11 @@ Rules for the EcoRise apps (Phase 3 onward). The `frontend` agent follows them, 
 and `qa` check against them. Read `docs/product.md` first: the apps exist to make people feel
 they're not alone and that their contribution matters. Every screen should feel like that.
 
-Decided on 2026-12-22: **one Expo codebase for iOS, Android and web** (`docs/roadmap.md`), and
-the visual direction in section 4, "warm, tactile, grounded". The tokens that implement it are in
-`packages/ui/src/tokens.ts` (contrast checked in `packages/ui/test/tokens.test.ts`).
+Decided on 2026-12-22: **one Expo codebase for iOS, Android and web** (`docs/roadmap.md`).
+The visual direction in section 4, "fresh, kind, together", replaced the first one ("warm,
+tactile, grounded") on 2026-12-23, after the owner found the app too plain. The tokens that
+implement it are in `packages/ui/src/tokens.ts` (contrast checked in
+`packages/ui/test/tokens.test.ts`).
 
 ## 1. Stack and structure
 
@@ -79,11 +81,12 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
 
 ## 3. Privacy in the UI
 
-- Anonymous people are never named or pictured: an entry with `anonymous: true` shows a neutral
-  placeholder, never initials (initials identify people).
-- Show `avatar_url` only when the API returns it (public people). Fallback for public people
-  without a picture: deterministic initials on a colour from the palette, derived from the
-  display name.
+- Anonymous people are never named or pictured: an entry with `anonymous: true` shows the
+  neutral sprout placeholder, never initials (initials identify people).
+- Show `avatar_url` only when the API returns it (public people). Everyone else (anonymous
+  people, public people without a picture, a picture that fails to load) gets the same default:
+  one neutral sprout mark on a soft green tint. No initials and no colour of their own, so nobody
+  is set apart by how they're drawn.
 - Never put personal data in URLs, analytics events or crash reports.
 - Account deletion and export are easy to find in settings, with a clear confirmation step.
 
@@ -92,23 +95,54 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
 Avoid the generic: no default Material/Bootstrap look, no purple-blue gradients, no unstyled
 library defaults.
 
-**Direction (decided 2026-12-22): warm, tactile, grounded.** Think of a
-well-made field notebook: paper-warm surfaces, ink-dark text, one living green accent, soft
-organic shapes, numbers that feel like a shared tally rather than a scoreboard. Celebration is
-communal ("you and 214 others"), never "you beat X".
+**Direction (decided 2026-12-23, replacing "warm, tactile, grounded"): fresh, kind, together.**
+EcoRise looks like a bright morning outdoors: a lively but calm green, with sky, sun and leaf
+tints used sparingly for categories and highlights. Soft colour fields and gentle gradients lift
+the big moments (welcome, the moment after logging). Rounded shapes and quiet shadows keep it
+friendly; motion eases in and settles. It celebrates people, not scores: no confetti, badges,
+targets or glossy rewards. Every colour meaning is backed by an icon and a label, and text always
+meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X".
 
-- **Typography:** one expressive display face for headings and big shared numbers (Fraunces,
-  a humanist serif), one highly legible UI face (Inter), and
-  `tabular-nums` for every metric and counter. A strict type scale (e.g. 12/14/16/20/24/32/48),
-  slightly tight tracking on large headings.
-- **Colour tokens**, each with light and dark values, WCAG AA contrast checked:
-  `surface`, `surface-elevated`, `border-subtle`, `text`, `text-muted`, `accent` (high contrast,
-  the green), and semantic `success`, `warning`, `danger`, `info`. Nothing outside the tokens.
-- **Spacing:** a 4 px base grid (4, 8, 12, 16, 24, 32, 48, 64). Layers separate with 1 px
-  borders or tonal shifts, not heavy shadows.
-- **Shape:** one radius scale (e.g. 6, 12, 20, full) used consistently.
-- **Motion:** purposeful and short. Springs for sheets and modals, a slight scale on press,
-  smooth layout transitions for lists, a gentle count-up for shared numbers. Respect
+- **Colour:** one primary green and at most three tints (sky, a pale sun, leaf). The bright green
+  (`primary`) is for fills (primary buttons, selected controls) with deep ink text on it
+  (`onPrimary`); a deeper green (`accent`) is for text, links, focus rings and the big shared
+  numbers. No red except real errors (`danger`). Tokens, each with light and dark values:
+  `surface`, `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
+  `textMuted`, `accent`, `accentSoft`, `primary`, `onPrimary`, `success`, `warning`, `danger`,
+  `onDanger`, `info`, `sky`/`skySoft`, `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo`
+  (the soft colour field) and `shadow`. Nothing outside the tokens. Dark mode is a deep forest
+  night with the same bright greens, not a grey version of light.
+- **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
+  (including both ends of the soft field, its worst points, and every tint), icons and control
+  borders 3:1, the focus ring 3:1.
+- **Gradients** only as soft, low-contrast backgrounds (the `SoftField`): never on buttons,
+  numbers or progress; no neon, metallic or green-to-gold "reward" sweeps.
+- **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
+  repeat (there are only three), the icons tell them apart.
+- **No targets:** no progress bars, rings or fills that imply a goal (there is no community goal
+  yet). Collective visuals only grow and have no "remaining" part, e.g. the field of sprouts on
+  Together, labelled with what each mark stands for ("each sprout is 10 people").
+- **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
+  ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
+  CO₂e per km, UK DESNZ/Defra conversion factors).
+- **Illustration and icons:** our own simple vector drawings (`packages/ui`, react-native-svg),
+  bundled, no third-party runtime fetch: the category and metric icons, the sprout mark, the
+  morning scene for welcome, onboarding and the moment after logging.
+- **Typography:** Plus Jakarta Sans (OFL), a friendly open geometric sans, for everything:
+  ExtraBold for the big shared numbers and the title, Bold for headings, SemiBold for labels,
+  Regular for body text; `tabular-nums` for every metric and counter. Type scale
+  12/13/15/17/22/28/44, slightly tight tracking on large text.
+- **Spacing:** a 4 px base grid (4, 8, 12, 16, 20, 24, 32, 40, 48, 64), one rhythm everywhere.
+- **Depth and shape:** cards are a tonal layer with a quiet two-part shadow (plus a hairline in
+  dark mode, where shadows barely show). Radius scale 8, 14, 20, 28 and full; buttons, segmented
+  controls and chips are pills.
+- **Layout:** phones get a bottom tab bar with Log as a raised green button in the middle (the
+  main action; Together stays the landing tab). From 900 px wide, a side navigation with the
+  EcoRise mark and Log first, and pages up to 1080 px with two columns where it helps. Never a
+  phone column in the middle of a desktop screen.
+- **Motion:** eases in and settles, never bounces, shakes or sparkles. A slight scale on press,
+  smooth colour transitions on toggles, sheets that slide in (fade on wide screens), a gentle
+  count-up for shared numbers, and a sprout that grows and settles once after logging. Respect
   "reduce motion" (system setting) by turning these off.
 - Haptics on mobile for key moments: logging an activity, sending a cheer.
 

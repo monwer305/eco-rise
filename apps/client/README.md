@@ -112,6 +112,27 @@ e2e/                 Playwright smoke test against the local stack
 
 Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platform).
 
+## Look and layout
+
+The visual direction is "fresh, kind, together" (`docs/frontend-guidelines.md` section 4; tokens
+and components in `packages/ui`). Fonts: Plus Jakarta Sans (`@expo-google-fonts/plus-jakarta-sans`,
+loaded in `app/_layout.tsx`; the system font until it's in). Icons and illustrations are our own
+SVGs (react-native-svg), plus Ionicons for navigation.
+
+- **Navigation** (`src/components/AppTabBar.tsx`): phones get a bottom bar with Log as a raised
+  green button in the middle; from 900 px wide, a side navigation (EcoRise mark, Together,
+  "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
+  selected state (iOS: buttons, as React Navigation does).
+- **Wide screens:** Together, Log and Me become pages up to 1080 px with two columns (numbers
+  beside the list, favourites beside the catalogue, you beside your settings); the welcome puts
+  its morning scene beside the way in. Forms stay a 640 px reading column.
+- **Together:** people first (the count, a count-up, and a field of sprouts, one per fixed number
+  of people, that only grows), then a tile per metric in a fixed order (never ranked), then one
+  comparison: CO₂ as "about N km not driven by car" at 0.17 kg CO₂e/km, with "How we work this
+  out" (a sheet citing UK DESNZ/Defra). Rows show their category's icon and label.
+- **The moment after logging:** a soft colour field, a sprout that grows and settles once (still
+  with reduce motion), "You and 213 others" large, the shared total, your part small.
+
 ## Logging
 
 - Forms come from each activity's `metadata_schema` (`src/features/logForm.ts`): numbers and

@@ -79,3 +79,45 @@ export const PERIOD_LABEL: Record<Period, string> = {
   month: "This month",
   all: "All time",
 };
+
+/**
+ * A metric as a tile: how to show a number on its way to `total` (the scale is fixed by the
+ * total, so a count-up from 0 to 1.2 t doesn't switch units half way) and the words under it.
+ */
+export function metricDisplay(metric: ImpactMetric, total: number, units: Units = "metric"): { format: (value: number) => string; unit: string } {
+  const amount = (divisor: number) => (value: number) => formatAmount(value / divisor);
+  switch (metric) {
+    case "co2_kg":
+      if (units === "imperial") return { format: amount(KG_PER_LB), unit: "lb of CO₂ saved" };
+      if (Math.abs(total) >= 1000) return { format: amount(1000), unit: "tonnes of CO₂ saved" };
+      return { format: amount(1), unit: "kg of CO₂ saved" };
+    case "water_l":
+      if (units === "imperial") return { format: amount(L_PER_GAL), unit: "gallons of water saved" };
+      return { format: amount(1), unit: "litres of water saved" };
+    case "waste_kg":
+      if (units === "imperial") return { format: amount(KG_PER_LB), unit: "lb of waste kept out" };
+      return { format: amount(1), unit: "kg of waste kept out" };
+    case "trees":
+      return { format: (value) => formatAmount(Math.round(value * 10) / 10), unit: Math.round(total * 10) / 10 === 1 ? "tree planted" : "trees planted" };
+  }
+}
+
+/**
+ * The one comparison we make: CO₂ saved as distance not driven by an average car, at
+ * 0.17 kg CO₂e per km (UK Government greenhouse gas conversion factors, DESNZ/Defra: "average
+ * car", unknown fuel). An estimate for a sense of size; always worded "about".
+ */
+export const CAR_KG_CO2_PER_KM = 0.17;
+const KM_PER_MILE = 1.609344;
+
+/** "about 3,550 km not driven by car", or null when it would round to nothing. */
+export function distanceNotDriven(co2Kg: number, units: Units = "metric"): string | null {
+  const km = co2Kg / CAR_KG_CO2_PER_KM;
+  const distance = units === "imperial" ? km / KM_PER_MILE : km;
+  if (!Number.isFinite(distance) || distance < 1) return null;
+  // Round to two significant figures: the factor is an average, not a measurement.
+  const rounded = distance < 10 ? Math.round(distance) : Number(distance.toPrecision(2));
+  const unit = units === "imperial" ? (rounded === 1 ? "mile" : "miles") : "km";
+  // Whole digits ("20,000"), not compact ("20K"): two significant figures already keep it short.
+  return `about ${new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(rounded)} ${unit} not driven by car`;
+}

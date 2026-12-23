@@ -3,7 +3,7 @@
 // it's no longer listed). Today, each one can be cheered: a cheer goes to everyone who did it,
 // never to one person.
 import type { Schemas } from "@ecorise/api-client";
-import { Button, Card, LoadingRegion, Notice, Skeleton, Text, typeScale } from "@ecorise/ui";
+import { Button, Card, CategoryBadge, IconBadge, LoadingRegion, Notice, Skeleton, Text, typeScale } from "@ecorise/ui";
 import { View } from "react-native";
 import { AppError, messageFor } from "../api/errors";
 import { useCheer, useCommunityActivities } from "../api/queries";
@@ -37,16 +37,19 @@ export function collapseUnlisted(items: readonly Item[]): (Item | { unlisted: tr
 function UnlistedRow({ logs, impact, units }: { logs: number; impact: Record<string, number>; units: Units }) {
   const lines = impactLines(impact, units);
   return (
-    <View testID="community-activity-unlisted" className="gap-1 border-t border-border-subtle py-3">
-      <Text variant="subheading">Activities that are no longer listed</Text>
-      <Text variant="small" tone="muted" numeric>
-        Logged {times(logs)}
-      </Text>
-      {lines.length > 0 ? (
-        <Text variant="small" numeric>
-          {lines.join(" · ")}
+    <View testID="community-activity-unlisted" className="flex-row gap-3 border-t border-border-subtle py-4">
+      <IconBadge icon="sprout" tint="neutral" />
+      <View className="min-w-0 flex-1 gap-1">
+        <Text variant="subheading">Activities that are no longer listed</Text>
+        <Text variant="small" tone="muted" numeric>
+          Logged {times(logs)}
         </Text>
-      ) : null}
+        {lines.length > 0 ? (
+          <Text variant="small" numeric>
+            {lines.join(" · ")}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -109,18 +112,21 @@ function ActivityRow({ item, units, canCheer }: { item: Item; units: Units; canC
   const title = item.title ?? "An activity that's no longer listed";
   const lines = impactLines(item.impact, units);
   return (
-    <View testID="community-activity" className="gap-1 border-t border-border-subtle py-3">
-      <Text variant="subheading">{title}</Text>
-      <Text variant="small" tone="muted" numeric>
-        {people(item.people)}, {times(item.logs)}
-        {item.cheers > 0 ? `, ${formatCount(item.cheers)} ${item.cheers === 1 ? "cheer" : "cheers"}` : ""}
-      </Text>
-      {lines.length > 0 ? (
-        <Text variant="small" numeric>
-          {lines.join(" · ")}
+    <View testID="community-activity" className="flex-row gap-3 border-t border-border-subtle py-4">
+      <CategoryBadge category={item.category ?? ""} />
+      <View className="min-w-0 flex-1 gap-1">
+        <Text variant="subheading">{title}</Text>
+        <Text variant="small" tone="muted" numeric>
+          {people(item.people)}, {times(item.logs)}
+          {item.cheers > 0 ? `, ${formatCount(item.cheers)} ${item.cheers === 1 ? "cheer" : "cheers"}` : ""}
         </Text>
-      ) : null}
-      {canCheer && item.title !== null ? <CheerButton item={item} title={title} /> : null}
+        {lines.length > 0 ? (
+          <Text variant="small" numeric>
+            {lines.join(" · ")}
+          </Text>
+        ) : null}
+        {canCheer && item.title !== null ? <CheerButton item={item} title={title} /> : null}
+      </View>
     </View>
   );
 }

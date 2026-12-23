@@ -57,6 +57,15 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
   retry), so a retry or the offline queue never counts twice. Handle `429` from daily limits and
   cooldowns with the server's kind message and `Retry-After` (clamp any server value that feeds
   a timer or countdown: `setTimeout` fires at once above ~24.8 days).
+- **Settle idempotency keys where the answer always arrives:** the callbacks passed to one
+  `mutate()` call don't run once the screen is gone, so a key settled there stays "current" (and
+  a key kept in the screen's state is lost on leaving, so coming back to send the same log again
+  makes a new key and counts twice). Keep the attempt above the screen (keyed by activity and
+  content) and settle it in the mutation's own `onSuccess`/`onError` (`useMutation` options).
+- **Numbers shown after a write come from fields documented to include that write** (e.g. the
+  log response's `today`, `others` + you, `together.impact` only with `includes_this_log`), never
+  from counters that may or may not have caught up; when none is documented, add your own part
+  yourself or word it so it can't be wrong.
 - **Offline (mobile):** queue logs with their idempotency keys, show them as "waiting to send",
   replay in order when back online.
 - Honour the user's settings: `units` (metric/imperial), `time_zone`, `language`.
@@ -113,12 +122,18 @@ rows are the states below, columns are what the user sees and can do.
    if the server refuses. Logging an activity shows the "together" moment as soon as the server
    confirms (it carries the real counts).
 5. **Data extremes:** long names and activity titles wrap or truncate with the full text
-   available (tooltip on web, long-press or detail on mobile); huge numbers formatted with the
+   available (tooltip on web, long-press or detail on mobile); check every text row at 320 px
+   with an 80-character unbroken word (flex children need `min-w-0`; the ui `Text` wraps
+   anywhere on web; big headings cap at 3 lines); huge numbers formatted with the
    locale (1.2k, 3.4 t CO₂); missing pictures fall back as in section 3; long lists paginate or
    virtualise.
 6. **Forms:** validate on blur and on submit with inline, human messages; the submit button is
    disabled while a request is in flight (no double submit); warn before leaving with unsaved
-   changes; server validation errors map back onto their fields.
+   changes; server validation errors map back onto their fields. A failed submit moves focus to
+   the first field with a problem; a successful one moves it to the result (its heading).
+   Required fields are marked for assistive tech (`aria-required`), invalid ones are marked and
+   tied to their message (`aria-invalid`, `aria-describedby`), custom controls (chip groups)
+   included.
 
 ## 6. Platform rules
 

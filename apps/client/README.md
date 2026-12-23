@@ -114,12 +114,20 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
   field the app can't fill in (an array) says so instead of failing at the server.
 - Every log carries an `Idempotency-Key` made when "Log it" is tapped and sent again on a retry
   of the same content (`src/features/logAttempt.ts`), so a retry after a timeout never counts
-  twice; changing a value makes a new key. A double tap sends one request.
+  twice; changing a value makes a new key. The attempts live above the screens (one per
+  activity, cleared on sign-out) and are settled by the mutation itself, so leaving while a log
+  is on its way and sending it again still reuses the key. A double tap sends one request.
+- Fields follow the schema's rules as the server applies them: a required field inside an
+  optional object is required only once that object is filled in; an optional choice can be
+  cleared. Required first, then the rest (JSONB loses key order; an `x-order` list wins). A
+  failed submit moves focus to the first problem, a logged one to the moment's heading.
 - Limits (`daily_limit_reached`, `cooldown_active`) show the server's words and the wait from
   `Retry-After`. Offline or without an answer, the log fails at once and everything entered
   stays on screen (the offline queue is PR 3).
-- After a log: a success haptic on iOS/Android, and the moment built from the log response's
-  `together` counters; no points, no ranks. Without counters (they timed out), a warm thank you.
+- After a log: a success haptic on iOS/Android, and the moment: people = you + `others`, the
+  shared impact from `together.impact` only when `includes_this_log` is true (else
+  `others_impact` plus your own day, or no total), "your part" from `today`; no points, no ranks.
+  Without counters (they timed out), a warm thank you.
 - Password rules come from `GET /v1/auth/password-policy` (cached an hour; the usual rules if it
   can't load), and a refused password shows the server's `weak_password` message.
 

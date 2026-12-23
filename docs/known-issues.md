@@ -182,6 +182,19 @@ logging skips whatever part of a stored schema it can't apply (a list `type`, a 
 activity keeps such a schema until an admin saves a supported one. A one-off query over
 `activities.metadata_schema` in each environment would find them.
 
+### 37. The app copies activity-service's impact cap
+The log form's impact preview (`apps/client/src/features/logForm.ts`) mirrors
+`MAX_IMPACT_PER_LOG` from `services/activity-service/app/services/impact.py` and the impact
+rules. A unit test reads impact.py and fails if the cap changes, but a change to the rules
+themselves would make the preview drift until the app follows. Publishing the cap (or a preview
+endpoint) would remove the copy.
+
+### 38. Log form fields can't follow the schema's key order
+`metadata_schema` is stored as JSONB, which doesn't keep object key order, so the API returns
+`properties` in Postgres' order (shorter keys first). The app asks required fields first, then
+the rest as received, and honours an optional `x-order` list of property names in the schema.
+Storing the schema as `json` or documenting `x-order` for admins would make the order explicit.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

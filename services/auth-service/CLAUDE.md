@@ -13,11 +13,15 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
   lowercase `UserRole` values; the model maps it with `values_callable`, keep it that way.
 - Endpoint reference: `ENDPOINTS.md`; manual requests: `test.http`.
 - Internal endpoints: `app/internal/routes.py` (`/internal/users/profiles`, for leaderboard-service's
-  privacy lookups; checks `X-Internal-Secret`). Privacy setting: `users.visibility` (ADR 0006).
+  privacy lookups: name and `avatar_url` of public people; checks `X-Internal-Secret`). Privacy
+  setting: `users.visibility` (ADR 0006).
+- Settings and profile picture (ADR 0009): `app/user_settings.py` (Pydantic model, merge, defaults),
+  `GET/PATCH /users/me/settings`, `PUT/DELETE /users/me/avatar` in `app/users/routes.py`;
+  re-encoding in `app/services/avatars.py`, S3 (SeaweedFS locally) in `app/services/avatar_storage.py`.
 - Account deletion and export (ADR 0007): `DELETE /users/me`, `GET /users/me/export` in
   `app/users/routes.py`; `app/services/account_deletion.py` deletes the account and runs the
   `account_deletions` outbox worker (started in the lifespan) that asks activity- and
-  leaderboard-service to delete the person's data. Tests drive it with
+  leaderboard-service to delete the person's data, and deletes their pictures from storage. Tests drive it with
   `process_due_deletions()`; the `downstream_services` fixture mocks those calls (no network).
 
 ## Rules specific to this service
@@ -33,6 +37,14 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
   with the personal fields cleared like `audit_events`) and by `GET /users/me/export` (without
   secrets: no password or token hashes). A new service that stores people's data needs its own
   `DELETE /internal/users/{id}` and a step in the deletion worker, activity before leaderboard.
+- Never store or serve user-uploaded bytes without re-encoding them (`app/services/avatars.py`:
+  type from the magic bytes, size and pixel caps before decoding, a new WebP from the pixels
+  alone). Profile pictures and settings are personal data: covered by `GET /users/me/export` and
+  by account deletion (the outbox's `avatar_done_at` step deletes `avatars/<user_id>/`). Other
+  people see `avatar_url` only for public people, like the name.
+- Object storage goes through the `AvatarStorage` protocol (`app/services/avatar_storage.py`);
+  storage failures are `StorageUnavailable` → 503 `avatars_unavailable`, never a 500, and never
+  log or return endpoint URLs or credentials. Tests use the in-memory `avatar_store` fixture.
 - Tests generate their own key pair in `tests/conftest.py` and use the Postgres test database
   (`TEST_DATABASE_URL`); don't make tests depend on `keys/`.
 - Run: `make test SERVICE=auth-service` (from the repo root).

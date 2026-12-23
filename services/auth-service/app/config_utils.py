@@ -81,6 +81,34 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     ACCOUNT_DELETION_RETRY_MAX_SECONDS: float = 600.0
     ACCOUNT_DELETION_TIMEOUT_SECONDS: float = 10.0
 
+    # Profile pictures (ADR 0009): S3-compatible object storage (SeaweedFS locally). Off unless both
+    # AVATAR_BUCKET and AVATAR_PUBLIC_BASE_URL are set (uploads are then 503). The bucket must
+    # allow anonymous reads of avatars/ only; pictures are served from
+    # AVATAR_PUBLIC_BASE_URL/avatars/<user_id>/<uuid>.webp.
+    AVATAR_BUCKET: str | None = None
+    AVATAR_PUBLIC_BASE_URL: str = ""  # e.g. http://localhost:8333/ecorise-avatars
+    AVATAR_STORAGE_ENDPOINT_URL: str | None = None  # unset: AWS S3 itself
+    AVATAR_STORAGE_REGION: str = "us-east-1"
+    # Unset: boto3's own credential chain (e.g. an instance role). Secrets: never in config files.
+    AVATAR_STORAGE_ACCESS_KEY_ID: str | None = None
+    AVATAR_STORAGE_SECRET_ACCESS_KEY: str | None = None
+    AVATAR_STORAGE_TIMEOUT_SECONDS: float = 5.0
+    AVATAR_MAX_BYTES: int = 2 * 1024 * 1024  # the upload as sent (the gateway refuses a bit above)
+    # width x height from the header, before decoding. 4096x4096: every phone's default photo
+    # (12 MP, 4032x3024) fits; a decoded RGBA picture at the cap is 64 MiB (ADR 0009, memory).
+    AVATAR_MAX_PIXELS: int = 16_777_216
+    # PNG and WebP are decoded at full size (JPEGs at 1/8 scale, so the cap above costs them
+    # ~2 MiB): their own lower cap, 3072x3072 = 36 MiB decoded RGBA, keeps two at once (plus
+    # the app) well inside a 384Mi pod (ADR 0009). Screenshots and exported PNGs fit.
+    AVATAR_MAX_PIXELS_FULL_DECODE: int = 9_437_184
+    # Pictures decoded at once per process (each up to ~64 MiB at the cap); others wait up to
+    # AVATAR_BUSY_TIMEOUT_SECONDS for a slot, then get 503 avatars_busy.
+    AVATAR_MAX_CONCURRENT: int = 2
+    AVATAR_BUSY_TIMEOUT_SECONDS: float = 5.0
+    # Uploads per person per window (429 above; like every auth rate limit, needs Redis).
+    AVATAR_UPLOAD_RATE_LIMIT: int = 10
+    AVATAR_UPLOAD_RATE_WINDOW_SECONDS: int = 3600
+
     @property
     def database_uri(self) -> str:
         return (

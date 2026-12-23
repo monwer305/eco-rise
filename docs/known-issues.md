@@ -71,6 +71,44 @@ conditional update, so two simultaneous refreshes with the same token can both p
 `revoked` check and each get a new refresh token. Lock the row, or `UPDATE ... SET revoked = true
 WHERE id = ... AND NOT revoked` and fail when no row changed.
 
+### 17. minikube overlay: the "never pull" patch misses the Deployments
+`infra/k8s/overlays/minikube/kustomization.yaml` sets `imagePullPolicy: Never` on Deployments
+selected by `app.kubernetes.io/component in (backend,gateway)`, but that label is only on the pod
+templates, not on the Deployments themselves, so the patch matches nothing (only the Jobs get
+`Never`). It works anyway because `:dev` tags default to `IfNotPresent`, but a missing image
+would make minikube try a registry instead of failing fast. Fix: add the component label to the
+Deployments' metadata (or patch by name).
+
+### 18. Object storage is a single SeaweedFS node
+Profile pictures (ADR 0009) are in one SeaweedFS container (`chrislusf/seaweedfs:4.59`, master,
+volume, filer and S3 in one `weed server`) with one volume and no replication, in the stack and
+on Kubernetes alike. Losing the volume loses the pictures (people can upload again; the URLs in
+`users.avatar_url` then 404). Fine for now; for production use a managed S3 bucket (same
+`AVATAR_*` settings) or a replicated SeaweedFS, and back the volume up meanwhile
+(`docs/operations.md`). SeaweedFS's own anonymous access is per bucket, not per prefix; the
+nginx in front of it (`infra/k8s/base/seaweedfs-s3-proxy.conf`) narrows anonymous requests to
+GET/HEAD of `avatars/<id>/<uuid>.webp` without a query, but the bucket should still hold
+nothing but pictures.
+
+### 19. Profile picture uploads cost memory and CPU; the per-person limit needs Redis
+`PUT /users/me/avatar` decodes pictures in auth-service. Memory is bounded: JPEGs up to
+`AVATAR_MAX_PIXELS` (16.8 MP) are decoded at 1/8 scale (about +2 MiB), PNG/WebP up to
+`AVATAR_MAX_PIXELS_FULL_DECODE` (3072x3072) at full size (about +40 MiB), only on a dedicated
+pool of `AVATAR_MAX_CONCURRENT` (2) threads, with `malloc_trim` after each and
+`MALLOC_ARENA_MAX=2`; the rest wait up to 5 s and then get 503 `avatars_busy`. Measured with 40
+parallel uploads: about +85 MiB at the peak, back to the baseline afterwards (ADR 0009). CPU is
+not bounded the same way: each picture at the cap takes a few hundred ms.
+The per-person limit (`AVATAR_UPLOAD_RATE_LIMIT`, 10 an hour) uses `check_rate_limit`, which
+does nothing without Redis (#8), and many accounts can still keep both slots busy. Fine at our
+size; with real traffic, move decoding to a worker or a separate small service.
+
+### 20. Gateway calls sometimes fail on a connection the service just closed
+`GET /v1/me/export` occasionally answers 503: the gateway's pooled HTTP connections to
+activity- and leaderboard-service get reused just as uvicorn closes them after its 5 s
+keep-alive ("Server disconnected without sending a response"). Other gateway routes can hit
+it too, more rarely. Fix: retry once when an idle pooled connection was dropped, or keep the
+client's idle keep-alive (`httpx.Limits(keepalive_expiry=...)`) below uvicorn's 5 s.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

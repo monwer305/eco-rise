@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from eco_common.errors import error_body
@@ -18,7 +18,8 @@ from app.api.session_cookie import (
     set_refresh_cookie,
     wants_cookie,
 )
-from app.api.routes._forwarding import JSON_BODY, OPTIONAL_JSON_BODY
+from app.api.routes._forwarding import JSON_BODY, MULTIPART_FILE_BODY, OPTIONAL_JSON_BODY
+from app.config_utils import ConfigMapper
 from app.services.auth import AuthClient
 from app.services.registry import get_auth_client
 
@@ -174,3 +175,70 @@ async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client
 )
 async def delete_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/users/me")
+
+
+@router.get(
+    "/users/me/settings",
+    dependencies=[Depends(require_bearer)],
+    summary="My settings (units, time zone, language, notifications)",
+    description="Defaults filled in. Preferences only for now: nothing sends notifications yet.",
+)
+async def get_my_settings(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/users/me/settings")
+
+
+@router.patch(
+    "/users/me/settings",
+    dependencies=[Depends(require_bearer)],
+    openapi_extra=JSON_BODY,
+    summary="Change some settings",
+    description="Partial: only the keys sent change (nested `notifications` too); `null` resets one to its "
+    "default; unknown keys or invalid values (e.g. a time zone that isn't an IANA name) are 422. "
+    "Returns the full settings.",
+)
+async def update_my_settings(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/users/me/settings")
+
+
+# auth-service's deliberate "pictures unavailable, try later" answers, passed through as they are
+# (any other 5xx is the usual 502).
+AVATAR_503_CODES = frozenset({"avatars_unavailable", "avatars_busy"})
+
+
+def _too_large() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The picture is too large")
+
+
+@router.put(
+    "/users/me/avatar",
+    dependencies=[Depends(require_bearer)],
+    openapi_extra=MULTIPART_FILE_BODY,
+    summary="Set my profile picture (multipart `file`: JPEG, PNG or WebP, at most 2 MB)",
+    description="Stored re-encoded as a 256x256 WebP without metadata; returns the profile with `avatar_url`. "
+    "413 too large, 415 not JPEG/PNG/WebP (by its bytes) or not multipart, 422 unreadable, too many "
+    "pixels or a malformed body, 429 too many uploads (Retry-After), 503 `avatars_busy` (Retry-After) or "
+    "`avatars_unavailable` (picture storage down). Others see the picture only if you are public.",
+)
+async def put_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    # Read here, not by forward(): a huge upload is refused as it arrives, before auth sees it.
+    limit = ConfigMapper.get().AVATAR_UPLOAD_MAX_BYTES
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise _too_large()
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise _too_large()
+    return await auth.forward(request, "/users/me/avatar", content=bytes(body), pass_through_503=AVATAR_503_CODES)
+
+
+@router.delete(
+    "/users/me/avatar",
+    dependencies=[Depends(require_bearer)],
+    status_code=204,
+    summary="Remove my profile picture",
+    description="204, also when there is none. 503 if picture storage is unavailable.",
+)
+async def delete_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
+    return await auth.forward(request, "/users/me/avatar", pass_through_503=AVATAR_503_CODES)

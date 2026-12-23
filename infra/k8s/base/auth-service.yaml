@@ -50,6 +50,8 @@ spec:
           ports: [{name: http, containerPort: 8000}, {name: metrics, containerPort: 9000}]
           env:
             - {name: METRICS_PORT, value: "9000"}  # Prometheus; not in the Service, so never exposed
+            # glibc keeps freed memory per malloc arena; picture decoding (ADR 0009) needs few.
+            - {name: MALLOC_ARENA_MAX, value: "2"}
             - {name: FORWARDED_ALLOW_IPS, value: "*"}  # not exposed: trust the gateway's X-Forwarded-For
             - {name: POSTGRES_DB, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_NAME}}}
             - {name: POSTGRES_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_USER}}}
@@ -67,6 +69,14 @@ spec:
             # Account deletion (ADR 0007): where a deleted person's data is deleted (/internal/users/{id})
             - {name: ACTIVITY_SERVICE_URL, value: "http://activity-service:8000"}
             - {name: LEADERBOARD_SERVICE_URL, value: "http://leaderboard-service:8000"}
+            # Profile pictures (ADR 0009): SeaweedFS S3 (seaweedfs.yaml). The public URL is what browsers load:
+            # the ingress routes /ecorise-avatars/avatars/ to SeaweedFS (ingress.yaml); set the real
+            # host per environment (the minikube overlay uses the port-forward's localhost:8090).
+            - {name: AVATAR_BUCKET, value: ecorise-avatars}
+            - {name: AVATAR_STORAGE_ENDPOINT_URL, value: "http://seaweedfs:8333"}
+            - {name: AVATAR_PUBLIC_BASE_URL, value: "http://localhost/ecorise-avatars"}
+            - {name: AVATAR_STORAGE_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ecorise-storage, key: AVATAR_STORAGE_ACCESS_KEY_ID}}}
+            - {name: AVATAR_STORAGE_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ecorise-storage, key: AVATAR_STORAGE_SECRET_ACCESS_KEY}}}
           readinessProbe:
             httpGet: {path: /status, port: http}
             periodSeconds: 5

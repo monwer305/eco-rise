@@ -31,8 +31,9 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Score updates must be safe to replay and safe under concurrency. Every update goes through
   `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)
   and upserts `user_scores` in one statement. Never read-modify-write totals in Python.
-- Leaderboard entries name only public people (`app/services/profiles.py`, ADR 0006): add names after
-  the board cache, and on any lookup failure show everyone anonymously, never the other way round.
+- Leaderboard entries name and picture only public people (`app/services/profiles.py`, ADR 0006/0009):
+  add names and `avatar_url` after the board cache, and on any lookup failure show everyone
+  anonymously, never the other way round.
 - Community endpoints expose people only as counts: never list who did something or who cheered.
 - `monthly_points` only counts for `monthly_period`; anything reading the monthly board must
   filter on the current period (see `_query_leaderboard`).

@@ -113,7 +113,11 @@ cleanup:   # always runs; failures are warnings, never fail the run
 
 **Request:** `method` (default GET), `path` (relative to the base URL) or `url` (absolute),
 `headers`, `query`, `auth`, `cookies` (`{name: value}`, sent as a `Cookie` header), and one of
-`json`, `body` (raw string) or `form`; `timeout`. The runner keeps no cookie jar: a cookie a
+`json`, `body` (raw string), `form` and/or `files`; `timeout`. `files` sends a multipart upload:
+`files: {file: {path: ../fixtures/avatar.png, content_type: image/png, filename: me.png}}` (path
+relative to the suite file; `content_type` defaults to `application/octet-stream`, `filename` to the
+file's name); it can be combined with `form` fields. Fixtures live in `fixtures/`. Binary request
+and response bodies are summarised (type, size) in reports, never dumped. The runner keeps no cookie jar: a cookie a
 response sets is only sent again if a later step captures and sends it explicitly.
 
 **Variables:** `{{name}}` anywhere in a request or expectation. A value that is exactly one
@@ -153,6 +157,7 @@ Matchers combine: `{type: int, gte: 1}`.
 bbt/runner.py   suite loading, templating, HTTP, matchers, phases
 bbt/cli.py      options, console report, JUnit XML
 suites/         the test cases, run in file-name order
+fixtures/       files the suites upload (`files:`)
 tests/          unit tests of the runner (make blackbox-test)
 ```
 

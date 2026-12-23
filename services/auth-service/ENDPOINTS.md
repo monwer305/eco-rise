@@ -103,10 +103,63 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/auth/verify` | Resolve access token to current user (used by other services) |
-| `GET` | `/users/me` | Return authenticated user profile |
+| `GET` | `/users/me` | Return authenticated user profile (with `settings` and `avatar_url`) |
 | `PATCH` | `/users/me` | Update display name and/or password |
 | `DELETE` | `/users/me` | Delete the account (password again) |
-| `GET` | `/users/me/export` | Profile and own audit events (data export) |
+| `GET` | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) |
+| `GET` | `/users/me/settings` | App settings, defaults filled in |
+| `PATCH` | `/users/me/settings` | Change some settings (merged) |
+| `PUT` | `/users/me/avatar` | Set the profile picture (multipart `file`) |
+| `DELETE` | `/users/me/avatar` | Remove the profile picture |
+
+### `GET /users/me`
+- **200 OK** – `id`, `email`, `display_name`, `visibility`, `email_verified`, `roles`,
+  `avatar_url` (or `null`), `is_active`, timestamps, and `settings` (below). Other endpoints that
+  return a user (`/auth/register`, `/auth/verify-email`, `/auth/verify`, `/admin/users`) have
+  `avatar_url` but not `settings`.
+
+### Settings: `GET /users/me/settings`, `PATCH /users/me/settings` (ADR 0009)
+- **200 OK** – the full settings, defaults filled in:
+  ```json
+  {"units": "metric", "time_zone": "UTC", "language": "en",
+   "notifications": {"cheers": true, "milestones": true, "weekly_story": true, "product_email": false}}
+  ```
+- `units`: `metric` | `imperial`. `time_zone`: an IANA name (`Europe/Berlin`). `language`: `en`
+  (the languages the apps are translated into). `notifications.product_email` is opt-in (off).
+- PATCH is partial: only the keys sent change, nested `notifications` too
+  (`{"notifications": {"cheers": false}}` keeps the other three); `null` resets a key (or all
+  notifications) to the default. Returns the full settings. Unknown keys, an unknown time zone
+  or language, or a flag that isn't a JSON `true`/`false` (`"yes"`, `1`, `"true"` too):
+  **422** `validation_error`, nothing changes.
+- Only the person's own choices are stored (`users.settings`); a changed default reaches
+  everyone who never chose.
+- **Preferences only for now**: nothing sends notifications yet and nothing server-side uses
+  `units`, `time_zone` or `language`; the apps read them (`time_zone` will fix known issue #7).
+
+### Profile picture: `PUT /users/me/avatar`, `DELETE /users/me/avatar` (ADR 0009)
+- PUT body: `multipart/form-data` with the picture in a field named `file`
+  (`curl -H "Authorization: Bearer $T" -X PUT -F file=@me.jpg .../users/me/avatar`).
+  JPEG, PNG or WebP, recognised by its bytes (the filename and the part's content type are
+  ignored), at most `AVATAR_MAX_BYTES` (2 MB) and, read from the header before decoding,
+  `AVATAR_MAX_PIXELS` (16.8 MP = 4096x4096; a 12 MP phone photo fits) for JPEG,
+  `AVATAR_MAX_PIXELS_FULL_DECODE` (9.4 MP = 3072x3072) for PNG and WebP.
+- Stored re-encoded: a new 256x256 WebP (centre crop, transparency kept, turned upright) made
+  from the pixels alone, so EXIF/GPS and any other metadata are gone. Key
+  `avatars/<user_id>/<random uuid>.webp`; the previous picture is deleted.
+- **200 OK** – the profile (as `GET /users/me`) with `avatar_url`
+  (`AVATAR_PUBLIC_BASE_URL/avatars/<user_id>/<uuid>.webp`, publicly readable, unguessable).
+- Errors: **413** `payload_too_large`; **415** `unsupported_media_type` (not JPEG/PNG/WebP, or
+  the body isn't multipart); **422** `invalid_image` (can't be decoded, too many pixels) or
+  `validation_error` (no `file` field, malformed multipart body); **429** `rate_limited`
+  (more than `AVATAR_UPLOAD_RATE_LIMIT`, 10, uploads per person per hour; `Retry-After`; needs
+  Redis); **503** `avatars_busy` (every decoding slot, `AVATAR_MAX_CONCURRENT` per process, stayed
+  taken for 5 s; `Retry-After: 5`) or `avatars_unavailable` (storage down or not configured).
+  Nothing changes on any error.
+- Uploads and removals of one person run one after the other (row lock): the URL returned or
+  shown afterwards always loads.
+- DELETE: **204**, also when there is no picture; deletes every object under the person's
+  prefix. **503** `avatars_unavailable` if storage is down (the picture stays).
+- Others see `avatar_url` only for public people (`/internal/users/profiles`, leaderboards).
 
 ### `PATCH /users/me`
 ```json
@@ -133,7 +186,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - Their data in activity-service and leaderboard-service is deleted right after the response
   and, if that fails, by the outbox worker (`ACCOUNT_DELETION_*` settings): it calls
   `DELETE /internal/users/{id}` on `ACTIVITY_SERVICE_URL`, then on `LEADERBOARD_SERVICE_URL`,
-  with `X-Internal-Secret`, retrying with a growing delay until both answer 2xx. Alert:
+  with `X-Internal-Secret`, retrying with a growing delay until both answer 2xx; independently,
+  it deletes the person's profile pictures from object storage (`avatars/<user_id>/`). Alert:
   `AccountDeletionsStuck` (`docs/operations.md`).
 - leaderboard-service checks tokens itself, so an access token still works there until it
   expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
@@ -144,7 +198,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - **200 OK** – everything this service keeps about the caller; never password or token hashes:
   ```json
   {"id": "UUID", "email": "user@example.com", "display_name": "Mira", "visibility": "anonymous",
-   "role": "user", "email_verified": false, "created_at": "...", "updated_at": "...",
+   "role": "user", "email_verified": false, "avatar_url": null, "settings": {"units": "metric", ...},
+   "created_at": "...", "updated_at": "...",
    "audit_events": [{"event_type": "auth.login.failure", "success": false, "ip_address": "203.0.113.7",
                      "user_agent": "...", "details": {"reason": "invalid_credentials"}, "created_at": "..."}]}
   ```
@@ -155,8 +210,9 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 ### `GET /internal/users/profiles?ids=<uuid>&ids=<uuid>` (internal)
 - For leaderboard-service; requires `X-Internal-Secret` (`INTERNAL_SECRET`), never exposed by the
   gateway. 1–200 ids.
-- **200 OK** – `{"items": [{"id": "UUID", "display_name": "Mira"}]}`: only the people who are
-  public and active. Anyone not listed must be shown anonymously. See ADR 0006.
+- **200 OK** – `{"items": [{"id": "UUID", "display_name": "Mira", "avatar_url": "https://.../x.webp"}]}`:
+  only the people who are public and active (`avatar_url` may be `null`). Anyone not listed must
+  be shown anonymously, without name or picture. See ADR 0006 and 0009.
 
 ---
 

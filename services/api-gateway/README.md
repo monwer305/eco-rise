@@ -27,6 +27,9 @@ return `{items, total, limit, offset}`; errors return `{"error": {"code", "messa
 | `/auth/verify-email`, `/auth/verify-email/resend` | POST | auth | public |
 | `/users/me` | GET, PATCH | auth | user |
 | `/users/me` (`{"password"}`) | DELETE | auth (202; the rest follows, ADR 0007) | user |
+| `/users/me/settings` | GET, PATCH (partial, merged) | auth | user |
+| `/users/me/avatar` (multipart `file`) | PUT | auth (body read and size-checked here, below) | user |
+| `/users/me/avatar` | DELETE | auth (204) | user |
 | `/activities/`, `/activities/{id}` | GET | activity | public |
 | `/activities/log` | POST | activity (+ leaderboard for `together`) | user |
 | `/activities/my`, `/activities/my/stats` | GET | activity | user |
@@ -113,6 +116,21 @@ clears the cookie (`Max-Age=0`, same path and domain). `POST /v1/auth/logout-all
 device, and clears this browser's cookie. Access tokens already issued stay valid until they
 expire (at most 15 minutes): drop yours from memory.
 
+## Profile pictures
+
+`PUT /v1/users/me/avatar` takes `multipart/form-data` with the picture in a field named `file`
+(JPEG, PNG or WebP, at most 2 MB; auth-service checks and re-encodes it, ADR 0009). The gateway
+reads the body itself and answers `413 payload_too_large` as soon as it passes
+`AVATAR_UPLOAD_MAX_BYTES` (2.25 MiB: the picture plus multipart framing), from the declared
+`Content-Length` or while it streams, without calling auth-service. Otherwise the bytes and the
+`Content-Type` (with its boundary) go to auth-service unchanged. auth-service's
+`503 avatars_unavailable` (picture storage down) and `503 avatars_busy` (too many pictures being
+processed; `Retry-After`) pass through as is, so apps can say "try later"; any other 5xx, also a
+503 with another code, is the usual 502. 429 (`rate_limited`, 10 uploads an hour per person) and
+422 for a malformed multipart body come from auth-service like every 4xx. The answer is the profile with `avatar_url`, a public URL
+served by object storage (not by the gateway). nginx and the ingress allow 3 MB on this path
+only, 1 MB elsewhere.
+
 ## How requests are handled
 
 - **Pass-through.** Method, path, query string, body and `Authorization` go downstream
@@ -121,7 +139,10 @@ expire (at most 15 minutes): drop yours from memory.
   paths must be UUIDs, so a crafted URL can't reach anything else.
 - **Early 401.** Routes marked "user" or "admin" reject a request without a bearer token
   before calling any service. The token is still verified downstream.
-- **Errors.** Downstream 4xx: passed through as is. 5xx: `502 Upstream service error`.
+- **Errors.** Downstream 4xx: passed through as is. 5xx: `502 Upstream service error`, except
+  auth-service's own `503 avatars_unavailable` / `avatars_busy` on `PUT`/`DELETE /users/me/avatar`,
+  passed through as is (only a 503 with one of those codes in the shared format; see
+  "Profile pictures").
   Unreachable: `503`. Timeout (`REQUEST_TIMEOUT_SECONDS`): `504`. Internal URLs and stack
   traces never reach the caller.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;
@@ -152,6 +173,7 @@ expire (at most 15 minutes): drop yours from memory.
 | `MAX_CONNECTIONS_PER_SERVICE` | `100` | connection pool size |
 | `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/status`, `/health`, `/health` | used by `/health/ready` |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
+| `AVATAR_UPLOAD_MAX_BYTES` | `2359296` (2.25 MiB) | largest `PUT /v1/users/me/avatar` body; 413 above, auth-service not called |
 | `CORS_ALLOW_ORIGINS` | `[]` (off) | exact browser origins (`scheme://host[:port]`, lowercase, no path), e.g. `["http://localhost:8081"]`; env: comma-separated, no brackets. Credentials (cookies) are allowed, so `"*"` or a malformed entry stops startup |
 | `REFRESH_COOKIE_NAME` | `ecorise_refresh` | the web session cookie |
 | `REFRESH_COOKIE_SECURE` | `true` | `false` only for a local http stack (the Docker stack sets it) |

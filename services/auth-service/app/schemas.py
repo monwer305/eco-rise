@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.enums import UserRole, Visibility
+from app.user_settings import UserSettings
 
 
 class MessageResponse(BaseModel):
@@ -78,9 +79,16 @@ class UserOut(BaseModel):
     visibility: Visibility = Visibility.ANONYMOUS
     email_verified: bool = False
     roles: list[UserRole] = Field(default_factory=list)
+    avatar_url: str | None = Field(default=None, description="Profile picture (256x256 WebP), if any")
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+class MeOut(UserOut):
+    """The caller's own profile (``GET /users/me``): with their settings."""
+
+    settings: UserSettings
 
 
 class AdminCreateUserRequest(BaseModel):
@@ -122,6 +130,8 @@ class ProfileExport(BaseModel):
     visibility: Visibility
     role: UserRole
     email_verified: bool
+    avatar_url: str | None = None
+    settings: UserSettings
     created_at: datetime
     updated_at: datetime
     audit_events: list[AuditEventExport] = Field(default_factory=list)

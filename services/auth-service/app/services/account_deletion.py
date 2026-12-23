@@ -7,8 +7,10 @@ and, as a safety net, by a worker that runs every ACCOUNT_DELETION_POLL_SECONDS:
 activity-service, then leaderboard-service, to delete the person's data
 (``DELETE /internal/users/{id}``, with ``X-Internal-Secret``). Activity goes first so that no
 award still waiting in its outbox can reach the leaderboard after the leaderboard has deleted
-the person. Both endpoints are idempotent, so asking twice is harmless. A row is deleted once
-both have answered 2xx; a failure is retried with a growing delay. Rows are claimed one at a
+the person. Both endpoints are idempotent, so asking twice is harmless. Independently of those
+two, it deletes the person's profile pictures from object storage (everything under
+``avatars/<user_id>/``, ADR 0009), so a storage outage neither blocks nor loses that part. A row
+is deleted once all three are done; a failure is retried with a growing delay. Rows are claimed one at a
 time with SKIP LOCKED and committed one at a time, so several replicas can run the worker, a
 row is locked only while its own calls run, and one row's failure never undoes another's progress.
 """
@@ -28,6 +30,7 @@ from app.config_utils import ConfigMapper
 from app.db import get_db
 from app.logging_config import get_logger
 from app.models import AccountDeletion, AuditEvent, User, utcnow
+from app.services import avatar_storage
 
 log = get_logger(__name__)
 
@@ -35,7 +38,7 @@ INTERNAL_USERS_PATH = "/internal/users/{user_id}"
 
 PENDING = Gauge(
     "ecorise_account_deletions_pending",
-    "Deleted accounts whose data activity- or leaderboard-service still has to delete.",
+    "Deleted accounts whose data is not deleted everywhere yet (activity, leaderboard, profile pictures).",
 )
 OLDEST_AGE = Gauge(
     "ecorise_account_deletions_oldest_age_seconds",
@@ -45,7 +48,7 @@ REQUESTED = Counter("ecorise_account_deletions_requested_total", "Accounts delet
 ATTEMPTS = Counter(
     "ecorise_account_deletion_attempts_total",
     "Calls to other services to delete a person's data, by service and result.",
-    ["service", "result"],  # service: activity, leaderboard; result: done, failed
+    ["service", "result"],  # service: activity, leaderboard, avatar; result: done, failed
 )
 
 # The longest growth of the retry delay: 2**30 polls is far past any cap, and never overflows.
@@ -85,8 +88,10 @@ def delete_account(db: Session, user: User) -> None:
         },
         synchronize_session=False,
     )
+    # No picture and no storage configured: nothing can be in storage for them.
+    nothing_stored = user.avatar_url is None and avatar_storage.get_avatar_storage() is None
     db.delete(user)
-    db.add(AccountDeletion(user_id=user_id))
+    db.add(AccountDeletion(user_id=user_id, avatar_done_at=utcnow() if nothing_stored else None))
     REQUESTED.inc()
 
 
@@ -112,9 +117,31 @@ def _ask(client: httpx.Client, service: str, base_url: str | None, user_id: UUID
         raise RuntimeError(f"{service} service answered {response.status_code}")
 
 
+def _delete_avatar(user_id: UUID) -> None:
+    """Delete every picture of the person (the prefix, so leftovers of failed replacements too)."""
+    storage = avatar_storage.get_avatar_storage()
+    if storage is None:
+        raise RuntimeError("avatar storage is not configured")
+    storage.delete_prefix(avatar_storage.user_prefix(user_id))
+
+
 def _work_on(client: httpx.Client, deletion: AccountDeletion) -> bool:
-    """Take one deletion as far as it goes; True once both services have done it."""
+    """Take one deletion as far as it goes; True once every step is done.
+
+    The picture step runs on its own (it has no order with the others); activity and
+    leaderboard run in that order and stop at the first failure. Raises the first failure.
+    """
     settings = ConfigMapper.get()
+    avatar_error: Exception | None = None
+    if deletion.avatar_done_at is None:
+        try:
+            _delete_avatar(deletion.user_id)
+        except Exception as exc:  # pylint: disable=broad-except
+            ATTEMPTS.labels("avatar", "failed").inc()
+            avatar_error = exc
+        else:
+            ATTEMPTS.labels("avatar", "done").inc()
+            deletion.avatar_done_at = utcnow()
     steps = (
         ("activity", settings.ACTIVITY_SERVICE_URL, "activity_done_at"),
         ("leaderboard", settings.LEADERBOARD_SERVICE_URL, "leaderboard_done_at"),
@@ -129,6 +156,8 @@ def _work_on(client: httpx.Client, deletion: AccountDeletion) -> bool:
             raise
         ATTEMPTS.labels(service, "done").inc()
         setattr(deletion, done_column, utcnow())
+    if avatar_error is not None:
+        raise avatar_error
     return True
 
 

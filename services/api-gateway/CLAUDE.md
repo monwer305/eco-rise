@@ -21,6 +21,11 @@ first; the full route table and behaviour are in `README.md`.
 - Set `X-Forwarded-For` only to `request.client.host`; never pass a client-supplied one through.
 - Map downstream failures without leaking internal URLs or stack traces (5xx → 502,
   unreachable → 503, timeout → 504; 4xx pass through).
+  One exception: `PUT`/`DELETE /v1/users/me/avatar` pass auth-service's own
+  `503 avatars_unavailable` and `503 avatars_busy` through unchanged
+  (`forward(..., pass_through_503=AVATAR_503_CODES)`: only a 503 whose `eco_common.errors` body
+  has one of those codes), so apps can tell "pictures unavailable, try later" from a broken
+  gateway. Don't extend it to other routes or codes without a reason.
 - The refresh cookie (`app/api/session_cookie.py`, ADR 0008) is read only by the auth session
   routes (`/auth/refresh`, `/auth/logout`), only with `X-Session-Mode: cookie` and after
   `check_origin()`. Never read cookies anywhere else, and never forward them downstream.

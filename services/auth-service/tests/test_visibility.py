@@ -44,7 +44,7 @@ def test_choosing_public_and_back(client: TestClient):
     user_id, auth = _user(client, "Mira")
     assert client.patch("/users/me", headers=auth, json={"visibility": "public"}).status_code == 200
     assert client.get("/users/me", headers=auth).json()["visibility"] == "public"
-    assert _profiles(client, [user_id]).json() == {"items": [{"id": user_id, "display_name": "Mira"}]}
+    assert _profiles(client, [user_id]).json() == {"items": [{"id": user_id, "display_name": "Mira", "avatar_url": None}]}
 
     client.patch("/users/me", headers=auth, json={"visibility": "anonymous"})
     assert _profiles(client, [user_id]).json() == {"items": []}

@@ -42,10 +42,10 @@ no Prometheus in the minikube setup itself.
 | `ecorise_award_outbox_pending` | | Awards waiting to reach the leaderboard (activity-service) |
 | `ecorise_award_outbox_oldest_age_seconds` | | Age of the oldest waiting award; 0 when empty |
 | `ecorise_award_deliveries_total` | result (`delivered`, `failed`) | Outbox delivery attempts |
-| `ecorise_account_deletions_pending` | | Deleted accounts whose data activity- or leaderboard-service still has to delete (auth-service) |
+| `ecorise_account_deletions_pending` | | Deleted accounts whose data is not deleted everywhere yet: activity, leaderboard or profile pictures (auth-service) |
 | `ecorise_account_deletions_oldest_age_seconds` | | Age of the oldest waiting deletion; 0 when empty |
 | `ecorise_account_deletions_requested_total` | | Accounts deleted by their owner |
-| `ecorise_account_deletion_attempts_total` | service (`activity`, `leaderboard`), result (`done`, `failed`) | Calls asking a service to delete a person's data |
+| `ecorise_account_deletion_attempts_total` | service (`activity`, `leaderboard`, `avatar`), result (`done`, `failed`) | Calls asking a service (or object storage) to delete a person's data |
 | `ecorise_leaderboard_consumer_enabled` | | 1 when `RABBITMQ_URL` is set |
 | `ecorise_leaderboard_consumer_up` | | 1 while consuming from RabbitMQ |
 | `ecorise_leaderboard_dead_letter_messages` | | Messages in `leaderboard_queue.dead` (read every 30 s) |
@@ -75,18 +75,23 @@ leaderboard-service is down, or `INTERNAL_SECRET` differs between the two servic
 
 ### AccountDeletionsStuck (warning)
 Someone deleted their account more than an hour ago (10 minutes in a row), but activity-service
-or leaderboard-service still has their data: their logs, points or cheers. The account itself
+or leaderboard-service still has their data (their logs, points or cheers), or object storage
+still has their profile pictures. The account itself
 is gone; this is a privacy promise (and GDPR) we're late on, not an outage. auth-service keeps
 retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
 1. Look for `Account data not deleted everywhere yet, will retry` in the auth-service logs, or
    at the table: `SELECT user_id, requested_at, attempts, last_error, activity_done_at,
-   leaderboard_done_at FROM account_deletions ORDER BY requested_at;` (auth database).
+   leaderboard_done_at, avatar_done_at FROM account_deletions ORDER BY requested_at;` (auth database).
 2. `... answered 401`: `INTERNAL_SECRET` differs between auth-service and that service.
    `ConnectError` / `not configured`: the service is down, or auth-service's
    `ACTIVITY_SERVICE_URL` / `LEADERBOARD_SERVICE_URL` is wrong or unset.
+   `StorageUnavailable: avatar storage failed` / `avatar storage is not configured`: SeaweedFS/S3 is
+   down, auth-service's key was refused, or `AVATAR_BUCKET` / `AVATAR_PUBLIC_BASE_URL` was unset
+   after the person had uploaded a picture (see "Object storage" below; the error log line
+   `Avatar storage failed` has the S3 error code).
 3. Once fixed, the next attempt finishes it; to retry at once, set `next_attempt_at = now()`
    for the row. Both internal endpoints are idempotent, so retrying is always safe. Never
-   delete a row by hand unless both `*_done_at` columns are set.
+   delete a row by hand unless all three `*_done_at` columns are set.
 
 ### LeaderboardConsumerDown (page)
 leaderboard-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`
@@ -97,6 +102,79 @@ Prometheus can't scrape a service for 2 minutes: it's down or restarting in a lo
 
 ### HighServerErrorRate (warning)
 More than 5% of a service's requests return 5xx for 10 minutes. Check its logs and Sentry.
+
+## Object storage (profile pictures)
+
+Profile pictures ([ADR 0009](adr/0009-profile-pictures.md)) live in S3-compatible object
+storage: SeaweedFS (`chrislusf/seaweedfs`, its S3 gateway) behind a small nginx
+(`seaweedfs-s3-proxy.conf`) in the Docker stack (`seaweedfs` + `seaweedfs-proxy`, S3 on the
+host at 127.0.0.1:8333) and on Kubernetes (`infra/k8s/base/seaweedfs.yaml`, a Deployment with
+the `seaweedfs-data` PVC, containers `seaweedfs` and `s3-proxy`), any S3 in other environments.
+
+- **Start-up** (`infra/k8s/base/seaweedfs-start.sh`, used by both): writes the S3 identities
+  from the environment into `/tmp/seaweedfs/s3.json` (mode 0600, never committed; bucket, key
+  and secret may use only `A-Z a-z 0-9 . _ ~ + = -`, anything else stops it with exit 64),
+  hands `/data` to the `seaweed` user when it isn't theirs yet (compose), starts
+  `weed server -s3`, then creates the bucket `ecorise-avatars` (idempotent) and marks itself
+  ready (`/tmp/seaweedfs/ready`: the compose healthcheck and the readiness probe wait for it;
+  auth-service starts after it in compose).
+- **Access**: two identities. `anonymous` has `Read` on the bucket: anyone can GET an object by
+  its key, but listing the bucket, listing buckets, PUT and DELETE are 403. `auth-service` has
+  `Read`, `Write`, `List` on that bucket only (its key, `AVATAR_STORAGE_*`: compose dev
+  defaults; Kubernetes: the `ecorise-storage` Secret from `infra/k8s/scripts/secrets.sh`). The
+  bucket must hold nothing but pictures. To rotate the key, change it and restart both
+  `seaweedfs` and auth-service.
+- **Ports**: SeaweedFS's master 9333/19333, volume 8080/18080 and filer 8888/18888 listen on
+  127.0.0.1 inside its container/pod. Its S3 gateway, 8334 and gRPC 18334 (no authentication;
+  it can rewrite identities), listens on 127.0.0.1 in the Kubernetes pod (the proxy is a second
+  container there) and, in compose, on the `storage` network (`internal: true`), where nothing
+  but the proxy is: `seaweedfs` isn't on the default network, so no other container can even
+  resolve it. Iceberg (8181), Lance (9101) and the embedded IAM API are switched off. Only the
+  proxy's 8333 is reachable: it passes signed requests through
+  and allows anonymous requests only to GET/HEAD `/<bucket>/avatars/<id>/<uuid>.webp` without a
+  query (everything else anonymous, `?uploads`, `?location`, a bucket HEAD, listings, is 403).
+  Compose publishes it on 127.0.0.1 only; on Kubernetes the `seaweedfs-ingress` NetworkPolicy
+  admits only auth-service pods and the `ingress-nginx` namespace on 8333 (enforced only by a
+  CNI that supports NetworkPolicy, e.g. `minikube start --cni=calico`). Check after a change:
+  `netstat -ltn` in the `seaweedfs` container lists nothing but 8334/18334 (compose) beyond
+  127.0.0.1, and the proxy is the only other member of `eco-rise_storage`
+  (`docker network inspect eco-rise_storage`).
+- **Restarts (compose)**: the proxy has its own container and finds `seaweedfs` by name per
+  request (Docker DNS, `seaweedfs-s3-upstream-compose.conf`), so storage comes back on its own
+  after `docker compose stop/start/restart seaweedfs`, a crash (`restart: unless-stopped`) or a
+  recreate, without touching the proxy: measured 12-17 s, the time SeaweedFS takes to start;
+  meanwhile the proxy answers 502 and uploads 503 `avatars_unavailable`. `docker kill` counts as
+  a manual stop for Docker's restart policy: `docker compose start seaweedfs` after it. (The
+  earlier `network_mode: service:seaweedfs` left the proxy in the old, dead network namespace
+  until it was restarted too.)
+- **Objects**: `avatars/<user_id>/<uuid>.webp`, 256x256 re-encoded WebP (about 5-30 KB each),
+  never changed in place. `users.avatar_url` in the auth database points at each.
+- **Back up** the SeaweedFS volume (`/data`: master, volume and filer metadata together; stop
+  the container or snapshot the volume) together with the auth database: a restored database
+  whose URLs point at missing objects shows broken pictures (people can upload again), and
+  objects without a user are orphans. It holds personal data: backups must expire within the
+  retention promised for deleted accounts, like database backups.
+- **Down**: uploads and removals answer `503 avatars_unavailable`; everything else works, and
+  pictures already uploaded stay visible while the S3 endpoint itself serves reads. Account
+  deletions wait for storage in the outbox (`AccountDeletionsStuck` after an hour).
+- **Memory** (auth-service): a PNG/WebP at `AVATAR_MAX_PIXELS_FULL_DECODE` peaks at about
+  +40 MiB while it is decoded (a JPEG at `AVATAR_MAX_PIXELS` about +3 MiB), on a dedicated pool
+  of `AVATAR_MAX_CONCURRENT` (2) threads; more wait up to 5 s, then 503 `avatars_busy`. Measured:
+  40 parallel uploads +94 MiB at the peak, back to idle afterwards. That holds only with
+  decoding on that pool and `MALLOC_ARENA_MAX=2` set for auth-service (compose and Kubernetes
+  set it): glibc keeps freed memory per thread arena, and decoding on many threads once grew the
+  process to 2.4 GiB for good. Keep the memory limit at least the idle size plus
+  `AVATAR_MAX_CONCURRENT` x 50 MiB (Kubernetes: 384Mi with 2). Memory that grows with each burst
+  of uploads and stays: check that both still hold. Uploads per person are limited to
+  `AVATAR_UPLOAD_RATE_LIMIT` an hour (429; Redis only). Many `avatars_busy` in the logs or at the
+  gateway: decoding is the bottleneck (known issue #19).
+- **Orphans** (a replaced picture whose deletion failed) are swept by the person's next upload,
+  removal or account deletion, which delete the whole `avatars/<user_id>/` prefix except the
+  current picture. To list them, list `avatars/` with auth-service's key (any S3 client, e.g.
+  `aws s3 ls --recursive --endpoint-url http://localhost:8333 s3://ecorise-avatars/avatars/`) and
+  compare with the `avatar_url`s in the database.
+- **Changing `AVATAR_PUBLIC_BASE_URL`** (a CDN, a new domain): existing `avatar_url`s keep the old
+  prefix; update them in one statement (`UPDATE users SET avatar_url = replace(avatar_url, old, new)`).
 
 ## Error tracking (Sentry)
 

@@ -1,0 +1,187 @@
+name: Profile settings and picture
+description: >
+  Phase 2 (ADR 0009). A new person has the default settings (product email off: opt-in), changes
+  some of them with partial PATCHes (merged, nested notifications too), and gets a 422 for an
+  invalid time zone or an unknown key. They upload a profile picture (multipart `file`): it is
+  stored re-encoded as WebP at an unguessable URL that serves it; a file that isn't a picture is
+  415. Once public and on the board, the leaderboard shows their picture. Removing it clears it.
+  The `media` steps fetch the picture from object storage directly (SeaweedFS's S3 port on the local stack, :8333);
+  leave them out with `--skip-tags media` where that URL isn't reachable from the runner.
+  Cleanup deactivates the run's activity and deletes the account (which deletes the picture).
+tags: [profile, privacy]
+
+vars:
+  email: "bbt.profile.{{run_id}}@{{email_domain}}"
+  name: "BBT {{run_id}} Pictured"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: an activity just for this run
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Profile suite: bring a mug", category: OTHER, points: 50, impact: {waste_kg: 0.02}}
+    expect: {status: 201}
+    capture: {activity_id: body.id}
+  - name: register
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}", display_name: "{{name}}"}}
+    expect: {status: 201, body: {avatar_url: null}}
+    capture: {user_id: body.id}
+  - name: log in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {user_token: body.access_token}
+
+tests:
+  # --- settings ---
+  - name: settings need a login
+    request: {method: GET, path: /v1/users/me/settings}
+    expect: {status: 401}
+
+  - name: everyone starts with the defaults (product email is opt-in)
+    request: {method: GET, path: /v1/users/me/settings, auth: "{{user_token}}"}
+    expect:
+      status: 200
+      body:
+        $:
+          units: metric
+          time_zone: UTC
+          language: en
+          notifications: {cheers: true, milestones: true, weekly_story: true, product_email: false}
+
+  - name: a partial change keeps everything else
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {units: imperial, notifications: {cheers: false}}}
+    expect:
+      status: 200
+      body:
+        units: imperial
+        time_zone: UTC
+        notifications: {cheers: false, milestones: true, weekly_story: true, product_email: false}
+
+  - name: nested notifications are merged too
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {time_zone: Europe/Berlin, notifications: {product_email: true}}}
+    expect:
+      status: 200
+      body:
+        units: imperial
+        time_zone: Europe/Berlin
+        notifications: {cheers: false, milestones: true, weekly_story: true, product_email: true}
+    verify:
+      - name: the profile has them
+        request: {method: GET, path: /v1/users/me, auth: "{{user_token}}"}
+        expect: {status: 200, body: {settings.units: imperial, settings.time_zone: Europe/Berlin, settings.notifications.cheers: false}}
+
+  - name: an invalid time zone is 422
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {time_zone: Mars/Olympus}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: an unknown key is 422
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {theme: dark}}
+    expect: {status: 422, body: {error.code: validation_error}}
+    verify:
+      - name: nothing changed
+        request: {method: GET, path: /v1/users/me/settings, auth: "{{user_token}}"}
+        expect: {status: 200, body: {time_zone: Europe/Berlin}}
+
+  - name: notification flags are strict booleans
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {notifications: {cheers: "yes"}}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: null puts a setting back to its default
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {units: null}}
+    expect: {status: 200, body: {units: metric, time_zone: Europe/Berlin}}
+
+  # --- picture ---
+  - name: uploading needs a login
+    request: {method: PUT, path: /v1/users/me/avatar, files: {file: {path: ../fixtures/avatar.png, content_type: image/png}}}
+    expect: {status: 401}
+
+  - name: a file that isn't a picture is 415, whatever it claims
+    request: {method: PUT, path: /v1/users/me/avatar, auth: "{{user_token}}", files: {file: {path: ../fixtures/not-an-image.txt, filename: me.png, content_type: image/png}}}
+    expect: {status: 415, body: {error.code: unsupported_media_type}}
+
+  - name: a malformed multipart body is 422, not a server error
+    request:
+      method: PUT
+      path: /v1/users/me/avatar
+      auth: "{{user_token}}"
+      headers: {Content-Type: "multipart/form-data; boundary=zzz"}
+      body: garbage
+    expect: {status: 422}
+
+  - name: upload a picture
+    request: {method: PUT, path: /v1/users/me/avatar, auth: "{{user_token}}", files: {file: {path: ../fixtures/avatar.png, content_type: image/png}}}
+    expect:
+      status: 200
+      body:
+        id: "{{user_id}}"
+        avatar_url: {type: str, regex: "/avatars/{{user_id}}/[0-9a-f-]{36}\\.webp$"}
+        settings.time_zone: Europe/Berlin
+    capture: {avatar_url: body.avatar_url}
+    verify:
+      - name: the profile has it
+        request: {method: GET, path: /v1/users/me, auth: "{{user_token}}"}
+        expect: {status: 200, body: {avatar_url: "{{avatar_url}}"}}
+
+  - name: the picture is served as WebP at its URL
+    tags: [media]
+    request: {method: GET, url: "{{avatar_url}}"}
+    expect: {status: 200, headers: {content-type: image/webp}}
+
+  - name: storage answers nothing else anonymously (no ACLs, tags, uploads)
+    tags: [media]
+    request: {method: GET, url: "{{avatar_url}}?tagging"}
+    expect: {status: 403}
+
+  - name: the export has the picture and the settings
+    request: {method: GET, path: /v1/me/export, auth: "{{user_token}}"}
+    expect: {status: 200, body: {profile.avatar_url: "{{avatar_url}}", profile.settings.time_zone: Europe/Berlin}}
+
+  - name: log the activity, to be on the board
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{activity_id}}"}}
+    expect: {status: 201}
+
+  - name: while anonymous, the board shows no picture of them
+    request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
+    retry: {timeout: 30, interval: 0.5}
+    expect:
+      status: 200
+      body:
+        items: {no_item: {avatar_url: "{{avatar_url}}"}, any_item: {anonymous: true, avatar_url: null}}
+
+  - name: become public
+    request: {method: PATCH, path: /v1/users/me, auth: "{{user_token}}", json: {visibility: public}}
+    expect: {status: 200}
+
+  - name: the board shows a public person's picture
+    request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
+    retry: {timeout: 45, interval: 1}  # leaderboard caches who is public for up to 30 s
+    expect:
+      status: 200
+      body:
+        items: {any_item: {user_id: "{{user_id}}", display_name: "{{name}}", avatar_url: "{{avatar_url}}"}}
+
+  - name: remove the picture
+    request: {method: DELETE, path: /v1/users/me/avatar, auth: "{{user_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: the profile has none
+        request: {method: GET, path: /v1/users/me, auth: "{{user_token}}"}
+        expect: {status: 200, body: {avatar_url: null}}
+
+  - name: the old URL no longer serves it
+    tags: [media]
+    request: {method: GET, url: "{{avatar_url}}"}
+    expect: {status: [403, 404]}
+
+cleanup:
+  - name: delete the account (and with it any picture)
+    request: {method: DELETE, path: /v1/users/me, auth: "{{user_token}}", json: {password: "{{user_password}}"}}
+    expect: {status: [202, 401]}
+  - name: deactivate the run's activity
+    request: {method: PATCH, path: "/v1/activities/{{activity_id}}/activate", auth: "{{admin_token}}", query: {is_active: false}}
+    expect: {status: [200, 404]}

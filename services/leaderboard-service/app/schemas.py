@@ -16,6 +16,7 @@ class LeaderboardEntry(BaseModel):
     user_id: UUID | None = Field(description="Only for public people; null when anonymous")
     anonymous: bool = Field(description="True unless the person chose to be shown by name")
     display_name: str | None = Field(default=None, description="Public people's chosen name, if any")
+    avatar_url: str | None = Field(default=None, description="Public people's profile picture, if any; null when anonymous")
     total_points: int
     monthly_points: int
 

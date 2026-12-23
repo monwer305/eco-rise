@@ -11,6 +11,7 @@ labels:
 resources:
   - postgres.yaml
   - redis.yaml
+  - seaweedfs.yaml
   - rabbitmq.yaml
   - mailhog.yaml
   - migrations.yaml
@@ -24,3 +25,7 @@ resources:
 configMapGenerator:
   - name: postgres-init
     files: [postgres-init.sh]
+  - name: seaweedfs-start
+    files: [seaweedfs-start.sh]
+  - name: seaweedfs-s3-proxy
+    files: [seaweedfs-s3-proxy.conf, seaweedfs-s3-upstream-pod.conf]

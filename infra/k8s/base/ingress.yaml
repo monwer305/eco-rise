@@ -1,4 +1,5 @@
-# Public entry point: everything goes to the gateway; the services are never routed here.
+# Public entry point: everything goes to the gateway; the services are never routed here
+# (profile pictures, read from SeaweedFS's S3 port, are the one exception: below).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -14,3 +15,39 @@ spec:
             pathType: Prefix
             backend:
               service: {name: api-gateway, port: {name: http}}
+---
+# Profile picture uploads: PUT /v1/users/me/avatar may be up to ~2.3 MB (the gateway's
+# AVATAR_UPLOAD_MAX_BYTES); every other path keeps the 1m limit above.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ecorise-avatar-upload
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 3m
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /v1/users/me/avatar
+            pathType: Exact
+            backend:
+              service: {name: api-gateway, port: {name: http}}
+---
+# Profile pictures themselves, read straight from SeaweedFS's S3 port: only paths under
+# /ecorise-avatars/avatars/ are routed, and the anonymous identity may only read objects.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ecorise-avatars
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 1k
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /ecorise-avatars/avatars/
+            pathType: Prefix
+            backend:
+              service: {name: seaweedfs, port: {name: s3}}

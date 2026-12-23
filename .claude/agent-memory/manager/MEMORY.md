@@ -14,3 +14,4 @@
   `coder-*`/`qa-*`/`sec-*`/`infra-*`.
 - Deferred by the owner: staging environment (not set up yet). Needs owner credentials: Google
   and Apple sign-in.
+- [Token budget](feedback_token_budget.md) — owner's usage is limited: risk-scaled checks, narrow briefs, reuse agents, cheap checker models

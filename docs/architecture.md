@@ -202,6 +202,11 @@ authorization decisions; each backend service verifies the token and role itself
   internal URLs in the response.
 - One pooled HTTP client per downstream service; `GET /health` (liveness) and
   `GET /health/ready` (all downstream health checks).
+- The public contract is `api-gateway/openapi.json`: every `/v1` body and error is described by
+  docs-only models in `api-gateway/app/api/schemas` that mirror the services' schemas (the
+  gateway still forwards bodies unparsed and returns them byte for byte). The black-box runner
+  checks every response against it (`tests/blackbox/bbt/contract.py`), so a service change that
+  the spec doesn't follow fails there.
 
 **Cross-service contract (headers the gateway sends downstream)**
 - `X-Request-ID`: from the caller (or nginx) if valid, else generated; returned to the caller.

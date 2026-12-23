@@ -38,11 +38,20 @@ a follow-up to an agent you already started, use SendMessage with its id so it k
    compose/k8s/nginx/storage/CI work. Never two of them on the same files at once. Run them in
    the foreground and wait for the report.
 6. **Check.** Verify the report yourself where it's cheap (git log, a quick command). Rebuild the
-   stack (`make stack-up`) and run `make blackbox`. Then start `reviewer`, `security` and `qa`
-   in parallel (background), each with the branch and commit ids.
-7. **Fix.** Collect every finding, verify the doubtful ones yourself, and send them to `coder`
-   in one round, MUST FIX first. Then rebuild and have `qa` re-check (and `reviewer`/`security`
-   if the fix is large or security-relevant). Repeat until no BLOCKER or MAJOR is left.
+   stack (`make stack-up`) and run `make blackbox`. Then start the checkers in parallel
+   (background), each with the branch, commit ids and the **exact files and questions** to look
+   at (a narrow brief is the biggest token saving: don't let them re-explore the repo).
+   **Scale the checks to the risk** (the owner's token budget is limited):
+   - auth, tokens, uploads, personal data, infra exposure: `reviewer` + `security` + `qa`;
+   - other behaviour changes: `reviewer` + `qa` (put a few security questions in the reviewer's brief);
+   - docs, specs, tooling, tests only: `reviewer` alone (it may run cheap commands), plus your own
+     `make blackbox` run.
+7. **Fix.** Collect every finding, verify the doubtful ones yourself, and send them in one round
+   with SendMessage to the **same** coder/frontend agent that built it (it keeps its context; a
+   new agent re-reads everything). MUST FIX first. Re-check the fix yourself when it's cheap
+   (tests, a command); start `qa` again only for behaviour changes, with only the fixed items to
+   check, and `reviewer`/`security` only if the fix is large or security-relevant. Repeat until
+   no BLOCKER or MAJOR is left.
    **Turn each confirmed mistake into a rule** (see "Learning from findings" below), in the same
    branch, so the PR ships with the lesson.
 8. **Ship.** Brief `merger` with the branch, the last reviewed commit id, the PR title and a

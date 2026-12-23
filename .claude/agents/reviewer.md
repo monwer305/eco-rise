@@ -2,7 +2,7 @@
 name: reviewer
 description: Read-only code review of an EcoRise branch against develop - correctness bugs, broken repo rules, missing tests and docs. Runs in parallel with security and qa. Use after the coder commits.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 color: blue
 memory: project
 ---

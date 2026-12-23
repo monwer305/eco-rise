@@ -25,11 +25,14 @@ from typing import Any
 import httpx
 import yaml
 
+from bbt.contract import Contract
+
 # Variables whose values never appear in output.
 SECRET_NAME = re.compile(r"(password|token|secret)", re.IGNORECASE)
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)(\(\))?\s*\}\}")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 MISSING = object()
+JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
 
 
 class SuiteError(Exception):
@@ -38,6 +41,11 @@ class SuiteError(Exception):
 
 class StepFailure(AssertionError):
     pass
+
+
+class ContractFailure(AssertionError):
+    """The answer doesn't match openapi.json. Separate from StepFailure: it fails the step even
+    when the step is ``xfail`` (an expected bug in the behaviour doesn't excuse a drifted spec)."""
 
 
 # --------------------------------------------------------------------------- variables
@@ -95,7 +103,10 @@ def redact(text: str, secrets: list[str]) -> str:
     for secret in sorted(secrets, key=len, reverse=True):
         text = text.replace(secret, "***")
     text = re.sub(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1***", text)
-    return re.sub(r'("(?:access_token|refresh_token|token|password|new_password)"\s*:\s*)"[^"]*"', r'\1"***"', text)
+    text = JWT.sub("***", text)
+    text = re.sub(r'("(?:access_token|refresh_token|token|password|new_password)"\s*:\s*)"[^"]*"', r'\1"***"', text)
+    # Python reprs too (e.g. a dict in an error message): 'password': '...'
+    return re.sub(r"('(?:access_token|refresh_token|token|password|new_password)'\s*:\s*)'[^']*'", r"\1'***'", text)
 
 
 # --------------------------------------------------------------------------- paths & matchers
@@ -258,6 +269,8 @@ class Config:
     include_tags: set[str] = field(default_factory=set)
     exclude_tags: set[str] = field(default_factory=set)
     verbose: bool = False
+    # openapi.json to check every response against (None: no contract check); see bbt/contract.py
+    contract: Contract | None = None
 
 
 STEP_KEYS = {"name", "request", "expect", "capture", "retry", "verify", "xfail", "tags", "skip"}
@@ -310,6 +323,13 @@ def _response_cookie(response: httpx.Response, name: str) -> str | None:
         if sep and key.strip() == name:
             return value.strip().strip('"')
     return None
+
+
+def _sent_json(response: httpx.Response) -> Any:
+    try:
+        return json.loads(response.request.content) if response.request.content else None
+    except (ValueError, httpx.RequestNotRead):
+        return None
 
 
 class Runner:
@@ -378,6 +398,9 @@ class Runner:
                 outcome, message = "passed", ""
                 if step.get("xfail"):
                     outcome, message = "xpassed", f"expected to fail ({step['xfail']}) but passed: remove xfail"
+            except ContractFailure as exc:
+                details = getattr(exc, "details", "")
+                outcome, message = ("warning" if cleanup else "failed"), str(exc)
             except StepFailure as exc:
                 details = getattr(exc, "details", "")
                 if step.get("xfail"):
@@ -418,7 +441,23 @@ class Runner:
             if not problems or time.monotonic() >= deadline:
                 break
             time.sleep(interval)
+        contract: list[str] = []
+        if self.config.contract is not None:
+            # The final answer only (a retried step polls until it's what the step expects).
+            # A step that sends `json` also has that body checked when it succeeds; one that
+            # sends a raw `body` (often garbage on purpose) only gets the response check.
+            contract = self.config.contract.check(
+                response, request_json=_sent_json(response), check_request="json" in step["request"]
+            )
         details = self._describe(response)
+        if contract:
+            for name, path in (step.get("capture") or {}).items():
+                value = self._extract(response, path.lstrip("?"))
+                if value is not MISSING:
+                    variables.set(name, value)
+            failure = ContractFailure("; ".join(contract + (["and expect: " + "; ".join(problems)] if problems else [])))
+            failure.details = details  # type: ignore[attr-defined]
+            raise failure
         if problems:
             # Keep what can be captured anyway, so cleanup can remove something a failing
             # (e.g. xfail) step created.
@@ -444,8 +483,8 @@ class Runner:
         for sub in step.get("verify") or []:
             try:
                 self._run_step(sub, variables)
-            except StepFailure as exc:
-                wrapped = StepFailure(f"verify {sub.get('name', sub['request'].get('path'))!r}: {exc}")
+            except (StepFailure, ContractFailure) as exc:
+                wrapped = type(exc)(f"verify {sub.get('name', sub['request'].get('path'))!r}: {exc}")
                 wrapped.details = getattr(exc, "details", "")  # type: ignore[attr-defined]
                 raise wrapped from exc
         return details if self.config.verbose else ""

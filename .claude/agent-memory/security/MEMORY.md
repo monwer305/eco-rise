@@ -12,3 +12,4 @@ Findings that were real here (look for the same shapes):
   GET/HEAD of exact picture keys.
 - Dev-only services published on all host interfaces with committed default keys: publish on
   127.0.0.1.
+- [Validator messages echo values](validator-messages-echo-values.md) — jsonschema messages quote tokens as Python repr, bypassing redaction

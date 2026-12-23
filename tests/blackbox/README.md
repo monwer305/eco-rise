@@ -38,8 +38,37 @@ Or directly: `cd tests/blackbox && poetry run python -m bbt --help`.
 | `--var NAME=VALUE` | | extra variables for the suites |
 | `--junit FILE` | `BBT_JUNIT` | JUnit XML report (CI uploads it) |
 | `--timeout`, `--insecure`, `-v`, `--list` | | per-request timeout, skip TLS checks, verbose, list steps |
+| `--openapi FILE` | `BBT_OPENAPI` | the spec for the contract check (default: `services/api-gateway/openapi.json` of this checkout) |
+| `--no-contract` | `BBT_NO_CONTRACT=1` | skip the contract check (e.g. an environment running an older gateway) |
 
-Exit code: 0 when nothing failed, 1 when a test failed, 2 for an invalid suite.
+Exit code: 0 when nothing failed, 1 when a test failed, 2 for an invalid suite or an unreadable spec.
+
+### Contract check
+
+The gateway's `openapi.json` is written by hand from the services' code
+(`services/api-gateway/app/api/schemas`), so it can drift from what they really return. Every
+step's response is checked against it (`bbt/contract.py`), on top of the step's own `expect`:
+
+- the request is matched to its operation by method and path template (fixed paths before
+  `{id}` ones; a `--base-url` path prefix such as `/api` is stripped). Paths not in the spec
+  (`/openapi.json`, `/v1/internal/...`) and other hosts (picture URLs) are skipped;
+- the status must be documented for the operation, or the operation has a `default`;
+- a JSON body must validate against that status's schema (JSON Schema 2020-12, formats such as
+  `uuid` and `date` checked), with objects **closed**: where the spec doesn't say
+  `additionalProperties`, an undocumented field fails the step. (The spec itself stays open, so
+  clients tolerate new fields.) A status documented without a body (204) must have none;
+- for a 2xx answer to a step that sent `json`, the request body must validate against the
+  documented request schema (objects open). Steps that send a raw `body`, usually garbage on
+  purpose, only get the response check.
+
+A failure names the operation, status and field: `contract POST /v1/auth/register 201 response:
+at $: undocumented field(s) ['nickname']`. Fix the schema in
+`app/api/schemas` (or, if the service is wrong, `docs/known-issues.md`), then `make openapi`.
+The run ends with `Contract: N responses checked`. Only the final answer of a `retry` step is
+checked; `verify` sub-steps are checked too. A contract failure fails the step even when it is
+`xfail` (a known bug in the behaviour doesn't excuse a drifted spec). Messages name the field and
+the rule, never the value (bodies carry tokens and passwords); formats include `date-time` and
+`uri` (`jsonschema[format-nongpl]`).
 
 ### What runs where
 
@@ -156,6 +185,7 @@ Matchers combine: `{type: int, gte: 1}`.
 ```
 bbt/runner.py   suite loading, templating, HTTP, matchers, phases
 bbt/cli.py      options, console report, JUnit XML
+bbt/contract.py the contract check against openapi.json
 suites/         the test cases, run in file-name order
 fixtures/       files the suites upload (`files:`)
 tests/          unit tests of the runner (make blackbox-test)

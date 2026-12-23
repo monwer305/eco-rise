@@ -378,3 +378,10 @@ def test_files_must_be_well_formed(tmp_path):
         runner.run_suite(make_suite(tmp_path, "name: s\ntests:\n  - {request: {path: /, files: {file: x.png}}}\n"))
     with pytest.raises(SuiteError, match="unknown keys"):
         runner.run_suite(make_suite(tmp_path, "name: s\ntests:\n  - {request: {path: /, files: {file: {path: a, mime: b}}}}\n"))
+
+
+def test_redact_hides_jwts_and_python_repr_secrets():
+    jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln-bmF0_dXJl"
+    text = redact(f"got {jwt} and {{'password': 'hunter22', 'refresh_token': 'abc', 'name': 'ana'}}", [])
+    assert jwt not in text and "hunter22" not in text and "'abc'" not in text
+    assert "'name': 'ana'" in text

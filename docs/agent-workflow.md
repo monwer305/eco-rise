@@ -62,9 +62,13 @@ task ──► manager ──► product (features only) ──► coder / front
    reports exact test and lint results. Frontend work starts with a design-token list and a
    state matrix ([frontend-guidelines.md](frontend-guidelines.md)).
 3. **Check.** The manager rebuilds the stack (`make stack-up`) and runs `make blackbox`, then
-   starts `reviewer`, `security` and `qa` in parallel. Reviewer and security read code only, so
-   they can run while QA uses the stack.
-4. **Fix.** All findings go to the coder in one round. QA re-checks the fixes on a rebuilt stack.
+   starts the checkers in parallel, scaled to the risk: `reviewer` + `security` + `qa` for auth,
+   tokens, uploads, personal data or infra exposure; `reviewer` + `qa` for other behaviour
+   changes; `reviewer` alone for docs, specs, tooling and tests. Reviewer and security read code
+   only, so they can run while QA uses the stack.
+4. **Fix.** All findings go in one round to the same coder/frontend agent that built the change
+   (SendMessage, so it keeps its context). The manager re-checks cheap fixes itself; QA re-checks
+   only behaviour changes, and only the fixed items.
    Repeat until no BLOCKER or MAJOR finding is left. MINOR findings are fixed or logged in
    `docs/known-issues.md`.
 5. **Ship.** The merger checks the branch is clean and is exactly what was reviewed, rebases on
@@ -77,6 +81,17 @@ task ──► manager ──► product (features only) ──► coder / front
    root `CLAUDE.md` for repo-wide rules (the table is in `.claude/agents/manager.md`). The rules
    ship in the same PR and are listed in its body. Each agent also adds what it learned to its
    own memory (see below), and the manager writes a short report for the owner.
+
+## Token budget
+
+The owner's usage is limited, so the team spends tokens where they buy safety:
+
+- Every agent starts cold and reads the repo itself; most of the cost is that reading. Briefs
+  name the exact files, commits and questions, so agents don't re-explore.
+- Models: `coder`, `frontend`, `infra` and `manager` use the strongest model (`inherit`);
+  `reviewer`, `security`, `qa` and `product` use `sonnet`; `merger` uses `haiku`.
+- Follow-ups go to the agent that already has the context (SendMessage), never a fresh one.
+- Checks scale to the risk (see the loop above); a re-check covers only what was fixed.
 
 ## Ground rules for every agent
 

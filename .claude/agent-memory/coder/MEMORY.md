@@ -16,3 +16,8 @@
   `MultipartParseError`): catch parser errors broadly and return 422.
 - Pydantic coerces "yes"/1 to bool: use `StrictBool` when the docs promise 422.
 - `common/` has no ruff in its dev deps: lint `eco_common` from another service's env.
+- oasdiff on openapi.json: placeholder body -> real schema flags `new-required-request-property`
+  and `request-body-additional-properties-narrowed` (extra="forbid"); a required query param is
+  `new-required-request-parameter`. Run it locally (and `.github/scripts/contract_filter.py`).
+- FastAPI docs-only schemas: `responses={..., "default": ...}` stops the auto HTTPValidationError
+  422; a route returning `dict` infers a response_model that merges badly: set `response_model=None`.

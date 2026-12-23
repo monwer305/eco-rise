@@ -46,6 +46,11 @@ report.
   (additive only, or `/v2`).
 - Docs: service README/ENDPOINTS, `docs/architecture.md` / `configuration.md` /
   `operations.md` as relevant, an ADR for a real design decision, roadmap tick.
+- Before marking a request field required in a spec or schema, check every mode of the route
+  (cookie vs body session, optional body) and add a 2xx black-box step that sends that body as
+  `json`: a field documented as required broke cookie-mode refresh (`{}`) once.
+- Validation, diff or error output that reaches logs, CI or reports never quotes the value it
+  checked (jsonschema messages echo tokens): report the path and the rule only.
 - Anything that processes user data per request (images, files, big JSON) has bounded memory
   under parallel load: caps before decoding, no full-size copies, a small dedicated pool. If in
   doubt, measure in a `coder-*` container's cgroup with 40 parallel calls.

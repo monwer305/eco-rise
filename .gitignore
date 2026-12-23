@@ -223,3 +223,10 @@ CLAUDE.local.md
 
 # JWT signing keys: generate locally with `make keys`, never commit
 services/*/keys/*.pem
+
+# Node / pnpm workspace (apps/, packages/; build output is covered by dist/ above)
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+.eslintcache
+coverage/

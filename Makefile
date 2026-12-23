@@ -30,7 +30,7 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .DEFAULT_GOAL := help
 .PHONY: monitoring-up monitoring-check help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
-        stack-up stack-down stack-logs keys blackbox blackbox-test openapi \
+        stack-up stack-down stack-logs keys blackbox blackbox-test openapi api-client api-client-check \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
 help: ## Show this help
@@ -121,6 +121,30 @@ ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.28.0
 
 openapi: ## Regenerate the gateway's OpenAPI contract (services/api-gateway/openapi.json)
 	cd services/api-gateway && poetry run python scripts/openapi.py
+	@echo "Next: 'make api-client' regenerates packages/api-client from it; commit both."
+
+# TypeScript workspace (packages/api-client). Uses pnpm on PATH (`corepack enable`); without it,
+# runs the same commands in the pinned Node image as your uid (docs/development.md).
+# NODE_DOCKER_ARGS adds `docker run` options (e.g. --name).
+NODE_IMAGE       ?= node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+NODE_DOCKER_ARGS ?=
+HAVE_PNPM        := $(shell command -v pnpm 2>/dev/null)
+# $(call pnpm_run,<commands using pnpm>)
+ifneq ($(HAVE_PNPM),)
+pnpm_run = sh -ec '$(1)'
+else
+pnpm_run = docker run --rm $(NODE_DOCKER_ARGS) --user "$$(id -u):$$(id -g)" -e HOME=/tmp/home \
+  -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -v "$(CURDIR)":/repo -w /repo $(NODE_IMAGE) \
+  bash -ec 'mkdir -p /tmp/home/bin; corepack enable --install-directory /tmp/home/bin; \
+    export PATH=/tmp/home/bin:$$PATH; $(1)'
+endif
+PNPM_INSTALL = pnpm install --frozen-lockfile
+
+api-client: ## Regenerate packages/api-client from the gateway's openapi.json (after `make openapi`)
+	$(call pnpm_run,$(PNPM_INSTALL); pnpm --filter @ecorise/api-client generate)
+
+api-client-check: ## Check the TypeScript client: generated code current, typecheck, lint, test
+	$(call pnpm_run,$(PNPM_INSTALL); pnpm check-generated; pnpm typecheck; pnpm lint; pnpm test)
 
 # Black-box API tests. Defaults target the local stack with its dev super admin; for any other
 # environment set BBT_BASE_URL, BBT_ADMIN_EMAIL and BBT_ADMIN_PASSWORD in the environment.

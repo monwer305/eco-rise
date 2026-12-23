@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from eco_common.errors import api_error
 
 from app.api.deps import require_bearer
+from app.api.schemas import UNAUTHORIZED, error, responses
+from app.api.schemas.gateway import Export, Summary
 from app.logging_config import get_gateway_logger
 from app.services.activity import ActivityClient
 from app.services.auth import AuthClient
@@ -22,7 +24,14 @@ router = APIRouter(tags=["gateway"])
 log = get_gateway_logger(__name__)
 
 
-@router.get("/me/summary", dependencies=[Depends(require_bearer)], summary="Profile, stats and rank in one call")
+@router.get(
+    "/me/summary",
+    dependencies=[Depends(require_bearer)],
+    # Documented only: the dict is returned as built (response_model=None: no filtering).
+    response_model=None,
+    responses=responses(200, Summary, "Profile, stats and rank", UNAUTHORIZED),
+    summary="Profile, stats and rank in one call",
+)
 async def get_summary(
     request: Request,
     auth: AuthClient = Depends(get_auth_client),
@@ -65,6 +74,18 @@ EXPORT_FILENAME = "ecorise-export.json"
 @router.get(
     "/me/export",
     dependencies=[Depends(require_bearer)],
+    responses=responses(
+        200,
+        Export,
+        "Everything, as an attachment (`ecorise-export.json`)",
+        {**UNAUTHORIZED, 503: error("`export_unavailable`: a service couldn't answer; try again in a few minutes")},
+        headers={
+            "Content-Disposition": {
+                "description": '`attachment; filename="ecorise-export.json"`',
+                "schema": {"type": "string"},
+            }
+        },
+    ),
     summary="Download everything EcoRise keeps about me (one JSON file)",
     description="`{exported_at, profile, activities, community}`, as an attachment. Complete or "
     "nothing: if any service can't answer, 503 `export_unavailable` (try again later).",

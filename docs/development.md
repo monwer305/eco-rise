@@ -6,6 +6,8 @@
 - Poetry **2.x** (`pipx install poetry`; CI pins 2.4.3, and the lock files need 2.x)
 - Docker (for Postgres, Redis, RabbitMQ, MailHog)
 - Optional: `make`, `pre-commit`, VS Code REST Client (for the `.http` files)
+- For the TypeScript workspace (`packages/`, later `apps/`): Node **22** (`.nvmrc`) and pnpm
+  (version pinned in the root `package.json`; see "Node and pnpm" below)
 
 ## First-time setup
 
@@ -99,6 +101,30 @@ make run SERVICE=api-gateway          # :8080
 
 Interactive API docs are at `http://localhost:<port>/docs`.
 `services/test.http` walks through a full user journey across services; each service also has its own `test.http`.
+
+## Node and pnpm (apps and packages)
+
+The apps and their shared packages (`apps/*`, `packages/*`; today only
+`packages/api-client`, the typed gateway client) are a pnpm workspace at the repo root, separate
+from the Python services. Node 22 (`.nvmrc`, `.node-version`); pnpm through Corepack, at the
+exact version in `package.json`'s `packageManager`.
+
+```bash
+corepack enable                  # once; provides the pinned pnpm
+pnpm install --frozen-lockfile   # installs every workspace package (pnpm-lock.yaml is committed)
+pnpm typecheck && pnpm lint && pnpm test && pnpm build   # each runs in every package
+pnpm check-generated             # the API client matches services/api-gateway/openapi.json
+pnpm --filter @ecorise/api-client generate   # after `make openapi`: regenerate, then commit both
+```
+
+Without Node on the host, run the same commands in the Node image (as your user, so files
+aren't root-owned):
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/repo -w /repo \
+  node:22-bookworm-slim bash -c 'mkdir -p /tmp/home/bin && corepack enable --install-directory /tmp/home/bin && \
+  PATH=/tmp/home/bin:$PATH pnpm install --frozen-lockfile && PATH=/tmp/home/bin:$PATH pnpm test'
+```
 
 ## Docker Compose
 

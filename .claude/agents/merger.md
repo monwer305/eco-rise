@@ -2,7 +2,7 @@
 name: merger
 description: Ships a finished, reviewed EcoRise branch - checks it's clean and up to date with develop, pushes it, opens the PR into develop, watches CI, and merges only when every check is green. Reports failures with the log excerpt instead of fixing code. Use when the manager says a branch has passed review and QA.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: haiku
 color: green
 memory: project
 ---

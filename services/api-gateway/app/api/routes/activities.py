@@ -11,7 +11,18 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.deps import require_bearer
-from app.api.routes._forwarding import JSON_BODY
+from app.api.schemas import FORBIDDEN, RETRY_AFTER, UNAUTHORIZED, VALIDATION, error, json_body, responses
+from app.api.schemas.activities import (
+    Activity,
+    ActivityCreate,
+    ActivityPage,
+    ActivityUpdate,
+    LoggedSubmission,
+    LogRequest,
+    MyStats,
+    SubmissionPage,
+)
+from app.api.schemas.params import ACTIVITY_FILTER, IS_ACTIVE, PAGE, USER_FILTER
 from app.services.activity import ActivityClient
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import get_activity_client, get_leaderboard_client
@@ -30,9 +41,17 @@ IDEMPOTENCY_KEY_PARAM = {
         "counting twice. Reusing a key for a different log is a 409 `idempotency_key_reused`."
     ),
 }
+NOT_FOUND = {404: error("No such activity (`not_found`)")}
+ADMIN = {**UNAUTHORIZED, **FORBIDDEN}
+TITLE_TAKEN = {409: error("`conflict`: another activity has this title")}
 
 
-@router.get("/", summary="Activity catalogue")
+@router.get(
+    "/",
+    openapi_extra={"parameters": PAGE},
+    responses=responses(200, ActivityPage, "The catalogue", VALIDATION),
+    summary="Activity catalogue",
+)
 async def list_activities(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:
     return await svc.forward(request, "/activities/")
 
@@ -41,7 +60,29 @@ async def list_activities(request: Request, svc: ActivityClient = Depends(get_ac
     "/log",
     status_code=201,
     dependencies=authed,
-    openapi_extra={**JSON_BODY, "parameters": [IDEMPOTENCY_KEY_PARAM]},
+    openapi_extra={**json_body(LogRequest), "parameters": [IDEMPOTENCY_KEY_PARAM]},
+    responses=responses(
+        201,
+        LoggedSubmission,
+        "Logged (or, for a retried `Idempotency-Key`, the first log again)",
+        {
+            400: error("`invalid_idempotency_key` (1-255 printable characters, no spaces) or a bad token"),
+            **UNAUTHORIZED,
+            404: error("No such active activity (`not_found`)"),
+            409: error("`idempotency_key_reused`: this key was used for a different log"),
+            **VALIDATION,
+            429: error(
+                "`daily_limit_reached` or `cooldown_active` (a kind message to show as is), or `rate_limited`",
+                headers=RETRY_AFTER,
+            ),
+        },
+        headers={
+            "Idempotent-Replayed": {
+                "description": "`true` when this is the first log returned again for a retried key",
+                "schema": {"type": "string", "enum": ["true"]},
+            }
+        },
+    ),
     summary="Log an activity",
     description=(
         "The logged submission, plus `together`: today's counters for the same activity "
@@ -71,12 +112,23 @@ async def log_activity(
     return Response(json.dumps(submission), status_code=201, headers=headers, media_type="application/json")
 
 
-@router.get("/my", dependencies=authed, summary="My submissions")
+@router.get(
+    "/my",
+    dependencies=authed,
+    openapi_extra={"parameters": PAGE},
+    responses=responses(200, SubmissionPage, "The caller's logs, newest first", {**UNAUTHORIZED, **VALIDATION}),
+    summary="My submissions",
+)
 async def my_submissions(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:
     return await svc.forward(request, "/activities/my")
 
 
-@router.get("/my/stats", dependencies=authed, summary="My points and submission count")
+@router.get(
+    "/my/stats",
+    dependencies=authed,
+    responses=responses(200, MyStats, "Totals over all the caller's logs", UNAUTHORIZED),
+    summary="My points and submission count",
+)
 async def my_stats(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:
     return await svc.forward(request, "/activities/my/stats")
 
@@ -84,38 +136,82 @@ async def my_stats(request: Request, svc: ActivityClient = Depends(get_activity_
 # --- admin (role checked by activity-service) ---
 
 
-@router.get("/submissions", dependencies=authed, tags=["admin"], summary="Review submissions (admin)")
+@router.get(
+    "/submissions",
+    dependencies=authed,
+    tags=["admin"],
+    openapi_extra={"parameters": [USER_FILTER, ACTIVITY_FILTER, *PAGE]},
+    responses=responses(200, SubmissionPage, "Matching submissions, newest first", {**ADMIN, **VALIDATION}),
+    summary="Review submissions (admin)",
+)
 async def list_submissions(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:
     return await svc.forward(request, "/activities/submissions")
 
 
-@router.post("/", status_code=201, dependencies=authed, openapi_extra=JSON_BODY, tags=["admin"], summary="Create an activity (admin)")
+@router.post(
+    "/",
+    status_code=201,
+    dependencies=authed,
+    openapi_extra=json_body(ActivityCreate),
+    tags=["admin"],
+    responses=responses(201, Activity, "The new activity", {**ADMIN, **TITLE_TAKEN, **VALIDATION}),
+    summary="Create an activity (admin)",
+)
 async def create_activity(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:
     return await svc.forward(request, "/activities/")
 
 
-@router.get("/{activity_id}", summary="One activity")
+@router.get(
+    "/{activity_id}",
+    responses=responses(200, Activity, "The activity", {**NOT_FOUND, **VALIDATION}),
+    summary="One activity",
+)
 async def get_activity(
     activity_id: UUID, request: Request, svc: ActivityClient = Depends(get_activity_client)
 ) -> Response:
     return await svc.forward(request, f"/activities/{activity_id}")
 
 
-@router.put("/{activity_id}", dependencies=authed, openapi_extra=JSON_BODY, tags=["admin"], summary="Update an activity (admin)")
+@router.put(
+    "/{activity_id}",
+    dependencies=authed,
+    openapi_extra=json_body(ActivityUpdate),
+    tags=["admin"],
+    responses=responses(200, Activity, "The updated activity", {**ADMIN, **NOT_FOUND, **TITLE_TAKEN, **VALIDATION}),
+    summary="Update an activity (admin)",
+)
 async def update_activity(
     activity_id: UUID, request: Request, svc: ActivityClient = Depends(get_activity_client)
 ) -> Response:
     return await svc.forward(request, f"/activities/{activity_id}")
 
 
-@router.patch("/{activity_id}/activate", dependencies=authed, tags=["admin"], summary="Activate or deactivate: ?is_active=true|false (admin)")
+@router.patch(
+    "/{activity_id}/activate",
+    dependencies=authed,
+    tags=["admin"],
+    openapi_extra={"parameters": [IS_ACTIVE]},
+    responses=responses(
+        200, Activity, "The activity", {**ADMIN, **NOT_FOUND, 422: error("`is_active` missing or not a boolean")}
+    ),
+    summary="Activate or deactivate: ?is_active=true|false (admin)",
+)
 async def activate_activity(
     activity_id: UUID, request: Request, svc: ActivityClient = Depends(get_activity_client)
 ) -> Response:
     return await svc.forward(request, f"/activities/{activity_id}/activate")
 
 
-@router.delete("/{activity_id}", status_code=204, dependencies=authed, tags=["admin"], summary="Delete an activity (admin)")
+@router.delete(
+    "/{activity_id}",
+    status_code=204,
+    dependencies=authed,
+    tags=["admin"],
+    responses=responses(
+        204, None, "Deleted", {**ADMIN, **NOT_FOUND, 409: error("`conflict`: it has submissions; deactivate it instead")}
+    ),
+    summary="Delete an activity (admin)",
+)
 async def delete_activity(
     activity_id: UUID, request: Request, svc: ActivityClient = Depends(get_activity_client)
 ) -> Response:

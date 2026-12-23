@@ -30,5 +30,20 @@ first; the full route table and behaviour are in `README.md`.
   routes (`/auth/refresh`, `/auth/logout`), only with `X-Session-Mode: cookie` and after
   `check_origin()`. Never read cookies anywhere else, and never forward them downstream.
   `CORS_ALLOW_ORIGINS` allows credentials, so it must stay an explicit list (no `"*"`).
+- **openapi.json describes every body.** Every new or changed `/v1` route declares its request
+  body (`openapi_extra=json_body(Model)`), its responses (`responses=responses(status, Model,
+  "...", errors)`: the success, the error statuses with a specific meaning, and `default`) and
+  any query parameters the service reads (`app/api/schemas/params.py`), with the models in
+  `app/api/schemas/` (one module per area). They are docs only: never a body parameter or
+  `response_model` (they would validate, filter and change status codes), and they mirror the
+  service's own schema exactly (required fields, types, enums, limits, nullability; no
+  `additionalProperties: false` on responses). Component names become TypeScript type names:
+  short, no `Page_X_` (subclass `Page[X]` as `XPage`). Run `make openapi` and commit
+  `openapi.json`; the black-box contract check (`tests/blackbox/bbt/contract.py`) fails when a
+  real response doesn't match, so run `make blackbox` after changing a schema.
+  A request field is required only if every mode of the route needs it (`refresh_token` is
+  absent in cookie mode): cover each mode with a 2xx black-box step that sends the body as
+  `json`, so the contract check validates the request. After `make openapi`, run
+  `make api-client` and commit `packages/api-client/src/schema.ts` too (CI checks it).
 - Tests mock downstream services with `respx`; never call real services. The `app` fixture
   closes the pooled clients after each test. Run `make test SERVICE=api-gateway`.

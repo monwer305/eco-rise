@@ -1,17 +1,13 @@
-"""Shared bits for pass-through routes."""
+"""Shared bits for pass-through routes.
+
+JSON request bodies are described with ``app.api.schemas.json_body(Model)`` (documentation only:
+the body is forwarded as it came).
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-# Lets Swagger UI send a JSON body on routes that forward the raw request instead of parsing it.
-JSON_BODY: dict[str, Any] = {
-    "requestBody": {"required": True, "content": {"application/json": {"schema": {"type": "object"}}}}
-}
-# Same, for routes whose body may be left out (web sessions send the token in a cookie).
-OPTIONAL_JSON_BODY: dict[str, Any] = {
-    "requestBody": {"required": False, "content": {"application/json": {"schema": {"type": "object"}}}}
-}
 # A multipart upload with one binary `file` field (profile pictures); forwarded byte for byte.
 MULTIPART_FILE_BODY: dict[str, Any] = {
     "requestBody": {

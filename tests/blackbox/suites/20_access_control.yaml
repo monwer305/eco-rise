@@ -1,7 +1,8 @@
 name: Access control
 description: >
   Who may call what. Anonymous callers get 401, plain users 403 on admin routes, admins get
-  through. Also promotes a test user to org_admin and back.
+  through. Also promotes a test user to org_admin and super_admin and back, and checks that
+  the only super admin can be neither demoted nor deleted (tag single-super-admin).
 tags: [security]
 
 vars:
@@ -89,6 +90,35 @@ tests:
   - name: an empty role list is rejected
     request: {method: PATCH, path: "/v1/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: []}}
     expect: {status: 422}
+
+  # The last super admin (known issue #10)
+  - name: with a second super admin, one of them can be demoted
+    request: {method: PATCH, path: "/v1/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: [super_admin]}}
+    expect: {status: 200}
+    verify:
+      - name: and demoted again
+        request: {method: PATCH, path: "/v1/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: [user]}}
+        expect: {status: 200}
+  - name: the only super admin can't be demoted or deleted
+    # Gated: the refusals below are only tried when the admin is the environment's only super
+    # admin (else the step fails here, before them, and nothing is demoted or deleted). Skip it
+    # with --skip-tags single-super-admin where there are several.
+    tags: [single-super-admin]
+    request: {method: GET, path: /v1/admin/users, auth: "{{admin_token}}", query: {role: super_admin, limit: 2}}
+    expect: {status: 200, body: {total: 1, items.0.email: "{{admin_email}}"}}
+    capture: {admin_id: body.items.0.id}
+    verify:
+      - name: demoting themselves is refused
+        request: {method: PATCH, path: "/v1/admin/users/{{admin_id}}/roles", auth: "{{admin_token}}", json: {roles: [org_admin]}}
+        expect:
+          status: 409
+          body: {error.code: last_super_admin, error.message: {contains: "only super admin"}}
+      - name: deleting their account is refused
+        request: {method: DELETE, path: /v1/users/me, auth: "{{admin_token}}", json: {password: "{{admin_password}}"}}
+        expect: {status: 409, body: {error.code: last_super_admin}}
+      - name: still a super admin
+        request: {method: GET, path: /v1/users/me, auth: "{{admin_token}}"}
+        expect: {status: 200, body: {roles: [super_admin]}}
 
 cleanup:
   - name: demote the test user back to user

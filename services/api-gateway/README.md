@@ -124,8 +124,10 @@ reads the body itself and answers `413 payload_too_large` as soon as it passes
 `AVATAR_UPLOAD_MAX_BYTES` (2.25 MiB: the picture plus multipart framing), from the declared
 `Content-Length` or while it streams, without calling auth-service. Otherwise the bytes and the
 `Content-Type` (with its boundary) go to auth-service unchanged. auth-service's
-`503 avatars_unavailable` (picture storage down) passes through as is, so apps can say "try
-later"; any other 5xx is the usual 502. The answer is the profile with `avatar_url`, a public URL
+`503 avatars_unavailable` (picture storage down) and `503 avatars_busy` (too many pictures being
+processed; `Retry-After`) pass through as is, so apps can say "try later"; any other 5xx, also a
+503 with another code, is the usual 502. 429 (`rate_limited`, 10 uploads an hour per person) and
+422 for a malformed multipart body come from auth-service like every 4xx. The answer is the profile with `avatar_url`, a public URL
 served by object storage (not by the gateway). nginx and the ingress allow 3 MB on this path
 only, 1 MB elsewhere.
 
@@ -138,8 +140,9 @@ only, 1 MB elsewhere.
 - **Early 401.** Routes marked "user" or "admin" reject a request without a bearer token
   before calling any service. The token is still verified downstream.
 - **Errors.** Downstream 4xx: passed through as is. 5xx: `502 Upstream service error`, except
-  auth-service's own `503 avatars_unavailable` on `PUT`/`DELETE /users/me/avatar`, passed through
-  as is (only a 503 with an error body in the shared format; see "Profile pictures").
+  auth-service's own `503 avatars_unavailable` / `avatars_busy` on `PUT`/`DELETE /users/me/avatar`,
+  passed through as is (only a 503 with one of those codes in the shared format; see
+  "Profile pictures").
   Unreachable: `503`. Timeout (`REQUEST_TIMEOUT_SECONDS`): `504`. Internal URLs and stack
   traces never reach the caller.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;

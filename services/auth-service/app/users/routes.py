@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
-from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.formparsers import MultiPartParser
 
 from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
@@ -79,6 +79,8 @@ def update_my_settings(
 # Room for the multipart boundaries and headers around the file itself.
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 AVATAR_UNAVAILABLE = "Profile pictures are unavailable right now. Please try again later."
+AVATAR_BUSY = "Too many pictures are being processed right now. Please try again in a moment."
+AVATAR_BUSY_RETRY_SECONDS = 5
 
 
 def _too_large(max_bytes: int) -> HTTPException:
@@ -110,7 +112,9 @@ async def _read_upload(request: Request, max_bytes: int) -> bytes:
 
     try:
         form = await MultiPartParser(request.headers, _body(), max_files=1, max_fields=10).parse()
-    except MultiPartException as exc:
+    except Exception as exc:  # pylint: disable=broad-except
+        # MultiPartException, python-multipart's own parse errors, bad boundaries...: all the
+        # caller's fault, never a 500.
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Malformed multipart body") from exc
     upload = form.get("file")
     if not isinstance(upload, UploadFile):
@@ -126,33 +130,65 @@ async def _read_upload(request: Request, max_bytes: int) -> bytes:
     return data
 
 
+def _lock_user(db: Session, user_id: UUID) -> User:
+    """The caller's row, locked until commit: uploads, removals and the account's deletion of
+    one person happen one after the other. Gone (deleted meanwhile): the generic 401."""
+    locked = db.query(User).filter(User.id == user_id).with_for_update().populate_existing().first()
+    if locked is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
+    return locked
+
+
+def _current_key(user: User) -> str | None:
+    """The storage key of the person's current picture, from its URL."""
+    if not user.avatar_url:
+        return None
+    marker = avatar_storage.user_prefix(user.id)
+    at = user.avatar_url.rfind(marker)
+    return user.avatar_url[at:] if at >= 0 else None
+
+
 def _store_avatar(db: Session, user: User, data: bytes) -> MeOut:
     storage = avatar_storage.get_avatar_storage()
     if storage is None:
         raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE)
     try:
-        image = avatars.reencode(data)
+        image = avatars.process_avatar(data)
     except avatars.UnsupportedImage as exc:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)) from exc
     except avatars.InvalidImage as exc:
         raise api_error(422, "invalid_image", str(exc)) from exc
+    except avatars.AvatarsBusy as exc:
+        raise api_error(503, "avatars_busy", AVATAR_BUSY, headers={"Retry-After": str(AVATAR_BUSY_RETRY_SECONDS)}) from exc
 
+    # Decoding happened unlocked; from here on the row is locked until commit, so two uploads
+    # can't delete each other's picture, and an upload can't slip in after the account's deletion
+    # swept the prefix (the deletion waits for this commit, or this finds the row gone).
+    user = _lock_user(db, user.id)
+    previous = _current_key(user)
     key = avatars.new_key(user.id)
     try:
         storage.put(key, image, avatars.CONTENT_TYPE)
     except avatar_storage.StorageUnavailable as exc:
+        db.rollback()
         raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE) from exc
+    try:
+        # Leftovers of earlier failures; the current picture stays until the new URL is committed.
+        storage.delete_prefix(avatar_storage.user_prefix(user.id), keep={key} | ({previous} if previous else set()))
+    except avatar_storage.StorageUnavailable:
+        log.warning("Old profile pictures not deleted yet", extra={"user_id": str(user.id)})
     user.avatar_url = avatar_storage.public_url(key)
     user.updated_by = user.id
     db.add(user)
     db.commit()
     db.refresh(user)
-    try:
-        # The previous picture (and anything an earlier failure left behind).
-        storage.delete_prefix(avatar_storage.user_prefix(user.id), keep=key)
-    except avatar_storage.StorageUnavailable:
-        # Left for the next upload, removal or the account's deletion, which sweep the prefix.
-        log.warning("Previous profile picture not deleted yet", extra={"user_id": str(user.id)})
+    if previous:
+        try:
+            # No longer referenced by anyone: safe to delete without the lock.
+            storage.delete_prefix(previous)
+        except avatar_storage.StorageUnavailable:
+            # Swept by the next upload, removal or the account's deletion.
+            log.warning("Previous profile picture not deleted yet", extra={"user_id": str(user.id)})
     log.info("Profile picture updated", extra={"user_id": str(user.id), "bytes_in": len(data), "bytes_out": len(image)})
     return me_out(user)
 
@@ -184,9 +220,23 @@ async def put_my_avatar(
     """Set the profile picture: multipart ``file``, JPEG/PNG/WebP (by its bytes), at most
     ``AVATAR_MAX_BYTES``. Stored re-encoded as a 256x256 WebP without metadata (ADR 0009).
 
-    413 too large, 415 not JPEG/PNG/WebP (or not multipart), 422 undecodable or too many
-    pixels, 503 storage unavailable. Returns the profile with the new ``avatar_url``.
+    413 too large, 415 not JPEG/PNG/WebP (or not multipart), 422 undecodable, too many pixels
+    or a malformed body, 429 past AVATAR_UPLOAD_RATE_LIMIT per person, 503 ``avatars_busy``
+    (all processing slots taken; Retry-After) or ``avatars_unavailable`` (storage). Returns the
+    profile with the new ``avatar_url``.
     """
+    ttl = check_rate_limit(
+        bucket="avatar_upload",
+        identifier=str(current_user.id),
+        limit=settings.AVATAR_UPLOAD_RATE_LIMIT,
+        window_seconds=settings.AVATAR_UPLOAD_RATE_WINDOW_SECONDS,
+    )
+    if ttl is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many picture uploads. Please try again later.",
+            headers={"Retry-After": str(ttl)},
+        )
     data = await _read_upload(request, settings.AVATAR_MAX_BYTES)
     # Decoding and storage block: off the event loop.
     return await run_in_threadpool(_store_avatar, db, current_user, data)
@@ -202,15 +252,17 @@ def delete_my_avatar(
         storage = avatar_storage.get_avatar_storage()
         if storage is None:
             raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE)
+        user = _lock_user(db, current_user.id)  # one change at a time (see _store_avatar)
         try:
-            storage.delete_prefix(avatar_storage.user_prefix(current_user.id))
+            storage.delete_prefix(avatar_storage.user_prefix(user.id))
         except avatar_storage.StorageUnavailable as exc:
+            db.rollback()
             raise api_error(503, "avatars_unavailable", AVATAR_UNAVAILABLE) from exc
-        current_user.avatar_url = None
-        current_user.updated_by = current_user.id
-        db.add(current_user)
+        user.avatar_url = None
+        user.updated_by = user.id
+        db.add(user)
         db.commit()
-        log.info("Profile picture removed", extra={"user_id": str(current_user.id)})
+        log.info("Profile picture removed", extra={"user_id": str(user.id)})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

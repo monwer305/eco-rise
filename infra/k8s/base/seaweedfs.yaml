@@ -44,18 +44,19 @@ spec:
       containers:
         - name: seaweedfs
           image: chrislusf/seaweedfs:4.59
+          # Listens on 127.0.0.1 only (S3 on 8334); the s3-proxy container below serves 8333.
           command: ["/bin/sh", "/scripts/seaweedfs-start.sh"]
-          ports: [{name: s3, containerPort: 8333}]
           env:
+            - {name: HOME, value: /tmp}  # weed shell's history; the root filesystem is read-only
             - {name: AVATAR_BUCKET, value: ecorise-avatars}
             - {name: AVATAR_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ecorise-storage, key: AVATAR_STORAGE_ACCESS_KEY_ID}}}
             - {name: AVATAR_SECRET_KEY, valueFrom: {secretKeyRef: {name: ecorise-storage, key: AVATAR_STORAGE_SECRET_ACCESS_KEY}}}
           readinessProbe:
-            # The bucket exists and the S3 gateway answers.
-            exec: {command: ["sh", "-c", "test -f /tmp/seaweedfs/ready && wget -q -O /dev/null http://127.0.0.1:8333/status"]}
+            # The bucket exists, the S3 gateway answers, and so does the proxy in front of it.
+            exec: {command: ["sh", "-c", "test -f /tmp/seaweedfs/ready && wget -q -O /dev/null http://127.0.0.1:8334/status && nc -z 127.0.0.1 8333"]}
             periodSeconds: 5
           livenessProbe:
-            httpGet: {path: /status, port: s3}
+            exec: {command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8334/status"]}
             initialDelaySeconds: 30
             periodSeconds: 15
           resources:
@@ -69,9 +70,52 @@ spec:
             - {name: data, mountPath: /data}
             - {name: tmp, mountPath: /tmp}
             - {name: scripts, mountPath: /scripts, readOnly: true}
+        # The only port of the pod: signed requests pass, anonymous ones may only GET/HEAD a
+        # picture (seaweedfs-s3-proxy.conf; ADR 0009).
+        - name: s3-proxy
+          image: nginx:1.27-alpine
+          command: ["nginx", "-c", "/etc/seaweedfs/nginx.conf", "-e", "stderr", "-g", "daemon off;"]
+          ports: [{name: s3, containerPort: 8333}]
+          livenessProbe:
+            httpGet: {path: /status, port: s3}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: proxy-tmp, mountPath: /tmp}
+            - {name: proxy-config, mountPath: /etc/seaweedfs, readOnly: true}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: seaweedfs-data}
         - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 16Mi}}  # holds the identities file
         - name: scripts
           configMap: {name: seaweedfs-start, defaultMode: 0555}
+        - {name: proxy-tmp, emptyDir: {sizeLimit: 64Mi}}
+        - name: proxy-config
+          configMap: {name: seaweedfs-s3-proxy, items: [{key: seaweedfs-s3-proxy.conf, path: nginx.conf}]}
+---
+# Only auth-service (signed S3 calls) and the ingress controller (anonymous picture GETs) may
+# reach SeaweedFS, and only on the proxy's 8333 (nothing else listens beyond the pod's
+# localhost anyway). Needs a CNI that enforces NetworkPolicy (minikube's default doesn't:
+# `minikube start --cni=calico`; infra/k8s/README.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seaweedfs-ingress
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: seaweedfs}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: auth-service}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+      ports:
+        - {protocol: TCP, port: 8333}

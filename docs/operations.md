@@ -106,12 +106,15 @@ More than 5% of a service's requests return 5xx for 10 minutes. Check its logs a
 ## Object storage (profile pictures)
 
 Profile pictures ([ADR 0009](adr/0009-profile-pictures.md)) live in S3-compatible object
-storage: SeaweedFS (`chrislusf/seaweedfs`, its S3 gateway) in the Docker stack (`seaweedfs`, S3
-on the host at :8333) and on Kubernetes (`infra/k8s/base/seaweedfs.yaml`, a Deployment with the
-`seaweedfs-data` PVC), any S3 in other environments.
+storage: SeaweedFS (`chrislusf/seaweedfs`, its S3 gateway) behind a small nginx
+(`seaweedfs-s3-proxy.conf`) in the Docker stack (`seaweedfs` + `seaweedfs-proxy`, S3 on the
+host at 127.0.0.1:8333) and on Kubernetes (`infra/k8s/base/seaweedfs.yaml`, a Deployment with
+the `seaweedfs-data` PVC, containers `seaweedfs` and `s3-proxy`), any S3 in other environments.
 
 - **Start-up** (`infra/k8s/base/seaweedfs-start.sh`, used by both): writes the S3 identities
-  from the environment into `/tmp/seaweedfs/s3.json` (mode 0600, never committed), starts
+  from the environment into `/tmp/seaweedfs/s3.json` (mode 0600, never committed; bucket, key
+  and secret may use only `A-Z a-z 0-9 . _ ~ + = -`, anything else stops it with exit 64),
+  hands `/data` to the `seaweed` user when it isn't theirs yet (compose), starts
   `weed server -s3`, then creates the bucket `ecorise-avatars` (idempotent) and marks itself
   ready (`/tmp/seaweedfs/ready`: the compose healthcheck and the readiness probe wait for it;
   auth-service starts after it in compose).
@@ -119,10 +122,18 @@ on the host at :8333) and on Kubernetes (`infra/k8s/base/seaweedfs.yaml`, a Depl
   its key, but listing the bucket, listing buckets, PUT and DELETE are 403. `auth-service` has
   `Read`, `Write`, `List` on that bucket only (its key, `AVATAR_STORAGE_*`: compose dev
   defaults; Kubernetes: the `ecorise-storage` Secret from `infra/k8s/scripts/secrets.sh`). The
-  bucket must hold nothing but pictures: anonymous reads cover all of it. SeaweedFS's master,
-  volume and filer listen on 127.0.0.1 inside the container (their APIs have no
-  authentication); only the S3 port is reachable. To rotate the key, change it and restart both
+  bucket must hold nothing but pictures. To rotate the key, change it and restart both
   `seaweedfs` and auth-service.
+- **Ports**: everything SeaweedFS opens listens on 127.0.0.1 inside its container/pod: master
+  9333/19333, volume 8080/18080, filer 8888/18888, S3 8334 and its gRPC 18334 (no
+  authentication; it can rewrite identities). Iceberg (8181), Lance (9101) and the embedded IAM
+  API are switched off. Only the proxy's 8333 is reachable: it passes signed requests through
+  and allows anonymous requests only to GET/HEAD `/<bucket>/avatars/<id>/<uuid>.webp` without a
+  query (everything else anonymous, `?uploads`, `?location`, a bucket HEAD, listings, is 403).
+  Compose publishes it on 127.0.0.1 only; on Kubernetes the `seaweedfs-ingress` NetworkPolicy
+  admits only auth-service pods and the `ingress-nginx` namespace on 8333 (enforced only by a
+  CNI that supports NetworkPolicy, e.g. `minikube start --cni=calico`). Check after a change:
+  `netstat -ltn` in the `seaweedfs` container lists only 8333 on `0.0.0.0`.
 - **Objects**: `avatars/<user_id>/<uuid>.webp`, 256x256 re-encoded WebP (about 5-30 KB each),
   never changed in place. `users.avatar_url` in the auth database points at each.
 - **Back up** the SeaweedFS volume (`/data`: master, volume and filer metadata together; stop
@@ -133,6 +144,12 @@ on the host at :8333) and on Kubernetes (`infra/k8s/base/seaweedfs.yaml`, a Depl
 - **Down**: uploads and removals answer `503 avatars_unavailable`; everything else works, and
   pictures already uploaded stay visible while the S3 endpoint itself serves reads. Account
   deletions wait for storage in the outbox (`AccountDeletionsStuck` after an hour).
+- **Memory** (auth-service): a picture at `AVATAR_MAX_PIXELS` peaks at about +69 MiB while it is
+  decoded (JPEG about +2 MiB), at most `AVATAR_MAX_CONCURRENT` (2) at a time per process; more
+  wait up to 5 s, then 503 `avatars_busy`. Keep the memory limit at least the idle size plus
+  `AVATAR_MAX_CONCURRENT` x 70 MiB (Kubernetes: 384Mi with 2). Uploads per person are limited to
+  `AVATAR_UPLOAD_RATE_LIMIT` an hour (429; Redis only). Many `avatars_busy` in the logs or at
+  the gateway: decoding is the bottleneck (known issue #19).
 - **Orphans** (a replaced picture whose deletion failed) are swept by the person's next upload,
   removal or account deletion, which delete the whole `avatars/<user_id>/` prefix except the
   current picture. To list them, list `avatars/` with auth-service's key (any S3 client, e.g.

@@ -85,13 +85,20 @@ volume, filer and S3 in one `weed server`) with one volume and no replication, i
 on Kubernetes alike. Losing the volume loses the pictures (people can upload again; the URLs in
 `users.avatar_url` then 404). Fine for now; for production use a managed S3 bucket (same
 `AVATAR_*` settings) or a replicated SeaweedFS, and back the volume up meanwhile
-(`docs/operations.md`). Anonymous read access is per bucket, not per prefix, so the bucket must
-hold nothing but pictures.
+(`docs/operations.md`). SeaweedFS's own anonymous access is per bucket, not per prefix; the
+nginx in front of it (`infra/k8s/base/seaweedfs-s3-proxy.conf`) narrows anonymous requests to
+GET/HEAD of `avatars/<id>/<uuid>.webp` without a query, but the bucket should still hold
+nothing but pictures.
 
-### 19. Profile picture uploads aren't rate limited
-`PUT /users/me/avatar` decodes up to 25 MP per request in auth-service's worker threads; a
-logged-in person can make it do that repeatedly. Add a per-person limit (like the deletion
-limiter, needs Redis) if it shows up in CPU.
+### 19. Profile picture uploads cost memory and CPU; the per-person limit needs Redis
+`PUT /users/me/avatar` decodes up to `AVATAR_MAX_PIXELS` (16.8 MP) per request in auth-service.
+Memory is bounded: one picture at the cap peaks at about +69 MiB (PNG, decoded RGBA; a JPEG is
+decoded at 1/8 scale, about +2 MiB), and at most `AVATAR_MAX_CONCURRENT` (2) are decoded at once
+per process, the rest wait up to 5 s and then get 503 `avatars_busy` (so about +140 MiB worst
+case, inside the 384Mi pod limit). CPU is not: each picture at the cap takes a few hundred ms.
+The per-person limit (`AVATAR_UPLOAD_RATE_LIMIT`, 10 an hour) uses `check_rate_limit`, which
+does nothing without Redis (#8), and many accounts can still keep both slots busy. Fine at our
+size; with real traffic, move decoding to a worker or a separate small service.
 
 ## Tech debt
 

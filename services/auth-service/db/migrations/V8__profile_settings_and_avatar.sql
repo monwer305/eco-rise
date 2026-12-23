@@ -1,6 +1,6 @@
 -- Phase 2, profile picture and settings (ADR 0009).
 -- settings: the person's own choices only (units, time zone, language, notifications); anything
--- not in it is the default (app/settings_model.py), so changing a default reaches everyone who
+-- not in it is the default (app/user_settings.py), so changing a default reaches everyone who
 -- never chose. Validated by the API, never read as free-form.
 ALTER TABLE users ADD COLUMN settings jsonb NOT NULL DEFAULT '{}'::jsonb;
 -- Public URL of the re-encoded profile picture (object storage, avatars/<user_id>/<uuid>.webp).

@@ -7,17 +7,32 @@
 # under /tmp), with two identities:
 #   anonymous     Read on the bucket: GET an object by its key; no listing, no writes
 #   auth-service  Read, Write, List on the bucket only (put, delete, list a prefix to delete it)
-# Master, volume and filer listen on 127.0.0.1 only: their HTTP/gRPC APIs have no
-# authentication, so only the S3 port (8333, signed requests or anonymous reads) is reachable.
+# Everything SeaweedFS opens listens on 127.0.0.1 only: master, volume, filer, and the S3
+# gateway itself (HTTP 127.0.0.1:8334, its gRPC 18334, which can rewrite the identities, has no
+# authentication). Iceberg (8181), Lance (9101) and the embedded IAM API are switched off. The
+# only port reachable from outside is 8333, served by the nginx next to it (same network
+# namespace: compose network_mode, a second container in the Kubernetes pod), which passes signed
+# requests through and allows anonymous ones only to GET/HEAD a picture (seaweedfs-s3-proxy.conf).
 # The bucket is created here, once the server is up (idempotent); /tmp/seaweedfs/ready marks it
 # done, for the health/readiness checks. Prints no credentials.
 set -eu
 
 if [ "$(id -u)" = "0" ]; then
-  # Docker volumes start root-owned: hand /data to the image's seaweed user, then drop root.
-  chown -R seaweed:seaweed /data
+  # Docker volumes start root-owned: hand /data to the image's seaweed user (only when it isn't
+  # theirs yet: never a recursive chown on every start), then drop root.
+  if [ "$(stat -c %U /data)" != "seaweed" ]; then chown -R seaweed:seaweed /data; fi
   exec su-exec seaweed "$0" "$@"
 fi
+
+# The identities file is JSON built from these: refuse anything that could break out of a string.
+for value in "$AVATAR_BUCKET" "$AVATAR_ACCESS_KEY" "$AVATAR_SECRET_KEY"; do
+  case "$value" in
+    "" | *[!A-Za-z0-9._~+=-]*)
+      echo "AVATAR_BUCKET, AVATAR_ACCESS_KEY and AVATAR_SECRET_KEY must be non-empty and use only A-Z a-z 0-9 . _ ~ + = -" >&2
+      exit 64 ;;
+  esac
+done
+export HOME="${HOME:-/tmp}"  # weed shell keeps its history there
 
 umask 077
 STATE=/tmp/seaweedfs
@@ -35,7 +50,8 @@ JSON
 
 weed server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 \
   -master.volumeSizeLimitMB=64 -volume.max=0 \
-  -s3 -s3.port=8333 -s3.ip.bind=0.0.0.0 -s3.config="$STATE/s3.json" &
+  -s3 -s3.port=8334 -s3.ip.bind=127.0.0.1 -s3.config="$STATE/s3.json" \
+  -s3.port.iceberg=0 -s3.port.lance=0 -s3.iam=false &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit $?' TERM INT
 

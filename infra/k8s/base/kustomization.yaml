@@ -27,3 +27,5 @@ configMapGenerator:
     files: [postgres-init.sh]
   - name: seaweedfs-start
     files: [seaweedfs-start.sh]
+  - name: seaweedfs-s3-proxy
+    files: [seaweedfs-s3-proxy.conf]

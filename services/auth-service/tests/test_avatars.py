@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import io
 import re
+import struct
+import subprocess
+import sys
+import threading
+import time
 import uuid
+import zlib
+from pathlib import Path
 
 import boto3
 import httpx
 import pytest
 from botocore.stub import Stubber
 from fastapi.testclient import TestClient
-from PIL import ExifTags, Image
+from PIL import ExifTags, Image, JpegImagePlugin
 
 from app.models import AccountDeletion, User
 from app.services import account_deletion, avatar_storage, avatars
@@ -188,7 +195,7 @@ def test_old_picture_left_behind_by_a_failed_cleanup_is_swept_later(client: Test
     _put(client, auth, _image("PNG", (50, 50)))
     real_delete = avatar_store.delete_prefix
 
-    def failing_delete(prefix, keep=None):
+    def failing_delete(prefix, keep=()):
         raise avatar_storage.StorageUnavailable("down")
 
     monkeypatch.setattr(avatar_store, "delete_prefix", failing_delete)
@@ -330,7 +337,7 @@ def test_s3_put_and_prefix_delete(s3):
         {},
         {"Bucket": "bucket", "Delete": {"Objects": [{"Key": "avatars/u/old.webp"}], "Quiet": True}},
     )
-    assert storage.delete_prefix("avatars/u/", keep="avatars/u/new.webp") == 1
+    assert storage.delete_prefix("avatars/u/", keep={"avatars/u/new.webp"}) == 1
 
 
 def test_s3_errors_become_storage_unavailable_without_details(s3):
@@ -347,3 +354,229 @@ def test_sniffing():
     assert avatars.sniff_format(_image("JPEG", (2, 2))) == "JPEG"
     assert avatars.sniff_format(_image("WEBP", (2, 2))) == "WEBP"
     assert avatars.sniff_format(b"RIFF\x00\x00\x00\x00WAVE") is None
+
+
+# --- memory, odd modes, orientation (review round 1) ---
+
+
+def _png_16bit(path: Path, width: int, height: int, color_type: int, pixel: bytes) -> None:
+    """A 16-bit PNG written row by row (Pillow can't save 16-bit RGBA itself)."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    packer = zlib.compressobj(9)
+    row = b"\x00" + pixel * width
+    idat = b"".join(packer.compress(row) for _ in range(height)) + packer.flush()
+    header = struct.pack(">IIBBBBB", width, height, 16, color_type, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+
+
+def test_16_bit_images_are_handled(client: TestClient, avatar_store, tmp_path):
+    user_id, auth = _user(client)
+    grey = tmp_path / "grey16.png"
+    _png_16bit(grey, 600, 600, 0, struct.pack(">H", 0x8000))  # mid grey
+    assert _put(client, auth, grey.read_bytes()).status_code == 200
+    image = _open(avatar_store, _stored(avatar_store, user_id)[0])
+    r, g, b = image.convert("RGB").getpixel((128, 128))
+    assert 120 <= r <= 136 and r == g == b  # scaled to 8 bits, not clipped to white
+
+    rgba = tmp_path / "rgba16.png"
+    _png_16bit(rgba, 1200, 900, 6, struct.pack(">HHHH", 0x1000, 0x9000, 0x4000, 0x8000))
+    assert _put(client, auth, rgba.read_bytes()).status_code == 200
+    image = _open(avatar_store, _stored(avatar_store, user_id)[0])
+    assert image.mode == "RGBA"
+
+
+def test_jpeg_is_decoded_scaled_down(client: TestClient, avatar_store, monkeypatch):
+    _, auth = _user(client)
+    drafts: list[tuple] = []
+    real_draft = JpegImagePlugin.JpegImageFile.draft
+
+    def spy(self, mode, size):
+        result = real_draft(self, mode, size)
+        drafts.append((size, result, self.size))
+        return result
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", spy)
+    assert _put(client, auth, _image("JPEG", (4000, 3000)), "big.jpg", "image/jpeg").status_code == 200
+    [(requested, applied, decoded_size)] = drafts
+    assert requested == (512, 512) and applied is not None
+    assert decoded_size == (1000, 750)  # 1/4 scale: never the full 12 MP in memory
+
+
+def test_orientation_survives_the_early_shrink(client: TestClient, avatar_store):
+    """EXIF orientation 6 (rotate 90 degrees clockwise): left half red becomes the top half."""
+    user_id, auth = _user(client)
+    image = Image.new("RGB", (2000, 1000), (0, 0, 255))
+    image.paste((255, 0, 0), (0, 0, 1000, 1000))
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    out = io.BytesIO()
+    image.save(out, format="JPEG", exif=exif.tobytes())
+    assert _put(client, auth, out.getvalue(), "r.jpg", "image/jpeg").status_code == 200
+    result = _open(avatar_store, _stored(avatar_store, user_id)[0]).convert("RGB")
+    top, bottom = result.getpixel((128, 30)), result.getpixel((128, 226))
+    assert top[0] > 200 and top[2] < 60  # red on top
+    assert bottom[2] > 200 and bottom[0] < 60  # blue below
+
+
+_MEASURE = """
+import sys, types
+sys.path.insert(0, {root!r})
+from app.config_utils import ConfigMapper
+settings = types.SimpleNamespace(AVATAR_MAX_PIXELS={max_pixels}, AVATAR_MAX_CONCURRENT=2, AVATAR_BUSY_TIMEOUT_SECONDS=5)
+ConfigMapper.get = classmethod(lambda cls: settings)
+from app.services import avatars
+
+def kib(field):
+    for line in open("/proc/self/status"):
+        if line.startswith(field + ":"):
+            return int(line.split()[1])
+
+data = open({path!r}, "rb").read()
+avatars.process_avatar(open({warmup!r}, "rb").read())  # load the codecs first
+with open("/proc/self/clear_refs", "w") as refs:
+    refs.write("5")  # reset the high-water mark (VmHWM) to the current RSS
+before = kib("VmRSS")
+avatars.process_avatar(data)
+print((kib("VmHWM") - before) / 1024)
+"""
+
+
+@pytest.mark.skipif(not Path("/proc/self/clear_refs").exists(), reason="needs Linux /proc (VmHWM)")
+@pytest.mark.parametrize(
+    ("kind", "budget_mib"),
+    [
+        # Decoded RGBA at the cap is 64 MiB (16.8 M px x 4 bytes); the shrunk copy is 1/64 of it.
+        ("png_rgba", 80),
+        ("png_rgba16", 80),  # 16-bit PNGs decode to 8 bits per channel: the same 64 MiB
+        # JPEG decodes at 1/8 scale (512x512): a few MiB, whatever the photo's size.
+        ("jpeg", 16),
+    ],
+)
+def test_the_largest_allowed_image_stays_within_a_memory_budget(tmp_path, test_settings, kind, budget_mib):
+    """Peak extra memory for one picture at AVATAR_MAX_PIXELS, in a fresh interpreter: the
+    process's resident high-water mark (VmHWM, reset just before), so Pillow's own buffers count
+    too (tracemalloc only sees Python's allocations, not Pillow's)."""
+    side = int(test_settings.AVATAR_MAX_PIXELS**0.5)
+    path = tmp_path / f"{kind}.img"
+    if kind == "png_rgba":
+        Image.new("RGBA", (side, side), (30, 160, 90, 200)).save(path, format="PNG")
+    elif kind == "png_rgba16":
+        _png_16bit(path, side, side, 6, struct.pack(">HHHH", 0x1000, 0x9000, 0x4000, 0x8000))
+    else:
+        Image.new("RGB", (side, side), (30, 160, 90)).save(path, format="JPEG", quality=80)
+    assert path.stat().st_size <= test_settings.AVATAR_MAX_BYTES
+    warmup = tmp_path / "warmup.png"
+    Image.new("RGB", (8, 8)).save(warmup, format="PNG")
+    root = str(Path(__file__).resolve().parents[1])
+    script = _MEASURE.format(root=root, max_pixels=test_settings.AVATAR_MAX_PIXELS, path=str(path), warmup=str(warmup))
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120, cwd=root)
+    assert result.returncode == 0, result.stderr[-2000:]
+    peak_mib = float(result.stdout.strip().splitlines()[-1])
+    print(f"{kind}: +{peak_mib:.1f} MiB")
+    assert peak_mib < budget_mib
+
+
+def test_at_most_n_pictures_are_decoded_at_once(client: TestClient, avatar_store, monkeypatch, test_settings):
+    _, auth = _user(client)
+    monkeypatch.setattr(test_settings, "AVATAR_BUSY_TIMEOUT_SECONDS", 0.1)
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(avatars, "_slots", slots)
+    slots.acquire()  # someone else is decoding
+    try:
+        busy = _put(client, auth, _image("PNG", (50, 50)))
+    finally:
+        slots.release()
+    assert busy.status_code == 503
+    assert busy.json()["error"]["code"] == "avatars_busy"
+    assert busy.headers["Retry-After"] == "5"
+    assert avatar_store.objects == {}
+    assert _put(client, auth, _image("PNG", (50, 50))).status_code == 200  # free again
+
+
+def test_uploads_are_rate_limited_per_person(client: TestClient, monkeypatch, test_settings):
+    calls: list[tuple] = []
+
+    def limiter(bucket, identifier, limit, window_seconds):
+        calls.append((bucket, identifier, limit, window_seconds))
+        return 1800 if len(calls) > 1 else None
+
+    monkeypatch.setattr("app.users.routes.check_rate_limit", limiter)
+    user_id, auth = _user(client)
+    assert _put(client, auth, _image("PNG", (10, 10))).status_code == 200
+    refused = _put(client, auth, _image("PNG", (10, 10)))
+    assert refused.status_code == 429 and refused.headers["Retry-After"] == "1800"
+    assert refused.json()["error"]["code"] == "rate_limited"
+    assert calls[0] == ("avatar_upload", user_id, 10, 3600)
+
+
+def test_a_malformed_multipart_body_is_422(client: TestClient):
+    _, auth = _user(client)
+    for content_type, body in (
+        ("multipart/form-data; boundary=zzz", b"garbage"),
+        ("multipart/form-data", b"--x\r\nno boundary given"),
+        ("multipart/form-data; boundary=zzz", b"--zzz\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nunterminated"),
+    ):
+        response = client.put("/users/me/avatar", headers={**auth, "content-type": content_type}, content=body)
+        assert response.status_code == 422, (content_type, body, response.text)
+
+
+# --- races (review round 1) ---
+
+
+class _SlowStore:
+    """Wraps the fake store: put stores, then waits (a slow storage answer), so concurrent uploads
+    overlap with each other's objects already stored."""
+
+    def __init__(self, inner, delay: float) -> None:
+        self.inner, self.delay = inner, delay
+
+    def put(self, key, data, content_type):
+        self.inner.put(key, data, content_type)
+        time.sleep(self.delay)
+
+    def delete_prefix(self, prefix, keep=()):
+        return self.inner.delete_prefix(prefix, keep)
+
+
+def test_concurrent_uploads_never_leave_a_missing_picture(avatar_store, monkeypatch, test_settings):
+    from app.main import app
+
+    monkeypatch.setattr(avatar_storage, "_override", _SlowStore(avatar_store, 0.3))
+    # Without `with`: a TestClient context runs the lifespan, whose shutdown disposes the pools.
+    user_id, auth = _user(TestClient(app))
+    results: list[int] = []
+
+    def upload(size: int) -> None:
+        results.append(_put(TestClient(app), auth, _image("PNG", (size, size))).status_code)
+
+    threads = [threading.Thread(target=upload, args=(40 + i,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert results == [200] * 4
+
+    url = TestClient(app).get("/users/me", headers=auth).json()["avatar_url"]
+    # The current picture exists, and it's the only one left.
+    assert [f"{BASE}/{k}" for k in _stored(avatar_store, user_id)] == [url]
+
+
+def test_an_upload_racing_the_account_deletion_stores_nothing(client: TestClient, avatar_store, db_session, monkeypatch):
+    """The account is deleted while the picture is being decoded: the upload finds the row gone
+    under its lock and stores nothing (else it would be a public orphan after the sweep)."""
+    user_id, auth = _user(client)
+    real = avatars.process_avatar
+
+    def decode_then_account_deleted(data):
+        result = real(data)
+        db_session.query(User).filter(User.id == uuid.UUID(user_id)).delete()
+        db_session.commit()
+        return result
+
+    monkeypatch.setattr(avatars, "process_avatar", decode_then_account_deleted)
+    response = _put(client, auth, _image("PNG", (50, 50)))
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+    assert avatar_store.objects == {}

@@ -145,3 +145,35 @@ async def test_auth_unreachable_is_503(client):
     response = await client.put("/v1/users/me/avatar", headers=BEARER, files={"file": ("a.png", b"x", "image/png")})
     assert response.status_code == 503
     assert "localhost" not in response.text
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_only_the_avatar_503_codes_pass_through(client):
+    files = {"file": ("a.png", b"x", "image/png")}
+    busy = {"error": {"code": "avatars_busy", "message": "Try again in a moment"}}
+    respx.put(f"{AUTH}/users/me/avatar").mock(return_value=Response(503, json=busy, headers={"Retry-After": "5"}))
+    response = await client.put("/v1/users/me/avatar", headers=BEARER, files=files)
+    assert response.status_code == 503 and response.json() == busy
+    assert response.headers["Retry-After"] == "5"
+
+    # Any other 503 in the shared format is still the generic 502.
+    other = {"error": {"code": "service_unavailable", "message": "database at 10.0.0.9 is down"}}
+    respx.put(f"{AUTH}/users/me/avatar").mock(return_value=Response(503, json=other))
+    response = await client.put("/v1/users/me/avatar", headers=BEARER, files=files)
+    assert response.status_code == 502 and "10.0.0.9" not in response.text
+    respx.delete(f"{AUTH}/users/me/avatar").mock(return_value=Response(503, json=other))
+    assert (await client.delete("/v1/users/me/avatar", headers=BEARER)).status_code == 502
+
+    # And other routes never pass a 503 through, even with an avatar code.
+    respx.get(f"{AUTH}/users/me/settings").mock(return_value=Response(503, json=busy))
+    assert (await client.get("/v1/users/me/settings", headers=BEARER)).status_code == 502
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_upload_rate_limit_passes_through(client):
+    limited = {"error": {"code": "rate_limited", "message": "Too many picture uploads"}}
+    respx.put(f"{AUTH}/users/me/avatar").mock(return_value=Response(429, json=limited, headers={"Retry-After": "1800"}))
+    response = await client.put("/v1/users/me/avatar", headers=BEARER, files={"file": ("a.png", b"x", "image/png")})
+    assert response.status_code == 429 and response.headers["Retry-After"] == "1800"

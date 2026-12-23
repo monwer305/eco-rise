@@ -71,13 +71,15 @@ def downstream_headers(request: Request | None, extra: dict[str, str] | None = N
     return headers
 
 
-def _is_deliberate_503(response: httpx.Response) -> bool:
-    if response.status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
+def _is_deliberate_503(response: httpx.Response, codes: frozenset[str]) -> bool:
+    """A 503 whose shared-format error code is one of ``codes``."""
+    if not codes or response.status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
         return False
     try:
-        return is_error_body(response.json())
+        body = response.json()
     except ValueError:
         return False
+    return is_error_body(body) and body["error"]["code"] in codes
 
 
 class ServiceClient:
@@ -149,7 +151,7 @@ class ServiceClient:
         path: str,
         json_body: Any | None = None,
         content: bytes | None = None,
-        pass_through_503: bool = False,
+        pass_through_503: frozenset[str] = frozenset(),
     ) -> Response:
         """Pass ``request`` to ``path`` on this service and return the response unchanged.
 
@@ -158,9 +160,9 @@ class ServiceClient:
         replaces the caller's body (the web session routes send the cookie's token this way).
         ``content``, if given, is the caller's body already read (the avatar upload reads it
         itself, to refuse it early when too large); its content type passes through unchanged.
-        ``pass_through_503``: a downstream 503 with an error body in the shared format (a
-        deliberate "this feature is unavailable", e.g. ``avatars_unavailable``) is returned as
-        is instead of becoming 502; anything else 5xx is still 502.
+        ``pass_through_503``: error codes (e.g. ``avatars_unavailable``) for which a downstream
+        503 with that code in the shared error format (a deliberate "unavailable, try later") is
+        returned as is, with its Retry-After, instead of becoming 502; any other 5xx is still 502.
         """
 
         if content is not None:
@@ -177,7 +179,7 @@ class ServiceClient:
             params=request.query_params,
             content=content,
         )
-        if response.status_code >= 500 and not (pass_through_503 and _is_deliberate_503(response)):
+        if response.status_code >= 500 and not _is_deliberate_503(response, pass_through_503):
             raise upstream_error(response)
         headers = {k: v for k, v in response.headers.items() if k.lower() in _FORWARDED_RESPONSE_HEADERS}
         return Response(

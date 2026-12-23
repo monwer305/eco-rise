@@ -75,9 +75,11 @@ What is left behind, and why:
 - `created_by` / `updated_by` on activities and users: admin provenance, a bare id; personal data
   of the deleted person only if they were an admin.
 - `activity_logs.actor_id`: the reviewer of a submission; the table is unused (known issue #2).
-- A picture uploaded in the instant before a failed database commit, while the person had no
-  picture and avatars were off: impossible in practice (with storage on, the deletion step sweeps
-  the whole prefix anyway).
+- Nothing from an upload racing the deletion: an upload stores its object while holding the
+  person's row lock (ADR 0009), so the deletion's `DELETE` waits for it and the avatar step then
+  sweeps the prefix, or the upload finds the row gone and stores nothing. An object stored just
+  before a failed commit stays under the person's prefix and is swept by their next upload,
+  removal, or the deletion's avatar step.
 - Copies of a public person's picture in browsers' and CDNs' caches (the URL itself stops
   working once the object is deleted).
 - auth-service's rate-limit keys in Redis: hashed identifiers, expire with their window.

@@ -87,6 +87,10 @@ tests:
         request: {method: GET, path: /v1/users/me/settings, auth: "{{user_token}}"}
         expect: {status: 200, body: {time_zone: Europe/Berlin}}
 
+  - name: notification flags are strict booleans
+    request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {notifications: {cheers: "yes"}}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
   - name: null puts a setting back to its default
     request: {method: PATCH, path: /v1/users/me/settings, auth: "{{user_token}}", json: {units: null}}
     expect: {status: 200, body: {units: metric, time_zone: Europe/Berlin}}
@@ -99,6 +103,15 @@ tests:
   - name: a file that isn't a picture is 415, whatever it claims
     request: {method: PUT, path: /v1/users/me/avatar, auth: "{{user_token}}", files: {file: {path: ../fixtures/not-an-image.txt, filename: me.png, content_type: image/png}}}
     expect: {status: 415, body: {error.code: unsupported_media_type}}
+
+  - name: a malformed multipart body is 422, not a server error
+    request:
+      method: PUT
+      path: /v1/users/me/avatar
+      auth: "{{user_token}}"
+      headers: {Content-Type: "multipart/form-data; boundary=zzz"}
+      body: garbage
+    expect: {status: 422}
 
   - name: upload a picture
     request: {method: PUT, path: /v1/users/me/avatar, auth: "{{user_token}}", files: {file: {path: ../fixtures/avatar.png, content_type: image/png}}}
@@ -118,6 +131,11 @@ tests:
     tags: [media]
     request: {method: GET, url: "{{avatar_url}}"}
     expect: {status: 200, headers: {content-type: image/webp}}
+
+  - name: storage answers nothing else anonymously (no ACLs, tags, uploads)
+    tags: [media]
+    request: {method: GET, url: "{{avatar_url}}?tagging"}
+    expect: {status: 403}
 
   - name: the export has the picture and the settings
     request: {method: GET, path: /v1/me/export, auth: "{{user_token}}"}

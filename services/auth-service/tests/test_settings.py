@@ -75,6 +75,11 @@ def test_invalid_values_and_unknown_keys_are_422(client: TestClient):
         {"theme": "dark"},
         {"notifications": {"carrier_pigeon": True}},
         {"notifications": {"cheers": "maybe"}},
+        # Strict booleans: no coercion of strings or numbers.
+        {"notifications": {"cheers": "yes"}},
+        {"notifications": {"cheers": "true"}},
+        {"notifications": {"milestones": 1}},
+        {"notifications": {"product_email": 0}},
     ):
         response = client.patch("/users/me/settings", headers=auth, json=body)
         assert response.status_code == 422, body

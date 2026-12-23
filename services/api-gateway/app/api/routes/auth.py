@@ -200,6 +200,11 @@ async def update_my_settings(request: Request, auth: AuthClient = Depends(get_au
     return await auth.forward(request, "/users/me/settings")
 
 
+# auth-service's deliberate "pictures unavailable, try later" answers, passed through as they are
+# (any other 5xx is the usual 502).
+AVATAR_503_CODES = frozenset({"avatars_unavailable", "avatars_busy"})
+
+
 def _too_large() -> HTTPException:
     return HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The picture is too large")
 
@@ -210,8 +215,9 @@ def _too_large() -> HTTPException:
     openapi_extra=MULTIPART_FILE_BODY,
     summary="Set my profile picture (multipart `file`: JPEG, PNG or WebP, at most 2 MB)",
     description="Stored re-encoded as a 256x256 WebP without metadata; returns the profile with `avatar_url`. "
-    "413 too large, 415 not JPEG/PNG/WebP (by its bytes) or not multipart, 422 unreadable or too many "
-    "pixels, 503 picture storage unavailable. Others see the picture only if you are public.",
+    "413 too large, 415 not JPEG/PNG/WebP (by its bytes) or not multipart, 422 unreadable, too many "
+    "pixels or a malformed body, 429 too many uploads (Retry-After), 503 `avatars_busy` (Retry-After) or "
+    "`avatars_unavailable` (picture storage down). Others see the picture only if you are public.",
 )
 async def put_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     # Read here, not by forward(): a huge upload is refused as it arrives, before auth sees it.
@@ -224,7 +230,7 @@ async def put_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_cl
         body.extend(chunk)
         if len(body) > limit:
             raise _too_large()
-    return await auth.forward(request, "/users/me/avatar", content=bytes(body), pass_through_503=True)
+    return await auth.forward(request, "/users/me/avatar", content=bytes(body), pass_through_503=AVATAR_503_CODES)
 
 
 @router.delete(
@@ -235,4 +241,4 @@ async def put_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_cl
     description="204, also when there is none. 503 if picture storage is unavailable.",
 )
 async def delete_my_avatar(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
-    return await auth.forward(request, "/users/me/avatar", pass_through_503=True)
+    return await auth.forward(request, "/users/me/avatar", pass_through_503=AVATAR_503_CODES)

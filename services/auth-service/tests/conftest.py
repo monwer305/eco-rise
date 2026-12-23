@@ -96,7 +96,11 @@ def test_settings(tmp_path_factory):
         "AVATAR_STORAGE_REGION": "us-east-1",
         "AVATAR_STORAGE_TIMEOUT_SECONDS": 5,
         "AVATAR_MAX_BYTES": 2 * 1024 * 1024,
-        "AVATAR_MAX_PIXELS": 25_000_000,
+        "AVATAR_MAX_PIXELS": 16_777_216,
+        "AVATAR_MAX_CONCURRENT": 2,
+        "AVATAR_BUSY_TIMEOUT_SECONDS": 5,
+        "AVATAR_UPLOAD_RATE_LIMIT": 10,
+        "AVATAR_UPLOAD_RATE_WINDOW_SECONDS": 3600,
     }
 
     ConfigMapper._instance = None
@@ -215,11 +219,11 @@ class InMemoryAvatarStorage:
         self._check()
         self.objects[key] = (data, content_type)
 
-    def delete_prefix(self, prefix: str, keep: str | None = None) -> int:
+    def delete_prefix(self, prefix: str, keep=()) -> int:
         self._check()
-        doomed = [k for k in self.objects if k.startswith(prefix) and k != keep]
+        doomed = [k for k in list(self.objects) if k.startswith(prefix) and k not in keep]
         for key in doomed:
-            del self.objects[key]
+            self.objects.pop(key, None)
         return len(doomed)
 
 

@@ -31,7 +31,25 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
 - `PUT /users/me/avatar`, multipart `file`, at most `AVATAR_MAX_BYTES` (2 MB). The type comes
   from the bytes (JPEG, PNG or WebP magic), never the filename or content type. The pixel count
   is read from the header and refused over `AVATAR_MAX_PIXELS` before anything is decoded
-  (Pillow's `MAX_IMAGE_PIXELS` too, as a second guard).
+  (Pillow's `MAX_IMAGE_PIXELS` too, as a second guard). The cap is 16,777,216 (4096x4096):
+  every phone's default photo (12 MP, 4032x3024) fits, and it is what bounds memory (below).
+- **Memory**: a decoded picture costs width x height x 4 bytes (RGBA), 64 MiB at the cap, so
+  nothing else may be that large. JPEGs are decoded already scaled down (`draft`: 1/2, 1/4 or
+  1/8 scale, never below 512 px). Any other image is cropped to its centre square, converted
+  and shrunk by an integer factor strip by strip right after decoding (a whole-image `convert`
+  or `reduce` of RGBA makes a full-size premultiplied copy: 128 MiB), and the original is
+  closed at once. 16-bit PNGs work (16-bit colour decodes to 8 bits; 16-bit grey is scaled to
+  8 bits after shrinking). Measured peaks (high-water mark of a fresh process, tested in
+  `tests/test_avatars.py`): PNG RGBA at the cap +69 MiB, 16-bit RGBA +69 MiB, JPEG at the cap
+  +2 MiB; before this design the same PNG took +260 MiB and a 5000x5000 one +386 MiB.
+- **Concurrency and rate**: at most `AVATAR_MAX_CONCURRENT` (2) pictures are decoded at once
+  per process (a `threading.BoundedSemaphore`); a request that can't get a slot within
+  `AVATAR_BUSY_TIMEOUT_SECONDS` (5) gets 503 `avatars_busy` with `Retry-After: 5`. A 503
+  rather than a 429: it isn't the caller's fault, and clients retry it like
+  `avatars_unavailable`. Each person may upload `AVATAR_UPLOAD_RATE_LIMIT` (10) pictures per
+  `AVATAR_UPLOAD_RATE_WINDOW_SECONDS` (an hour): 429 with `Retry-After`, checked before the
+  body is read (Redis-backed like every auth limit; without Redis it does nothing, known
+  issue #8).
 - **Always re-encoded**: decoded with Pillow, turned upright (EXIF orientation), centre-cropped
   to 256x256 and written as a brand-new WebP from the pixels alone. Nothing of the original
   file survives: no EXIF/GPS, ICC profile, comments or trailing payload, and what is served is
@@ -40,6 +58,13 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   reads of objects by key only (no listing, no writes), and `users.avatar_url` is
   `AVATAR_PUBLIC_BASE_URL` + key. Older objects under the person's prefix are deleted after a
   successful upload; `DELETE /users/me/avatar` deletes the prefix.
+- **One change at a time per person**: after decoding (unlocked), an upload locks the person's
+  row (`SELECT ... FOR UPDATE`), stores the new object, sweeps leftovers keeping the new and the
+  current object, commits the new URL, and only then deletes the previous object. Removing a
+  picture locks the row too. So concurrent uploads can't delete each other's objects (the
+  committed URL always exists), and an upload can't land after the account's deletion swept the
+  prefix: the deletion waits for the lock, or the upload finds the row gone and stores nothing
+  (the generic 401).
 - **Public unguessable URLs, not signed URLs.** A picture is shown on every board page, in
   lists, cached by apps and CDNs: signed URLs would expire mid-session, change on every page
   (so never cache), and need auth-service on every view. A random 122-bit key is as hard to
@@ -55,8 +80,18 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   independently of the activity and leaderboard steps, so a storage outage neither blocks
   the deletion nor loses it. No picture and no storage configured: the step is marked done.
 - Errors: 413 `payload_too_large`, 415 `unsupported_media_type`, 422 `invalid_image`
-  (undecodable, too many pixels), 503 `avatars_unavailable` (storage down or not configured;
-  never a 500, never a storage URL or credential). The gateway passes that 503 through.
+  (undecodable, too many pixels) or `validation_error` (malformed multipart body), 429
+  `rate_limited`, 503 `avatars_busy` or `avatars_unavailable` (storage down or not configured;
+  never a 500, never a storage URL or credential). The gateway passes exactly those two 503
+  codes through; any other 5xx from auth-service is still its generic 502.
+- **Storage is reachable through one port only.** SeaweedFS's master, volume, filer and S3
+  gateway listen on 127.0.0.1 inside their container/pod (S3 on 8334; its gRPC port, which can
+  rewrite identities without authentication, follows the S3 bind address); Iceberg, Lance and
+  the embedded IAM API are off. An nginx next to it (same network namespace) serves 8333: signed
+  requests pass through unchanged, anonymous ones only as GET/HEAD of
+  `/<bucket>/avatars/<id>/<uuid>.webp` without a query string (no `?uploads`, `?location`,
+  `?acl`, `?tagging`, no bucket HEAD): 403 otherwise. Compose publishes 8333 on 127.0.0.1 only;
+  on Kubernetes a NetworkPolicy admits only auth-service pods and the ingress controller.
 - The gateway reads the upload itself and refuses it (413) as soon as it passes
   `AVATAR_UPLOAD_MAX_BYTES` (2.25 MiB), before auth-service sees it; nginx and the ingress
   allow 3 MB on that path only (1 MB everywhere else).
@@ -70,11 +105,13 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   pictures visible to some people only, move to signed URLs or a proxy then.
 - `AVATAR_PUBLIC_BASE_URL` is stored in each URL: changing it (a CDN in front, a new domain)
   needs a one-off update of `users.avatar_url`.
-- Uploads are decoded in auth-service's worker threads (a 2 MB, 25 MP image takes well under a
-  second); a flood of uploads costs CPU there. Rate limiting uploads waits until it's needed.
+- Uploads are decoded in auth-service's worker threads (a picture at the cap takes a few hundred
+  ms and at most ~70 MiB, two at a time). A flood from many accounts can keep both slots busy
+  (503 `avatars_busy` for everyone else for a while); known issue #19.
 - SeaweedFS, not MinIO: MinIO's community images can no longer be pulled (Docker Hub repository
   gone, quay.io needs a login). SeaweedFS (Apache-2.0, `chrislusf/seaweedfs:4.59`) has an S3
   gateway with per-bucket identities: anonymous `Read` serves objects by key without allowing
   listing, which is exactly the "public but unguessable" rule above. Its anonymous access is per
-  bucket, not per prefix, so the bucket holds pictures only. Any S3-compatible store works with
+  bucket, not per prefix (and allows `?uploads`, `?location`, bucket HEAD): the nginx in front
+  narrows it, and the bucket holds pictures only. Any S3-compatible store works with
   the same settings if it has to be replaced again.

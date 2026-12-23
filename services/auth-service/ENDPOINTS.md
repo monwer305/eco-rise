@@ -129,7 +129,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - PATCH is partial: only the keys sent change, nested `notifications` too
   (`{"notifications": {"cheers": false}}` keeps the other three); `null` resets a key (or all
   notifications) to the default. Returns the full settings. Unknown keys, an unknown time zone
-  or language, or a non-boolean flag: **422** `validation_error`, nothing changes.
+  or language, or a flag that isn't a JSON `true`/`false` (`"yes"`, `1`, `"true"` too):
+  **422** `validation_error`, nothing changes.
 - Only the person's own choices are stored (`users.settings`); a changed default reaches
   everyone who never chose.
 - **Preferences only for now**: nothing sends notifications yet and nothing server-side uses
@@ -139,8 +140,8 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - PUT body: `multipart/form-data` with the picture in a field named `file`
   (`curl -H "Authorization: Bearer $T" -X PUT -F file=@me.jpg .../users/me/avatar`).
   JPEG, PNG or WebP, recognised by its bytes (the filename and the part's content type are
-  ignored), at most `AVATAR_MAX_BYTES` (2 MB) and `AVATAR_MAX_PIXELS` (25 MP, read from the
-  header before decoding).
+  ignored), at most `AVATAR_MAX_BYTES` (2 MB) and `AVATAR_MAX_PIXELS` (16.8 MP = 4096x4096, read from
+  the header before decoding; a 12 MP phone photo fits).
 - Stored re-encoded: a new 256x256 WebP (centre crop, transparency kept, turned upright) made
   from the pixels alone, so EXIF/GPS and any other metadata are gone. Key
   `avatars/<user_id>/<random uuid>.webp`; the previous picture is deleted.
@@ -148,8 +149,13 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   (`AVATAR_PUBLIC_BASE_URL/avatars/<user_id>/<uuid>.webp`, publicly readable, unguessable).
 - Errors: **413** `payload_too_large`; **415** `unsupported_media_type` (not JPEG/PNG/WebP, or
   the body isn't multipart); **422** `invalid_image` (can't be decoded, too many pixels) or
-  `validation_error` (no `file` field); **503** `avatars_unavailable` (storage down or not
-  configured; nothing changes).
+  `validation_error` (no `file` field, malformed multipart body); **429** `rate_limited`
+  (more than `AVATAR_UPLOAD_RATE_LIMIT`, 10, uploads per person per hour; `Retry-After`; needs
+  Redis); **503** `avatars_busy` (every decoding slot, `AVATAR_MAX_CONCURRENT` per process, stayed
+  taken for 5 s; `Retry-After: 5`) or `avatars_unavailable` (storage down or not configured).
+  Nothing changes on any error.
+- Uploads and removals of one person run one after the other (row lock): the URL returned or
+  shown afterwards always loads.
 - DELETE: **204**, also when there is no picture; deletes every object under the person's
   prefix. **503** `avatars_unavailable` if storage is down (the picture stays).
 - Others see `avatar_url` only for public people (`/internal/users/profiles`, leaderboards).

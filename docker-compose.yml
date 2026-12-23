@@ -72,12 +72,28 @@ services:
       - stack_seaweedfs_data:/data
       - ./infra/k8s/base/seaweedfs-start.sh:/seaweedfs-start.sh:ro
     ports:
-      - "${SEAWEEDFS_S3_PORT:-8333}:8333"
+      # Served by seaweedfs-proxy (it shares this network namespace); this host only.
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
     healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/seaweedfs/ready && wget -q -O /dev/null http://127.0.0.1:8333/status"]
+      # SeaweedFS's own S3 (127.0.0.1:8334) and the proxy in front of it (8333).
+      test: ["CMD-SHELL", "test -f /tmp/seaweedfs/ready && wget -q -O /dev/null http://127.0.0.1:8334/status && nc -z 127.0.0.1 8333"]
       interval: 3s
       timeout: 3s
       retries: 40
+
+  # The only way into SeaweedFS (everything of its own listens on 127.0.0.1): signed requests pass,
+  # anonymous ones may only GET/HEAD a picture (infra/k8s/base/seaweedfs-s3-proxy.conf, ADR 0009).
+  seaweedfs-proxy:
+    image: nginx:1.27-alpine
+    network_mode: "service:seaweedfs"
+    user: "101:101"
+    read_only: true
+    tmpfs: ["/tmp"]
+    entrypoint: ["nginx", "-c", "/etc/seaweedfs/nginx.conf", "-e", "stderr", "-g", "daemon off;"]
+    volumes:
+      - ./infra/k8s/base/seaweedfs-s3-proxy.conf:/etc/seaweedfs/nginx.conf:ro
+    depends_on:
+      seaweedfs: { condition: service_started }
 
   # --- schema migrations (one-shot) ---------------------------------------------------------
   migrate-auth:
@@ -128,6 +144,7 @@ services:
       migrate-auth: { condition: service_completed_successfully }
       redis: { condition: service_started }
       seaweedfs: { condition: service_healthy }
+      seaweedfs-proxy: { condition: service_started }
 
   # Creates the super admin from auth-service/config.yml (idempotent).
   auth-bootstrap:

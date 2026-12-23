@@ -14,7 +14,7 @@ from functools import lru_cache
 from typing import Any, Literal
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 Units = Literal["metric", "imperial"]
 # BCP-47 short codes the apps are translated into; grows with translations.
@@ -35,11 +35,12 @@ def _check_time_zone(value: str | None) -> str | None:
 class NotificationSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cheers: bool = Field(default=True, description="Someone cheered something you did")
-    milestones: bool = Field(default=True, description="Your own milestones")
-    weekly_story: bool = Field(default=True, description="The weekly story of what everyone did")
+    # StrictBool: true/false only; "yes", 1 or "true" are 422, as documented.
+    cheers: StrictBool = Field(default=True, description="Someone cheered something you did")
+    milestones: StrictBool = Field(default=True, description="Your own milestones")
+    weekly_story: StrictBool = Field(default=True, description="The weekly story of what everyone did")
     # Opt-in (GDPR): product news by email only if the person says yes.
-    product_email: bool = Field(default=False, description="Product news by email (opt-in)")
+    product_email: StrictBool = Field(default=False, description="Product news by email (opt-in)")
 
 
 class UserSettings(BaseModel):
@@ -61,10 +62,10 @@ class UserSettings(BaseModel):
 class NotificationSettingsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cheers: bool | None = None
-    milestones: bool | None = None
-    weekly_story: bool | None = None
-    product_email: bool | None = None
+    cheers: StrictBool | None = None
+    milestones: StrictBool | None = None
+    weekly_story: StrictBool | None = None
+    product_email: StrictBool | None = None
 
 
 class UserSettingsPatch(BaseModel):

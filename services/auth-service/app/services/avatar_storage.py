@@ -12,6 +12,7 @@ URLs or credentials.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any, Protocol
 
 import boto3
@@ -35,8 +36,10 @@ class AvatarStorage(Protocol):
     def put(self, key: str, data: bytes, content_type: str) -> None:
         """Store ``data`` at ``key``, replacing any object there."""
 
-    def delete_prefix(self, prefix: str, keep: str | None = None) -> int:
-        """Delete every object under ``prefix`` except ``keep``; how many were deleted."""
+    def delete_prefix(self, prefix: str, keep: Collection[str] = ()) -> int:
+        """Delete every object under ``prefix`` except those in ``keep``; how many were deleted.
+
+        A full key as ``prefix`` deletes just that object (keys never prefix one another)."""
 
 
 def user_prefix(user_id: object) -> str:
@@ -67,7 +70,7 @@ class S3AvatarStorage:
         except (BotoCoreError, ClientError) as exc:
             raise self._fail("put", exc) from exc
 
-    def delete_prefix(self, prefix: str, keep: str | None = None) -> int:
+    def delete_prefix(self, prefix: str, keep: Collection[str] = ()) -> int:
         deleted = 0
         try:
             paginator = self._client.get_paginator("list_objects_v2")
@@ -75,7 +78,7 @@ class S3AvatarStorage:
                 item["Key"]
                 for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix)
                 for item in page.get("Contents", [])
-                if item["Key"] != keep
+                if item["Key"] not in keep
             ]
             for start in range(0, len(keys), DELETE_BATCH):
                 batch = keys[start : start + DELETE_BATCH]

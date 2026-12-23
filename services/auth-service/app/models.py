@@ -53,7 +53,7 @@ class User(Base):
     # eco_common.enums.Visibility: named to others, or counted only (the default)
     visibility = Column(String(16), nullable=False, default="anonymous", server_default="anonymous")
     email_verified_at = Column(DateTime(timezone=True), nullable=True)  # set by /auth/verify-email
-    # The person's own choices only; the rest are defaults (app/settings_model.py, ADR 0009)
+    # The person's own choices only; the rest are defaults (app/user_settings.py, ADR 0009)
     settings = Column(JSONB, nullable=False, default=dict, server_default="{}")
     # Public URL of the re-encoded picture; shown to others only when visibility is public
     avatar_url = Column(Text, nullable=True)

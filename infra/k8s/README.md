@@ -8,7 +8,11 @@ base/                  every component, no environment values
   postgres.yaml        StatefulSet, one database + login per service (postgres-init.sh)
   redis.yaml           cache / rate limits, no persistence
   seaweedfs.yaml       object storage for profile pictures: SeaweedFS S3 (Deployment + PVC);
-                       seaweedfs-start.sh writes the S3 identities from the Secret and creates the bucket
+                       seaweedfs-start.sh writes the S3 identities from the Secret and creates the bucket;
+                       SeaweedFS listens on localhost only, the s3-proxy container (nginx,
+                       seaweedfs-s3-proxy.conf) serves 8333; NetworkPolicy seaweedfs-ingress lets
+                       only auth-service and the ingress-nginx namespace reach it (needs a CNI
+                       that enforces policies: `minikube start --cni=calico`; the default ignores it)
   rabbitmq.yaml        StatefulSet, score events
   mailhog.yaml         catches outgoing email (Service name `smtp`)
   migrations.yaml      one Flyway Job per database

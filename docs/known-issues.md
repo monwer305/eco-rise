@@ -58,7 +58,9 @@ whole family when a revoked token is reused (mind web tabs racing legitimately, 
 `_rotate_refresh_token` reads the token row without a lock (`SELECT ... FOR UPDATE`) or a
 conditional update, so two simultaneous refreshes with the same token can both pass the
 `revoked` check and each get a new refresh token. Lock the row, or `UPDATE ... SET revoked = true
-WHERE id = ... AND NOT revoked` and fail when no row changed.
+WHERE id = ... AND NOT revoked` and fail when no row changed. The same gap lets a refresh already in flight
+when the password changes (which revokes every refresh token, #25 fixed) insert its new token
+just after the revocation.
 
 ### 17. minikube overlay: the "never pull" patch misses the Deployments
 `infra/k8s/overlays/minikube/kustomization.yaml` sets `imagePullPolicy: Never` on Deployments
@@ -125,18 +127,29 @@ ones (`log_activity_v1_activities_log_post`), which make ugly names in operation
 as an enum (adding enum values to a response is not breaking) and set short `operation_id`s on
 the gateway routes. Check whether renaming operation ids counts as breaking in oasdiff first.
 
-### 25. A password reset or change doesn't end other sessions
-`POST /auth/reset-password` and a password change through `PATCH /users/me` set the new hash
-but leave every refresh token valid, so whoever had a session (the reason for a reset, often)
-keeps it for up to `REFRESH_TOKEN_EXPIRES_DAYS`. Revoke the person's refresh tokens on both
-(for `PATCH /users/me`, except perhaps the caller's own; web tabs share one, ADR 0008).
-
 ### 26. The stack publishes MailHog and the RabbitMQ UI on every interface
 `docker-compose.yml` maps `${MAILHOG_UI_PORT:-8025}:8025` and `${RABBITMQ_UI_PORT:-15672}:15672`
 (also Prometheus, Alertmanager, Grafana and the gateway) without `127.0.0.1:`, so anyone on the
 same network can read the mail catcher, including password reset links, which take over the
 account. `docker-compose.deps.yml` does the same for 1025/8025. Bind dev ports to 127.0.0.1
 like the SeaweedFS one.
+
+### 27. `PATCH /admin/users/{id}/roles` takes a list but keeps only the first role
+The body is `{"roles": [...]}` and `User.roles` stores only `roles[0]` (`["user", "org_admin"]`
+becomes `user`), with no error; the list is also uncapped. Capping it (`maxItems`) or turning it
+into one `role` is a breaking change to `/v1`: do it in `/v2`, or refuse more than one with 422
+in auth-service and document it.
+
+### 28. `forgot-password` answers more slowly for real accounts
+`/auth/forgot-password` sends the email synchronously only when the account exists, so its
+response time (SMTP latency) tells whether an email is registered, although the body is the
+same. Send it with `BackgroundTasks`, as registration and resend already do.
+
+### 29. Reset tokens aren't checked against the current email
+`/auth/reset-password` doesn't compare the token's `email` claim to the account's email
+(verification links do). Today the `pwv` check covers it in practice (a link only works until
+the password changes), but if emails become changeable, a link sent to the old address keeps
+working: compare them, with the same generic 400.
 
 ## Tech debt
 
@@ -253,3 +266,8 @@ On `fix/reset-once-last-super-admin`:
 - **The last super admin could be deleted or demoted** (was #10): `DELETE /users/me` and
   `PATCH /admin/users/{id}/roles` answer 409 `last_super_admin` when no other active super admin
   would remain, race-safe (the super admins' rows are locked before counting).
+- **A password reset or change didn't end other sessions** (was #25): `/auth/reset-password` and
+  a password change through `PATCH /users/me` revoke every refresh token of the account in the
+  same transaction, under the user row lock. Access tokens stay valid until they expire.
+- **`/auth/reset-password` answered 401 for a deleted account** and 400 for every other bad
+  token; it's the same 400 now.

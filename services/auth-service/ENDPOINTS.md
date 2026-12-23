@@ -94,7 +94,11 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 { "token": "<reset-token>", "new_password": "Sup3rS3cret!2" }
 ```
 - **200 OK** – `{ "message": "Password updated" }`.
-- Errors: `400`/`401` with generic detail for invalid token/type/subject or unknown user.
+- Errors: `400` `"Authentication failed"` for every bad token: invalid, expired, wrong type or
+  subject, already used, or for an account that no longer exists (nothing tells them apart).
+- A successful reset revokes all of the person's refresh tokens, in the same transaction:
+  every session ends. Access tokens already issued stay valid until they expire
+  (`ACCESS_TOKEN_EXPIRES_MIN`).
 - **A link works once.** The token carries `pwv`, a fingerprint of the password hash it was
   issued for (16 bytes of SHA-256 over the salted bcrypt hash, base64url; reveals nothing
   usable). The reset is accepted only while it matches the current hash, under a row lock, so:
@@ -102,7 +106,7 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   once the password changes (by a reset or `PATCH /users/me`); links issued before this check
   (no `pwv`) are refused. Each refusal is the same `400` `"Authentication failed"` as an
   invalid token, audited as `token_used_or_superseded`. Links asked for in a row all stay
-  valid until one is used. The reset does not revoke refresh tokens (`docs/known-issues.md`).
+  valid until one is used.
 
 ---
 
@@ -178,6 +182,10 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 }
 ```
 - **200 OK** – `{ "message": "Profile updated" }`.
+- Changing `password` revokes all of the person's refresh tokens, the caller's own too, in the
+  same transaction (under the user row lock, like a reset): every device has to log in again.
+  Access tokens already issued, this one included, stay valid until they expire
+  (`ACCESS_TOKEN_EXPIRES_MIN`). It also cancels every open reset link.
 - `visibility` (privacy setting): `anonymous` (the default for everyone: counted in shared
   numbers, never named) or `public` (may be shown by `display_name`, e.g. on leaderboards).
   `GET /users/me` returns it. `display_name` is at most 80 characters.

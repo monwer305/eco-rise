@@ -175,6 +175,13 @@ never interleave, but a PUT whose token check passed just before auth-service de
 account and which reaches the lock after activity-service's delete saves its rows (the same
 millisecond window as #11, same fix: a tombstone checked under the lock).
 
+### 36. Activities saved before metadata schemas were checked may hold unsupported ones
+Since `metadata_schema` is checked on create and update (`app/services/metadata_schema.py`),
+logging skips whatever part of a stored schema it can't apply (a list `type`, a string
+`minimum`) instead of failing with a 500, so those parts are simply not enforced. An existing
+activity keeps such a schema until an admin saves a supported one. A one-off query over
+`activities.metadata_schema` in each environment would find them.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -189,6 +196,16 @@ millisecond window as #11, same fix: a tombstone checked under the lock).
 - `services/frontend` is a placeholder (the apps live in `apps/client`); `infra/` has no Terraform yet.
 
 ## Fixed
+
+- **"You and N others" depended on timing**: the `together` counters returned with a new log
+  were read before the leaderboard had received that log (outbox, RabbitMQ), so they sometimes
+  left it out. The gateway now adds the caller's own day for the activity (from activity-service,
+  exact at once) to everyone else's counters (from leaderboard-service, the caller's events
+  subtracted), and says so with `together.includes_this_log` (services/api-gateway/README.md).
+- **A metadata schema with a list `type` made logging fail with a 500**: `"type": ["number",
+  "null"]` reached the log-time validator. Unsupported schemas are now a 422 when an admin
+  creates or updates the activity, and the validator skips what it can't apply (#36).
+- **Log notes had no length cap**: `notes` is now at most 500 characters (422).
 
 - **A disabled account could still refresh**: `POST /auth/refresh` checked `is_active` but not
   `disabled`, so a disabled person kept getting access tokens (leaderboard-service, which verifies

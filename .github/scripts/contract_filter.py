@@ -3,15 +3,17 @@
 
 Usage: contract_filter.py BASE_SPEC HEAD_SPEC OASDIFF_JSON
 
-Exits 1 if any error-level (ERR) change remains after removing exactly one exempt case:
+Exits 1 if any error-level (ERR) change remains after removing exactly these exempt cases:
 
-  `new-required-request-property` on an operation whose request body in the BASE spec was the
-  bare placeholder `{"type": "object"}` (optionally with `title`/`description`; no
-  `properties`, no `$ref` after resolving, no `allOf`/`anyOf`/`oneOf`) for every content type.
+  `new-required-request-property` or `request-body-additional-properties-narrowed` on an
+  operation whose request body in the BASE spec was the bare placeholder `{"type": "object"}`
+  (optionally with `title`/`description`; no `properties`, no `$ref` after resolving, no
+  `allOf`/`anyOf`/`oneOf`) for every content type.
 
 Such a body accepted "any object" in the contract while the downstream service always required
-those fields, so documenting them does not break a working client. The exemption cannot hide a
-later break: once the base spec has a real schema for a body, the condition no longer holds.
+those fields and rejected unknown keys (422), so documenting that breaks no working client. The
+exemption cannot hide a later break: once the base spec has a real schema for a body, the
+condition no longer holds.
 
 Standard library only (runs on the bare CI runner).
 """
@@ -22,7 +24,13 @@ import re
 import sys
 from typing import Any
 
-EXEMPT_ID = "new-required-request-property"
+# id -> why it is harmless when the base body was the placeholder
+EXEMPT_IDS = {
+    "new-required-request-property": "documented an already-required field on an untyped body",
+    "request-body-additional-properties-narrowed": (
+        "documented that an untyped body already rejected unknown fields"
+    ),
+}
 ERR_LEVEL = 3  # oasdiff levels: 1 INFO, 2 WARN, 3 ERR
 PLACEHOLDER_KEYS = {"type", "title", "description"}
 
@@ -119,7 +127,7 @@ def main(argv: list[str]) -> int:
             print(f"warning (does not fail): {describe(change)}")
             continue
         if (
-            change.get("id") == EXEMPT_ID
+            change.get("id") in EXEMPT_IDS
             and isinstance(change.get("path"), str)
             and isinstance(change.get("operation"), str)
             and base_body_was_placeholder(base, change["path"], change["operation"])
@@ -129,7 +137,7 @@ def main(argv: list[str]) -> int:
             remaining.append(change)
 
     for change in ignored:
-        print(f"ignored: documented an already-required field on an untyped body: {describe(change)}")
+        print(f"ignored: {EXEMPT_IDS[change['id']]}: {describe(change)}")
     for change in remaining:
         print(f"BREAKING: {describe(change)}")
     print(f"{len(remaining)} breaking change(s), {len(ignored)} ignored.")

@@ -1,6 +1,6 @@
 // Together: everyone's shared counters over a period, and what people did. On wide screens the
 // numbers and the list sit side by side.
-import { SegmentedControl, Screen, sizes, Text, useTheme } from "@ecorise/ui";
+import { Band, SegmentedControl, Screen, sizes, Text, useTheme } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { RefreshControl, useWindowDimensions, View } from "react-native";
@@ -8,7 +8,7 @@ import { useProfile } from "../../src/api/queries";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivitiesPanel } from "../../src/features/ActivitiesPanel";
-import { ImpactPanel } from "../../src/features/ImpactPanel";
+import { BandMeadow, BandNumbers, ImpactPanel } from "../../src/features/ImpactPanel";
 import { PERIOD_LABEL, PERIOD_PHRASE, type Period } from "../../src/format";
 
 const PERIODS: Period[] = ["today", "week", "month", "all"];
@@ -35,7 +35,7 @@ export default function Together() {
   return (
     <Screen
       testID="together"
-      edges={["top", "left", "right"]}
+      edges={wide ? ["top", "left", "right"] : ["left", "right"]}
       width="page"
       refreshControl={
         <RefreshControl
@@ -48,21 +48,25 @@ export default function Together() {
         />
       }
     >
-      <View className={wide ? "flex-row items-end justify-between gap-8" : "gap-6"}>
-        <View className="min-w-0 shrink gap-2">
-          <Text variant="title">Together</Text>
-          <Text variant="body" tone="muted">
+      {/* The hero band: who we are together right now, with the meadow along its foot. */}
+      <Band foot={<BandMeadow period={period} />}>
+        <View className="gap-1">
+          <Text variant="title" tone="onBand">
+            Together
+          </Text>
+          <Text variant="small" tone="onBand">
             Everything everyone has logged {PERIOD_PHRASE[period]}. Nobody is named: you're all part of the count.
           </Text>
         </View>
-        <View className={wide ? "w-full max-w-content shrink" : ""}>
-          <SegmentedControl accessibilityLabel="Period" options={OPTIONS} value={period} onChange={setPeriod} />
-        </View>
-      </View>
+        <SegmentedControl accessibilityLabel="Period" options={OPTIONS} value={period} onChange={setPeriod} />
+        <PanelBoundary what="the shared numbers">
+          <BandNumbers period={period} />
+        </PanelBoundary>
+      </Band>
       <OfflineNotice />
       <View className={wide ? "flex-row items-start gap-8" : "gap-6"}>
         <View className={wide ? "min-w-0 flex-1" : ""}>
-          <PanelBoundary what="the shared numbers">
+          <PanelBoundary what="what it adds up to">
             <ImpactPanel period={period} units={units} />
           </PanelBoundary>
         </View>

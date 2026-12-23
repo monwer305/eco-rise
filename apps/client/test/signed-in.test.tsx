@@ -124,8 +124,8 @@ describe("Together", () => {
     expect(screen.getByText("tonnes of CO₂ saved")).toBeOnTheScreen();
     expect(screen.getByLabelText("1 tree planted")).toBeOnTheScreen();
     expect(screen.getAllByTestId(/^metric-/).map((tile) => tile.props.testID as string)).toEqual(["metric-co2_kg", "metric-trees"]);
-    // The field of sprouts: 214 people at 5 per sprout.
-    expect(screen.getByLabelText("214 people took part today, shown as a field of sprouts. Each sprout is 5 people; the seed is the rest of you.")).toBeOnTheScreen();
+    // The meadow: 214 people at 10 per sprout (40 sprouts at most), read as one sentence.
+    expect(screen.getByLabelText("214 people took part today, shown as a meadow. Each sprout is 10 people.")).toBeOnTheScreen();
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();
     // Two retired activities: one line, their logs added up (1×2 + 2×2), not their people.
     expect(await screen.findByText("Activities that are no longer listed")).toBeOnTheScreen();

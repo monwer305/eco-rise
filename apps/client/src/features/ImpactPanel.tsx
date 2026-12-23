@@ -1,10 +1,10 @@
-// Together's headline. People first: how many took part over the period, drawn as a field of
-// sprouts that only grows. Then one tile per metric, always in the same order (never ranked),
-// each with its own icon and a gentle count-up; and one honest comparison (CO₂ as distance not
-// driven, "about", with how we work it out). Old numbers stay on screen while new ones load.
-import { Button, Card, IconBadge, LoadingRegion, Notice, PeopleField, Sheet, Skeleton, sizes, Tally, Text, typeScale, type IconName, type Tint } from "@ecorise/ui";
+// Together's numbers. In the hero band: people first (the count, counting up once) and the
+// meadow, which only grows. Under it: one tile per metric, always in the same order (never
+// ranked), each with its icon and name in a tinted strip, and one honest comparison (CO₂ as
+// distance not driven, "about", with how we work it out). Old numbers stay while new ones load.
+import { Button, Card, Icon, IconBadge, LoadingRegion, Meadow, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
 import { useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCommunityImpact } from "../api/queries";
 import {
@@ -22,29 +22,25 @@ import {
   type Units,
 } from "../format";
 
-const METRIC_LOOK: Record<ImpactMetric, { icon: IconName; tint: Tint }> = {
-  co2_kg: { icon: "air", tint: "sky" },
-  water_l: { icon: "water", tint: "sky" },
-  waste_kg: { icon: "waste", tint: "leaf" },
-  trees: { icon: "nature", tint: "green" },
+const METRIC_LOOK: Record<ImpactMetric, { icon: IconName; tint: Tint; name: string }> = {
+  co2_kg: { icon: "air", tint: "sky", name: "CO₂" },
+  water_l: { icon: "water", tint: "sky", name: "Water" },
+  waste_kg: { icon: "waste", tint: "leaf", name: "Waste" },
+  trees: { icon: "nature", tint: "leaf", name: "Trees" },
 };
 
-export function ImpactPanel({ period, units }: { period: Period; units: Units }) {
+/** In the band: how many people took part over the period (or a warm "be the first"). */
+export function BandNumbers({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
   const phrase = PERIOD_PHRASE[period];
-
   if (impact.isPending) {
     return (
-      <Card>
-        <LoadingRegion label="Loading what everyone did">
-          <Skeleton height={typeScale.display.lineHeight} width="35%" />
-          <Skeleton height={typeScale.body.lineHeight} width="70%" />
-          <Skeleton height={typeScale.display.lineHeight} rounded="md" />
-        </LoadingRegion>
-      </Card>
+      <LoadingRegion label="Loading what everyone did">
+        <Skeleton height={typeScale.display.lineHeight} width="35%" />
+        <Skeleton height={typeScale.title.lineHeight} width="70%" />
+      </LoadingRegion>
     );
   }
-
   if (impact.isError && !impact.data) {
     return (
       <Notice
@@ -61,38 +57,62 @@ export function ImpactPanel({ period, units }: { period: Period; units: Units })
       />
     );
   }
-
   const data = impact.data;
-  const stale = impact.isError;
-
   if (data.people === 0) {
     return (
-      <Card testID="impact-empty" tone="field">
-        <Text variant="heading">Be the first {period === "all" ? "to start the count" : phrase}.</Text>
-        <Text variant="body" tone="muted">
+      <View testID="impact-empty" className="gap-2">
+        <Text variant="heading" tone="onBand">
+          Be the first {period === "all" ? "to start the count" : phrase}.
+        </Text>
+        <Text variant="body" tone="onBand">
           {nothingYet("Nothing's been logged", period)}. Whatever anyone does next starts the count.
         </Text>
+      </View>
+    );
+  }
+  return (
+    <View testID="impact" className="gap-1">
+      <Tally value={data.people} format={formatCount} tone="bandAccent" duration={600} accessibilityLabel={`${people(data.people)} took part ${phrase}`} />
+      {/* The label at about 2:3 of the number (44 / 28). */}
+      <Text variant="title" tone="onBand" className="font-heading">
+        {data.people === 1 ? "person" : "people"} took part {phrase}
+      </Text>
+      <Text variant="body" tone="onBand" numeric>
+        {formatCount(data.logs)} good {data.logs === 1 ? "thing" : "things"} done together
+        {data.cheers > 0 ? ` · ${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given` : ""}
+      </Text>
+    </View>
+  );
+}
+
+/** The band's foot: the meadow, once anyone took part. */
+export function BandMeadow({ period }: { period: Period }) {
+  const impact = useCommunityImpact(period);
+  const wide = useWindowDimensions().width >= sizes.wide;
+  const count = impact.data?.people ?? 0;
+  if (count === 0) return null;
+  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} height={wide ? 160 : 120} />;
+}
+
+/** Under the band: a tile per metric and the one comparison. */
+export function ImpactPanel({ period, units }: { period: Period; units: Units }) {
+  const impact = useCommunityImpact(period);
+  if (impact.isPending) {
+    return (
+      <Card>
+        <LoadingRegion label="Loading what it adds up to">
+          <Skeleton height={typeScale.title.lineHeight} width="40%" />
+          <Skeleton height={typeScale.body.lineHeight} width="60%" />
+        </LoadingRegion>
       </Card>
     );
   }
-
+  // The band says it when the numbers can't load or nobody took part yet.
+  if (!impact.data || impact.data.people === 0) return null;
+  const data = impact.data;
   const metrics = IMPACT_METRICS.filter((metric) => (data.impact[metric] ?? 0) > 0);
-  const description = `took part ${phrase}`;
   return (
-    <View testID="impact" className="gap-4">
-      <Card className="gap-4">
-        <View className="gap-1">
-          <Tally value={data.people} format={formatCount} accessibilityLabel={`${people(data.people)} ${description}`} />
-          <Text variant="subheading">
-            {data.people === 1 ? "person" : "people"} took part {phrase}
-          </Text>
-          <Text variant="small" tone="muted" numeric>
-            {formatCount(data.logs)} good {data.logs === 1 ? "thing" : "things"} done together
-            {data.cheers > 0 ? ` · ${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given` : ""}
-          </Text>
-        </View>
-        <PeopleField people={data.people} peopleLabel={people(data.people)} description={description} testID="people-field" />
-      </Card>
+    <View testID="impact-tiles" className="gap-4">
       {metrics.length > 0 ? (
         <View className="flex-row flex-wrap gap-3">
           {metrics.map((metric) => (
@@ -101,7 +121,7 @@ export function ImpactPanel({ period, units }: { period: Period; units: Units })
         </View>
       ) : null}
       <DistanceComparison co2Kg={data.impact.co2_kg ?? 0} units={units} />
-      {stale ? (
+      {impact.isError ? (
         <Notice
           tone="warning"
           message="We couldn't refresh these numbers. They're the last ones we had."
@@ -119,15 +139,25 @@ export function ImpactPanel({ period, units }: { period: Period; units: Units })
 }
 
 function MetricTile({ metric, total, units }: { metric: ImpactMetric; total: number; units: Units }) {
+  const { colors } = useTheme();
   const look = METRIC_LOOK[metric];
+  const roles = tintRoles[look.tint];
   const display = metricDisplay(metric, total, units);
   return (
-    <Card testID={`metric-${metric}`} className="gap-2 p-4" style={{ flexGrow: 1, flexBasis: "40%", minWidth: sizes.tile }}>
-      <IconBadge icon={look.icon} tint={look.tint} size={36} />
-      <Tally size="heading" value={total} format={display.format} accessibilityLabel={formatImpact(metric, total, units)} />
-      <Text variant="small" tone="muted">
-        {display.unit}
-      </Text>
+    <Card testID={`metric-${metric}`} padded={false} style={{ flexGrow: 1, flexBasis: "40%", minWidth: sizes.tile }}>
+      {/* A 40 px strip in the metric's tint: its icon, and its name beside it. */}
+      <View className="h-10 flex-row items-center gap-2 px-4" style={{ backgroundColor: colors[roles.background] }}>
+        <Icon name={look.icon} size={sizes.icon} color={colors[roles.icon]} />
+        <Text variant="label" className="font-semibold">
+          {look.name}
+        </Text>
+      </View>
+      <View className="gap-1 p-4">
+        <Tally size="title" value={total} format={display.format} accessibilityLabel={formatImpact(metric, total, units)} />
+        <Text variant="subheading" tone="muted">
+          {display.unit}
+        </Text>
+      </View>
     </Card>
   );
 }
@@ -139,7 +169,7 @@ function DistanceComparison({ co2Kg, units }: { co2Kg: number; units: Units }) {
   return (
     <Card tone="soft" testID="comparison" className="gap-2">
       <View className="flex-row items-center gap-3">
-        <IconBadge icon="transport" tint="sky" size={36} />
+        <IconBadge icon="transport" tint="sky" />
         <Text variant="subheading" numeric className="min-w-0 flex-1">
           That's {distance}.
         </Text>

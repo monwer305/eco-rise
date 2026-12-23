@@ -10,7 +10,7 @@
 // that grows and settles (still with reduce motion), the people front and centre, your own part
 // small. No points, no rank, no confetti.
 import type { Schemas } from "@ecorise/api-client";
-import { Card, SproutScene, Text } from "@ecorise/ui";
+import { Band, Card, SproutScene, Text } from "@ecorise/ui";
 import type { Ref } from "react";
 import { Platform, View } from "react-native";
 import type { FocusTarget } from "../components/focus";
@@ -89,35 +89,39 @@ export function TogetherMoment({
 }) {
   const words = momentWords(logged, title, units);
   return (
-    <Card testID="together-moment" tone="field" className="items-center gap-4 px-6 pb-0 pt-8">
-      <Text variant="label" tone="accent" className="text-center">
-        Counted. Thank you.
-      </Text>
-      {/* One sentence, said once: the lead large, the rest under it. */}
-      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading" className="w-full items-center gap-1">
-        <Text variant="title" tone="accent" numeric className="text-center">
-          {words.lead}
+    <Card testID="together-moment" padded={false}>
+      <Band variant="strip">
+        <Text variant="heading" tone="onBand" className="text-center">
+          Counted. Thank you.
         </Text>
-        <Text variant="subheading" numberOfLines={3} className="text-center">
-          {words.rest}
-        </Text>
-      </View>
-      {words.together.length > 0 ? (
-        <View className="items-center gap-1">
-          {words.together.map((line) => (
-            <Text key={line} variant="body" numeric className="text-center">
-              {line}
-            </Text>
-          ))}
+      </Band>
+      <View className="items-center gap-4 px-6 pt-6">
+        {/* One sentence, said once: the lead large, the rest under it. */}
+        <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading" className="w-full items-center gap-1">
+          <Text variant="title" tone="accent" numeric className="text-center">
+            {words.lead}
+          </Text>
+          <Text variant="subheading" numberOfLines={3} className="text-center">
+            {words.rest}
+          </Text>
         </View>
-      ) : null}
-      {words.yours.length > 0 ? (
-        <Text variant="small" tone="muted" numeric className="text-center">
-          {words.yoursLabel} {words.yours.join(" · ")}
-        </Text>
-      ) : null}
+        {words.together.length > 0 ? (
+          <View className="items-center gap-1">
+            {words.together.map((line) => (
+              <Text key={line} variant="body" numeric className="text-center">
+                {line}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+        {words.yours.length > 0 ? (
+          <Text variant="small" tone="muted" numeric className="text-center">
+            {words.yoursLabel} {words.yours.join(" · ")}
+          </Text>
+        ) : null}
+      </View>
       {/* Along the bottom edge: a sprout that grows and settles among the others. */}
-      <SproutScene settle height={120} className="-mx-6" />
+      <SproutScene settle height={120} />
     </Card>
   );
 }
@@ -134,17 +138,21 @@ export function queuedWords(reason: QueuedReason, title: string): { headline: st
 export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReason; title: string; headingRef?: Ref<FocusTarget> }) {
   const words = queuedWords(reason, title);
   return (
-    <Card testID="queued-moment" tone="field" className="gap-4 px-6 pb-0 pt-8">
-      <Text variant="label" tone="accent">
-        Saved on this phone
-      </Text>
-      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
-        <Text variant="heading">{words.headline}</Text>
+    <Card testID="queued-moment" padded={false}>
+      <Band variant="strip">
+        <Text variant="heading" tone="onBand">
+          Saved on this phone
+        </Text>
+      </Band>
+      <View className="gap-4 px-6 pt-6">
+        <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
+          <Text variant="heading">{words.headline}</Text>
+        </View>
+        <Text variant="body" tone="muted">
+          {words.detail}
+        </Text>
       </View>
-      <Text variant="body" tone="muted">
-        {words.detail}
-      </Text>
-      <SproutScene height={96} className="-mx-6" />
+      <SproutScene height={96} />
     </Card>
   );
 }

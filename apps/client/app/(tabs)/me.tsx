@@ -1,6 +1,6 @@
 // Me: who you are here, your part of what everyone does, the cheers you received, the way to
 // privacy and settings (and your data), and signing out.
-import { Button, Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, sizes } from "@ecorise/ui";
+import { Band, Button, Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale, sizes } from "@ecorise/ui";
 import { useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { useProfile } from "../../src/api/queries";
@@ -18,8 +18,6 @@ export default function Me() {
   if (profile.isPending) {
     body = (
       <LoadingRegion label="Loading your profile">
-        <Skeleton height={sizes.avatarLarge} width={sizes.avatarLarge} rounded="full" />
-        <Skeleton height={typeScale.heading.lineHeight} width="50%" />
         <Card>
           <Skeleton height={typeScale.heading.lineHeight} width="60%" />
           <Skeleton height={typeScale.body.lineHeight * 3} rounded="md" />
@@ -45,7 +43,6 @@ export default function Me() {
     const data = profile.data;
     body = (
       <>
-        <ProfileHeader profile={data} />
         <VerifyEmailNotice profile={data} />
         <PanelBoundary what="your impact">
           <MyImpact units={data.settings.units} />
@@ -74,8 +71,21 @@ export default function Me() {
   );
 
   return (
-    <Screen testID="me" edges={["top", "left", "right"]} width="page">
-      <Text variant="title">Me</Text>
+    <Screen testID="me" edges={wide ? ["top", "left", "right"] : ["left", "right"]} width="page">
+      {/* The hero band: you, as others see you. */}
+      <Band>
+        <Text variant="title" tone="onBand">
+          Me
+        </Text>
+        {profile.data ? (
+          <ProfileHeader profile={profile.data} />
+        ) : profile.isPending ? (
+          <View className="flex-row items-center gap-4">
+            <Skeleton height={sizes.avatarLarge} width={sizes.avatarLarge} rounded="full" />
+            <Skeleton height={typeScale.heading.lineHeight} width="50%" />
+          </View>
+        ) : null}
+      </Band>
       {/* Wide screens: you and your part on the left, settings and signing out on the right. */}
       <View className={wide ? "flex-row items-start gap-8" : "gap-6"}>
         <View className={`gap-6 ${wide ? "min-w-0 flex-1" : ""}`}>{body}</View>

@@ -139,8 +139,8 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
   (or "the 11 other people" when you did it too; no button when only you did). It's a toggle
   (`aria-pressed` on web, selected on mobile), optimistic, taken back with a second tap
   (`DELETE`), with a light haptic on mobile; a refused one goes back and says so. Only on Today,
-  and not on unlisted activities. While the feed leaves `others` and `cheered` out (known
-  issue #41) it says "Cheer everyone" with no number, and a reload forgets that you cheered.
+  and not on unlisted activities. The feed's `others` and `cheered` (signed in) give the number
+  and keep a cheer shown after a reload; if they're ever missing, it says "Cheer everyone".
 - Cheers for you (`GET /v1/me/cheers`, last 30 days): "In the last 30 days, 31 cheers from 18
   people", then "12 people cheered your "Bike ride" on Monday", paged. Nobody cheered yet: a
   warm line and a way to Together.

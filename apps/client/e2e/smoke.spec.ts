@@ -253,9 +253,8 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     await expect(page.getByTestId("together")).toBeVisible();
     const rows = page.getByTestId("community-activity").filter({ hasText: title });
     await expect(rows).toHaveCount(1);
-    const cheer = rows.getByRole("button", { name: `Cheer everyone who did "${title}" today` }).or(
-      rows.getByRole("button", { name: new RegExp(`^Cheer the \\S+ other (person|people) who did`) }),
-    );
+    // Both people did it, so the cheerer cheers the others: a number, never "you" among them.
+    const cheer = rows.getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ });
     await expect(cheer).toHaveAttribute("aria-pressed", "false");
     const sent = page.waitForResponse((response) => response.url().endsWith("/cheers") && response.request().method() === "POST");
     await cheer.click();
@@ -264,6 +263,11 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     await expect(rows.getByText(/They'll see how many people cheered, never who/)).toBeVisible();
     await fitsWidth(page);
     await check(page, "together-cheered");
+    // Saved, not just shown: still cheered after a reload.
+    await page.reload();
+    await expect(
+      page.getByTestId("community-activity").filter({ hasText: title }).getByRole("button", { name: /^Cheer the \S+ other (person|people) who did/ }),
+    ).toHaveAttribute("aria-pressed", "true");
 
     // A setting, saved and still there after a reload.
     await page.getByRole("tab", { name: "Me" }).click();

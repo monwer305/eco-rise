@@ -52,9 +52,9 @@ function UnlistedRow({ logs, impact, units }: { logs: number; impact: Record<str
 }
 
 /**
- * Who a cheer goes to, said as a group, never a person: everyone else who did it today when
- * the feed says who "others" are, else simply everyone (the feed may not know whether you did
- * it too, and your own cheer never counts for you). Null when there's nobody else to cheer.
+ * Who a cheer goes to, said as a group, never a person: everyone else who did it today
+ * (`others`, filled when signed in). Without `others` (no token), simply everyone, with no
+ * number that could wrongly include you. Null when there's nobody else to cheer.
  */
 export function cheerWho(item: Pick<Item, "people" | "others">): string | null {
   if (item.others === null) return item.people > 0 ? "everyone" : null;

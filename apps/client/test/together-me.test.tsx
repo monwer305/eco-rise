@@ -46,7 +46,7 @@ function shortDate(year: number, month: number, day: number): string {
 
 describe("cheering", () => {
   it("names a group, never a person: everyone, or everyone else when you did it too", () => {
-    // Without "others" (the feed doesn't say whether you did it too): no number that could be wrong.
+    // Without "others" (no token): no number that could wrongly include you.
     expect(cheerWho({ people: 12, others: null })).toBe("everyone");
     expect(cheerWho({ people: 12, others: 12 })).toBe("the 12 people");
     expect(cheerWho({ people: 1, others: 1 })).toBe("the 1 person");

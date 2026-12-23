@@ -68,7 +68,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | POST | `/auth/reset-password` | Reset password with valid reset token (each link works once) | Public |
 | POST | `/auth/verify-email` | Confirm the email with the link's token | Public (verification token) |
 | POST | `/auth/verify-email/resend` | Send the link again (generic response) | Public |
-| GET | `/auth/password-policy` | The password rules (`min_length`, `requires`); a refused password is 400 `weak_password` | Public |
+| GET | `/auth/password-policy` | The password rules (`min_length`, `max_bytes`, `requires`); a refused password is 400 `weak_password` | Public |
 | GET | `/users/me` | Fetch current user profile (`visibility`, `email_verified`) | Bearer access token |
 | PATCH | `/users/me` | Update display name, password, visibility | Bearer access token |
 | DELETE | `/users/me` | Delete the account (`{"password"}`), 202; 409 `last_super_admin` for the only super admin | Bearer access token |

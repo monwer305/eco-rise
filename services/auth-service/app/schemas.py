@@ -28,9 +28,10 @@ class TokenPayload(BaseModel):
     exp: int | None = None
 
 
+# New passwords: no length in the schema; the policy (settings) decides, 400 weak_password.
 class AuthRegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
+    password: str
     display_name: str | None = None
 
 
@@ -61,14 +62,14 @@ class VerifyEmailRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
-    new_password: str = Field(min_length=8)
+    new_password: str
 
 
 class UserProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=80)
     # anonymous: counted, never named (default); public: may be shown by display name
     visibility: Visibility | None = None
-    password: str | None = Field(default=None, min_length=8)
+    password: str | None = None
 
 
 class UserOut(BaseModel):
@@ -142,4 +143,5 @@ class PasswordPolicy(BaseModel):
     """What a new password must have (GET /auth/password-policy)."""
 
     min_length: int
+    max_bytes: int
     requires: list[Literal["upper", "lower", "digit", "symbol"]]

@@ -32,15 +32,21 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - **201 Created** – returns user object (`id`, `email`, `display_name`, `roles`, timestamps).
 - **409 Conflict** – generic detail `"Unable to process request"` when email already exists.
 - **400** `weak_password` when the password misses rules of the policy (below); **400**
-  `bad_request` `"Unable to process request"` for a disallowed email domain; **422** under 8
-  characters (schema).
+  `bad_request` `"Unable to process request"` for a disallowed email domain. Length is the
+  policy's alone (no schema limit): too short or too long is `weak_password` too.
 
 ### `GET /auth/password-policy`
-- **200 OK** – `{"min_length": 12, "requires": ["upper", "lower", "digit", "symbol"]}`: exactly
-  what register, reset-password and `PATCH /users/me` check, from `PASSWORD_MIN_LENGTH` and
-  `PASSWORD_REQUIRE_UPPER|LOWER|NUMBER|SYMBOL` (`config.yml`: 12 and all four; the code's
-  defaults: 8 and all four). Letters and numbers are Unicode-aware; a symbol is any other
-  character, a space included.
+- **200 OK** – `{"min_length": 12, "max_bytes": 72, "requires": ["upper", "lower", "digit", "symbol"]}`:
+  exactly what register, reset-password and `PATCH /users/me` check, from `PASSWORD_MIN_LENGTH`
+  (never below 8: a lower value stops startup) and `PASSWORD_REQUIRE_UPPER|LOWER|NUMBER|SYMBOL`
+  (`config.yml`: 12 and all four; the code's defaults: 8 and all four). `max_bytes` is bcrypt's
+  fixed limit: a new password over 72 UTF-8 bytes is refused rather than silently cut (72
+  letters or digits; fewer with accents or emoji). Letters and numbers are Unicode-aware; a
+  symbol is any other character, a space included.
+- Every password value is bounded before hashing or verifying: over 1024 characters, a login is
+  the usual generic 401 and the account-deletion confirmation a 422; nothing that long reaches
+  bcrypt. Passwords set before the 72-byte rule keep working (bcrypt always used their first
+  72 bytes).
 - A refused password is **400** `weak_password`, its message listing every rule it misses, e.g.
   `"The password needs at least 12 characters, a number."` (never the password itself). Other
   auth errors stay generic.

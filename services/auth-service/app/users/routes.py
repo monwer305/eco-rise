@@ -291,7 +291,7 @@ def update_me(
     """
 
     query = db.query(User).filter(User.id == current_user.id)
-    if payload.password:
+    if payload.password is not None:
         # The same row lock as /auth/reset-password: a change and a reset can't interleave.
         query = query.with_for_update().populate_existing()
     user = query.first()
@@ -305,7 +305,7 @@ def update_me(
     if payload.visibility is not None:
         user.visibility = payload.visibility.value
 
-    if payload.password:
+    if payload.password is not None:  # "" is refused by the policy, not ignored
         try:
             enforce_password_policy(payload.password)
         except WeakPassword as exc:

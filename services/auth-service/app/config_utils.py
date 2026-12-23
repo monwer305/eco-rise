@@ -44,7 +44,9 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     SUPER_ADMIN_EMAIL: str
     SUPER_ADMIN_PASSWORD: str
 
-    PASSWORD_MIN_LENGTH: int = 8
+    # Never below 8 (refused at startup); bcrypt's 72-byte limit is the fixed maximum
+    # (app/utils/security.py PASSWORD_MAX_BYTES).
+    PASSWORD_MIN_LENGTH: int = Field(default=8, ge=8, le=72)
     PASSWORD_REQUIRE_UPPER: bool = True
     PASSWORD_REQUIRE_LOWER: bool = True
     PASSWORD_REQUIRE_NUMBER: bool = True

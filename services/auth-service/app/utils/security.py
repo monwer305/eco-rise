@@ -15,8 +15,17 @@ from app.config_utils import ConfigMapper
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
+# bcrypt uses only the first 72 bytes of a password: the policy refuses longer new passwords
+# (published as max_bytes), so two different passwords can never both work.
+PASSWORD_MAX_BYTES = 72
+# Hard cap on any password value before hashing or verifying (passlib raises past 4096 bytes,
+# and bcrypt is slow): 1024 characters are at most 4096 UTF-8 bytes. Longer: refused as wrong.
+PASSWORD_MAX_CHARS = 1024
+
+
 def hash_password(password: str) -> str:
-    """Hash a plaintext password with the configured bcrypt context.
+    """Hash a plaintext password with the configured bcrypt context (after the policy, which
+    keeps it within PASSWORD_MAX_BYTES; longer values are refused here too, never truncated).
 
     Args:
         password (str): Plaintext password provided by the user.
@@ -24,6 +33,8 @@ def hash_password(password: str) -> str:
     Returns:
         str: The hashed password including salt and algorithm metadata.
     """
+    if len(password.encode()) > PASSWORD_MAX_BYTES:
+        raise ValueError("password longer than bcrypt's 72 bytes")
     return pwd_ctx.hash(password)
 
 
@@ -37,6 +48,10 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     Returns:
         bool: ``True`` when the password matches, otherwise ``False``.
     """
+    if len(plain_password) > PASSWORD_MAX_CHARS:
+        # Never hand passlib an unbounded value (it raises past 4096 bytes); nobody's password
+        # is that long, so it's simply wrong: the caller answers with its usual generic error.
+        return False
     return pwd_ctx.verify(plain_password, hashed_password)
 
 
@@ -99,12 +114,15 @@ _RULE_CHECKS = {
 
 
 class WeakPassword(ValueError):
-    """The password misses some rules of the policy: ``unmet`` names them (``min_length`` and
-    ``PASSWORD_RULES``), the message lists them in words. Never contains the password."""
+    """The password misses some rules of the policy: ``unmet`` names them (``min_length``,
+    ``max_bytes`` and ``PASSWORD_RULES``), the message lists them in words. Never contains the
+    password."""
 
     def __init__(self, unmet: list[str], min_length: int) -> None:
         self.unmet = unmet
         parts = [f"at least {min_length} characters"] if "min_length" in unmet else []
+        if "max_bytes" in unmet:
+            parts.append(f"at most {PASSWORD_MAX_BYTES} bytes (72 letters or digits; fewer with accents or emoji)")
         parts += [_RULE_WORDS[rule] for rule in PASSWORD_RULES if rule in unmet]
         super().__init__("The password needs " + ", ".join(parts) + ".")
 
@@ -122,9 +140,14 @@ def required_password_rules() -> list[str]:
 
 
 def unmet_password_rules(password: str) -> list[str]:
-    """Which rules ``password`` misses: ``min_length`` and/or names from ``PASSWORD_RULES``."""
+    """Which rules ``password`` misses: ``min_length``, ``max_bytes`` and/or names from
+    ``PASSWORD_RULES``. A value over PASSWORD_MAX_CHARS is only ever ``max_bytes``."""
     settings = ConfigMapper.get()
+    if len(password) > PASSWORD_MAX_CHARS:
+        return ["max_bytes"]  # don't scan a huge value; it fails anyway
     unmet = ["min_length"] if len(password) < settings.PASSWORD_MIN_LENGTH else []
+    if len(password.encode()) > PASSWORD_MAX_BYTES:
+        unmet.append("max_bytes")
     unmet += [rule for rule in required_password_rules() if not any(_RULE_CHECKS[rule](ch) for ch in password)]
     return unmet
 

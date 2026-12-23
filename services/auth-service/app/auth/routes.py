@@ -42,6 +42,7 @@ from app.utils.security import (
     enforce_password_policy,
     hash_password,
     hash_token,
+    PASSWORD_MAX_BYTES,
     WeakPassword,
     password_fingerprint_matches,
     required_password_rules,
@@ -508,7 +509,9 @@ def password_policy(settings: Settings = Depends(get_settings)) -> PasswordPolic
     Public, so an app can show the rules before sending, from this server's settings rather
     than a copy. ``requires`` lists ``upper``, ``lower``, ``digit``, ``symbol`` (those switched on).
     """
-    return PasswordPolicy(min_length=settings.PASSWORD_MIN_LENGTH, requires=required_password_rules())
+    return PasswordPolicy(
+        min_length=settings.PASSWORD_MIN_LENGTH, max_bytes=PASSWORD_MAX_BYTES, requires=required_password_rules()
+    )
 
 
 @router.post("/forgot-password", response_model=MessageResponse)

@@ -110,31 +110,45 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   `surface`, `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
   `textMuted`, `accent`, `accentSoft`, `primary`, `onPrimary`, `success`, `warning`, `danger`,
   `onDanger`, `info`, `sky`/`skySoft`, `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo`
-  (the soft colour field) and `shadow`. Nothing outside the tokens. Dark mode is a deep forest
+  (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow` (the hero band) and
+  `shadow`. Light page `#E6F0E4` with white cards (1 px `#D9E5D8` hairline and a quiet shadow);
+  dark page `#0A140F` with `#182A1F` cards. Nothing outside the tokens. Dark mode is a deep forest
   night with the same bright greens, not a grey version of light.
 - **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
   (including both ends of the soft field, its worst points, and every tint), icons and control
   borders 3:1, the focus ring 3:1.
-- **Gradients** only as soft, low-contrast backgrounds (the `SoftField`): never on buttons,
-  numbers or progress; no neon, metallic or green-to-gold "reward" sweeps.
+- **Gradients** only as soft backgrounds behind text: the low-contrast `SoftField`, and the
+  **hero band**, a single-hue green gradient at the top of Together and Me (light `#2FB463` to
+  `#45C777` with `#04250F` text, worst 6.13:1; dark `#174D2E` to `#1C5E37` with `#E9F5EC` text,
+  6.93:1, the big number `#9BE8B6`, 5.4:1). On the band, secondary lines are `onBand` one type
+  step smaller, never grey. Never on buttons, a number's fill or progress; no neon, metallic or
+  green-to-gold "reward" sweeps.
 - **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
   repeat (there are only three), the icons tell them apart.
 - **No targets:** no progress bars, rings or fills that imply a goal (there is no community goal
-  yet). Collective visuals only grow and have no "remaining" part, e.g. the field of sprouts on
-  Together, labelled with what each mark stands for ("each sprout is 10 people").
+  yet). Collective visuals only grow and have no "remaining" part: the **meadow** at the foot of
+  Together's band, a hill with one sprout per fixed number of people (1, 2, 5, 10, 20, 50…, at
+  most 40 sprouts) and a small seed for the rest, each sprout in a place of its own derived from
+  its index (it never moves when others arrive), labelled "Each sprout is 10 people · 481 people
+  so far" and read as one sentence by screen readers.
 - **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
   ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
   CO₂e per km, UK DESNZ/Defra conversion factors).
 - **Illustration and icons:** our own simple vector drawings (`packages/ui`, react-native-svg),
   bundled, no third-party runtime fetch: the category and metric icons, the sprout mark, the
   morning scene for welcome, onboarding and the moment after logging.
+- **Selection:** a segmented switch is a sunken pill track; the selected segment is a flat
+  `primary` fill with `onPrimary` text (no border, no shadow), others transparent; segments are
+  sized to their one-line label and the track scrolls sideways if a phone needs it. The focus ring
+  (2 px, 2 px outside the control) shows only for keyboard focus (`:focus-visible` on web).
 - **Typography:** Plus Jakarta Sans (OFL), a friendly open geometric sans, for everything:
   ExtraBold for the big shared numbers and the title, Bold for headings, SemiBold for labels,
   Regular for body text; `tabular-nums` for every metric and counter. Type scale
-  12/13/15/17/22/28/44, slightly tight tracking on large text.
+  12/13/15/17/22/28/44, slightly tight tracking on large text. Its space is narrow (0.17 em), so
+  the web adds `word-spacing: 0.06em` (`apps/client/global.css`; the e2e checks the gap).
 - **Spacing:** a 4 px base grid (4, 8, 12, 16, 20, 24, 32, 40, 48, 64), one rhythm everywhere.
-- **Depth and shape:** cards are a tonal layer with a quiet two-part shadow (plus a hairline in
-  dark mode, where shadows barely show). Radius scale 8, 14, 20, 28 and full; buttons, segmented
+- **Depth and shape:** cards are a white (night: forest green) layer with a 1 px hairline and a
+  quiet two-part shadow. Radius scale 8, 14, 20, 28 and full; buttons, segmented
   controls and chips are pills.
 - **Layout:** phones get a bottom tab bar with Log as a raised green button in the middle (the
   main action; Together stays the landing tab). From 900 px wide, a side navigation with the

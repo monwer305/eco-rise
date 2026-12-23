@@ -126,12 +126,17 @@ SVGs (react-native-svg), plus Ionicons for navigation.
 - **Wide screens:** Together, Log and Me become pages up to 1080 px with two columns (numbers
   beside the list, favourites beside the catalogue, you beside your settings); the welcome puts
   its morning scene beside the way in. Forms stay a 640 px reading column.
-- **Together:** people first (the count, a count-up, and a field of sprouts, one per fixed number
-  of people, that only grows), then a tile per metric in a fixed order (never ranked), then one
-  comparison: CO₂ as "about N km not driven by car" at 0.17 kg CO₂e/km, with "How we work this
-  out" (a sheet citing UK DESNZ/Defra). Rows show their category's icon and label.
-- **The moment after logging:** a soft colour field, a sprout that grows and settles once (still
-  with reduce motion), "You and 213 others" large, the shared total, your part small.
+- **Together:** a green hero band first (title, the period switch, the people count counting up
+  once, and the meadow along its foot: one sprout per fixed number of people, that only grows),
+  then a tile per metric in a fixed order (never ranked, its icon and name in a tinted strip),
+  then one comparison: CO₂ as "about N km not driven by car" at 0.17 kg CO₂e/km, with "How we
+  work this out" (a sheet citing UK DESNZ/Defra). Rows show their category's icon and label.
+- **Me:** the band again, with your picture (the sprout unless you're public with a photo), name
+  and how others see you.
+- **The moment after logging:** "Counted. Thank you." in a band strip, "You and 213 others"
+  large, the shared total, your part small, and a sprout that grows and settles once along the
+  card's foot (still with reduce motion).
+- **Web text:** `global.css` widens the space (the font's is 0.17 em), checked in the e2e.
 
 ## Logging
 

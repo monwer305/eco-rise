@@ -109,6 +109,7 @@ def test_is_error_body():
     ("", ["i0", "i1", "i2", "i3", "i4", "i5", "i6"], 50, 0),
     ("?limit=2&offset=3", ["i3", "i4"], 2, 3),
     ("?offset=10", [], 50, 10),
+    ("?offset=10000000", [], 50, 10_000_000),  # MAX_OFFSET
 ])
 def test_page(query, names, limit, offset):
     body = client.get("/items" + query).json()
@@ -116,7 +117,12 @@ def test_page(query, names, limit, offset):
     assert (body["total"], body["limit"], body["offset"]) == (7, limit, offset)
 
 
-@pytest.mark.parametrize("query", ["?limit=0", "?limit=201", "?offset=-1"])
+@pytest.mark.parametrize("query", [
+    "?limit=0", "?limit=201", "?offset=-1",
+    "?offset=10000001",  # past MAX_OFFSET
+    "?offset=9223372036854775808",  # past Postgres bigint: was a database error (500/502)
+    "?limit=99999999999999999999999",
+])
 def test_page_params_are_validated(query):
     r = client.get("/items" + query)
     assert r.status_code == 422 and r.json()["error"]["code"] == "validation_error"

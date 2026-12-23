@@ -664,3 +664,6 @@ async def test_catalogue_pages_are_stable_and_complete(client: AsyncClient, db_s
     assert seen == [f"Paged {n}" for n in range(5)]  # every item once, in order
 
     assert (await client.get("/activities/?limit=500")).status_code == 422
+    # Past Postgres' bigint, the offset used to reach SQL (a 500); now it's a 422
+    huge = await client.get("/activities/?offset=9223372036854775808")
+    assert huge.status_code == 422 and huge.json()["error"]["code"] == "validation_error"

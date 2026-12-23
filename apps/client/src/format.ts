@@ -68,6 +68,11 @@ export const PERIOD_PHRASE: Record<Period, string> = {
   all: "so far",
 };
 
+/** "Nothing logged today yet" / "Nothing logged yet" (all time has no phrase to add). */
+export function nothingYet(start: string, period: Period): string {
+  return period === "all" ? `${start} yet` : `${start} ${PERIOD_PHRASE[period]} yet`;
+}
+
 export const PERIOD_LABEL: Record<Period, string> = {
   today: "Today",
   week: "This week",

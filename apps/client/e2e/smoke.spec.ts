@@ -3,8 +3,10 @@
 // headers (e2e/serve.mjs). Checks every screen with axe (WCAG 2 AA), keeps a screenshot of each.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { people as peopleLabel } from "../src/format";
 
 const SHOTS = process.env.E2E_SCREENSHOTS;
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 
 async function check(page: Page, name: string) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -51,7 +53,19 @@ test("sign up, onboarding, Together, Me, delete account", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Today" })).toBeChecked();
   await expect(page.getByTestId("impact").or(page.getByTestId("impact-empty"))).toBeVisible();
   await page.getByRole("radio", { name: "All time" }).click();
-  await expect(page.getByTestId("impact")).toBeVisible();
+  // The screen must agree with the gateway, whatever the stack holds: a fresh stack (CI) has
+  // nobody yet and shows the empty state; a used one shows the shared number.
+  const allTime = await page.request.get(`${API_URL}/v1/community/impact?period=all`);
+  expect(allTime.ok()).toBe(true);
+  const { people } = (await allTime.json()) as { people: number };
+  if (people === 0) {
+    await expect(page.getByTestId("impact-empty")).toBeVisible();
+    await expect(page.getByText("Nothing's been logged yet. Whatever anyone does next starts the count.")).toBeVisible();
+    await expect(page.getByText("Nothing logged yet. Be the first.")).toBeVisible();
+  } else {
+    await expect(page.getByTestId("impact")).toBeVisible();
+    await expect(page.getByTestId("impact").getByRole("img", { name: `${peopleLabel(people)} took part so far` })).toBeVisible();
+  }
   await check(page, "together");
 
   // The session survives a reload: the refresh cookie brings it back.

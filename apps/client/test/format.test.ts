@@ -1,4 +1,4 @@
-import { formatCount, formatImpact, impactLines, people, times } from "../src/format";
+import { formatCount, formatImpact, impactLines, nothingYet, people, times } from "../src/format";
 
 describe("formatting", () => {
   it("groups and compacts counts", () => {
@@ -30,5 +30,10 @@ describe("formatting", () => {
 
   it("lists only known metrics with a total", () => {
     expect(impactLines({ co2_kg: 2, trees: 0, mystery: 4 })).toEqual(["2 kg CO₂ saved"]);
+  });
+
+  it("says 'nothing yet' without 'so far yet' for all time", () => {
+    expect(nothingYet("Nothing logged", "today")).toBe("Nothing logged today yet");
+    expect(nothingYet("Nothing logged", "all")).toBe("Nothing logged yet");
   });
 });

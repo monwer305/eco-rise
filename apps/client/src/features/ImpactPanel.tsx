@@ -4,7 +4,7 @@ import { Card, LoadingRegion, Notice, Skeleton, Tally, Text, typeScale } from "@
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCommunityImpact } from "../api/queries";
-import { formatCount, impactLines, people, PERIOD_PHRASE, type Period, type Units } from "../format";
+import { formatCount, impactLines, nothingYet, people, PERIOD_PHRASE, type Period, type Units } from "../format";
 
 export function ImpactPanel({ period, units }: { period: Period; units: Units }) {
   const impact = useCommunityImpact(period);
@@ -47,7 +47,7 @@ export function ImpactPanel({ period, units }: { period: Period; units: Units })
       <Card testID="impact-empty">
         <Text variant="heading">Be the first {period === "all" ? "to start the count" : phrase}.</Text>
         <Text variant="body" tone="muted">
-          Nothing's been logged {phrase} yet. Whatever anyone does next starts the count.
+          {nothingYet("Nothing's been logged", period)}. Whatever anyone does next starts the count.
         </Text>
       </Card>
     );

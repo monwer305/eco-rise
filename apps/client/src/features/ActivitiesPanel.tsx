@@ -5,7 +5,7 @@ import { Button, Card, LoadingRegion, Notice, Skeleton, Text, typeScale } from "
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useActivity, useCommunityActivities } from "../api/queries";
-import { impactLines, people, PERIOD_PHRASE, times, type Period, type Units } from "../format";
+import { impactLines, nothingYet, people, times, type Period, type Units } from "../format";
 
 function ActivityRow({ item, units }: { item: Schemas["ActivityTogether"]; units: Units }) {
   const activity = useActivity(item.activity_id);
@@ -32,7 +32,6 @@ function ActivityRow({ item, units }: { item: Schemas["ActivityTogether"]; units
 
 export function ActivitiesPanel({ period, units, onSeeAllTime }: { period: Period; units: Units; onSeeAllTime: () => void }) {
   const query = useCommunityActivities(period);
-  const phrase = PERIOD_PHRASE[period];
 
   let content;
   if (query.isPending) {
@@ -65,7 +64,7 @@ export function ActivitiesPanel({ period, units, onSeeAllTime }: { period: Perio
     if (items.length === 0) {
       content = (
         <View testID="activities-empty" className="gap-3">
-          <Text variant="body">Nothing logged {phrase} yet. Be the first.</Text>
+          <Text variant="body">{nothingYet("Nothing logged", period)}. Be the first.</Text>
           {period !== "all" ? <Button variant="secondary" label="See all time" onPress={onSeeAllTime} /> : null}
         </View>
       );

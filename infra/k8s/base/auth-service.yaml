@@ -50,6 +50,8 @@ spec:
           ports: [{name: http, containerPort: 8000}, {name: metrics, containerPort: 9000}]
           env:
             - {name: METRICS_PORT, value: "9000"}  # Prometheus; not in the Service, so never exposed
+            # glibc keeps freed memory per malloc arena; picture decoding (ADR 0009) needs few.
+            - {name: MALLOC_ARENA_MAX, value: "2"}
             - {name: FORWARDED_ALLOW_IPS, value: "*"}  # not exposed: trust the gateway's X-Forwarded-For
             - {name: POSTGRES_DB, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_NAME}}}
             - {name: POSTGRES_USER, valueFrom: {secretKeyRef: {name: ecorise-db, key: AUTH_DB_USER}}}

@@ -424,7 +424,8 @@ _MEASURE = """
 import sys, types
 sys.path.insert(0, {root!r})
 from app.config_utils import ConfigMapper
-settings = types.SimpleNamespace(AVATAR_MAX_PIXELS={max_pixels}, AVATAR_MAX_CONCURRENT=2, AVATAR_BUSY_TIMEOUT_SECONDS=5)
+settings = types.SimpleNamespace(AVATAR_MAX_PIXELS={max_pixels}, AVATAR_MAX_PIXELS_FULL_DECODE={max_full},
+                                 AVATAR_MAX_CONCURRENT=2, AVATAR_BUSY_TIMEOUT_SECONDS=5)
 ConfigMapper.get = classmethod(lambda cls: settings)
 from app.services import avatars
 
@@ -447,18 +448,19 @@ print((kib("VmHWM") - before) / 1024)
 @pytest.mark.parametrize(
     ("kind", "budget_mib"),
     [
-        # Decoded RGBA at the cap is 64 MiB (16.8 M px x 4 bytes); the shrunk copy is 1/64 of it.
-        ("png_rgba", 80),
-        ("png_rgba16", 80),  # 16-bit PNGs decode to 8 bits per channel: the same 64 MiB
-        # JPEG decodes at 1/8 scale (512x512): a few MiB, whatever the photo's size.
+        # PNG at its cap (3072x3072): decoded RGBA is 36 MiB; strips and the result add little.
+        ("png_rgba", 48),
+        ("png_rgba16", 48),  # 16-bit PNGs decode to 8 bits per channel: the same 36 MiB
+        # JPEG at AVATAR_MAX_PIXELS (4096x4096) decodes at 1/8 scale (512x512): a few MiB.
         ("jpeg", 16),
     ],
 )
 def test_the_largest_allowed_image_stays_within_a_memory_budget(tmp_path, test_settings, kind, budget_mib):
-    """Peak extra memory for one picture at AVATAR_MAX_PIXELS, in a fresh interpreter: the
+    """Peak extra memory for one picture at its format's pixel cap, in a fresh interpreter: the
     process's resident high-water mark (VmHWM, reset just before), so Pillow's own buffers count
     too (tracemalloc only sees Python's allocations, not Pillow's)."""
-    side = int(test_settings.AVATAR_MAX_PIXELS**0.5)
+    cap = test_settings.AVATAR_MAX_PIXELS if kind == "jpeg" else test_settings.AVATAR_MAX_PIXELS_FULL_DECODE
+    side = int(cap**0.5)
     path = tmp_path / f"{kind}.img"
     if kind == "png_rgba":
         Image.new("RGBA", (side, side), (30, 160, 90, 200)).save(path, format="PNG")
@@ -470,7 +472,9 @@ def test_the_largest_allowed_image_stays_within_a_memory_budget(tmp_path, test_s
     warmup = tmp_path / "warmup.png"
     Image.new("RGB", (8, 8)).save(warmup, format="PNG")
     root = str(Path(__file__).resolve().parents[1])
-    script = _MEASURE.format(root=root, max_pixels=test_settings.AVATAR_MAX_PIXELS, path=str(path), warmup=str(warmup))
+    script = _MEASURE.format(root=root, max_pixels=test_settings.AVATAR_MAX_PIXELS,
+        max_full=test_settings.AVATAR_MAX_PIXELS_FULL_DECODE,
+        path=str(path), warmup=str(warmup))
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120, cwd=root)
     assert result.returncode == 0, result.stderr[-2000:]
     peak_mib = float(result.stdout.strip().splitlines()[-1])
@@ -481,8 +485,9 @@ def test_the_largest_allowed_image_stays_within_a_memory_budget(tmp_path, test_s
 def test_at_most_n_pictures_are_decoded_at_once(client: TestClient, avatar_store, monkeypatch, test_settings):
     _, auth = _user(client)
     monkeypatch.setattr(test_settings, "AVATAR_BUSY_TIMEOUT_SECONDS", 0.1)
-    slots = threading.BoundedSemaphore(1)
-    monkeypatch.setattr(avatars, "_slots", slots)
+    avatars.shutdown_executor()
+    monkeypatch.setattr(test_settings, "AVATAR_MAX_CONCURRENT", 1)
+    _, slots = avatars._pool()  # pylint: disable=protected-access
     slots.acquire()  # someone else is decoding
     try:
         busy = _put(client, auth, _image("PNG", (50, 50)))
@@ -493,6 +498,7 @@ def test_at_most_n_pictures_are_decoded_at_once(client: TestClient, avatar_store
     assert busy.headers["Retry-After"] == "5"
     assert avatar_store.objects == {}
     assert _put(client, auth, _image("PNG", (50, 50))).status_code == 200  # free again
+    avatars.shutdown_executor()  # back to the configured size for later tests
 
 
 def test_uploads_are_rate_limited_per_person(client: TestClient, monkeypatch, test_settings):
@@ -580,3 +586,54 @@ def test_an_upload_racing_the_account_deletion_stores_nothing(client: TestClient
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "unauthorized"
     assert avatar_store.objects == {}
+
+
+def test_pictures_are_decoded_only_on_the_dedicated_pool(monkeypatch, test_settings):
+    """The memory fix (ADR 0009): image buffers are allocated only by AVATAR_MAX_CONCURRENT
+    dedicated threads (so at most that many malloc arenas hold them), never by the request's
+    thread, and malloc is trimmed after each picture. cgroup numbers can't be asserted here."""
+    avatars.shutdown_executor()
+    monkeypatch.setattr(test_settings, "AVATAR_MAX_CONCURRENT", 3)
+    seen: list[str] = []
+    trims: list[int] = []
+    real = avatars._reencode  # pylint: disable=protected-access
+
+    def spy(data, fmt):
+        seen.append(threading.current_thread().name)
+        return real(data, fmt)
+
+    monkeypatch.setattr(avatars, "_reencode", spy)
+    monkeypatch.setattr(avatars, "_malloc_trim", lambda pad: trims.append(pad) or 1)
+    try:
+        callers = [threading.Thread(target=avatars.process_avatar, args=(_image("PNG", (300, 300)),)) for _ in range(8)]
+        for caller in callers:
+            caller.start()
+        for caller in callers:
+            caller.join(30)
+        executor, slots = avatars._pool()  # pylint: disable=protected-access
+        assert executor._max_workers == 3  # pylint: disable=protected-access
+        assert len(seen) == 8 and len(trims) == 8
+        assert all(name.startswith(avatars.EXECUTOR_THREAD_PREFIX) for name in seen)
+        assert len(set(seen)) <= 3
+        assert slots._value == 3  # every slot given back  # pylint: disable=protected-access
+    finally:
+        avatars.shutdown_executor()
+    assert avatars._executor is None  # pylint: disable=protected-access
+
+
+def test_malloc_trim_is_found_on_glibc():
+    if sys.platform == "linux" and Path("/lib/x86_64-linux-gnu/libc.so.6").exists():
+        assert avatars._malloc_trim is not None  # pylint: disable=protected-access
+
+
+def test_png_and_webp_have_a_lower_pixel_cap_than_jpeg(client: TestClient, avatar_store):
+    """PNG/WebP are decoded at full size, so they stop at AVATAR_MAX_PIXELS_FULL_DECODE (3072x3072);
+    a JPEG of the same size is decoded at 1/8 scale and is fine up to AVATAR_MAX_PIXELS."""
+    _, auth = _user(client)
+    big = (3200, 3200)  # over 3072x3072, under 4096x4096
+    for fmt in ("PNG", "WEBP"):
+        response = _put(client, auth, _image(fmt, big), f"big.{fmt.lower()}", f"image/{fmt.lower()}")
+        assert response.status_code == 422, fmt
+        assert response.json()["error"]["code"] == "invalid_image"
+    assert _put(client, auth, _image("PNG", (3072, 3072))).status_code == 200
+    assert _put(client, auth, _image("JPEG", big), "big.jpg", "image/jpeg").status_code == 200

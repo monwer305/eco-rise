@@ -97,6 +97,10 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     # width x height from the header, before decoding. 4096x4096: every phone's default photo
     # (12 MP, 4032x3024) fits; a decoded RGBA picture at the cap is 64 MiB (ADR 0009, memory).
     AVATAR_MAX_PIXELS: int = 16_777_216
+    # PNG and WebP are decoded at full size (JPEGs at 1/8 scale, so the cap above costs them
+    # ~2 MiB): their own lower cap, 3072x3072 = 36 MiB decoded RGBA, keeps two at once (plus
+    # the app) well inside a 384Mi pod (ADR 0009). Screenshots and exported PNGs fit.
+    AVATAR_MAX_PIXELS_FULL_DECODE: int = 9_437_184
     # Pictures decoded at once per process (each up to ~64 MiB at the cap); others wait up to
     # AVATAR_BUSY_TIMEOUT_SECONDS for a slot, then get 503 avatars_busy.
     AVATAR_MAX_CONCURRENT: int = 2

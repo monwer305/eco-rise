@@ -97,6 +97,7 @@ def test_settings(tmp_path_factory):
         "AVATAR_STORAGE_TIMEOUT_SECONDS": 5,
         "AVATAR_MAX_BYTES": 2 * 1024 * 1024,
         "AVATAR_MAX_PIXELS": 16_777_216,
+        "AVATAR_MAX_PIXELS_FULL_DECODE": 9_437_184,
         "AVATAR_MAX_CONCURRENT": 2,
         "AVATAR_BUSY_TIMEOUT_SECONDS": 5,
         "AVATAR_UPLOAD_RATE_LIMIT": 10,

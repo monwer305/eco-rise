@@ -7,12 +7,13 @@
 # under /tmp), with two identities:
 #   anonymous     Read on the bucket: GET an object by its key; no listing, no writes
 #   auth-service  Read, Write, List on the bucket only (put, delete, list a prefix to delete it)
-# Everything SeaweedFS opens listens on 127.0.0.1 only: master, volume, filer, and the S3
-# gateway itself (HTTP 127.0.0.1:8334, its gRPC 18334, which can rewrite the identities, has no
-# authentication). Iceberg (8181), Lance (9101) and the embedded IAM API are switched off. The
-# only port reachable from outside is 8333, served by the nginx next to it (same network
-# namespace: compose network_mode, a second container in the Kubernetes pod), which passes signed
-# requests through and allows anonymous ones only to GET/HEAD a picture (seaweedfs-s3-proxy.conf).
+# Master, volume and filer listen on 127.0.0.1 only. The S3 gateway (HTTP 8334, and its gRPC
+# 18334, which can rewrite the identities and has no authentication) listens on
+# SEAWEEDFS_S3_BIND: 127.0.0.1 by default (Kubernetes: the nginx proxy is a second container in
+# the pod); compose sets 0.0.0.0 because SeaweedFS is alone with its proxy on an internal network
+# (docker-compose.yml). Iceberg (8181), Lance (9101) and the embedded IAM API are switched off.
+# The only port anyone else reaches is the proxy's 8333, which passes signed requests through
+# and allows anonymous ones only to GET/HEAD a picture (seaweedfs-s3-proxy.conf).
 # The bucket is created here, once the server is up (idempotent); /tmp/seaweedfs/ready marks it
 # done, for the health/readiness checks. Prints no credentials.
 set -eu
@@ -32,6 +33,10 @@ for value in "$AVATAR_BUCKET" "$AVATAR_ACCESS_KEY" "$AVATAR_SECRET_KEY"; do
       exit 64 ;;
   esac
 done
+case "${SEAWEEDFS_S3_BIND:-127.0.0.1}" in
+  127.0.0.1 | 0.0.0.0) ;;
+  *) echo "SEAWEEDFS_S3_BIND must be 127.0.0.1 or 0.0.0.0" >&2; exit 64 ;;
+esac
 export HOME="${HOME:-/tmp}"  # weed shell keeps its history there
 
 umask 077
@@ -50,7 +55,7 @@ JSON
 
 weed server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 \
   -master.volumeSizeLimitMB=64 -volume.max=0 \
-  -s3 -s3.port=8334 -s3.ip.bind=127.0.0.1 -s3.config="$STATE/s3.json" \
+  -s3 -s3.port=8334 -s3.ip.bind="${SEAWEEDFS_S3_BIND:-127.0.0.1}" -s3.config="$STATE/s3.json" \
   -s3.port.iceberg=0 -s3.port.lance=0 -s3.iam=false &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit $?' TERM INT

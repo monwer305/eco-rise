@@ -140,8 +140,9 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 - PUT body: `multipart/form-data` with the picture in a field named `file`
   (`curl -H "Authorization: Bearer $T" -X PUT -F file=@me.jpg .../users/me/avatar`).
   JPEG, PNG or WebP, recognised by its bytes (the filename and the part's content type are
-  ignored), at most `AVATAR_MAX_BYTES` (2 MB) and `AVATAR_MAX_PIXELS` (16.8 MP = 4096x4096, read from
-  the header before decoding; a 12 MP phone photo fits).
+  ignored), at most `AVATAR_MAX_BYTES` (2 MB) and, read from the header before decoding,
+  `AVATAR_MAX_PIXELS` (16.8 MP = 4096x4096; a 12 MP phone photo fits) for JPEG,
+  `AVATAR_MAX_PIXELS_FULL_DECODE` (9.4 MP = 3072x3072) for PNG and WebP.
 - Stored re-encoded: a new 256x256 WebP (centre crop, transparency kept, turned upright) made
   from the pixels alone, so EXIF/GPS and any other metadata are gone. Key
   `avatars/<user_id>/<random uuid>.webp`; the previous picture is deleted.

@@ -97,7 +97,11 @@ spec:
           configMap: {name: seaweedfs-start, defaultMode: 0555}
         - {name: proxy-tmp, emptyDir: {sizeLimit: 64Mi}}
         - name: proxy-config
-          configMap: {name: seaweedfs-s3-proxy, items: [{key: seaweedfs-s3-proxy.conf, path: nginx.conf}]}
+          configMap:
+            name: seaweedfs-s3-proxy
+            items:
+              - {key: seaweedfs-s3-proxy.conf, path: nginx.conf}
+              - {key: seaweedfs-s3-upstream-pod.conf, path: upstream.conf}
 ---
 # Only auth-service (signed S3 calls) and the ingress controller (anonymous picture GETs) may
 # reach SeaweedFS, and only on the proxy's 8333 (nothing else listens beyond the pod's

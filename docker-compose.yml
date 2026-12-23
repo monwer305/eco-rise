@@ -56,11 +56,11 @@ services:
     ports:
       - "${MAILHOG_UI_PORT:-8025}:8025"
 
-  # Object storage for profile pictures (ADR 0009): SeaweedFS's S3 gateway, published on the
-  # host because browsers load pictures straight from it (AVATAR_PUBLIC_BASE_URL). The start
-  # script (shared with Kubernetes) writes the S3 identities from these variables (anonymous:
-  # read objects only; auth-service: its bucket only) and creates the bucket; healthy = ready.
-  # Only the S3 port listens beyond the container: master, volume and filer are on localhost.
+  # Object storage for profile pictures (ADR 0009): SeaweedFS's S3 gateway, reached only through
+  # seaweedfs-proxy (published on the host, because browsers load pictures straight from it:
+  # AVATAR_PUBLIC_BASE_URL). The start script (shared with Kubernetes) writes the S3 identities
+  # from these variables (anonymous: read objects only; auth-service: its bucket only) and
+  # creates the bucket; healthy = ready. Master, volume and filer listen on localhost only.
   seaweedfs:
     image: chrislusf/seaweedfs:4.59
     entrypoint: ["/bin/sh", "/seaweedfs-start.sh"]
@@ -68,32 +68,43 @@ services:
       AVATAR_BUCKET: ecorise-avatars
       AVATAR_ACCESS_KEY: ${AVATAR_STORAGE_ACCESS_KEY_ID:-ecorise-auth}
       AVATAR_SECRET_KEY: ${AVATAR_STORAGE_SECRET_ACCESS_KEY:-local-avatar-secret}
+      # S3 (8334, and its gRPC 18334) on the storage network, where only the proxy is.
+      SEAWEEDFS_S3_BIND: 0.0.0.0
     volumes:
       - stack_seaweedfs_data:/data
       - ./infra/k8s/base/seaweedfs-start.sh:/seaweedfs-start.sh:ro
-    ports:
-      # Served by seaweedfs-proxy (it shares this network namespace); this host only.
-      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
+    # Only on the internal storage network: no other container can reach it, no internet.
+    networks: [storage]
+    restart: unless-stopped
     healthcheck:
-      # SeaweedFS's own S3 (127.0.0.1:8334) and the proxy in front of it (8333).
-      test: ["CMD-SHELL", "test -f /tmp/seaweedfs/ready && wget -q -O /dev/null http://127.0.0.1:8334/status && nc -z 127.0.0.1 8333"]
+      test: ["CMD-SHELL", "test -f /tmp/seaweedfs/ready && wget -q -O /dev/null http://127.0.0.1:8334/status"]
       interval: 3s
       timeout: 3s
       retries: 40
 
-  # The only way into SeaweedFS (everything of its own listens on 127.0.0.1): signed requests pass,
-  # anonymous ones may only GET/HEAD a picture (infra/k8s/base/seaweedfs-s3-proxy.conf, ADR 0009).
+  # The only way into SeaweedFS: signed requests pass, anonymous ones may only GET/HEAD a picture
+  # (infra/k8s/base/seaweedfs-s3-proxy.conf, ADR 0009). On both networks, its own container (not
+  # SeaweedFS's network namespace), so a stopped, crashed or recreated seaweedfs is found again
+  # by name without touching the proxy (docs/operations.md).
   seaweedfs-proxy:
     image: nginx:1.27-alpine
-    network_mode: "service:seaweedfs"
     user: "101:101"
     read_only: true
     tmpfs: ["/tmp"]
     entrypoint: ["nginx", "-c", "/etc/seaweedfs/nginx.conf", "-e", "stderr", "-g", "daemon off;"]
     volumes:
       - ./infra/k8s/base/seaweedfs-s3-proxy.conf:/etc/seaweedfs/nginx.conf:ro
-    depends_on:
-      seaweedfs: { condition: service_started }
+      - ./infra/k8s/base/seaweedfs-s3-upstream-compose.conf:/etc/seaweedfs/upstream.conf:ro
+    networks: [default, storage]
+    ports:
+      # Browsers load pictures from here (AVATAR_PUBLIC_BASE_URL); this host only.
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   # --- schema migrations (one-shot) ---------------------------------------------------------
   migrate-auth:
@@ -122,6 +133,9 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       HEALTH_PATH: /status
       METRICS_PORT: "9000"  # Prometheus metrics, inside the network only (see monitoring/)
+      # glibc keeps freed memory per malloc arena (one per thread that allocates); picture
+      # decoding left ~2 GiB behind (ADR 0009). Two arenas are plenty for this service.
+      MALLOC_ARENA_MAX: "2"
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       REDIS_URL: redis://redis:6379/2
@@ -135,7 +149,7 @@ services:
       LEADERBOARD_SERVICE_URL: http://leaderboard-service:8000
       # Profile pictures (ADR 0009): written through the network, read by browsers on the host.
       AVATAR_BUCKET: ecorise-avatars
-      AVATAR_STORAGE_ENDPOINT_URL: http://seaweedfs:8333
+      AVATAR_STORAGE_ENDPOINT_URL: http://seaweedfs-proxy:8333
       AVATAR_PUBLIC_BASE_URL: http://localhost:${SEAWEEDFS_S3_PORT:-8333}/ecorise-avatars
       AVATAR_STORAGE_ACCESS_KEY_ID: ${AVATAR_STORAGE_ACCESS_KEY_ID:-ecorise-auth}
       AVATAR_STORAGE_SECRET_ACCESS_KEY: ${AVATAR_STORAGE_SECRET_ACCESS_KEY:-local-avatar-secret}
@@ -144,7 +158,7 @@ services:
       migrate-auth: { condition: service_completed_successfully }
       redis: { condition: service_started }
       seaweedfs: { condition: service_healthy }
-      seaweedfs-proxy: { condition: service_started }
+      seaweedfs-proxy: { condition: service_healthy }
 
   # Creates the super admin from auth-service/config.yml (idempotent).
   auth-bootstrap:
@@ -258,6 +272,12 @@ services:
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["${GRAFANA_PORT:-3001}:3000"]
     depends_on: [prometheus]
+
+networks:
+  default:
+  # SeaweedFS and its proxy only; no route out.
+  storage:
+    internal: true
 
 volumes:
   stack_pg_data:

@@ -32,18 +32,29 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   from the bytes (JPEG, PNG or WebP magic), never the filename or content type. The pixel count
   is read from the header and refused over `AVATAR_MAX_PIXELS` before anything is decoded
   (Pillow's `MAX_IMAGE_PIXELS` too, as a second guard). The cap is 16,777,216 (4096x4096):
-  every phone's default photo (12 MP, 4032x3024) fits, and it is what bounds memory (below).
-- **Memory**: a decoded picture costs width x height x 4 bytes (RGBA), 64 MiB at the cap, so
-  nothing else may be that large. JPEGs are decoded already scaled down (`draft`: 1/2, 1/4 or
+  every phone's default photo (12 MP, 4032x3024) fits. PNG and WebP, decoded at full size, stop
+  at `AVATAR_MAX_PIXELS_FULL_DECODE`, 9,437,184 (3072x3072); screenshots and exported pictures
+  fit. Those caps are what bound memory (below).
+- **Memory**: a decoded picture costs width x height x 4 bytes (RGBA), 36 MiB for a PNG at its
+  cap, so nothing else may be that large. JPEGs are decoded already scaled down (`draft`: 1/2, 1/4 or
   1/8 scale, never below 512 px). Any other image is cropped to its centre square, converted
   and shrunk by an integer factor strip by strip right after decoding (a whole-image `convert`
   or `reduce` of RGBA makes a full-size premultiplied copy: 128 MiB), and the original is
   closed at once. 16-bit PNGs work (16-bit colour decodes to 8 bits; 16-bit grey is scaled to
-  8 bits after shrinking). Measured peaks (high-water mark of a fresh process, tested in
-  `tests/test_avatars.py`): PNG RGBA at the cap +69 MiB, 16-bit RGBA +69 MiB, JPEG at the cap
-  +2 MiB; before this design the same PNG took +260 MiB and a 5000x5000 one +386 MiB.
+  8 bits after shrinking). Measured peaks of one picture (high-water mark of a fresh process,
+  tested in `tests/test_avatars.py`): PNG RGBA at its cap +39 MiB, 16-bit RGBA +38 MiB, JPEG
+  at its cap +3 MiB; before this design a 4096x4096 PNG took +260 MiB.
+- **Malloc arenas**: freeing isn't enough. glibc gives each thread that allocates its own
+  arena and keeps freed memory there; decoding on anyio's worker threads (up to 40) left up to
+  60-130 MiB in each, so auth-service grew to ~2.4 GiB under parallel uploads and stayed there.
+  So decoding runs only on a dedicated `ThreadPoolExecutor` of `AVATAR_MAX_CONCURRENT` threads
+  (created lazily, shut down in the lifespan), each picture ends with `malloc_trim(0)` (glibc;
+  skipped where it doesn't exist), and auth-service runs with `MALLOC_ARENA_MAX=2` (compose and
+  Kubernetes). Measured in the auth-service image (cgroup `memory.peak` / `memory.current`, the
+  app imported, 40 parallel uploads of a 16-bit RGBA PNG at its cap): +94 MiB at the peak,
+  back to the baseline right after (before: +2.4 GiB, kept).
 - **Concurrency and rate**: at most `AVATAR_MAX_CONCURRENT` (2) pictures are decoded at once
-  per process (a `threading.BoundedSemaphore`); a request that can't get a slot within
+  per process (the pool's threads, a slot each); a request that can't get a slot within
   `AVATAR_BUSY_TIMEOUT_SECONDS` (5) gets 503 `avatars_busy` with `Retry-After: 5`. A 503
   rather than a 429: it isn't the caller's fault, and clients retry it like
   `avatars_unavailable`. Each person may upload `AVATAR_UPLOAD_RATE_LIMIT` (10) pictures per
@@ -84,10 +95,12 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   `rate_limited`, 503 `avatars_busy` or `avatars_unavailable` (storage down or not configured;
   never a 500, never a storage URL or credential). The gateway passes exactly those two 503
   codes through; any other 5xx from auth-service is still its generic 502.
-- **Storage is reachable through one port only.** SeaweedFS's master, volume, filer and S3
-  gateway listen on 127.0.0.1 inside their container/pod (S3 on 8334; its gRPC port, which can
-  rewrite identities without authentication, follows the S3 bind address); Iceberg, Lance and
-  the embedded IAM API are off. An nginx next to it (same network namespace) serves 8333: signed
+- **Storage is reachable through one port only.** SeaweedFS's master, volume and filer listen
+  on 127.0.0.1; its S3 gateway (8334; its gRPC port, which can rewrite identities without
+  authentication, follows the S3 bind address) on 127.0.0.1 in the Kubernetes pod, and on an
+  internal compose network shared with the proxy alone (a shared network namespace there broke
+  on every SeaweedFS restart); Iceberg, Lance and the embedded IAM API are off. An nginx in
+  front of it (a second container in the pod; its own container in compose) serves 8333: signed
   requests pass through unchanged, anonymous ones only as GET/HEAD of
   `/<bucket>/avatars/<id>/<uuid>.webp` without a query string (no `?uploads`, `?location`,
   `?acl`, `?tagging`, no bucket HEAD): 403 otherwise. Compose publishes 8333 on 127.0.0.1 only;

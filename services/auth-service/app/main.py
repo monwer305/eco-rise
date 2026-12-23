@@ -13,6 +13,7 @@ from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
 from app.internal import routes as internal_routes
 from app.logging_config import get_logger, setup_logging
+from app.services import avatars
 from app.services.account_deletion import start_deletion_worker, stop_deletion_worker
 from app.users import routes as user_routes
 from app.utils.jwt import build_jwks
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
         start_deletion_worker()  # account deletion outbox (ADR 0007)
         yield
         await stop_deletion_worker()
+        avatars.shutdown_executor()  # the picture decoding threads (ADR 0009)
         dispose_all_pools()
         logger.info("Shutdown complete: database pools disposed")
 

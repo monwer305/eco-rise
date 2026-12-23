@@ -10,19 +10,21 @@ carried over, and whatever else was in the file is gone.
 Memory: a decoded image costs width x height x bytes per pixel (4 for RGBA), so the pixel cap
 is what bounds it. JPEGs are decoded already scaled down (``draft``); every other image is
 cropped, converted and shrunk strip by strip right after decoding (never a second full-size
-copy), and the original is released at once. At most
-``AVATAR_MAX_CONCURRENT`` pictures are processed at a time per process; a request that can't get
-a slot within ``AVATAR_BUSY_TIMEOUT_SECONDS`` is refused (``AvatarsBusy``, 503).
+copy), and the original is released at once. Pictures are decoded only on a dedicated pool of
+``AVATAR_MAX_CONCURRENT`` threads (malloc arenas, below); a request that can't get one within
+``AVATAR_BUSY_TIMEOUT_SECONDS`` is refused (``AvatarsBusy``, 503).
 """
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import io
 import threading
 import uuid
 import warnings
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import ExifTags, Image
 
@@ -53,25 +55,58 @@ class AvatarsBusy(Exception):
     """Every processing slot stayed taken for AVATAR_BUSY_TIMEOUT_SECONDS: 503, try again."""
 
 
+# Decoding runs on its own small pool, never on the request's thread. glibc gives every thread
+# that allocates its own malloc arena and keeps freed memory there: with anyio's 40 worker
+# threads each decoding now and then, auth-service grew to ~2.4 GiB and stayed there (measured;
+# ADR 0009). With AVATAR_MAX_CONCURRENT threads only, at most that many arenas ever hold image
+# buffers, and they are trimmed after each picture.
+_executor: ThreadPoolExecutor | None = None
 _slots: threading.BoundedSemaphore | None = None
-_slots_lock = threading.Lock()
+_lock = threading.Lock()
+EXECUTOR_THREAD_PREFIX = "avatar-decode"
 
 
-@contextmanager
-def processing_slot() -> Iterator[None]:
-    """One of AVATAR_MAX_CONCURRENT slots for decoding, or AvatarsBusy."""
-    global _slots
-    settings = ConfigMapper.get()
-    with _slots_lock:
-        if _slots is None:
-            _slots = threading.BoundedSemaphore(max(1, settings.AVATAR_MAX_CONCURRENT))
-        slots = _slots
-    if not slots.acquire(timeout=settings.AVATAR_BUSY_TIMEOUT_SECONDS):
-        raise AvatarsBusy("Too many pictures are being processed right now")
+def _pool() -> tuple[ThreadPoolExecutor, threading.BoundedSemaphore]:
+    global _executor, _slots
+    with _lock:
+        if _executor is None or _slots is None:
+            size = max(1, ConfigMapper.get().AVATAR_MAX_CONCURRENT)
+            _executor = ThreadPoolExecutor(max_workers=size, thread_name_prefix=EXECUTOR_THREAD_PREFIX)
+            _slots = threading.BoundedSemaphore(size)
+        return _executor, _slots
+
+
+def shutdown_executor() -> None:
+    """Stop the decoding threads (lifespan shutdown); a later picture starts a new pool."""
+    global _executor, _slots
+    with _lock:
+        executor, _executor, _slots = _executor, None, None
+    if executor is not None:
+        executor.shutdown(wait=True, cancel_futures=True)
+
+
+def _load_malloc_trim() -> Callable[[int], int] | None:
+    """glibc's malloc_trim, or None (musl, macOS, Windows)."""
     try:
-        yield
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+        trim = libc.malloc_trim
+    except (OSError, AttributeError):
+        return None
+    trim.argtypes = [ctypes.c_size_t]
+    trim.restype = ctypes.c_int
+    return trim
+
+
+_malloc_trim = _load_malloc_trim()
+
+
+def _decode_job(data: bytes, fmt: str) -> bytes:
+    try:
+        return _reencode(data, fmt)
     finally:
-        slots.release()
+        if _malloc_trim is not None:
+            # Hand the freed image buffers back to the OS now, not whenever glibc decides to.
+            _malloc_trim(0)
 
 
 def sniff_format(data: bytes) -> str | None:
@@ -148,12 +183,22 @@ def process_avatar(data: bytes) -> bytes:
     fmt = sniff_format(data)
     if fmt is None:
         raise UnsupportedImage("Only JPEG, PNG and WebP images are accepted")
-    with processing_slot():
-        return _reencode(data, fmt)
+    settings = ConfigMapper.get()
+    executor, slots = _pool()
+    # A slot per decoding thread: nothing queues behind a busy pool for longer than the timeout.
+    if not slots.acquire(timeout=settings.AVATAR_BUSY_TIMEOUT_SECONDS):
+        raise AvatarsBusy("Too many pictures are being processed right now")
+    try:
+        return executor.submit(_decode_job, data, fmt).result()
+    finally:
+        slots.release()
 
 
 def _reencode(data: bytes, fmt: str) -> bytes:
-    max_pixels = ConfigMapper.get().AVATAR_MAX_PIXELS
+    settings = ConfigMapper.get()
+    max_pixels = settings.AVATAR_MAX_PIXELS
+    if fmt != "JPEG":  # decoded at full size: width x height x 4 bytes
+        max_pixels = min(max_pixels, settings.AVATAR_MAX_PIXELS_FULL_DECODE)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

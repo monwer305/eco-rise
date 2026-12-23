@@ -12,6 +12,11 @@ env:
   # oasdiff, pinned by digest: detects breaking changes between two OpenAPI specs.
   OASDIFF_IMAGE: "tufin/oasdiff@sha256:f8ec0418f3eddcaa5dcc9311674b1bf26ff8d4637ba65e8f6a4d4b13d6fab211"
 
+# Least privilege for GITHUB_TOKEN: no job writes to the repo, PRs or checks (artifact upload
+# and the actions cache don't use it). Grant more per job only if one needs it.
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     name: ${{ matrix.service }}
@@ -158,13 +163,16 @@ jobs:
     # The gateway's openapi.json is the contract with the web and mobile apps. A pull request
     # may extend it, but not break it (remove or rename paths, add required parameters,
     # change types...). A breaking change belongs in a new version (/v2).
-    # One exemption (.github/scripts/contract_filter.py): `new-required-request-property` and
-    # `request-body-additional-properties-narrowed` on an operation whose request body on the
-    # base branch was the untyped placeholder {"type": "object"}. That body accepted "any
-    # object" on paper, but the services always required those fields and rejected unknown keys
-    # (422), so documenting that breaks no working client. It is permanently
-    # safe: it looks only at the base spec, so once a body has a real schema on the base branch,
-    # either change to it fails again. Every other ERR fails the job.
+    # One exemption (.github/scripts/contract_filter.py, tested by test_contract_filter.py):
+    # `new-required-request-property` and `request-body-additional-properties-narrowed` on an
+    # operation whose request body on the base branch was the untyped placeholder
+    # {"type": "object"}. That body accepted "any object" on paper, but the services always
+    # required those fields, so documenting them breaks no working client. additionalProperties
+    # false is only right where the downstream model forbids extra keys (extra="forbid", today
+    # auth-service's settings patches: 422 on unknown keys); emit it only there. It is
+    # permanently safe: it looks only at the base spec, so once a body has a real schema on the
+    # base branch, either change to it fails again; after the branch that typed every gateway
+    # body is merged no placeholder remains, so it can't fire again. Every other ERR fails.
     name: API contract (no breaking changes)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -172,6 +180,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Test the contract filter
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - name: Compare with the base branch
         env:
           BASE_REF: ${{ github.base_ref }}

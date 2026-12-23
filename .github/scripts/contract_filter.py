@@ -10,10 +10,14 @@ Exits 1 if any error-level (ERR) change remains after removing exactly these exe
   (optionally with `title`/`description`; no `properties`, no `$ref` after resolving, no
   `allOf`/`anyOf`/`oneOf`) for every content type.
 
-Such a body accepted "any object" in the contract while the downstream service always required
-those fields and rejected unknown keys (422), so documenting that breaks no working client. The
-exemption cannot hide a later break: once the base spec has a real schema for a body, the
-condition no longer holds.
+Such a body accepted "any object" in the contract, but the downstream service always required
+those fields, so documenting them breaks no working client. `additionalProperties: false` is
+only harmless where the downstream model really forbids extra keys (pydantic `extra="forbid"`,
+today auth-service's settings patches, which answer 422 to unknown keys): the spec author must
+emit it only there. The exemption cannot hide a later break: once the base spec has a real
+schema for a body, the condition no longer holds. After the branch that typed every gateway
+body is merged, no placeholder bodies remain, so the exemption cannot fire again unless one is
+reintroduced.
 
 Standard library only (runs on the bare CI runner).
 """
@@ -28,7 +32,7 @@ from typing import Any
 EXEMPT_IDS = {
     "new-required-request-property": "documented an already-required field on an untyped body",
     "request-body-additional-properties-narrowed": (
-        "documented that an untyped body already rejected unknown fields"
+        "documented that an untyped body's service already forbids unknown fields"
     ),
 }
 ERR_LEVEL = 3  # oasdiff levels: 1 INFO, 2 WARN, 3 ERR
@@ -105,14 +109,19 @@ def main(argv: list[str]) -> int:
     if len(argv) != 4:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    with open(argv[1], encoding="utf-8") as f:
-        base = json.load(f)
-    with open(argv[3], encoding="utf-8") as f:
-        changes = json.load(f)
+    try:
+        with open(argv[1], encoding="utf-8") as f:
+            base = json.load(f)
+        with open(argv[3], encoding="utf-8") as f:
+            changes = json.load(f)
+    except (OSError, ValueError) as exc:  # missing/empty/invalid file: never pass silently
+        print(f"cannot read input, failing: {exc}")
+        return 2
     # HEAD_SPEC (argv[2]) is accepted for symmetry and future checks; the exemption only
     # depends on the base spec.
-    if changes is None:
-        changes = []
+    if not isinstance(base, dict):
+        print("base spec is not a JSON object, failing")
+        return 2
     if not isinstance(changes, list):
         print(f"unexpected oasdiff output (expected a JSON list): {type(changes).__name__}")
         return 2

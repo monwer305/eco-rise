@@ -199,6 +199,40 @@ jobs:
           python3 .github/scripts/contract_filter.py \
             /tmp/specs/base.json /tmp/specs/head.json /tmp/specs/oasdiff.json
 
+  api-client:
+    # The typed TypeScript client for the gateway (packages/api-client) and the rest of the pnpm
+    # workspace. check-generated fails if src/schema.ts is stale against openapi.json: run
+    # `make api-client` after `make openapi` and commit both. Runs on every push and PR (a path
+    # filter would leave a skipped check, which doesn't count as green).
+    name: TypeScript API client
+    runs-on: ubuntu-latest
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # pnpm comes from corepack at the version in package.json's packageManager. setup-node's
+      # built-in pnpm cache needs pnpm before setup-node runs, so the store is cached by hand.
+      - name: Enable corepack (pinned pnpm)
+        run: |
+          corepack enable
+          pnpm --version
+          echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc', 'package.json') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Generated client matches services/api-gateway/openapi.json
+        run: pnpm check-generated
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
   monitoring:
     # Alert rules are code: a broken rule would fail silently in production, so CI checks the
     # Prometheus and Alertmanager configs and runs the rules' unit tests (alerts.test.yml).

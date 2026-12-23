@@ -176,12 +176,6 @@ Every workflow in `.github/workflows/` uses `actions/...@v4`-style tags, which t
 owner can move. Pin them to full commit SHAs (with the tag in a comment) and let Dependabot
 update them. Repo-wide.
 
-### 34. Passwords longer than 72 bytes are cut silently
-bcrypt uses only the first 72 bytes, and no request schema caps a password's length, so two
-long passwords that share those bytes both work (checked on the stack: a 104-character
-password, then logging in with its first 72 bytes and another ending). Cap passwords (e.g. 72
-bytes, a 422 that the password policy publishes) or pre-hash them before bcrypt.
-
 ### 35. A favourite saved just as an account is deleted can stay
 `PUT /activities/my/favourites` takes the same per-person lock as the internal delete, so the two
 never interleave, but a PUT whose token check passed just before auth-service deleted the
@@ -308,3 +302,10 @@ On `fix/reset-once-last-super-admin`:
   same transaction, under the user row lock. Access tokens stay valid until they expire.
 - **`/auth/reset-password` answered 401 for a deleted account** and 400 for every other bad
   token; it's the same 400 now.
+
+On `feature/app-backend-gaps`:
+- **Passwords longer than 72 bytes were cut silently, and over 4096 bytes a 502** (was #34):
+  bcrypt uses 72 bytes and passlib raised `PasswordSizeError` past 4096. New passwords over 72
+  UTF-8 bytes are 400 `weak_password` (published as `max_bytes` in `GET /auth/password-policy`),
+  and no password value over 1024 characters reaches passlib (login: the generic 401).
+  Passwords set before keep working.

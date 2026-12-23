@@ -145,6 +145,9 @@ tests:
       - name: new password works
         request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{new_password}}"}}
         expect: {status: 200}
+      - name: the refresh token from before the change is refused (every session ends)
+        request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{new_refresh_token}}"}}
+        expect: {status: 401, body: {error.code: unauthorized}}
 
   - name: forgot-password answers the same for unknown emails
     request: {method: POST, path: /v1/auth/forgot-password, json: {email: "unknown.{{email}}"}}

@@ -24,7 +24,14 @@ export BBT_BASE_URL=https://staging.example.org/api
 export BBT_ADMIN_EMAIL=admin@example.org
 read -rs BBT_ADMIN_PASSWORD && export BBT_ADMIN_PASSWORD
 make blackbox ARGS="--junit report.xml"
+# where there is more than one super admin (anything but a fresh stack or cluster):
+make blackbox ARGS="--junit report.xml --skip-tags single-super-admin"
 ```
+
+The `single-super-admin` step checks that the admin is the environment's only super admin
+before trying to demote or delete them (both must be refused). With several super admins that
+check fails red, safely (nothing is tried), so skip the tag there. The local stack, minikube
+(`make k8s-blackbox`) and CI start with only the bootstrapped super admin and run it.
 
 Or directly: `cd tests/blackbox && poetry run python -m bbt --help`.
 

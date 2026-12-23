@@ -18,3 +18,5 @@
 - [Phase 3 decisions](project_phase3_decisions.md) — Expo + field-notebook look 2026-12-22; individuals first 2026-12-23; PR order; owner asks only for accounts/domain
 - Frontend/coder never push, even for a CI fix: send the new commit to `merger`. CI stacks start empty:
   tell frontend that e2e must not assume existing data (PR #21 failed on that).
+- Sub-agent hand-back reports often reach the main session, not me: if a report "never arrived",
+  check git yourself (commits, tests) instead of waiting; the coordinator forwards them.

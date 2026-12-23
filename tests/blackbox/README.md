@@ -24,7 +24,14 @@ export BBT_BASE_URL=https://staging.example.org/api
 export BBT_ADMIN_EMAIL=admin@example.org
 read -rs BBT_ADMIN_PASSWORD && export BBT_ADMIN_PASSWORD
 make blackbox ARGS="--junit report.xml"
+# where there is more than one super admin (anything but a fresh stack or cluster):
+make blackbox ARGS="--junit report.xml --skip-tags single-super-admin"
 ```
+
+The `single-super-admin` step checks that the admin is the environment's only super admin
+before trying to demote or delete them (both must be refused). With several super admins that
+check fails red, safely (nothing is tried), so skip the tag there. The local stack, minikube
+(`make k8s-blackbox`) and CI start with only the bootstrapped super admin and run it.
 
 Or directly: `cd tests/blackbox && poetry run python -m bbt --help`.
 
@@ -76,11 +83,15 @@ the rule, never the value (bodies carry tokens and passwords); formats include `
 | --- | --- | --- |
 | `smoke`, `readonly` | health and gateway boundaries, public leaderboards | no: safe anywhere |
 | `auth` | registration, login, refresh rotation, profile, password change/reset | registers 1 user |
-| `security` | anonymous / user / admin access to every protected route, role changes | registers 1 user, changes its role and back |
+| `security` | anonymous / user / admin access to every protected route, role changes, the last super admin (409) | registers 1 user, changes its role and back |
+| `single-super-admin` | the only super admin can't be demoted or deleted: tried only after checking the admin is the only one (else the step fails before trying); skip it where there are several | no (both refused) |
 | `activities` | catalogue create/read/update/deactivate/delete, invalid activities | creates and deletes activities |
 | `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
 | `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
 | `account`, `privacy` | data export, account deletion with password re-confirm, the person's data gone from every service while shared counts stay | 1 user (deletes itself), 1 activity (deactivated) |
+
+A password reset link arrives only by email, which the suites can't read, so "a link works
+once" is covered by auth-service's tests, not here.
 
 Each run uses a unique `run_id`, so runs never collide. Most suites' users, submissions and points stay
 (only `80_account` deletes its user); test users are named `bbt.*.<run_id>@<email-domain>`.

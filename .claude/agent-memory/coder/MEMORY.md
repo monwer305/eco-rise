@@ -21,3 +21,7 @@
   `new-required-request-parameter`. Run it locally (and `.github/scripts/contract_filter.py`).
 - FastAPI docs-only schemas: `responses={..., "default": ...}` stops the auto HTTPValidationError
   422; a route returning `dict` infers a response_model that merges badly: set `response_model=None`.
+- Tampering a base64url digest in a test: change the FIRST char. The last char of 16 bytes
+  encodes only 2 bits (A/Q/g/w), so `x[:-1] + "A"` equals x a quarter of the time (flaky test).
+- Black-box: a dangerous step can be gated: put it in `verify` under a step whose `expect`
+  checks the precondition (verify runs only if expect passed), plus a tag to skip it elsewhere.

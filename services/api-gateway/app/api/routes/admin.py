@@ -37,7 +37,15 @@ async def list_users(request: Request, auth: AuthClient = Depends(get_auth_clien
         200,
         Message,
         "`Role updated`",
-        {**ADMIN, 404: error("No such user (`not_found`)"), **VALIDATION},
+        {
+            **ADMIN,
+            404: error("No such user (`not_found`)"),
+            409: error(
+                "The user is the only active super admin and the new role isn't super_admin "
+                "(`last_super_admin`): make someone else a super admin first"
+            ),
+            **VALIDATION,
+        },
     ),
     summary="Change a user's role (super admin)",
 )

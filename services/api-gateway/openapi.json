@@ -4578,6 +4578,25 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The user is the only active super admin and the new role isn't super_admin (`last_super_admin`): make someone else a super admin first",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5394,7 +5413,7 @@
                 }
               }
             },
-            "description": "Password changed",
+            "description": "Password changed; every refresh token of the account is revoked (access tokens stay valid until they expire)",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -5413,26 +5432,7 @@
                 }
               }
             },
-            "description": "Invalid or expired token, or a password the policy refuses (`bad_request`)",
-            "headers": {
-              "X-Request-ID": {
-                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
-                "schema": {
-                  "maxLength": 128,
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The token's account no longer exists (`unauthorized`)",
+            "description": "Any bad token: invalid, expired, already used (a link works once, and only until the password changes) or for an account that no longer exists; or a password the policy refuses (`bad_request`)",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -6826,6 +6826,25 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The caller is the only active super admin (`last_super_admin`): make someone else a super admin first",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6987,6 +7006,7 @@
         ]
       },
       "patch": {
+        "description": "A password change revokes every refresh token of the account, the caller's too: each device logs in again. Access tokens stay valid until they expire.",
         "operationId": "update_me_v1_users_me_patch",
         "parameters": [
           {

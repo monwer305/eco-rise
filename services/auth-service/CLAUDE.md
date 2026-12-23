@@ -45,6 +45,14 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Object storage goes through the `AvatarStorage` protocol (`app/services/avatar_storage.py`);
   storage failures are `StorageUnavailable` → 503 `avatars_unavailable`, never a 500, and never
   log or return endpoint URLs or credentials. Tests use the in-memory `avatar_store` fixture.
+- One-time tokens (password reset, email verification) must be bound to state that changes on
+  use (reset: the `pwv` password fingerprint), checked under a row lock (`FOR UPDATE` +
+  `populate_existing()`) and tested with two concurrent requests: a stateless JWT alone was
+  reusable for 30 minutes (known issue #9). Every credential change (reset, password change)
+  revokes the person's refresh tokens in the same transaction (`revoke_refresh_tokens`, #25).
+- Changes that remove a privilege (delete, demote) go through `ensure_not_last_super_admin` and
+  must leave at least one active `super_admin` (#10). Every failure on a token endpoint returns
+  the same generic error, including "the account no longer exists".
 - Tests generate their own key pair in `tests/conftest.py` and use the Postgres test database
   (`TEST_DATABASE_URL`); don't make tests depend on `keys/`.
 - Run: `make test SERVICE=auth-service` (from the repo root).

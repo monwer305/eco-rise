@@ -62,7 +62,7 @@ def test_bad_tokens_are_refused_alike(client: TestClient, kind):
     user_id, email = _register(client)
     token = {
         "garbage": "not-a-token",
-        "reset_token": create_reset_token(user_id, email),
+        "reset_token": create_reset_token(user_id, email, password_hash="$2b$12$not-a-real-hash"),
         "access_token": create_access_token(subject=user_id, email=email, roles=[UserRole.USER]),
         "refresh_token": create_refresh_token(subject=user_id, email=email, roles=[UserRole.USER])["token"],
         "expired": create_email_verification_token(user_id, email, expires_hours=-1),

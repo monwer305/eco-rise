@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+import base64
+import hmac
 from hashlib import sha256
 
 from passlib.context import CryptContext
@@ -31,6 +35,36 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         bool: ``True`` when the password matches, otherwise ``False``.
     """
     return pwd_ctx.verify(plain_password, hashed_password)
+
+
+# Domain separation: this digest of a password hash is never comparable to any other one.
+_PASSWORD_FINGERPRINT_CONTEXT = b"ecorise:reset-token:password-version:"
+
+
+def password_fingerprint(password_hash: str | None) -> str | None:
+    """A short fingerprint of the stored password hash, for the reset token's ``pwv`` claim.
+
+    It changes whenever the password does (a new bcrypt hash has a new salt), which is what makes
+    a reset link work once: after a reset, or any other password change, every earlier link's
+    ``pwv`` no longer matches. 16 bytes of SHA-256 over an already salted, slow hash reveal
+    nothing usable about the password. ``None`` for an account without a password hash: no
+    reset token can match it.
+    """
+    if not password_hash:
+        return None
+    digest = sha256(_PASSWORD_FINGERPRINT_CONTEXT + password_hash.encode()).digest()[:16]
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def password_fingerprint_matches(claim: object, password_hash: str | None) -> bool:
+    """True only if ``claim`` (a token's ``pwv``) is the current hash's fingerprint.
+
+    Constant-time; a missing or non-string claim, or a missing hash, never matches.
+    """
+    expected = password_fingerprint(password_hash)
+    if expected is None or not isinstance(claim, str):
+        return False
+    return hmac.compare_digest(claim.encode(), expected.encode())
 
 
 def hash_token(token: str) -> str:

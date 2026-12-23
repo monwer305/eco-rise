@@ -26,6 +26,7 @@ from app.schemas import (
     UserOut,
     VerifyEmailRequest,
 )
+from app.services.refresh_tokens import revoke_refresh_tokens
 from app.utils.audit import record_audit_event
 from app.utils.jwt import (
     create_access_token,
@@ -40,6 +41,7 @@ from app.utils.security import (
     enforce_password_policy,
     hash_password,
     hash_token,
+    password_fingerprint_matches,
     verify_password,
 )
 
@@ -492,11 +494,7 @@ def logout_all(
     """Revoke every refresh token of the caller (log out on all devices). Needs an access token;
     access tokens already issued stay valid until they expire."""
 
-    revoked = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == current_user.id, RefreshToken.revoked.is_(False))
-        .update({RefreshToken.revoked: True}, synchronize_session=False)
-    )
+    revoked = revoke_refresh_tokens(db, current_user.id)
     db.commit()
     log.info("All refresh tokens revoked", extra={"user_id": str(current_user.id), "revoked": revoked})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -553,7 +551,7 @@ def forgot_password(
         )
         return MessageResponse(message="Reset link sent if email exists")
 
-    token = create_reset_token(subject=str(user.id), email=user.email)
+    token = create_reset_token(subject=str(user.id), email=user.email, password_hash=user.password_hash)
     reset_link = f"{settings.APP_URL.rstrip('/')}/reset-password?token={token}"
     subject = "Password Reset Request"
     body = (
@@ -654,7 +652,14 @@ def reset_password(
 
     token_email = token_payload.get("email")
 
-    user = db.query(User).filter(User.id == user_id).first()
+    # Locked until the commit: two requests with the same link can't both see the old password.
+    user = (
+        db.query(User)
+        .filter(User.id == user_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
     if not user:
         record_audit_event(
             AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
@@ -664,14 +669,37 @@ def reset_password(
             success=False,
             details={"reason": "user_not_found"},
         )
+        # The same answer as every other bad token: nothing tells a deleted account apart.
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=GENERIC_AUTH_ERROR,
+        )
+
+    # One use (known issue #9): the token carries a fingerprint of the password hash it was
+    # issued for, so it stops matching once the password has changed (by this link, a newer one,
+    # or PATCH /users/me). Tokens without one (issued before this check) never match. Same
+    # answer as an invalid token.
+    if not password_fingerprint_matches(token_payload.get("pwv"), user.password_hash):
+        db.rollback()
+        record_audit_event(
+            AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+            principal_id=user.id,
+            principal_email=token_email or "unknown",
+            ip_address=client_host,
+            user_agent=user_agent,
+            success=False,
+            details={"reason": "token_used_or_superseded"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=GENERIC_AUTH_ERROR,
         )
 
     user.password_hash = hash_password(payload.new_password)
     user.updated_by = user.id
     db.add(user)
+    # Whoever had a session (often the reason for the reset) loses it; same transaction.
+    revoked = revoke_refresh_tokens(db, user.id)
     db.commit()
 
     reset_principal_email = user.email
@@ -685,5 +713,5 @@ def reset_password(
         success=True,
         details=None,
     )
-    log.info("Password reset completed", extra={"user_id": str(user_id)})
+    log.info("Password reset completed", extra={"user_id": str(user_id), "refresh_tokens_revoked": revoked})
     return MessageResponse(message="Password updated")

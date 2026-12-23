@@ -1,0 +1,12 @@
+# Infra memory
+
+- MinIO no longer publishes public images (Docker Hub repo gone, quay.io 401). Storage is
+  SeaweedFS `chrislusf/seaweedfs:4.59` behind an nginx proxy that allows anonymous GET/HEAD of
+  exact picture keys only.
+- SeaweedFS master/volume/filer have no auth: bind them to 127.0.0.1; compose puts seaweedfs on an
+  `internal: true` network reachable only by its proxy.
+- minikube's default CNI ignores NetworkPolicies (`--cni=calico` to enforce); its ingress is plain
+  http, so `REFRESH_COOKIE_SECURE` is false in the minikube overlay.
+- The minikube overlay's never-pull patch for Deployments matches nothing (known issue #17).
+- The repo Dockerfile is shared by every service: put per-service env (e.g. `MALLOC_ARENA_MAX`)
+  in compose and k8s, not the Dockerfile.

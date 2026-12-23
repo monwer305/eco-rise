@@ -1,0 +1,16 @@
+# Manager memory
+
+- The loop that works: coder → (reviewer + security + qa in parallel) → one round of fixes → qa
+  re-check on a rebuilt stack. Every feature so far needed 2–3 rounds; budget for it.
+- Before briefing reviewers, rebuild with `make stack-up` and run `make blackbox` yourself: a
+  broken stack wastes a QA round.
+- Check cheap claims yourself before passing them on: an image pin (`docker pull`), a port
+  (`docker exec <c> netstat -ltn`), a log line (grep, yes/no). A coder once pinned MinIO images
+  that no longer existed; QA once reported a password line that was already fixed.
+- If the coder edited a migration on the unmerged branch and the dev DB already applied it,
+  `make stack-up` fails on `migrate-<svc>` with a checksum mismatch: run
+  `docker compose run --rm migrate-<svc> repair` (dev DB only), then stack-up again.
+- Tell agents exactly which containers they may stop for an outage test, and to name their own
+  `coder-*`/`qa-*`/`sec-*`/`infra-*`.
+- Deferred by the owner: staging environment (not set up yet). Needs owner credentials: Google
+  and Apple sign-in.

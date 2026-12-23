@@ -1,0 +1,18 @@
+# Coder memory
+
+- Measure memory in the real container (cgroup `memory.current`/`memory.peak`), from many threads
+  at once. One-thread VmHWM missed glibc keeping one malloc arena per worker thread (+2.4 GiB
+  retained at 40 parallel picture uploads). Fix pattern: dedicated small executor,
+  `malloc_trim(0)`, `MALLOC_ARENA_MAX=2`.
+- Pillow: `image.reduce()` and `convert()` on a full image make full-size copies; `draft()` before
+  `load()` for JPEG; check pixel counts from the header before decoding.
+- Upload/delete races: lock the user row (`SELECT ... FOR UPDATE`) around store → commit → sweep,
+  and prove it with a concurrent test that fails without the lock.
+- Pinned images must pull: `minio/minio` disappeared from Docker Hub (now SeaweedFS
+  `chrislusf/seaweedfs`).
+- `network_mode: service:<x>` in compose breaks when `<x>` restarts; use a separate container
+  that resolves the upstream per request (`resolver 127.0.0.11` + a variable in `proxy_pass`).
+- Starlette's multipart parser raises more than `MultiPartException` (e.g.
+  `MultipartParseError`): catch parser errors broadly and return 422.
+- Pydantic coerces "yes"/1 to bool: use `StrictBool` when the docs promise 422.
+- `common/` has no ruff in its dev deps: lint `eco_common` from another service's env.

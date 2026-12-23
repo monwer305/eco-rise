@@ -572,7 +572,10 @@ export interface paths {
         delete: operations["delete_me_v1_users_me_delete"];
         options?: never;
         head?: never;
-        /** Update profile or password */
+        /**
+         * Update profile or password
+         * @description A password change revokes every refresh token of the account, the caller's too: each device logs in again. Access tokens stay valid until they expire.
+         */
         patch: operations["update_me_v1_users_me_patch"];
         trace?: never;
     };
@@ -3348,7 +3351,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Password changed */
+            /** @description Password changed; every refresh token of the account is revoked (access tokens stay valid until they expire) */
             200: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -3359,19 +3362,8 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description Invalid, expired or already used token (a link works once, and only until the password changes), or a password the policy refuses (`bad_request`) */
+            /** @description Any bad token: invalid, expired, already used (a link works once, and only until the password changes) or for an account that no longer exists; or a password the policy refuses (`bad_request`) */
             400: {
-                headers: {
-                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The token's account no longer exists (`unauthorized`) */
-            401: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;

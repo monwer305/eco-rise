@@ -213,13 +213,14 @@ async def forgot_password(request: Request, auth: AuthClient = Depends(get_auth_
     responses=responses(
         200,
         Message,
-        "Password changed",
+        "Password changed; every refresh token of the account is revoked (access tokens stay "
+        "valid until they expire)",
         {
             400: error(
-                "Invalid, expired or already used token (a link works once, and only until the "
-                "password changes), or a password the policy refuses (`bad_request`)"
+                "Any bad token: invalid, expired, already used (a link works once, and only until "
+                "the password changes) or for an account that no longer exists; or a password "
+                "the policy refuses (`bad_request`)"
             ),
-            401: error("The token's account no longer exists (`unauthorized`)"),
             **VALIDATION,
         },
     ),
@@ -277,6 +278,8 @@ async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) 
         {**UNAUTHORIZED, 400: error("A password the policy refuses (`bad_request`)"), **VALIDATION},
     ),
     summary="Update profile or password",
+    description="A password change revokes every refresh token of the account, the caller's too: "
+    "each device logs in again. Access tokens stay valid until they expire.",
 )
 async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:
     return await auth.forward(request, "/users/me")

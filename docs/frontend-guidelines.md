@@ -4,9 +4,9 @@ Rules for the EcoRise apps (Phase 3 onward). The `frontend` agent follows them, 
 and `qa` check against them. Read `docs/product.md` first: the apps exist to make people feel
 they're not alone and that their contribution matters. Every screen should feel like that.
 
-Owner decisions still open (the `product` agent asks, don't assume): the final visual direction
-below is a recommendation, and "one Expo codebase for iOS, Android and web" is the roadmap's
-recommendation (`docs/roadmap.md`, Open decisions).
+Decided on 2026-12-22: **one Expo codebase for iOS, Android and web** (`docs/roadmap.md`), and
+the visual direction in section 4, "warm, tactile, grounded". The tokens that implement it are in
+`packages/ui/src/tokens.ts` (contrast checked in `packages/ui/test/tokens.test.ts`).
 
 ## 1. Stack and structure
 
@@ -58,13 +58,13 @@ recommendation (`docs/roadmap.md`, Open decisions).
 Avoid the generic: no default Material/Bootstrap look, no purple-blue gradients, no unstyled
 library defaults.
 
-**Recommended direction (confirm with the owner): warm, tactile, grounded.** Think of a
+**Direction (decided 2026-12-22): warm, tactile, grounded.** Think of a
 well-made field notebook: paper-warm surfaces, ink-dark text, one living green accent, soft
 organic shapes, numbers that feel like a shared tally rather than a scoreboard. Celebration is
 communal ("you and 214 others"), never "you beat X".
 
-- **Typography:** one expressive display face for headings and big shared numbers (e.g. a
-  humanist serif such as Fraunces), one highly legible UI face (e.g. Inter), and
+- **Typography:** one expressive display face for headings and big shared numbers (Fraunces,
+  a humanist serif), one highly legible UI face (Inter), and
   `tabular-nums` for every metric and counter. A strict type scale (e.g. 12/14/16/20/24/32/48),
   slightly tight tracking on large headings.
 - **Colour tokens**, each with light and dark values, WCAG AA contrast checked:

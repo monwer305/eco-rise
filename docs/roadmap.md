@@ -68,6 +68,7 @@ One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Mono
 - [ ] Offline queue on mobile (safe with idempotency keys)
 - [ ] Releases: TestFlight / Play internal testing via EAS Build; web deployed from CI;
       black-box suites as a release gate
+- [ ] Sign in with Google and Apple in the apps (needs owner credentials)
 
 ## Phase 4: Belonging
 
@@ -101,4 +102,5 @@ consent for photos, how long they're kept, sending only what's needed.
 ## Open decisions
 
 - First audience: individuals or organisations? Decides whether Phase 4 or 5 comes first.
-- Expo for all three platforms (recommended) or a separate web app.
+- ~~Expo for all three platforms (recommended) or a separate web app.~~ Decided 2026-12-22: one
+  Expo codebase for iOS, Android and web (`apps/client`).

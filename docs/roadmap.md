@@ -12,8 +12,7 @@ A backend that loses nothing, before anyone depends on it.
       in activity-service keeps unsent awards until delivered
 - [x] Small known bugs: deleting an activity with submissions (now `409`), negative points
 - [x] Versioned public API (`/v1/...` on the gateway); its OpenAPI spec is the contract with the
-      apps, and CI fails on breaking changes. (The gateway forwards bodies as-is, so the spec
-      lists paths and parameters but not body schemas yet: Phase 2's generated client needs them.)
+      apps, and CI fails on breaking changes. The spec describes every body too (Phase 2).
 - [x] One error format (code, message, field errors); pagination on every list
 - [x] Monitoring: error tracking and basic metrics (`monitoring/`, `docs/operations.md`), with
       alerts on dead-lettered and stuck awards
@@ -50,8 +49,9 @@ event, so counters, "others today" and cheers belong there.
       `GET/PATCH /v1/users/me/settings`, `PUT/DELETE /v1/users/me/avatar`, re-encoded WebP in
       SeaweedFS/S3 ([ADR 0009](adr/0009-profile-pictures.md)); settings are preferences only until
       notifications are sent
-- [ ] Request and response schemas for every gateway route in `openapi.json` (today it lists
-      paths and parameters only), then a TypeScript API client generated from it
+- [x] Request and response schemas for every gateway route in `openapi.json` (checked against
+      real responses by the black-box suites), and a TypeScript API client generated from it:
+      `packages/api-client` (openapi-typescript + openapi-fetch, `make api-client`)
 
 ## Phase 3: Web and mobile apps (first version)
 

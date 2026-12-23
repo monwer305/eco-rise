@@ -48,6 +48,14 @@ Built on branch feature/app-foundation (2026-12-22/23). Things that cost time an
 - Jest's cache is in the container's /tmp, so every Docker run is cold: the first render test
   of a file can take 20+ s (testTimeout is 60 s); a later test in the same file then looks
   broken because the timed-out one is still running.
+- eslint `react-hooks/immutability` refuses writing into a ref passed as a prop
+  (`props.ref.current[key] = x`): pass a register callback made with useCallback instead.
+- Text-input focus isn't observable in jest-expo (TextInput is mocked): assert focus moves in
+  the Playwright e2e (`toBeFocused`), and native screen-reader focus via
+  `AccessibilityInfo.sendAccessibilityEvent`.
+- RN-web ignores `accessibilityElementsHidden`: an ActivityIndicator inside a button needs
+  `aria-hidden` or axe flags an unnamed progressbar.
+- activity metadata_schema is JSONB: property order is lost (known issue #38).
 
 **How to apply:** check these before debugging a similar failure in apps/ or packages/ui.
 Related: [[api-client-tooling]]

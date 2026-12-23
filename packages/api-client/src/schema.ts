@@ -1501,8 +1501,13 @@ export interface components {
          */
         PasswordPolicy: {
             /**
+             * Max Bytes
+             * @description UTF-8 bytes at most (bcrypt's limit, 72): 72 letters or digits, fewer with accents or emoji
+             */
+            max_bytes: number;
+            /**
              * Min Length
-             * @description Characters at least (shorter than 8 is always a 422)
+             * @description Characters at least (never below 8)
              */
             min_length: number;
             /**
@@ -1566,7 +1571,7 @@ export interface components {
             display_name?: string | null;
             /**
              * Password
-             * @description A new password
+             * @description A new password, checked by the password policy: 400 `weak_password`
              * @default null
              */
             password?: string | null;
@@ -1641,7 +1646,10 @@ export interface components {
              * Format: email
              */
             email: string;
-            /** Password */
+            /**
+             * Password
+             * @description Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`
+             */
             password: string;
         };
         /** ResendVerificationRequest */
@@ -1654,7 +1662,10 @@ export interface components {
         };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
-            /** New Password */
+            /**
+             * New Password
+             * @description Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`
+             */
             new_password: string;
             /**
              * Token

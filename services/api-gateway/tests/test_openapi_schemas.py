@@ -116,7 +116,9 @@ def test_request_bodies_mirror_downstream_constraints(spec):
     schemas = spec["components"]["schemas"]
     register = schemas["RegisterRequest"]
     assert register["required"] == ["email", "password"]
-    assert register["properties"]["password"]["minLength"] == 8
+    # Length is the password policy's (auth settings), never a schema constant: 400 weak_password.
+    assert "minLength" not in register["properties"]["password"]
+    assert "maxLength" not in register["properties"]["password"]
     # Unknown keys are a 422 downstream (extra="forbid"), so the spec says so too.
     assert schemas["UserSettingsPatch"]["additionalProperties"] is False
     # Optional bodies: web sessions send the token in a cookie.

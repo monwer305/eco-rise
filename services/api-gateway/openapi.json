@@ -1672,8 +1672,13 @@
       "PasswordPolicy": {
         "description": "What a new password must have. A symbol is any character but a letter or a number (a space\ntoo); letters and numbers are Unicode-aware.",
         "properties": {
+          "max_bytes": {
+            "description": "UTF-8 bytes at most (bcrypt's limit, 72): 72 letters or digits, fewer with accents or emoji",
+            "title": "Max Bytes",
+            "type": "integer"
+          },
           "min_length": {
-            "description": "Characters at least (shorter than 8 is always a 422)",
+            "description": "Characters at least (never below 8)",
             "title": "Min Length",
             "type": "integer"
           },
@@ -1694,6 +1699,7 @@
         },
         "required": [
           "min_length",
+          "max_bytes",
           "requires"
         ],
         "title": "PasswordPolicy",
@@ -1811,7 +1817,6 @@
           "password": {
             "anyOf": [
               {
-                "minLength": 8,
                 "type": "string"
               },
               {
@@ -1819,7 +1824,7 @@
               }
             ],
             "default": null,
-            "description": "A new password",
+            "description": "A new password, checked by the password policy: 400 `weak_password`",
             "title": "Password"
           },
           "visibility": {
@@ -1950,7 +1955,7 @@
             "type": "string"
           },
           "password": {
-            "minLength": 8,
+            "description": "Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`",
             "title": "Password",
             "type": "string"
           }
@@ -1979,7 +1984,7 @@
       "ResetPasswordRequest": {
         "properties": {
           "new_password": {
-            "minLength": 8,
+            "description": "Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`",
             "title": "New Password",
             "type": "string"
           },

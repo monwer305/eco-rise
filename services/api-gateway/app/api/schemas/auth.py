@@ -24,7 +24,7 @@ class RegisterRequest(BaseModel):
     """A new account; a confirmation link is emailed."""
 
     email: Email
-    password: str = Field(min_length=8)
+    password: str = Field(description="Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`")
     display_name: str | None = None
 
 
@@ -59,7 +59,10 @@ class PasswordPolicy(BaseModel):
     """What a new password must have. A symbol is any character but a letter or a number (a space
     too); letters and numbers are Unicode-aware."""
 
-    min_length: int = Field(description="Characters at least (shorter than 8 is always a 422)")
+    min_length: int = Field(description="Characters at least (never below 8)")
+    max_bytes: int = Field(
+        description="UTF-8 bytes at most (bcrypt's limit, 72): 72 letters or digits, fewer with accents or emoji"
+    )
     requires: list[Literal["upper", "lower", "digit", "symbol"]] = Field(
         description="Each needs at least one such character"
     )
@@ -67,7 +70,7 @@ class PasswordPolicy(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(description="From the reset email")
-    new_password: str = Field(min_length=8)
+    new_password: str = Field(description="Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`")
 
 
 class VerifyEmailRequest(BaseModel):
@@ -85,7 +88,9 @@ class ProfileUpdate(BaseModel):
     visibility: Visibility | None = Field(
         default=None, description="`anonymous`: counted, never named (default); `public`: may be shown by name"
     )
-    password: str | None = Field(default=None, min_length=8, description="A new password")
+    password: str | None = Field(
+        default=None, description="A new password, checked by the password policy: 400 `weak_password`"
+    )
 
 
 class AccountDeletionRequest(BaseModel):

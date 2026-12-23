@@ -207,6 +207,11 @@ When a session expires (not a sign-out), the person's waiting logs stay on the p
 encrypted, for when they sign in again; someone else signing in removes them unread. If nobody
 signs in again they stay until the app is removed. A maximum age (e.g. 30 days) would bound it.
 
+### 42. A same-task double-click on a settings option sends two saves
+The units option's double-submit guard reads rendered mutation state, so two clicks delivered in
+one browser task (a very fast double-click) both pass and send two identical PATCHes. Harmless
+(the same value twice, idempotent); fix with a ref set synchronously in the handler.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

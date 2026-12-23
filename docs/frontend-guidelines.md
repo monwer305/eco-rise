@@ -73,6 +73,8 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
   clear it on sign-out and deletion, keep it encrypted (a key in the secure store), cap it, and
   never retry a refused (4xx) item by itself (`apps/client/README.md`, "Offline queue").
   Clearing encrypted storage deletes the key first.
+  Guards against double submit use a ref set synchronously in the handler, never rendered or
+  mutation state: two events in one task both pass a state check (QA, PR 3).
 - Honour the user's settings: `units` (metric/imperial), `time_zone`, `language`.
 
 ## 3. Privacy in the UI

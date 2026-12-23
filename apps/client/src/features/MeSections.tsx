@@ -69,14 +69,14 @@ export function VisibilitySection({ profile }: { profile: MyProfile }) {
     <Card>
       <Text variant="heading">How others see you</Text>
       <Text variant="small" tone="muted">
-        Either way, everything you do counts in the shared numbers.
+        You're counted, not named: your name stays hidden unless you choose to show it. Either way, everything you do counts in the shared numbers.
       </Text>
       <ChoiceGroup
         accessibilityLabel="How others see you"
         value={current}
         onChange={choose}
         options={[
-          { value: "anonymous", testID: "me-anonymous", title: "Anonymous", description: "You're part of the count. Nobody sees your name or picture." },
+          { value: "anonymous", testID: "me-anonymous", title: "Stay anonymous", description: "You're part of the count. Nobody sees your name or picture." },
           { value: "public", testID: "me-public", title: "Show my name", description: "People can see your name and picture next to what you do." },
         ]}
       />

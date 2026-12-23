@@ -1,7 +1,15 @@
 // Server state, through TanStack Query. Screens use these hooks; they never call the client
 // directly. Every hook throws AppError (see errors.ts) for its error state.
 import type { MyProfile, Schemas } from "@ecorise/api-client";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useApi } from "../session/SessionProvider";
 import type { Period } from "../format";
 import { settleAttempt } from "../features/logAttempt";
@@ -14,6 +22,7 @@ export const queryKeys = {
   favourites: ["me", "favourites"] as const,
   myStats: ["me", "stats"] as const,
   myLogs: ["me", "logs"] as const,
+  cheersReceived: ["me", "cheers"] as const,
   impact: (period: Period) => ["community", "impact", period] as const,
   activities: (period: Period) => ["community", "activities", period] as const,
   activity: (id: string) => ["activity", id] as const,
@@ -105,12 +114,66 @@ export function useUpdateProfile() {
   });
 }
 
+export type Settings = Schemas["UserSettings"];
+/** A change to one or more settings (never `null`: the app doesn't reset to defaults). */
+export interface SettingsChange {
+  units?: Settings["units"];
+  time_zone?: string;
+  notifications?: Partial<Settings["notifications"]>;
+}
+
+/** `settings` with `change` applied (nested notifications too). */
+export function applySettings(settings: Settings, change: SettingsChange): Settings {
+  return {
+    ...settings,
+    ...(change.units !== undefined ? { units: change.units } : {}),
+    ...(change.time_zone !== undefined ? { time_zone: change.time_zone } : {}),
+    notifications: { ...settings.notifications, ...change.notifications },
+  };
+}
+
+/** Takes only what `change` touched from `before` (other fields may have changed since). */
+export function revertSettings(settings: Settings, change: SettingsChange, before: Settings): Settings {
+  const notifications = { ...settings.notifications };
+  for (const key of Object.keys(change.notifications ?? {}) as (keyof Settings["notifications"])[]) notifications[key] = before.notifications[key];
+  return {
+    ...settings,
+    ...(change.units !== undefined ? { units: before.units } : {}),
+    ...(change.time_zone !== undefined ? { time_zone: before.time_zone } : {}),
+    notifications,
+  };
+}
+
+/**
+ * Saves settings optimistically: the profile's settings change at once, and only the fields
+ * this change touched go back if the server refuses (each control has its own mutation, so its
+ * error shows next to it).
+ */
 export function useUpdateSettings() {
   const api = useApi();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (change: Schemas["UserSettingsPatch"]) => unwrap(api.PATCH("/v1/users/me/settings", { body: change })),
-    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.me }),
+    mutationFn: (change: SettingsChange) => unwrap(api.PATCH("/v1/users/me/settings", { body: change })),
+    networkMode: "always",
+    onMutate: async (change) => {
+      await client.cancelQueries({ queryKey: queryKeys.me, exact: true });
+      const previous = client.getQueryData<MyProfile>(queryKeys.me);
+      if (previous) client.setQueryData<MyProfile>(queryKeys.me, { ...previous, settings: applySettings(previous.settings, change) });
+      return { before: previous?.settings };
+    },
+    onError: (_error, change, context) => {
+      const before = context?.before;
+      if (!before) return;
+      client.setQueryData<MyProfile>(queryKeys.me, (current) =>
+        current ? { ...current, settings: revertSettings(current.settings, change, before) } : current,
+      );
+    },
+    onSuccess: (settings, change) => {
+      // The server's values for what this change touched (another save may be on its way).
+      client.setQueryData<MyProfile>(queryKeys.me, (current) =>
+        current ? { ...current, settings: revertSettings(current.settings, change, settings) } : current,
+      );
+    },
   });
 }
 
@@ -257,5 +320,79 @@ export function useMyLogs(limit = 5) {
   return useQuery({
     queryKey: [...queryKeys.myLogs, limit],
     queryFn: () => unwrap(api.GET("/v1/activities/my", { params: { query: { limit } } })),
+  });
+}
+
+type ActivitiesPages = InfiniteData<Schemas["ActivityTogetherPage"], number>;
+
+function patchTodayItem(client: QueryClient, activityId: string, change: (item: Schemas["CommunityActivity"]) => Partial<Schemas["CommunityActivity"]>) {
+  client.setQueryData<ActivitiesPages>(queryKeys.activities("today"), (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((item) => (item.activity_id === activityId ? { ...item, ...change(item) } : item)),
+          })),
+        }
+      : data,
+  );
+}
+
+export interface CheerChange {
+  activityId: string;
+  /** true: cheer everyone who did it today; false: take the cheer back. */
+  cheer: boolean;
+}
+
+/**
+ * Cheers everyone who did an activity today (or takes it back), optimistically: the row
+ * changes at once and goes back if the server refuses. Only that row's fields are touched, so
+ * two rows cheered at once don't undo each other.
+ */
+export function useCheer() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ activityId, cheer }: CheerChange) =>
+      unwrap(
+        cheer
+          ? api.POST("/v1/community/activities/{activity_id}/cheers", { params: { path: { activity_id: activityId } } })
+          : api.DELETE("/v1/community/activities/{activity_id}/cheers", { params: { path: { activity_id: activityId } } }),
+      ),
+    networkMode: "always",
+    onMutate: async ({ activityId, cheer }) => {
+      await client.cancelQueries({ queryKey: queryKeys.activities("today") });
+      const before = client
+        .getQueryData<ActivitiesPages>(queryKeys.activities("today"))
+        ?.pages.flatMap((page) => page.items)
+        .find((item) => item.activity_id === activityId);
+      patchTodayItem(client, activityId, (item) => ({
+        cheered: cheer,
+        cheers: Math.max(item.cheers + (cheer === (item.cheered === true) ? 0 : cheer ? 1 : -1), 0),
+      }));
+      return { before };
+    },
+    onError: (_error, { activityId }, context) => {
+      const before = context?.before;
+      if (before) patchTodayItem(client, activityId, () => ({ cheered: before.cheered, cheers: before.cheers }));
+    },
+    onSuccess: (counters, { activityId }) => {
+      patchTodayItem(client, activityId, () => ({ cheered: counters.cheered, cheers: counters.cheers }));
+    },
+  });
+}
+
+/** Cheers my logs received over the last `days` days, newest first; paged. */
+export function useCheersReceived(days = 30) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.cheersReceived, days],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => unwrap(api.GET("/v1/me/cheers", { params: { query: { days, limit: PAGE_SIZE, offset: pageParam } } })),
+    getNextPageParam: (last: Schemas["CheersReceivedPage"]) => {
+      const next = last.offset + last.items.length;
+      return next < last.total && last.items.length > 0 ? next : undefined;
+    },
   });
 }

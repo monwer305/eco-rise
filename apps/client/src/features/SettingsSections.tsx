@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useUpdateSettings, type Settings } from "../api/queries";
+import { TIME_ZONES } from "./timeZones";
 
 function SaveProblem({ error }: { error: unknown }) {
   return <Notice tone="danger" message={`We couldn't save that, so it's back as it was. ${messageFor(error)}`} />;
@@ -24,7 +25,9 @@ export function UnitsSection({ settings }: { settings: Settings }) {
         accessibilityLabel="Units"
         value={settings.units}
         onChange={(units) => {
-          if (units !== settings.units) update.mutate({ units });
+          // A double tap (before the change shows) sends one save.
+          if (units === settings.units || (update.isPending && update.variables.units === units)) return;
+          update.mutate({ units });
         }}
         options={[
           { value: "metric", label: "Metric (kg, L)" },
@@ -46,15 +49,18 @@ export function deviceTimeZone(): string | undefined {
   }
 }
 
-/** Every IANA zone the platform knows, or at least the ones at hand. */
+/**
+ * Every IANA zone the engine knows, else the list bundled with the app (Hermes on some phones
+ * has no Intl.supportedValuesOf), plus UTC, this device's and the saved one.
+ */
 export function knownTimeZones(extra: (string | undefined)[]): string[] {
-  let zones: string[];
+  let zones: readonly string[];
   try {
-    // Missing on older engines: then the list is just UTC, this device's and the saved one.
     zones = Intl.supportedValuesOf("timeZone");
   } catch {
     zones = [];
   }
+  if (zones.length === 0) zones = TIME_ZONES;
   return [...new Set([...zones, "UTC", ...extra.filter((zone): zone is string => Boolean(zone))])].sort();
 }
 

@@ -72,18 +72,20 @@ function cheerProblem(error: unknown): string {
 /**
  * A toggle: cheer everyone who did it today, or take the cheer back. The label stays the same
  * either way (screen readers hear "pressed"); the look and the line under it show the state.
+ * Once cheered it stays, even if nobody else is left to cheer, so the cheer can be taken back.
  */
 function CheerButton({ item, title }: { item: Item; title: string }) {
   const cheer = useCheer();
-  const who = cheerWho(item);
-  if (who === null) return null;
   const cheered = item.cheered === true;
+  const who = cheerWho(item);
+  if (who === null && !cheered) return null;
+  const label = who === null ? "Take back your cheer" : `Cheer ${who}`;
   return (
     <View className="gap-2 pt-1">
       <Button
         variant={cheered ? "primary" : "secondary"}
-        label={cheered ? `✓ Cheer ${who}` : `Cheer ${who}`}
-        accessibilityLabel={`Cheer ${who} who did "${title}" today`}
+        label={cheered ? `✓ ${label}` : label}
+        accessibilityLabel={who === null ? `Take back your cheer for "${title}"` : `Cheer ${who} who did "${title}" today`}
         testID="cheer"
         pressed={cheered}
         disabled={cheer.isPending}

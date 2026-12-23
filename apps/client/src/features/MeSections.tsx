@@ -70,7 +70,7 @@ export function VisibilitySection({ profile }: { profile: MyProfile }) {
     <Card>
       <Text variant="heading">How others see you</Text>
       <Text variant="small" tone="muted">
-        You're counted, not named: your name stays hidden unless you choose to show it. Either way, everything you do counts in the shared numbers.
+        You're counted, not named: your name stays hidden unless you choose to show it. Either way, everything you do counts in the shared numbers. A change reaches others within 30 seconds.
       </Text>
       <ChoiceGroup
         accessibilityLabel="How others see you"

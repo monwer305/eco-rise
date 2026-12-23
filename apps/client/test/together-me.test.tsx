@@ -128,6 +128,24 @@ describe("cheering", () => {
     });
   });
 
+  it("once cheered, the toggle stays even with nobody else left, to take it back", async () => {
+    const { gateway, session } = await signedIn({
+      "GET /v1/community/impact": together("today", 1),
+      "GET /v1/community/activities": feed([row({ people: 1, others: 0, cheered: true, cheers: 1 })]),
+      "DELETE /v1/community/activities/a-bike/cheers": counters({ people: 1, others: 0, cheered: false, cheers: 0 }),
+    });
+    await renderWithApp(<Together />, session);
+    const button = await screen.findByRole("button", { name: 'Take back your cheer for "Cycled instead of driving"' });
+    expect(button).toBeSelected();
+    await fireEvent.press(button);
+    await waitFor(() => {
+      expect(gateway.callsTo("DELETE /v1/community/activities/a-bike/cheers")).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId("cheer")).toBeNull();
+    });
+  });
+
   it("only today, only with someone else to cheer, never on an unlisted activity", async () => {
     const { session } = await signedIn({
       "GET /v1/community/impact": (request: Request) => json(200, together(new URL(request.url).searchParams.get("period") ?? "today", 3)),
@@ -231,6 +249,85 @@ describe("privacy and settings", () => {
     expect(searchTimeZones(["America/New_York", "Europe/Berlin", "America/Los_Angeles"], "new york")).toEqual(["America/New_York"]);
     expect(searchTimeZones(["America/New_York", "Europe/Berlin"], "america/")).toEqual(["America/New_York"]);
     expect(searchTimeZones(["Europe/Berlin"], "   ")).toEqual([]);
+  });
+
+  it("phones without Intl.supportedValuesOf get the bundled list", () => {
+    const spy = jest.spyOn(Intl, "supportedValuesOf").mockImplementation(() => {
+      throw new TypeError("not a function");
+    });
+    try {
+      const zones = knownTimeZones([undefined]);
+      expect(zones.length).toBeGreaterThan(300);
+      expect(searchTimeZones(zones, "berlin")).toEqual(["Europe/Berlin"]);
+      expect(zones).toContain("UTC");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a double tap on a units option sends one save", async () => {
+    let answer: () => void = () => undefined;
+    const { gateway, session } = await signedIn({
+      "PATCH /v1/users/me/settings": () =>
+        new Promise<Response>((done) => {
+          answer = () => {
+            done(json(200, { ...profile.settings, units: "imperial" }));
+          };
+        }),
+    });
+    await renderWithApp(<Settings />, session);
+    const imperial = await screen.findByRole("radio", { name: "Imperial (lb, gal)" });
+    await fireEvent.press(imperial);
+    await fireEvent.press(imperial);
+    await act(() => {
+      answer();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: "Imperial (lb, gal)" })).toBeChecked();
+    });
+    expect(gateway.callsTo("PATCH /v1/users/me/settings")).toHaveLength(1);
+  });
+
+  it("saves go one after another, and a refused one goes back to what the server holds", async () => {
+    const answers: (() => void)[] = [];
+    const { gateway, session } = await signedIn({
+      "PATCH /v1/users/me/settings": async (request: Request) => {
+        const body = (await request.json()) as { units?: string };
+        return new Promise<Response>((done) => {
+          answers.push(() => {
+            done(body.units === "metric" ? apiError(500, "internal_error", "boom") : json(200, { ...profile.settings, units: body.units }));
+          });
+        });
+      },
+    });
+    await renderWithApp(<Settings />, session);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Imperial (lb, gal)" }));
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: "Imperial (lb, gal)" })).toBeChecked();
+    });
+    await fireEvent.press(screen.getByRole("radio", { name: "Metric (kg, L)" }));
+    // The second waits for the first.
+    await waitFor(() => {
+      expect(gateway.callsTo("PATCH /v1/users/me/settings")).toHaveLength(1);
+    });
+    await act(() => {
+      answers[0]?.();
+    });
+    await waitFor(() => {
+      expect(gateway.callsTo("PATCH /v1/users/me/settings")).toHaveLength(2);
+    });
+    await act(() => {
+      answers[1]?.();
+    });
+    // Refused: back to imperial, what the server holds now.
+    expect(await within(screen.getByTestId("settings-units")).findByText(/We couldn't save that/)).toBeOnTheScreen();
+    expect(screen.getByRole("radio", { name: "Imperial (lb, gal)" })).toBeChecked();
+  });
+
+  it("says a privacy change reaches others within 30 seconds", async () => {
+    const { session } = await signedIn({});
+    await renderWithApp(<Settings />, session);
+    expect(await screen.findByText(/A change reaches others within 30 seconds/)).toBeOnTheScreen();
   });
 
   it("uses the onboarding words for named or counted, and rolls the choice back if refused", async () => {

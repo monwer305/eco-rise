@@ -147,31 +147,41 @@ export function revertSettings(settings: Settings, change: SettingsChange, befor
   };
 }
 
+/** Per client: the settings the server is known to hold (rollbacks go back to these). */
+const confirmedSettings = new WeakMap<QueryClient, Settings>();
+const SETTINGS_MUTATION = ["me", "settings"] as const;
+
 /**
- * Saves settings optimistically: the profile's settings change at once, and only the fields
- * this change touched go back if the server refuses (each control has its own mutation, so its
- * error shows next to it).
+ * Saves settings optimistically: the profile's settings change at once. Saves run one after
+ * another (one scope), so the server sees them in the order they were made. If one is refused,
+ * only the fields it touched go back, to the last value the server confirmed (never to another
+ * pending save's value). Each control has its own mutation, so its error shows next to it.
  */
 export function useUpdateSettings() {
   const api = useApi();
   const client = useQueryClient();
   return useMutation({
+    mutationKey: SETTINGS_MUTATION,
+    scope: { id: "settings" },
     mutationFn: (change: SettingsChange) => unwrap(api.PATCH("/v1/users/me/settings", { body: change })),
     networkMode: "always",
     onMutate: async (change) => {
       await client.cancelQueries({ queryKey: queryKeys.me, exact: true });
       const previous = client.getQueryData<MyProfile>(queryKeys.me);
-      if (previous) client.setQueryData<MyProfile>(queryKeys.me, { ...previous, settings: applySettings(previous.settings, change) });
-      return { before: previous?.settings };
+      if (!previous) return;
+      // No other save on its way: what's shown is what the server holds.
+      if (client.isMutating({ mutationKey: SETTINGS_MUTATION }) <= 1) confirmedSettings.set(client, previous.settings);
+      client.setQueryData<MyProfile>(queryKeys.me, { ...previous, settings: applySettings(previous.settings, change) });
     },
-    onError: (_error, change, context) => {
-      const before = context?.before;
-      if (!before) return;
+    onError: (_error, change) => {
+      const confirmed = confirmedSettings.get(client);
+      if (!confirmed) return;
       client.setQueryData<MyProfile>(queryKeys.me, (current) =>
-        current ? { ...current, settings: revertSettings(current.settings, change, before) } : current,
+        current ? { ...current, settings: revertSettings(current.settings, change, confirmed) } : current,
       );
     },
     onSuccess: (settings, change) => {
+      confirmedSettings.set(client, settings);
       // The server's values for what this change touched (another save may be on its way).
       client.setQueryData<MyProfile>(queryKeys.me, (current) =>
         current ? { ...current, settings: revertSettings(current.settings, change, settings) } : current,

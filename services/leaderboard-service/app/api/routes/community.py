@@ -69,10 +69,13 @@ async def community_impact(
 async def community_activities(
     period: Period = PERIOD,
     page: PageParams = Depends(),
+    payload: dict | None = Depends(get_optional_token_payload),
     session: AsyncSession = Depends(get_session),
 ) -> Page[ActivityTogetherOut]:
-    """Per activity done in the period, most people first."""
-    items, total = await together_by_activity(session, period, page.limit, page.offset)
+    """Per activity done in the period, most people first. With a token, each item's `others`
+    leaves the caller out and `cheered` says whether they cheered it today."""
+    viewer = _user_id(payload) if payload is not None else None
+    items, total = await together_by_activity(session, period, page.limit, page.offset, viewer)
     return Page.of([_as_out(i, ActivityTogetherOut) for i in items], total, page)
 
 

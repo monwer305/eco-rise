@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 from fastapi.testclient import TestClient
@@ -96,3 +97,35 @@ def test_cheers_appear_in_every_together_view(client: TestClient) -> None:
     assert items == {str(bike): 2, str(trees): 1}
     # Cheers are per day; "all" counts every day's
     assert client.get(f"/community/activities/{bike}", params={"period": "all"}).json()["cheers"] == 2
+
+
+def test_the_activities_page_says_others_and_cheered_when_signed_in(client: TestClient) -> None:
+    """Known issue #41: the list used to ignore the token (others/cheered always null)."""
+    bike, trees, walk = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    me, bob, carol = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    _event(client, me, bike)
+    _event(client, me, bike)
+    _event(client, bob, bike)
+    _event(client, carol, trees)
+    _event(client, bob, walk)
+    _event(client, carol, walk)
+    _event(client, me, walk, occurred_at=dt.datetime.now(dt.UTC) - dt.timedelta(days=2))  # not today
+
+    _login(client, me)
+    assert _cheer(client, trees).status_code == 200
+    page = client.get("/community/activities").json()
+    seen = {i["activity_id"]: (i["people"], i["others"], i["cheered"]) for i in page["items"]}
+    assert seen == {
+        str(bike): (2, 1, False),  # I did it: left out of others
+        str(trees): (1, 1, True),  # I cheered it today
+        str(walk): (2, 2, False),  # I did it, but not today
+    }
+    # Over the month my walk two days ago counts (when it's still this month)
+    if (dt.datetime.now(dt.UTC) - dt.timedelta(days=2)).month == dt.datetime.now(dt.UTC).month:
+        month = client.get("/community/activities", params={"period": "month"}).json()
+        assert {i["activity_id"]: i["others"] for i in month["items"]}[str(walk)] == 2
+        assert {i["activity_id"]: i["people"] for i in month["items"]}[str(walk)] == 3
+
+    _login(client, None)
+    anonymous = client.get("/community/activities").json()
+    assert all(i["others"] is None and i["cheered"] is None for i in anonymous["items"])

@@ -245,9 +245,11 @@ async def uncheer(session: AsyncSession, activity_id: UUID, user_id: UUID) -> No
 
 
 async def together_by_activity(
-    session: AsyncSession, period: Period, limit: int, offset: int
+    session: AsyncSession, period: Period, limit: int, offset: int, viewer: UUID | None = None
 ) -> tuple[list[Together], int]:
-    """One entry per activity done in the period, most people first."""
+    """One entry per activity done in the period, most people first. With a viewer, each entry
+    also has `others` (people minus the viewer, if they did it in the period) and `cheered`
+    (whether the viewer cheered it today), as for one activity."""
     since = period_start(period)
     people = (
         select(
@@ -275,18 +277,45 @@ async def together_by_activity(
         .subquery()
     )
     total = await session.scalar(select(func.count()).select_from(totals))  # pylint: disable=not-callable
+    query = (
+        select(totals, people.c.people, func.coalesce(cheers.c.cheers, 0).label("cheers"))
+        .join(people, people.c.activity_id == totals.c.activity_id)
+        .outerjoin(cheers, cheers.c.activity_id == totals.c.activity_id)
+    )
+    if viewer is not None:
+        mine = (
+            select(ActivityDailyPerson.activity_id)
+            .where(ActivityDailyPerson.user_id == viewer, _since(ActivityDailyPerson.day, since))
+            .distinct()
+            .subquery()
+        )
+        my_cheers = (
+            select(ActivityDailyCheer.activity_id)
+            .where(ActivityDailyCheer.user_id == viewer, ActivityDailyCheer.day == utcnow().date())
+            .subquery()
+        )
+        query = (
+            query.add_columns(
+                mine.c.activity_id.is_not(None).label("did_it"),
+                my_cheers.c.activity_id.is_not(None).label("cheered"),
+            )
+            .outerjoin(mine, mine.c.activity_id == totals.c.activity_id)
+            .outerjoin(my_cheers, my_cheers.c.activity_id == totals.c.activity_id)
+        )
     rows = (
         await session.execute(
-            select(totals, people.c.people, func.coalesce(cheers.c.cheers, 0).label("cheers"))
-            .join(people, people.c.activity_id == totals.c.activity_id)
-            .outerjoin(cheers, cheers.c.activity_id == totals.c.activity_id)
-            .order_by(desc(people.c.people), desc(totals.c.logs), totals.c.activity_id)
+            query.order_by(desc(people.c.people), desc(totals.c.logs), totals.c.activity_id)
             .limit(limit)
             .offset(offset)
         )
     ).all()
     items = [
-        Together(period, since, int(r.people), int(r.logs), _impact(r), r.activity_id, cheers=int(r.cheers))
+        Together(
+            period, since, int(r.people), int(r.logs), _impact(r), r.activity_id,
+            others=None if viewer is None else int(r.people) - int(bool(r.did_it)),
+            cheers=int(r.cheers),
+            cheered=None if viewer is None else bool(r.cheered),
+        )
         for r in rows
     ]
     return items, int(total or 0)

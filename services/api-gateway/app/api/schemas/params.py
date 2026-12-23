@@ -30,3 +30,9 @@ EMAIL_FILTER = _query("email", {"type": "string"}, "Only users whose email conta
 ROLE_FILTER = _query("role", {"type": "string", "enum": [r.value for r in UserRole]}, "Only users with this role")
 USER_FILTER = _query("user_id", {"type": "string", "format": "uuid"}, "Only this person's submissions")
 ACTIVITY_FILTER = _query("activity_id", {"type": "string", "format": "uuid"}, "Only this activity's submissions")
+IS_ACTIVE = _query(
+    "is_active",
+    {"type": "boolean"},
+    "Required by the service (a 422 without it): `true` activates, `false` deactivates. Marked optional "
+    "here only because adding a required parameter to /v1 counts as a breaking change",
+)

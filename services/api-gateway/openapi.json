@@ -4015,6 +4015,15 @@
               ],
               "title": "Authorization"
             }
+          },
+          {
+            "description": "Required by the service (a 422 without it): `true` activates, `false` deactivates. Marked optional here only because adding a required parameter to /v1 counts as a breaking change",
+            "in": "query",
+            "name": "is_active",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

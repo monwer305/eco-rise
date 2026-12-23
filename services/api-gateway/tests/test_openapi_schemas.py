@@ -276,3 +276,10 @@ def test_a_wrong_body_fails_validation(spec):
     schema = _response_schema(spec, "/v1/activities/log", "post", 201)
     assert list(_validator(spec, schema).iter_errors({**SUBMISSION, "earned_points": "five", "together": None}))
     assert list(_validator(spec, schema).iter_errors({k: v for k, v in SUBMISSION.items() if k != "id"}))
+
+
+def test_activate_documents_is_active(spec):
+    params = {p["name"]: p for p in spec["paths"]["/v1/activities/{activity_id}/activate"]["patch"]["parameters"]}
+    assert params["is_active"]["schema"] == {"type": "boolean"}
+    assert params["is_active"]["required"] is False  # contract reasons: see docs/known-issues.md #21
+    assert "422" in params["is_active"]["description"]

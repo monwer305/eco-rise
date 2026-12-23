@@ -22,7 +22,7 @@ from app.api.schemas.activities import (
     MyStats,
     SubmissionPage,
 )
-from app.api.schemas.params import ACTIVITY_FILTER, PAGE, USER_FILTER
+from app.api.schemas.params import ACTIVITY_FILTER, IS_ACTIVE, PAGE, USER_FILTER
 from app.services.activity import ActivityClient
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import get_activity_client, get_leaderboard_client
@@ -190,6 +190,7 @@ async def update_activity(
     "/{activity_id}/activate",
     dependencies=authed,
     tags=["admin"],
+    openapi_extra={"parameters": [IS_ACTIVE]},
     responses=responses(
         200, Activity, "The activity", {**ADMIN, **NOT_FOUND, 422: error("`is_active` missing or not a boolean")}
     ),

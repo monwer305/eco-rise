@@ -137,3 +137,31 @@ class DeletedUser(Base):
 
     user_id = Column(UUID(as_uuid=True), primary_key=True)
     deleted_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class CommunityGoal(Base):
+    """One shared target for everyone over a period of UTC days (both ends included). Progress
+    is summed from activity_daily_totals on read, never stored. The migration also has
+    ``ex_community_goals_no_overlap`` (an EXCLUDE on the date range): periods never overlap."""
+
+    __tablename__ = "community_goals"
+    __table_args__ = (
+        Index("ix_community_goals_ends_on", "ends_on"),
+        CheckConstraint("target > 0", name="ck_community_goals_target_positive"),
+        CheckConstraint(
+            "ends_on >= starts_on AND ends_on - starts_on < 366", name="ck_community_goals_dates"
+        ),
+        CheckConstraint(
+            "metric IN ('co2_kg', 'water_l', 'waste_kg', 'trees')", name="ck_community_goals_metric"
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title = Column(String(80), nullable=False)
+    metric = Column(String(16), nullable=False)  # an eco_common ImpactMetric
+    target = Column(Numeric(16, 3), nullable=False)
+    starts_on = Column(Date, nullable=False)
+    ends_on = Column(Date, nullable=False)
+    created_by = Column(UUID(as_uuid=True), nullable=False)  # the admin; kept on deletion (ADR 0007)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)

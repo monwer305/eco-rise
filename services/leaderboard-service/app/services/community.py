@@ -134,6 +134,18 @@ def _cheers_count(since: dt.date | None) -> Select:
     )
 
 
+async def metric_total(session: AsyncSession, metric: str, first: dt.date, last: dt.date) -> float:
+    """Everyone's impact in one metric over UTC days first..last (both included): a community
+    goal's progress, from the same daily counters as every together view."""
+    if metric not in IMPACT_METRICS:
+        raise ValueError(metric)
+    column = getattr(ActivityDailyTotal, metric)
+    total = await session.scalar(
+        select(func.coalesce(func.sum(column), 0)).where(ActivityDailyTotal.day.between(first, last))
+    )
+    return round(float(total or 0), 3)
+
+
 async def together(session: AsyncSession, period: Period) -> Together:
     """Everyone, every activity."""
     since = period_start(period)

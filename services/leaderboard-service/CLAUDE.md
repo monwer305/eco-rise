@@ -10,6 +10,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Shared "together" counters: `app/services/community.py` (ADR 0005), updated by
   `record_score_event()` for new events only. Cheers (`activity_daily_cheers`, one per person
   per activity per UTC day) live there too and appear as `cheers` in every together view.
+- Community goal: `app/services/goals.py` (`/community/goal`, `/admin/community/goals`); progress
+  comes from `community.metric_total()` on read, never stored; periods never overlap (EXCLUDE).
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
 - RabbitMQ consumer for `activity.completed`: `app/workers/rabbitmq.py`, started at app startup
   when `RABBITMQ_URL` is set. `_run_consumer()` retries every failure (the first connection

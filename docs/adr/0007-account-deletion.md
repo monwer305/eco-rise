@@ -74,6 +74,8 @@ there would keep a link to them.
 What is left behind, and why:
 - `created_by` / `updated_by` on activities and users: admin provenance, a bare id; personal data
   of the deleted person only if they were an admin.
+- `community_goals.created_by` (leaderboard-service): the super admin who set a community goal;
+  the same kind of admin provenance, a bare id.
 - `activity_logs.actor_id`: the reviewer of a submission; the table is unused (known issue #2).
 - Nothing from an upload racing the deletion: an upload stores its object while holding the
   person's row lock (ADR 0009), so the deletion's `DELETE` waits for it and the avatar step then

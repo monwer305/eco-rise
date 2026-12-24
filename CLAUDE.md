@@ -86,7 +86,8 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
   entry in `docs/operations.md`.
 - Logging: `get_logger(__name__)` from the service's `app/logging_config.py`. Pass context in
   `extra={...}`; never log passwords, tokens or raw emails (the formatter redacts known keys,
-  don't rely on it).
+  don't rely on it). Exception messages and tracebacks count: SQL errors quote their parameters,
+  so every engine sets `hide_parameters=True` (a duplicate-email error on register logged the email).
 - Roles come from `eco_common.enums.UserRole` (`user`, `org_admin`, `super_admin`). Don't
   hard-code role strings in new code.
 - Auth errors must stay generic (no "user not found" vs "wrong password" distinctions).

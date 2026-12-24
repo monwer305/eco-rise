@@ -50,12 +50,13 @@ def record_audit_event(
         with get_db(settings.database_uri) as db:
             db.add(event)
     except SQLAlchemyError as exc:
-        log.exception(
+        # Not log.exception / str(exc): SQLAlchemy errors quote the row, email included (#14).
+        log.error(
             "Failed to record audit event",
             extra={
                 "event_type": event_type.value,
-                "principal_email": principal_email,
+                "principal_id": str(principal_id) if principal_id is not None else None,
                 "ip_address": ip_address,
-                "error": str(exc),
+                "error": type(exc).__name__,
             },
         )

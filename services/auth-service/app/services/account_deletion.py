@@ -225,7 +225,7 @@ def process_due_deletions(
             db.rollback()
             log.error(
                 "Account deletion outbox row could not be saved",
-                extra={"user_id": str(deletion.user_id), "error": str(exc)},
+                extra={"user_id": str(deletion.user_id), "error": type(exc).__name__},
             )
     return finished
 
@@ -245,7 +245,7 @@ def process_deletion_now(user_id: UUID) -> None:
         with _http_client() as client, _session() as db:
             process_due_deletions(db, client, user_id=user_id)
     except Exception as exc:  # pylint: disable=broad-except
-        log.warning("Immediate account data deletion failed", extra={"user_id": str(user_id), "error": str(exc)})
+        log.warning("Immediate account data deletion failed", extra={"user_id": str(user_id), "error": type(exc).__name__})
 
 
 def run_once() -> int:
@@ -270,7 +270,7 @@ async def _run_worker() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # pylint: disable=broad-except
-            log.error("Account deletion outbox run failed", extra={"error": str(exc)})
+            log.error("Account deletion outbox run failed", extra={"error": type(exc).__name__})
         await asyncio.sleep(settings.ACCOUNT_DELETION_POLL_SECONDS)
 
 

@@ -19,7 +19,6 @@ def send_email(to_email: str, subject: str, body: str) -> None:
         body (str): HTML body content to deliver.
     """
     settings = ConfigMapper.get()
-    settings = ConfigMapper.get()
     sender = settings.SMTP_FROM or settings.SMTP_USER
 
     msg = MIMEMultipart()
@@ -31,12 +30,13 @@ def send_email(to_email: str, subject: str, body: str) -> None:
 
     context = ssl.create_default_context()
     try:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=settings.SMTP_TIMEOUT_SECONDS) as server:
             if settings.SMTP_USE_TLS:
                 server.starttls(context=context)
             if settings.SMTP_USE_AUTH and settings.SMTP_USER:
                 server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.sendmail(sender, to_email, msg.as_string())
-            log.info("SMTP email sent", extra={"to_email": to_email})
-    except Exception:
-        log.exception("Failed to send email", extra={"to_email": to_email, "subject": subject})
+            log.info("SMTP email sent", extra={"subject": subject})
+    except Exception as exc:  # pylint: disable=broad-except
+        # Never the address (#14), and no traceback: SMTP errors such as SMTPRecipientsRefused quote it.
+        log.error("Failed to send email", extra={"subject": subject, "error": type(exc).__name__})

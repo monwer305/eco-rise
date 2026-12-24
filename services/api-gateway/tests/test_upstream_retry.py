@@ -1,14 +1,19 @@
-"""Known issue #20: one retry when the upstream can't have seen the request, never otherwise."""
+"""Known issue #20: one retry when the upstream almost certainly hasn't processed the request."""
 
 from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 import respx
+from fastapi import HTTPException
 from httpx import Response
 
-from app.services.http_client import _retryable
-from app.services.registry import get_auth_client
+from app.config_utils import ConfigMapper
+from app.services.http_client import ServiceClient, _retryable
 from tests.conftest import AUTH
 
 REGISTER = {"email": "a@example.com", "password": "pwd", "accept_terms": True}
@@ -83,15 +88,78 @@ async def test_post_is_not_retried_after_a_response(client, status):
     assert route.call_count == 1
 
 
-def test_disconnect_on_a_new_connection_is_not_retried():
-    """It could be a crash mid-request: only a reused (idle, keep-alive) connection is safe."""
+def test_retryable_rules():
     assert _retryable(DISCONNECTED, opened_connection=False)
     assert not _retryable(DISCONNECTED, opened_connection=True)
     assert not _retryable(httpx.RemoteProtocolError("illegal header"), opened_connection=False)
+    assert not _retryable(httpx.ReadError("Server disconnected without sending a response."), opened_connection=False)
     assert _retryable(httpx.ConnectError("refused"), opened_connection=True)
 
 
+# --- against a real local socket: the trace callback only runs with httpx's real transport ---
+
+OK = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok"
+
+
+@contextlib.asynccontextmanager
+async def local_server(answers_per_connection: int) -> AsyncIterator[tuple[str, list[int]]]:
+    """Each connection answers this many requests, then closes on the next one without a response.
+
+    Yields the base URL and a list with the number of connections opened so far.
+    """
+    connections = [0]
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        connections[0] += 1
+        answered = 0
+        with contextlib.suppress(asyncio.IncompleteReadError, ConnectionError):  # client gone
+            while await reader.readuntil(b"\r\n\r\n"):
+                if answered == answers_per_connection:
+                    break  # the request arrived just as the server closes: no response byte
+                writer.write(OK)
+                await writer.drain()
+                answered += 1
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    service = ServiceClient(f"http://127.0.0.1:{port}", "local")
+    try:
+        yield service, connections
+    finally:
+        await service.aclose()
+        server.close()
+
+
 @pytest.mark.asyncio
-async def test_idle_connections_expire_before_uvicorn_keepalive(app):
-    pool = get_auth_client()._http()._transport._pool  # pylint: disable=protected-access
-    assert pool._keepalive_expiry == 2.0  # pylint: disable=protected-access
+async def test_disconnect_on_a_reused_connection_is_retried_on_a_new_one():
+    async with local_server(answers_per_connection=1) as (service, connections):
+        assert (await service.request("POST", "/x", content=b"1")).status_code == 200
+        # The pooled connection is reused; the server closes it on this request (the race).
+        response = await service.request("POST", "/x", content=b"2")
+
+    assert response.status_code == 200
+    assert connections[0] == 2
+
+
+@pytest.mark.asyncio
+async def test_disconnect_on_a_new_connection_is_not_retried():
+    """It could be a crash mid-request: only a reused (idle, keep-alive) connection is retried."""
+    async with local_server(answers_per_connection=0) as (service, connections):
+        with pytest.raises(HTTPException) as failure:
+            await service.request("POST", "/x", content=b"1")
+
+    assert failure.value.status_code == 503
+    assert connections[0] == 1
+
+
+@pytest.mark.asyncio
+async def test_idle_connections_expire_after_the_setting(monkeypatch):
+    monkeypatch.setattr(ConfigMapper.get(), "UPSTREAM_KEEPALIVE_EXPIRY_SECONDS", 0.2)
+    async with local_server(answers_per_connection=10) as (service, connections):
+        await service.request("GET", "/x")
+        await service.request("GET", "/x")
+        assert connections[0] == 1  # reused while fresh
+        await asyncio.sleep(0.4)
+        await service.request("GET", "/x")
+        assert connections[0] == 2  # expired: a new connection

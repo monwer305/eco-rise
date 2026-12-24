@@ -5,9 +5,11 @@ at shutdown, instead of a new connection per request. ``forward()`` passes a req
 unchanged (method, path, query, body, auth) and returns the downstream response as is;
 ``upstream_error()`` maps a failed downstream response for the aggregation endpoints.
 
-A call is retried once, whatever the method, only when the upstream can't have seen it: the
-connect failed, or a pooled connection the service had just closed (uvicorn's keep-alive) was
-reused and closed before any response byte. Timeouts, other errors and responses never are.
+A call is retried once, whatever the method, only when the upstream almost certainly hasn't
+processed it (uvicorn only closes idle connections): the connect failed, or a pooled connection
+the service had just closed (keep-alive) was reused and closed before any response byte. A rare
+crash mid-request on a reused connection looks the same and is retried too. Timeouts, other
+errors and responses never are.
 """
 
 from __future__ import annotations
@@ -33,20 +35,22 @@ _FORWARDED_REQUEST_HEADERS = ("authorization", "content-type", "accept", "accept
 _FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location", "idempotent-replayed")
 
 
-# httpcore's message when the server closed the connection before any byte of a response.
-_DISCONNECTED = "Server disconnected without sending a response"
+# Part of httpcore's RemoteProtocolError message when the server closed the connection before
+# any byte of a response ("Server disconnected without sending a response.").
+_DISCONNECTED = "without sending a response"
 
 
 def _retryable(exc: httpx.HTTPError, opened_connection: bool) -> bool:
-    """Whether the upstream can't have seen the request, so a second try is safe for any method.
+    """Whether the upstream almost certainly hasn't processed the request: retry for any method.
 
     ConnectError: no connection, nothing sent. A disconnect before any response on a *reused*
-    connection is the keep-alive race (#20): uvicorn closes only idle connections, before
-    reading a new request. On a connection opened for this call it could be a crash mid-request.
+    connection is the keep-alive race (#20): uvicorn only closes idle connections. (A rare crash
+    mid-request on a reused connection looks the same.) On a connection opened for this call it
+    is more likely a crash mid-request: not retried.
     """
     if isinstance(exc, httpx.ConnectError):
         return True
-    return isinstance(exc, httpx.RemoteProtocolError) and str(exc).startswith(_DISCONNECTED) and not opened_connection
+    return isinstance(exc, httpx.RemoteProtocolError) and _DISCONNECTED in str(exc) and not opened_connection
 
 
 def upstream_error(response: httpx.Response) -> HTTPException:
@@ -160,7 +164,7 @@ class ServiceClient:
             ) from exc
 
     async def _send(self, method: str, url: str, kwargs: dict[str, Any]) -> httpx.Response:
-        """One request, plus one retry when ``_retryable()`` says the upstream never saw it."""
+        """One request, plus one retry when ``_retryable()`` says the upstream hasn't processed it."""
         for attempt in (1, 2):
             opened: list[bool] = [False]
 

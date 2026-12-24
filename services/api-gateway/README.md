@@ -210,9 +210,11 @@ only, 1 MB elsewhere.
   failure is `503 export_unavailable`.
 - **Connections** to each service are pooled and reused (`MAX_CONNECTIONS_PER_SERVICE`); idle
   ones are closed after `UPSTREAM_KEEPALIVE_EXPIRY_SECONDS`, below uvicorn's 5 s keep-alive. A
-  call is retried once, any method, only when the upstream can't have seen it: the connect
-  failed, or a reused connection was closed before any response ("Server disconnected without
-  sending a response"). Timeouts, other errors and every HTTP response are never retried.
+  call is retried once, any method, only when the upstream almost certainly hasn't processed it
+  (uvicorn only closes idle connections): the connect failed, or a reused connection was closed
+  before any response ("Server disconnected without sending a response"). A rare crash
+  mid-request on a reused connection looks the same and is retried too. Timeouts, other errors
+  and every HTTP response are never retried.
 - **Request id.** Every request gets an `X-Request-ID` (the caller's, if it is a safe string
   of up to 128 characters, otherwise a new one). It is sent downstream, returned in the
   response, and in the gateway's one log line per request (`app.access`).

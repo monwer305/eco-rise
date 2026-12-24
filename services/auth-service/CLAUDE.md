@@ -35,7 +35,8 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Refresh tokens are stored hashed and rotated on use; never store or log a raw token.
 - Every table holding a person's data must be covered by account deletion (deleted, or kept
   with the personal fields cleared like `audit_events`) and by `GET /users/me/export` (without
-  secrets: no password or token hashes). A new service that stores people's data needs its own
+  secrets: no password or token hashes). A new table or column with a person's id must be declared
+  in `PERSONAL_DATA_TABLES` (`app/personal_data.py`, ADR 0012). A new service that stores people's data needs its own
   `DELETE /internal/users/{id}` and an entry in `eco_common.personal_data` (ADR 0012): the worker
   reconciles each claimed row with that list (`account_deletion_steps`, one row per step; `after`
   orders them, activity before leaderboard), so no migration or worker code. Only 2xx is done.

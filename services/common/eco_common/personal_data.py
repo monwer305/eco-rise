@@ -9,6 +9,7 @@ step name and metric label): never rename it, a renamed or merged service keeps 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 
@@ -44,3 +45,13 @@ AUTH_LOCAL_STEPS: tuple[str, ...] = ("avatar",)
 def deleting_services() -> tuple[PersonalDataService, ...]:
     """The entries auth-service asks to delete a person's data, in a valid order."""
     return tuple(service for service in PERSONAL_DATA_SERVICES if service.deletes)
+
+
+# What a service does with a column holding a person's id when their account is deleted
+# (ADR 0012): ``"delete"`` (the row goes), ``"anonymise"`` (the id is cleared or replaced by a
+# stand-in) or ``"keep: <reason>"``. Each service's ``app/personal_data.py`` declares
+# ``PERSONAL_DATA_TABLES: PersonalDataTables`` (table -> column -> action);
+# ``eco_common.testing.personal_data_problems`` checks it against the migrated schema.
+PersonalDataTables = Mapping[str, Mapping[str, str]]
+DELETE = "delete"
+ANONYMISE = "anonymise"

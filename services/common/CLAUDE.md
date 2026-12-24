@@ -17,7 +17,9 @@ Shared library used by every service through a Poetry path dependency. Read the 
   `docs/events.md`); models only. After changing one run `make event-schemas` and commit
   `contracts/events/` (a test fails otherwise); a breaking change needs a new version.
 - `personal_data.py`: `PERSONAL_DATA_SERVICES` (services holding a person's data: export path and
-  key, whether auth's deletion worker asks them, order) and `AUTH_LOCAL_STEPS` (ADR 0012); data only. A new service with personal data may only be added to
+  key, whether auth's deletion worker asks them, order), `AUTH_LOCAL_STEPS` and the `PersonalDataTables`
+  type with its actions (ADR 0012); data only. `testing.py` checks a service's `PERSONAL_DATA_TABLES`
+  against its schema (`personal_data_problems`, `rows_linked_to`). A new service with personal data may only be added to
   `PERSONAL_DATA_SERVICES` once every auth-service replica runs the registry version (after
   ADR 0012's PR D drops the old `*_done_at` columns, always).
 - `observability.py`: `ObservabilitySettings` (base of every service's `Settings`), Prometheus

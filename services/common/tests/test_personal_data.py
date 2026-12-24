@@ -33,3 +33,20 @@ def test_after_names_earlier_deleting_steps_only():
 def test_deleting_services_keeps_the_registry_order():
     assert [s.step for s in deleting_services()] == ["activity", "leaderboard"]
     assert AUTH_LOCAL_STEPS == ("avatar",)
+
+
+def test_personal_data_problems_names_undeclared_missing_and_badly_declared_columns():
+    from eco_common.testing import personal_data_problems
+
+    columns = {
+        "logs": {"id": "uuid", "user_id": "uuid", "reviewer_user_id": "uuid", "note": "text"},
+        "goals": {"created_by": "uuid", "updated_by": "character varying"},
+    }
+    declared = {"logs": {"user_id": "delete", "reviewer_user_id": "keep: x"}, "goals": {"created_by": "anonymise"}}
+    assert personal_data_problems(declared, columns) == []
+    assert personal_data_problems({"goals": {"created_by": "keep:", "gone": "delete"}}, columns) == [
+        "logs.reviewer_user_id: holds a person's id but isn't declared in PERSONAL_DATA_TABLES",
+        "logs.user_id: holds a person's id but isn't declared in PERSONAL_DATA_TABLES",
+        "goals.created_by: action must be delete, anonymise or 'keep: <reason>'",
+        "goals.gone: declared but not in the schema",
+    ]

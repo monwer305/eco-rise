@@ -30,7 +30,7 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .DEFAULT_GOAL := help
 .PHONY: monitoring-up monitoring-check help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
-        stack-up stack-down stack-logs keys blackbox blackbox-test seed seed-clean openapi api-client api-client-check \
+        stack-up stack-down stack-logs keys blackbox blackbox-test seed seed-clean openapi event-schemas api-client api-client-check \
         app-check app-build app-web app-preview app-preview-down app-e2e \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
@@ -123,6 +123,9 @@ ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.28.0
 openapi: ## Regenerate the gateway's OpenAPI contract (services/api-gateway/openapi.json)
 	cd services/api-gateway && poetry run python scripts/openapi.py
 	@echo "Next: 'make api-client' regenerates packages/api-client from it; commit both."
+
+event-schemas: ## Regenerate contracts/events/ (JSON Schema + examples) from eco_common's event models
+	cd services/common && poetry run python -m eco_common.contracts.export
 
 # TypeScript workspace (packages/api-client). Uses pnpm on PATH (`corepack enable`); without it,
 # runs the same commands in the pinned Node image as your uid (docs/development.md).

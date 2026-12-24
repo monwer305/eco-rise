@@ -308,3 +308,65 @@ def test_a_profile_password_change_racing_a_reset_leaves_one_consistent_result(
     assert len(works) == 1, (results, works)
     if results["reset"] == 400:
         assert works == ["Changed!10"]
+
+
+def test_a_link_stops_working_once_the_email_changed(client: TestClient, db_session, sent_emails):
+    """Known issue #29: a link mailed to the old address is refused after an email change."""
+    user_id, email = _register(client)
+    token = _reset_link_token(client, email, sent_emails)
+    user = db_session.get(User, uuid.UUID(user_id))
+    user.email = f"moved_{uuid.uuid4().hex}@example.com"
+    db_session.commit()
+
+    response = _reset(client, token, "NewPass!7")
+    assert response.status_code == 400 and response.json() == INVALID
+    assert _can_log_in(client, user.email, PASSWORD)
+    reasons = [
+        (e.details or {}).get("reason")
+        for e in db_session.query(AuditEvent).filter(AuditEvent.principal_id == uuid.UUID(user_id)).all()
+        if e.event_type == AuditEventType.AUTH_PASSWORD_RESET_FAILURE.value
+    ]
+    assert reasons == ["email_changed"], reasons
+
+
+def test_a_token_without_the_current_email_is_refused(client: TestClient, db_session):
+    user_id, email = _register(client)
+    current = password_fingerprint(db_session.get(User, uuid.UUID(user_id)).password_hash)
+    db_session.rollback()
+    for claims in ({}, {"email": None}, {"email": 123}, {"email": email.upper()}, {"email": "x" + email}):
+        response = _reset(client, _signed({"sub": user_id, "pwv": current, **claims}), "NewPass!7")
+        assert response.status_code == 400 and response.json() == INVALID, claims
+    assert _can_log_in(client, email, PASSWORD)
+
+
+def test_forgot_password_does_the_same_work_for_real_and_unknown_accounts(
+    client: TestClient, sent_emails, monkeypatch
+):
+    """Known issue #28: no token signing or SMTP before the response, on either path; both
+    write one audit event and queue the same task (which is a no-op for an unknown account)."""
+    from fastapi import BackgroundTasks
+
+    from app.auth import routes
+
+    calls: list[tuple] = []
+    queued: list[tuple] = []
+    monkeypatch.setattr(BackgroundTasks, "add_task", lambda self, func, *args: queued.append((func, args)))
+    monkeypatch.setattr(routes, "record_audit_event", lambda event, **kw: calls.append(("audit", event)))
+    real_create = routes.create_reset_token
+    monkeypatch.setattr(routes, "create_reset_token", lambda **kw: calls.append(("token",)) or real_create(**kw))
+
+    _, email = _register(client)
+    queued.clear()
+    traces = []
+    for address in (email, f"nobody_{uuid.uuid4().hex}@example.com"):
+        calls.clear()
+        response = client.post("/auth/forgot-password", json={"email": address})
+        assert response.json() == {"message": "Reset link sent if email exists"}
+        traces.append((list(calls), [func for func, _ in queued[-1:]]))
+    task = routes._send_password_reset_email  # pylint: disable=protected-access
+    assert traces[0] == traces[1] == ([("audit", AuditEventType.AUTH_PASSWORD_RESET_REQUEST)], [task])
+    assert len(queued) == 2 and sent_emails == []
+
+    for func, args in queued:  # after the response: only the real account gets a link
+        func(*args)
+    assert [to for to, _, _ in sent_emails] == [email]

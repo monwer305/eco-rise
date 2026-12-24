@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import unicodedata
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from eco_common.enums import ImpactMetric
 from eco_common.pagination import Page
 
 from app.services.community import InvalidImpact, Period, clean_impact
@@ -167,3 +169,69 @@ class CheersReceivedPage(Page[CheersReceivedOut]):
     since: date = Field(description="First UTC day of the window")
     cheers: int = Field(description="All cheers received over the window (one per person, activity and day)")
     people: int = Field(description="Different people who cheered any of them over the window")
+
+
+_BIDI_CONTROLS = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+
+
+def _plain_title(value: str) -> str:
+    if any(unicodedata.category(ch) == "Cc" or ch in _BIDI_CONTROLS for ch in value):
+        raise ValueError("can't contain control or bidi override characters")
+    return value
+
+
+GoalTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), AfterValidator(_plain_title)
+]
+# Stored as numeric(16,3): anything below 0.001 would round to 0
+GoalTarget = Annotated[float, Field(strict=True, ge=0.001, le=1_000_000_000, allow_inf_nan=False)]
+
+
+class GoalCreate(BaseModel):
+    """A community goal. Dates are UTC days, both included, at most 366 days."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: GoalTitle
+    metric: ImpactMetric
+    target: GoalTarget = Field(description="In the metric's unit")
+    starts_on: date
+    ends_on: date
+
+
+class GoalUpdate(BaseModel):
+    """Only the fields sent change; none of them can be null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: GoalTitle | None = None
+    metric: ImpactMetric | None = None
+    target: GoalTarget | None = None
+    starts_on: date | None = None
+    ends_on: date | None = None
+
+    @field_validator("*")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("can't be null")
+        return value
+
+
+class GoalOut(BaseModel):
+    id: UUID
+    title: str
+    metric: ImpactMetric
+    target: float
+    starts_on: date
+    ends_on: date
+    progress: float = Field(description="Everyone's impact in the metric over the period; may exceed target")
+    state: Literal["in_progress", "reached", "ended"] = Field(
+        description="reached once progress >= target (during or after the period); ended = over, not reached"
+    )
+
+
+class CommunityGoalOut(BaseModel):
+    goal: GoalOut | None = Field(
+        description="Today's goal, else one that ended in the last 3 days, else null"
+    )

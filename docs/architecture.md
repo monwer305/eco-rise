@@ -229,7 +229,8 @@ authorization decisions; each backend service verifies the token and role itself
 - **Events** ([ADR 0010](adr/0010-versioned-event-envelope.md)): every event is one versioned
   envelope (`event_id`, `event_type`, `schema_version`, `occurred_at`, `producer`,
   `correlation_id`, `data`) on the `eco.events` exchange, with its schema in
-  `eco_common/contracts/events/` and a row in the event catalogue (`docs/events.md`, to be created). Today's
+  `eco_common/contracts/events/` (exported to `contracts/events/` by `make event-schemas`) and a row
+  in the event catalogue ([events.md](events.md)). Today's
   `activity.completed` (flat body) moves to `activity.logged` v1 in steps; until then the shapes
   described in 3.2 and 3.3 apply.
 - **Boundaries** ([ADR 0011](adr/0011-service-boundaries-and-split-triggers.md)): at most seven
@@ -238,6 +239,41 @@ authorization decisions; each backend service verifies the token and role itself
   trigger listed in the ADR happens. The gateway composes reads and never coordinates writes
   (the six rules in the ADR). No environment-service before the data sources' licences are
   checked.
+
+### 3.6 Data ownership and personal data
+Every table, its owner, who else sees it and how, and how export and account deletion
+([ADR 0007](adr/0007-account-deletion.md)) treat it. No service reads another's tables
+([ADR 0002](adr/0002-service-per-database-and-shared-lib.md)). Export: the gateway's
+`GET /v1/me/export` joins `profile` (auth `/users/me/export`), `activities` (activity
+`/activities/my/export`) and `community` (leaderboard `/leaderboard/me/export`). Delete: auth
+deletes its own rows at once and its `account_deletions` worker calls activity, then
+leaderboard, `DELETE /internal/users/{id}`, plus the picture step. A new table or store holding
+a person's data adds a row here in the same PR.
+
+| Owner | Table / store | Personal data | Read by others via | Export | Account deletion |
+| --- | --- | --- | --- | --- | --- |
+| auth | `users` | email, display name, password hash, role, visibility, settings, avatar URL, verified time | `/auth/verify` (activity), JWKS / public key (leaderboard), `/internal/users/profiles` (leaderboard: public people's names and pictures) | yes, without the hash | row deleted at once |
+| auth | `refresh_tokens` | token hashes, times | none | no (secrets) | cascade with the user |
+| auth | `audit_events` | id, email, IP, user agent per security event | none | events with the person's id | id, email, IP and user agent cleared (by id or email); rows kept |
+| auth | `account_deletions` | the deleted id, step times | none | n/a | row deleted when every step is done |
+| auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar_done_at`) |
+| auth | Redis rate-limit keys | hashed identifiers | none | no | expire with their window |
+| activity | `activities` | `created_by`/`updated_by`: an admin's id | public catalogue `GET /activities/` (gateway names cache) | no | kept (provenance; ADR 0007) |
+| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.completed` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
+| activity | `favourite_activities` | a person's favourites and order | none | yes | deleted |
+| activity | `award_outbox` | user id, activity, points, impact until delivered | sent as `activity.completed` | no (transient) | pending rows deleted |
+| activity | `activity_logs` | `actor_id` (reviewer) | none | no | unused table (known issue 2); cascades with its log |
+| leaderboard | `user_scores` | total and monthly points | `/leaderboard/*` (rank, public people named) | yes | deleted |
+| leaderboard | `score_events` | id, activity, points, impact, time per event | none | yes | id replaced by a stand-in; rows kept for idempotency |
+| leaderboard | `activity_daily_people` | who did an activity on a day | counts only (`/community/*`) | yes (`counted_in`) | id replaced by the stand-in |
+| leaderboard | `activity_daily_cheers` | who cheered which activity on a day | counts only | yes | deleted |
+| leaderboard | `leaderboard_snapshots` | ranked entries with ids | none | the person's entries | id replaced by the stand-in |
+| leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
+| leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
+| leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |
+| leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
+| gateway | in-memory activity names cache | none | none | n/a | n/a |
+| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).

@@ -36,7 +36,9 @@ all-green CI. Nothing else outward-facing: no force-push to shared branches, no 
 5. **Push.** `git push -u origin <branch>` (after a rebase of a branch only your team pushed,
    `--force-with-lease` is fine; never plain `--force`).
 6. **Open the PR.** `gh pr create --base develop --head <branch> --title ... --body-file -`.
-   The body: what changed, decisions, test counts, review rounds, rules added from findings,
+   The body starts with the review guide from `.github/pull_request_template.md` (what and why,
+   where to look as `file:line` with reasons, what breaks if it's wrong, what's generated);
+   if the manager's brief lacks it, build it from the diff. Then: decisions, test counts, review rounds, rules added from findings,
    known issues logged, and it ends with the PR attribution lines the session gives. If a PR
    already exists, update its body with `gh pr edit` instead.
 7. **Watch CI.** `gh pr checks <n> --watch --interval 30`, then list every check. If any check

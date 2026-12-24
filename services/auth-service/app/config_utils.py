@@ -42,6 +42,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     SMTP_FROM: str
     SMTP_USE_TLS: bool = True
     SMTP_USE_AUTH: bool = True
+    # Connect and every SMTP command; a stalled server must not hold a worker thread for long.
+    SMTP_TIMEOUT_SECONDS: float = 10.0
 
     SUPER_ADMIN_EMAIL: str
     SUPER_ADMIN_PASSWORD: str

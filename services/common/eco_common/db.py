@@ -52,6 +52,8 @@ class _SyncPool:
             pool_timeout=pool_timeout,
             pool_recycle=pool_recycle,
             pool_pre_ping=True,
+            # Errors and tracebacks would quote the statement's values (emails, hashes).
+            hide_parameters=True,
             future=True,
         )
         self.session_factory: sessionmaker[Session] = sessionmaker(
@@ -151,6 +153,7 @@ class _AsyncPool:
             pool_recycle=pool_recycle,
             pool_pre_ping=True,
             echo=echo,
+            hide_parameters=True,  # as for the sync pool: no values in errors or logs
             future=True,
         )
         self.session_factory = async_sessionmaker(

@@ -109,7 +109,9 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   ```json
   { "message": "Reset link sent if email exists" }
   ```
-- Logs whether account existed (audit), but response stays generic.
+- Records whether the account existed (audit), but the response stays generic, and takes the
+  same time: on both paths the reset link is made and emailed in a background task after the
+  response (nothing for an unknown address).
 
 ### `POST /auth/reset-password`
 ```json
@@ -130,6 +132,9 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   (no `pwv`) are refused. Each refusal is the same `400` `"Authentication failed"` as an
   invalid token, audited as `token_used_or_superseded`. Links asked for in a row all stay
   valid until one is used.
+- **A link is bound to the address it was sent to**: the token's `email` claim must equal the
+  account's email (checked under the same row lock), so after an email change it gets the same
+  `400`, audited as `email_changed`.
 
 ---
 

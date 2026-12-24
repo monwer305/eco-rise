@@ -21,10 +21,7 @@ def create_superadmin() -> None:
     with get_db(settings.database_uri) as db:
         existing = db.query(User).filter(User.email == email).first()
         if existing:
-            log.info(
-                "Super admin already exists",
-                extra={"email": email},
-            )
+            log.info("Super admin already exists", extra={"user_id": str(existing.id)})
             return
 
         superadmin = User(
@@ -43,16 +40,10 @@ def create_superadmin() -> None:
             superadmin.created_by = superadmin.id
             superadmin.updated_by = superadmin.id
             db.commit()
-            log.info(
-                "Super admin created",
-                extra={"email": email},
-            )
+            log.info("Super admin created", extra={"user_id": str(superadmin.id)})
         except IntegrityError:
             db.rollback()
-            log.exception(
-                "Failed to create super admin",
-                extra={"email": email},
-            )
+            log.exception("Failed to create super admin")
 
 
 def bootstrap() -> None:

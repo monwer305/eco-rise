@@ -14,7 +14,10 @@ def get_engine() -> AsyncEngine:
     global _engine, _session_factory
     if _engine is None:
         settings = ConfigMapper.get()
-        _engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True, future=True)
+        _engine = create_async_engine(
+            # hide_parameters: errors and tracebacks would quote the statement's values.
+            settings.DATABASE_URL, pool_pre_ping=True, hide_parameters=True, future=True
+        )
         _session_factory = async_sessionmaker(
             _engine,
             expire_on_commit=False,

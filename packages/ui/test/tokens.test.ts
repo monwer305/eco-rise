@@ -1,6 +1,6 @@
-import { contrastRatio, relativeLuminance } from "../src/contrast";
+import { blend, contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, type ColorScheme } from "../src/tokens";
+import { bandLeaves, colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, typeScale, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -52,6 +52,16 @@ describe.each(schemes)("%s theme", (scheme) => {
     expect(contrastPairs.some((pair) => pair.foreground === "goalTrack" && pair.background === "surfaceElevated" && pair.minimum >= 1.2)).toBe(true);
   });
 
+  it("keeps the band's text at AA over the leaf shapes, at both ends of the band", () => {
+    expect(bandLeaves.opacity).toBeGreaterThanOrEqual(0.1);
+    expect(bandLeaves.opacity).toBeLessThanOrEqual(0.14);
+    const theme = colors[scheme];
+    for (const background of [theme.band, theme.bandTo]) {
+      const wash = blend(theme.bandAccent, background, bandLeaves.opacity);
+      expect(contrastRatio(theme.onBand, wash)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("publishes every role as a CSS variable", () => {
     const variables = colorVariables(scheme);
     expect(Object.keys(variables)).toHaveLength(Object.keys(colors[scheme]).length);
@@ -62,6 +72,18 @@ describe.each(schemes)("%s theme", (scheme) => {
 describe("tokens", () => {
   it("both themes define the same roles", () => {
     expect(Object.keys(colors.dark).sort()).toEqual(Object.keys(colors.light).sort());
+  });
+
+  it("blends a colour at an opacity over another", () => {
+    expect(blend("#FFFFFF", "#000000", 0.5)).toBe("#808080");
+    expect(blend("#9FE870", "#163300", 0)).toBe("#163300");
+    expect(blend("#9FE870", "#163300", 1)).toBe("#9FE870");
+  });
+
+  it("the hero step is the largest, a phone size below it", () => {
+    expect(typeScale.hero.fontSize).toBe(60);
+    expect(typeScale.heroPhone.fontSize).toBe(52);
+    expect(typeScale.heroPhone.fontSize).toBeGreaterThan(typeScale.display.fontSize);
   });
 
   it("spacing is on the 4 px grid", () => {

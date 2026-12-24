@@ -3,10 +3,12 @@
 import type { ComponentRef, Ref } from "react";
 import { Platform, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
-export type TextVariant = "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
+export type TextVariant = "hero" | "heroPhone" | "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
 export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onPrimary" | "onDanger" | "onBand" | "bandAccent" | "onSelected";
 
 const variantClass: Record<TextVariant, string> = {
+  hero: "font-display text-hero",
+  heroPhone: "font-display text-heroPhone",
   display: "font-display text-display",
   title: "font-display text-title",
   heading: "font-heading text-heading",
@@ -41,8 +43,11 @@ const wrapClass = Platform.OS === "web" ? "[overflow-wrap:anywhere]" : "";
 
 const headings: ReadonlySet<TextVariant> = new Set(["display", "title", "heading"]);
 
-/** Large text may grow with the system font size, but not so far that it can't fit a phone. */
-const maxScale: Partial<Record<TextVariant, number>> = { display: 1.6, title: 1.8, heading: 2 };
+/**
+ * Large text may grow with the system font size, but not so far that it can't fit a phone: the
+ * hero number is already 52-60 px, so it grows least (a 320 px phone fits "9,999" or "1.2M").
+ */
+const maxScale: Partial<Record<TextVariant, number>> = { hero: 1.3, heroPhone: 1.3, display: 1.6, title: 1.8, heading: 2 };
 
 export interface TextProps extends RNTextProps {
   /** React 19 passes `ref` as a prop; it reaches the native text (e.g. to move focus to a heading). */

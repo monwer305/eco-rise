@@ -4,7 +4,8 @@
 // Tab stop per group (the checked radio), arrow keys move and select, Space selects, Home/End
 // jump to the ends.
 import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
-import { Platform, Pressable, View, type KeyDownEvent, type ViewProps } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View, type KeyDownEvent, type ViewProps } from "react-native";
+import { sizes } from "../tokens";
 import { useFocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -48,7 +49,10 @@ export function useRadioGroupKeyboard<T>(values: readonly T[], value: T | undefi
 
 export interface SegmentOption<T extends string> {
   value: T;
+  /** What's shown: short enough for a quarter of a 320 px track ("Week"). */
   label: string;
+  /** The full name for screen readers ("This week"); it must contain `label` (WCAG 2.5.3). */
+  accessibilityLabel?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -57,6 +61,8 @@ export interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   /** What the group chooses, for screen readers ("Period"). */
   accessibilityLabel: string;
+  /** `band`: on the hero band, a lighter track of its own. */
+  tone?: "default" | "band";
 }
 
 function Segment<T extends string>({
@@ -72,21 +78,25 @@ function Segment<T extends string>({
 }) {
   const ring = useFocusRing();
   return (
-    <View className={`flex-1 rounded-sm ${ring.ringClass}`}>
+    <View className="relative min-w-0 flex-1">
+      <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
         accessibilityRole="radio"
         aria-checked={selected}
-        accessibilityLabel={option.label}
+        accessibilityLabel={option.accessibilityLabel ?? option.label}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch items-center justify-center rounded-sm px-1 py-1 ${selected ? "bg-accent" : "bg-transparent"}`}
+        className={`min-h-touch items-center justify-center rounded-full px-2 ${selected ? "bg-selected" : "bg-transparent"}`}
       >
-        {/* Wraps rather than truncates: narrow screens and large text sizes get two lines. */}
-        <Text variant="label" tone={selected ? "onAccent" : "default"} className="text-center">
+        {/* Equal shares of the track, one line each: labels are short so nothing clips at 320 px.
+            No colour transition: the fill and the label swap in the same frame, because a fading
+            fill under an already-white label is white on the light track for 150 ms (CI's axe
+            caught it). */}
+        <Text variant="small" tone={selected ? "onSelected" : "default"} numberOfLines={1} className="text-center font-semibold">
           {option.label}
         </Text>
       </Pressable>
@@ -94,17 +104,23 @@ function Segment<T extends string>({
   );
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, accessibilityLabel }: SegmentedControlProps<T>) {
+/**
+ * A full-width pill track with equal segments. The selected one is a flat `selected` fill (3:1
+ * against either track, so no border is needed) with `onSelected` text.
+ */
+export function SegmentedControl<T extends string>({ options, value, onChange, accessibilityLabel, tone = "default" }: SegmentedControlProps<T>) {
   const keyboardFor = useRadioGroupKeyboard(
     options.map((option) => option.value),
     value,
     onChange,
   );
+  // Phones: the full width. Wide screens: up to sizes.switch, from the start of the line.
+  const wide = useWindowDimensions().width >= sizes.wide;
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      className="flex-row gap-1 rounded-md border border-border-subtle bg-surface-sunken p-1"
+      className={`w-full flex-row rounded-full p-1 ${wide ? "max-w-switch self-start" : "self-stretch"} ${tone === "band" ? "bg-band-track" : "bg-surface-sunken"}`}
     >
       {options.map((option, index) => (
         <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
@@ -127,7 +143,7 @@ export interface ChoiceCardProps {
 export function ChoiceCard({ title, description, selected, onSelect, testID, keyboard }: ChoiceCardProps) {
   const ring = useFocusRing();
   return (
-    <View className={`rounded-md ${ring.ringClass}`}>
+    <View className={`rounded-lg ${ring.ringClass}`}>
       <Pressable
         {...keyboard}
         testID={testID}
@@ -137,7 +153,7 @@ export function ChoiceCard({ title, description, selected, onSelect, testID, key
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={onSelect}
-        className={`min-h-touch flex-row items-start gap-3 rounded-md border-2 p-4 ${
+        className={`min-h-touch flex-row items-start gap-3 rounded-lg border-2 p-4 web:transition-colors web:duration-200 ${
           selected ? "border-accent bg-accent-soft" : "border-border-subtle bg-surface-elevated"
         }`}
       >
@@ -224,22 +240,23 @@ function Chip<T extends string>({
 }) {
   const ring = useFocusRing();
   return (
-    <View className={`rounded-full ${ring.ringClass}`}>
+    <View className="relative">
+      <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
         accessibilityRole="radio"
         aria-checked={selected}
-        accessibilityLabel={option.label}
+        accessibilityLabel={option.accessibilityLabel ?? option.label}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={() => {
           onChange(option.value);
         }}
         className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 ${
-          selected ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"
+          selected ? "border-accent bg-primary" : "border-border-strong bg-surface-elevated active:bg-surface-sunken"
         }`}
       >
-        <Text variant="label" tone={selected ? "onAccent" : "default"}>
+        <Text variant="label" tone={selected ? "onPrimary" : "default"}>
           {option.label}
         </Text>
       </Pressable>
@@ -297,7 +314,7 @@ export interface CheckboxProps {
 export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxProps) {
   const ring = useFocusRing();
   return (
-    <View className={`rounded-sm ${ring.ringClass}`}>
+    <View className={`rounded-md ${ring.ringClass}`}>
       <Pressable
         testID={testID}
         accessibilityRole="checkbox"
@@ -312,10 +329,10 @@ export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxPro
         className="min-h-touch flex-row items-center gap-3 py-2"
       >
         <View
-          className={`h-6 w-6 items-center justify-center rounded-sm border-2 ${checked ? "border-accent bg-accent" : "border-border-strong bg-surface-elevated"}`}
+          className={`h-6 w-6 items-center justify-center rounded-sm border-2 ${checked ? "border-accent bg-primary" : "border-border-strong bg-surface-elevated"}`}
         >
           {checked ? (
-            <Text variant="caption" tone="onAccent" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Text variant="caption" tone="onPrimary" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               ✓
             </Text>
           ) : null}

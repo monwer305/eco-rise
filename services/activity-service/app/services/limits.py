@@ -25,12 +25,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
 
+from app.core.security import GENERIC_AUTH_ERROR
 from app.models.activity import Activity
+from app.models.deleted_user import DeletedUser
 from app.models.user_activity import UserActivity
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
@@ -55,6 +58,19 @@ async def lock_user_logs(session: AsyncSession, user_id: UUID) -> None:
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"activity-log:{user_id}"}
     )
+
+
+async def lock_live_user(session: AsyncSession, user_id: UUID) -> None:
+    """Take the per-user lock, then refuse a deleted account (ADR 0007, known issues #11, #35).
+
+    Every write keyed by the person goes through this. Its token check may have passed just
+    before the account was deleted; the deletion writes the tombstone under the same lock, so
+    once we hold it either the deletion hasn't run (and will remove what we write) or it has and
+    we see the tombstone. The refusal is the generic auth error: never "account deleted".
+    """
+    await lock_user_logs(session, user_id)
+    if await session.get(DeletedUser, user_id) is not None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
 
 
 async def find_replay(

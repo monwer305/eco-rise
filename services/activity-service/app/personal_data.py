@@ -15,6 +15,7 @@ PERSONAL_DATA_TABLES: PersonalDataTables = {
     "user_activities": {"user_id": DELETE},
     "award_outbox": {"user_id": DELETE},
     "favourite_activities": {"user_id": DELETE},
+    "deleted_users": {"user_id": "keep: tombstone (ADR 0007); refuses logs and favourites that arrive after the deletion"},
     # Rows go with the person's submissions (cascade); the actor is a reviewer.
     "activity_logs": {"actor_id": "keep: the reviewer of a submission; the table is unused (known issue #2)"},
 }

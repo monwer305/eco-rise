@@ -19,7 +19,7 @@ from app.models.base import utcnow
 from app.models.favourite_activity import FavouriteActivity
 from app.schemas.activity import ActivityOut
 from app.schemas.favourite import MAX_FAVOURITES, Favourites, FavouritesUpdate
-from app.services.limits import lock_user_logs
+from app.services.limits import lock_live_user
 
 router = APIRouter(prefix="/my/favourites", tags=["favourites"])
 log = get_logger(__name__)
@@ -60,8 +60,9 @@ async def put_my_favourites(
     user_id = _parse_user_uuid(current_user)
     ids = payload.activity_ids
     # Two PUTs at once would both delete, then collide inserting; the account deletion takes
-    # the same lock, so it never runs in the middle of one either.
-    await lock_user_logs(session, user_id)
+    # the same lock, so it never runs in the middle of one either; a PUT reaching it after the
+    # deletion is refused (tombstone).
+    await lock_live_user(session, user_id)
     if ids:
         # FOR SHARE: an activity checked here can't be deleted or deactivated until we commit.
         listed = set(

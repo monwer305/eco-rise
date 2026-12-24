@@ -14,7 +14,10 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   computes a submission's impact when it's logged; it's stored with the submission.
 - Light limits (`daily_limit`, `cooldown_seconds`) and `Idempotency-Key`: `app/services/limits.py`.
   `POST /log` takes a per-user advisory lock (`lock_user_logs`) before checking them, so keep
-  every check that reads a person's earlier logs after that lock.
+  every check that reads a person's earlier logs after that lock. Writes keyed by the person
+  (`POST /log`, `PUT /my/favourites`, any new one) take it through `lock_live_user`, which also
+  refuses a deleted account (`deleted_users` tombstone, written by the internal delete; generic
+  401, never "deleted").
 - Submissions leave this service only through the award outbox (`app/services/award_outbox.py`),
   every one of them, 0 points included (they still count in the shared numbers):
   `enqueue_award()` adds the award in the submission's transaction; it's sent right after the

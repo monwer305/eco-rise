@@ -35,7 +35,10 @@ there would keep a link to them.
   locked only during its own calls and one row's failure can't undo another's progress.
   - Activity goes first: it deletes the person's `user_activities` and any award still in
     `award_outbox`, so no award of theirs can reach the leaderboard after the leaderboard has
-    deleted them.
+    deleted them. It also writes its own tombstone, `deleted_users (user_id, deleted_at)`,
+    under the per-person lock its logs and favourites take: a log or favourites change whose
+    token check passed just before the account went, and which reaches the lock after the
+    deletion, gets the generic 401 and writes nothing (known issues #11, #35).
   - leaderboard-service deletes their `user_scores` and `activity_daily_cheers` rows, replaces
     their id in `score_events`, `activity_daily_people` and the entries of
     `leaderboard_snapshots` with one new random UUID per deleted account (stored nowhere else),
@@ -88,6 +91,5 @@ What is left behind, and why:
 - leaderboard-service's in-process name cache (`profiles.py`): expires within
   `PROFILE_CACHE_SECONDS` (30 s); auth-service stops returning the person at once.
 - Old access tokens: valid until they expire (above); after the tombstone they can only read.
-- The leaderboard tombstone (`deleted_users`): the bare id, needed to refuse late events.
-- A log saved by activity-service in the moment between the deletion's token check and its
-  internal delete (`docs/known-issues.md` #11).
+- The tombstones (`deleted_users` in leaderboard- and activity-service): the bare id, needed to
+  refuse late events, logs and favourites.

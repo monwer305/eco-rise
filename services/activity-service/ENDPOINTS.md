@@ -204,7 +204,10 @@ Service-to-service only (never exposed by the gateway); require `X-Internal-Secr
 ### `DELETE /internal/users/{user_id}`
 - Called by auth-service's account deletion outbox (ADR 0007). Deletes every `user_activities`
   row of theirs, their `favourite_activities` and any award still in `award_outbox`, so nothing of theirs reaches the
-  leaderboard afterwards. **204**, also when there was nothing to delete (idempotent); **401**
+  leaderboard afterwards, and writes a tombstone (`deleted_users`, the bare id) in the same
+  transaction: a later `POST /activities/log` or `PUT /activities/my/favourites` for the id,
+  even with a token auth-service accepted just before the deletion, is the generic **401** and
+  writes nothing. **204**, also when there was nothing to delete (idempotent); **401**
   without the right secret.
 
 ---

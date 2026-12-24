@@ -45,6 +45,8 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
 - Account deletion and export (ADR 0007): every table holding a person's data must be covered by
   `GET /activities/my/export` and `DELETE /internal/users/{id}` (today `user_activities`,
   `award_outbox` and `favourite_activities`). Add a new one to both, with a test.
+- A new table or column with a person's id must be declared in `PERSONAL_DATA_TABLES`
+  (`app/personal_data.py`), with a seed in `tests/test_personal_data_tables.py` (ADR 0012).
 - Tests: `tests/conftest.py` forces `tests/test_config.yml`, uses the Postgres test database
   (`TEST_DATABASE_URL`), and stubs auth and the rate limiter. Run `make test SERVICE=activity-service`
   from the repo root.

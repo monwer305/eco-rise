@@ -26,6 +26,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   against `INTERNAL_SECRET`.
 - Account deletion and export (ADR 0007, `app/services/user_data.py`): every table holding a
   person's id must be covered by `GET /leaderboard/me/export` and `DELETE /internal/users/{id}`.
+  A new table or column with a person's id must be declared in `PERSONAL_DATA_TABLES`
+  (`app/personal_data.py`), with a seed in `tests/test_personal_data_tables.py` (ADR 0012).
   `score_events`, `activity_daily_people` and snapshot entries are unlinked (one random stand-in
   id per deleted account), never deleted, so "N people did this" doesn't change and event ids
   still dedupe; totals are never touched; scores and cheers are deleted. The tombstone

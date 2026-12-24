@@ -59,7 +59,7 @@ One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Mono
 `apps/client`, `packages/api-client`, `packages/ui`.
 
 - [x] Sign up, log in, onboarding
-- [ ] Home is "Together": shared counters, recent activity ("someone just planted a tree"), the
+- [x] Home is "Together": shared counters, recent activity ("4 people planted a tree in the last hour"), the
       current community goal
 - [x] Log in seconds: forms generated from each activity's schema, favourites one tap away
 - [x] The moment after logging: "You and 214 others biked today. Together that's 3,100 km."

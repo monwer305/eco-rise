@@ -37,3 +37,6 @@
 - PR budget: count hand-written lines early (`git diff --numstat` minus openapi.json/schema.ts);
   an endpoint + cache + tests + black-box suite is already ~550. `make api-client-check` takes
   ~10 min here and packages/ui Jest can time out on a busy machine (unrelated flake).
+- oasdiff without a local binary: `docker run --rm --name coder-oasdiff -v <dir>:/s <OASDIFF_IMAGE from
+  .github/workflows> breaking /s/base.json /s/new.json` (base from `git show origin/develop:...`).
+- A fresh worktree has no venv: `make install SERVICE=<svc>` before `make openapi`/`make test`.

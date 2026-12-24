@@ -58,6 +58,7 @@ def test_settings(tmp_path_factory):
         "POSTGRES_HOST": "localhost",
         "POSTGRES_PORT": 5432,
         "POSTGRES_DB": "test_db",
+        "HEALTH_DB_TIMEOUT_SECONDS": 2.0,
         "ACCESS_TOKEN_EXPIRES_MIN": 15,
         "REFRESH_TOKEN_EXPIRES_DAYS": 7,
         "JWT_PRIVATE_KEY_PATH": str(private_path),

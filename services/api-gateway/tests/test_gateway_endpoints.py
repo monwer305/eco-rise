@@ -271,7 +271,7 @@ async def test_summary_bad_token_is_401(client):
 @pytest.mark.asyncio
 @respx.mock
 async def test_readiness_reports_each_service(client):
-    respx.get(f"{AUTH}/status").mock(return_value=Response(200))
+    respx.get(f"{AUTH}/health/ready").mock(return_value=Response(200))
     respx.get(f"{ACTIVITY}/health").mock(return_value=Response(200))
     leaderboard = respx.get(f"{LEADERBOARD}/health").mock(return_value=Response(200))
 
@@ -283,6 +283,23 @@ async def test_readiness_reports_each_service(client):
     response = await client.get("/health/ready")
     assert response.status_code == 503
     assert response.json()["services"]["leaderboard"] == "unavailable"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_readiness_uses_auth_readiness_and_its_database_check(client):
+    # auth's /health/ready answers 503 when its database is down; the gateway is then degraded.
+    auth = respx.get(f"{AUTH}/health/ready").mock(
+        return_value=Response(503, json={"status": "degraded", "checks": {"database": "unavailable"}})
+    )
+    deprecated = respx.get(f"{AUTH}/status").mock(return_value=Response(200))
+    respx.get(f"{ACTIVITY}/health").mock(return_value=Response(200))
+    respx.get(f"{LEADERBOARD}/health").mock(return_value=Response(200))
+
+    response = await client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "degraded", "services": {"auth": "unavailable", "activity": "ok", "leaderboard": "ok"}}
+    assert auth.called and not deprecated.called
 
 
 @pytest.mark.asyncio

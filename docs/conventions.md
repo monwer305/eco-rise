@@ -42,7 +42,8 @@ existing structure in each service, not this template.
   tokens; access tokens stay valid until they expire.
 - Roles: `eco_common.enums.UserRole`. Admin endpoints use the service's role dependency.
 - Service-to-service HTTP endpoints live under `/internal/` and require `X-Internal-Secret`.
-- Every service exposes a health endpoint (`/health`; auth-service uses `/status`).
+- Every service exposes a health endpoint (`/health`; auth-service also has `/health/ready`, which checks its database, and keeps
+  `/status` as a deprecated alias).
 - **Errors** have one format everywhere (`eco_common.errors`, installed in each `create_app()`):
   `{"error": {"code": "not_found", "message": "..."}}`, plus `fields: [{field, message}]` for
   validation errors. Raise `HTTPException` as usual (the status picks the `code`), or

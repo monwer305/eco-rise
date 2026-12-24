@@ -209,7 +209,7 @@ only, 1 MB elsewhere.
 | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL` | localhost :8000/:8004/:8005 | downstream base URLs |
 | `REQUEST_TIMEOUT_SECONDS` | `10` | per downstream call |
 | `MAX_CONNECTIONS_PER_SERVICE` | `100` | connection pool size |
-| `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/status`, `/health`, `/health` | used by `/health/ready` |
+| `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/health/ready`, `/health`, `/health` | used by `/health/ready` (auth's readiness checks its database) |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
 | `AVATAR_UPLOAD_MAX_BYTES` | `2359296` (2.25 MiB) | largest `PUT /v1/users/me/avatar` body; 413 above, auth-service not called |
 | `CORS_ALLOW_ORIGINS` | `[]` (off) | exact browser origins (`scheme://host[:port]`, lowercase, no path), e.g. `["http://localhost:8081"]`; env: comma-separated, no brackets. Credentials (cookies) are allowed, so `"*"` or a malformed entry stops startup |

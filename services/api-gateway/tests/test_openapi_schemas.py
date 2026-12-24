@@ -269,7 +269,7 @@ async def test_gateway_errors_match_the_error_schema(client, spec):
 @pytest.mark.asyncio
 @respx.mock
 async def test_readiness_matches_its_schema_when_degraded(client, spec):
-    respx.get(f"{AUTH}/status").mock(return_value=Response(200))
+    respx.get(f"{AUTH}/health/ready").mock(return_value=Response(200))
     respx.get(f"{ACTIVITY}/health").mock(return_value=Response(200))
     respx.get(f"{LEADERBOARD}/health").mock(return_value=Response(500))
 

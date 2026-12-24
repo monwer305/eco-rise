@@ -131,7 +131,7 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | auth | `POST /auth/forgot-password`, `POST /auth/reset-password` | public |
 | auth | `GET /auth/verify`, `GET/PATCH /users/me` | user |
 | auth | `GET /admin/users`, `PATCH /admin/users/{id}/role(s)` | org_admin / super_admin |
-| auth | `GET /.well-known/jwks.json`, `GET /status` | public |
+| auth | `GET /.well-known/jwks.json`, `GET /health`, `GET /health/ready` (`/status` deprecated) | public |
 | activity | `GET /activities/`, `GET /activities/{id}` | public |
 | activity | `POST /activities/log`, `GET /activities/my`, `GET /activities/my/stats` | user |
 | activity | `POST/PUT/DELETE /activities/...`, `PATCH /activities/{id}/activate`, `GET /activities/submissions` | admin |

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from eco_common.errors import install_error_handlers
@@ -11,6 +11,7 @@ from eco_common.observability import init_error_tracking, install_metrics
 from app.auth import routes as auth_routes
 from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
+from app import health
 from app.internal import routes as internal_routes
 from app.logging_config import get_logger, setup_logging
 from app.services import avatars
@@ -50,12 +51,9 @@ def create_app() -> FastAPI:
     app.include_router(user_routes.router)
     app.include_router(user_routes.admin_router)
     app.include_router(internal_routes.router)
+    app.include_router(health.router)  # /health, /health/ready and the deprecated /status
 
     logger.info("FastAPI application configured")
-
-    @app.get("/status", status_code=status.HTTP_200_OK)
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
 
     @app.get("/.well-known/jwks.json", include_in_schema=False)
     def jwks() -> dict[str, object]:

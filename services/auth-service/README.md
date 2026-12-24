@@ -79,6 +79,9 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
 | PATCH | `/admin/users/{user_id}/roles` | Change a user's role; 409 `last_super_admin` when demoting the only super admin | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
+| GET | `/health` | Liveness: the process is up (no dependency checked) | Public |
+| GET | `/health/ready` | Readiness: 200 `{"status": "ok", "checks": {"database": "ok"}}`, 503 `degraded` when the database doesn't answer within `HEALTH_DB_TIMEOUT_SECONDS` (2 s) | Public |
+| GET | `/status` | **Deprecated** alias of `/health`; use `/health` or `/health/ready` | Public |
 
 ## Profile pictures (object storage)
 Settings `AVATAR_*` (`app/config_utils.py`, `docs/configuration.md`). Off unless `AVATAR_BUCKET`

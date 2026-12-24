@@ -217,7 +217,8 @@ only, 1 MB elsewhere.
   and every HTTP response are never retried.
 - **Request id.** Every request gets an `X-Request-ID` (the caller's, if it is a safe string
   of up to 128 characters, otherwise a new one). It is sent downstream, returned in the
-  response, and in the gateway's one log line per request (`app.access`).
+  response, and on every log record (`request_id`); the rule and the id are shared with the
+  backend services (`eco_common.request_id`), which log and forward it too.
 - **Client address.** The gateway sends downstream `X-Forwarded-For: <the caller's address>`,
   so auth's rate limits and audit log see real users rather than the gateway. It sends the
   address it resolved itself, never a client-supplied header. Behind a reverse proxy, set

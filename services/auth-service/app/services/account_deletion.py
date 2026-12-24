@@ -26,6 +26,7 @@ from prometheus_client import Counter, Gauge
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from eco_common.request_id import request_id_headers
 from app.config_utils import ConfigMapper
 from app.db import get_db
 from app.logging_config import get_logger
@@ -111,7 +112,7 @@ def _ask(client: httpx.Client, service: str, base_url: str | None, user_id: UUID
     settings = ConfigMapper.get()
     response = client.delete(
         base_url.rstrip("/") + INTERNAL_USERS_PATH.format(user_id=user_id),
-        headers={"X-Internal-Secret": settings.INTERNAL_SECRET},
+        headers={"X-Internal-Secret": settings.INTERNAL_SECRET, **request_id_headers()},
     )
     if not response.is_success:
         raise RuntimeError(f"{service} service answered {response.status_code}")

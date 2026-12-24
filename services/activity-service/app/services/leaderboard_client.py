@@ -7,6 +7,7 @@ from typing import Any, Dict
 import httpx
 from fastapi import HTTPException, status
 
+from eco_common.request_id import request_id_headers
 from app.config_utils import ConfigMapper
 
 INTERNAL_UPDATE_PATH = "/internal/leaderboard/update"
@@ -43,7 +44,10 @@ class LeaderboardServiceClient:
             "impact": impact or {},
             "source": source,
         }
-        headers = {"X-Internal-Secret": self._internal_secret or ""}
+        headers = {
+            "X-Internal-Secret": self._internal_secret or "",
+            **request_id_headers(),
+        }
 
         url = f"{self._base_url}{INTERNAL_UPDATE_PATH}"
         async with httpx.AsyncClient(timeout=self._timeout) as client:

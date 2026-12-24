@@ -17,6 +17,7 @@ from uuid import UUID
 
 import httpx
 
+from eco_common.request_id import request_id_headers
 from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
 
@@ -76,7 +77,7 @@ async def _fetch(settings: Any, user_ids: list[UUID]) -> dict[UUID, PublicProfil
         response = await client.get(
             f"{settings.AUTH_SERVICE_URL.rstrip('/')}/internal/users/profiles",
             params=[("ids", str(u)) for u in user_ids],
-            headers={"X-Internal-Secret": settings.INTERNAL_SECRET},
+            headers={"X-Internal-Secret": settings.INTERNAL_SECRET, **request_id_headers()},
         )
     response.raise_for_status()
     return {

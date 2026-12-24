@@ -9,6 +9,9 @@ Shared library used by every service through a Poetry path dependency. Read the 
 - `rate_limit.py`: in-memory and Redis sliding-window limiters.
 - `enums.py`: `UserRole`, `AuditEventType`.
 - `errors.py` / `pagination.py`: the one error body and the `Page[T]` list shape for every API.
+- `contracts/events/`: event envelope and one Pydantic model per event and version (ADR 0010,
+  `docs/events.md`); models only. After changing one run `make event-schemas` and commit
+  `contracts/events/` (a test fails otherwise); a breaking change needs a new version.
 - `observability.py`: `ObservabilitySettings` (base of every service's `Settings`), Prometheus
   request metrics (`install_metrics`, on `METRICS_PORT`) and Sentry (`init_error_tracking`, only with `SENTRY_DSN`).
 

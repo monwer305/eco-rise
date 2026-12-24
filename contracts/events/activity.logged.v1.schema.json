@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "ActivityLoggedV1": {
+      "description": "The `data` of `activity.logged` v1.\n\nIt is also the subset of the legacy flat `activity.completed` body every consumer reads, so\nthat body validates as this model (its other fields are ignored).",
+      "properties": {
+        "user_id": {
+          "description": "Who logged it (personal data)",
+          "format": "uuid",
+          "title": "User Id",
+          "type": "string"
+        },
+        "activity_id": {
+          "description": "Catalogue activity that was logged",
+          "format": "uuid",
+          "title": "Activity Id",
+          "type": "string"
+        },
+        "points": {
+          "description": "Points awarded; 0 still counts in the shared totals",
+          "minimum": 0,
+          "title": "Points",
+          "type": "integer"
+        },
+        "impact": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "description": "Impact of this one log per eco_common.enums.ImpactMetric (co2_kg, water_l, waste_kg, trees); consumers ignore metrics they don't know",
+          "title": "Impact",
+          "type": "object"
+        }
+      },
+      "required": [
+        "user_id",
+        "activity_id",
+        "points"
+      ],
+      "title": "ActivityLoggedV1",
+      "type": "object"
+    }
+  },
+  "description": "The full `activity.logged` v1 message. `event_id` is the submission id.",
+  "properties": {
+    "event_id": {
+      "description": "Stable and unique per fact; also the AMQP message_id",
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "const": "activity.logged",
+      "title": "Event Type",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "occurred_at": {
+      "description": "When the fact happened, RFC 3339 in UTC",
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "producer": {
+      "description": "Sending service",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Producer",
+      "type": "string"
+    },
+    "correlation_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Request id that caused the event, if any",
+      "title": "Correlation Id"
+    },
+    "data": {
+      "$ref": "#/$defs/ActivityLoggedV1"
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "producer",
+    "data"
+  ],
+  "title": "ActivityLoggedV1Event",
+  "type": "object"
+}

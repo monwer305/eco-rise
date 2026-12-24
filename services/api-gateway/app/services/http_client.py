@@ -4,6 +4,10 @@ Each downstream service gets one pooled ``httpx.AsyncClient``, created on first 
 at shutdown, instead of a new connection per request. ``forward()`` passes a request through
 unchanged (method, path, query, body, auth) and returns the downstream response as is;
 ``upstream_error()`` maps a failed downstream response for the aggregation endpoints.
+
+A call is retried once, whatever the method, only when the upstream can't have seen it: the
+connect failed, or a pooled connection the service had just closed (uvicorn's keep-alive) was
+reused and closed before any response byte. Timeouts, other errors and responses never are.
 """
 
 from __future__ import annotations
@@ -27,6 +31,22 @@ log = get_gateway_logger(__name__)
 _FORWARDED_REQUEST_HEADERS = ("authorization", "content-type", "accept", "accept-language", "idempotency-key")
 # Downstream response headers the caller needs; the rest (server, date, content-length) are rebuilt.
 _FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location", "idempotent-replayed")
+
+
+# httpcore's message when the server closed the connection before any byte of a response.
+_DISCONNECTED = "Server disconnected without sending a response"
+
+
+def _retryable(exc: httpx.HTTPError, opened_connection: bool) -> bool:
+    """Whether the upstream can't have seen the request, so a second try is safe for any method.
+
+    ConnectError: no connection, nothing sent. A disconnect before any response on a *reused*
+    connection is the keep-alive race (#20): uvicorn closes only idle connections, before
+    reading a new request. On a connection opened for this call it could be a crash mid-request.
+    """
+    if isinstance(exc, httpx.ConnectError):
+        return True
+    return isinstance(exc, httpx.RemoteProtocolError) and str(exc).startswith(_DISCONNECTED) and not opened_connection
 
 
 def upstream_error(response: httpx.Response) -> HTTPException:
@@ -97,6 +117,7 @@ class ServiceClient:
                 limits=httpx.Limits(
                     max_connections=settings.MAX_CONNECTIONS_PER_SERVICE,
                     max_keepalive_connections=settings.MAX_CONNECTIONS_PER_SERVICE,
+                    keepalive_expiry=settings.UPSTREAM_KEEPALIVE_EXPIRY_SECONDS,
                 ),
             )
         return self._client
@@ -121,7 +142,7 @@ class ServiceClient:
         if timeout is not None:
             kwargs["timeout"] = timeout
         try:
-            return await self._http().request(method, url, **kwargs)
+            return await self._send(method, url, kwargs)
         except httpx.TimeoutException as exc:
             log.warning("Upstream service timed out", extra={"service": self.name, "upstream_url": url})
             raise HTTPException(
@@ -131,12 +152,35 @@ class ServiceClient:
         except httpx.HTTPError as exc:
             log.warning(
                 "Upstream service unavailable",
-                extra={"service": self.name, "upstream_url": url, "error": str(exc)},
+                extra={"service": self.name, "upstream_url": url, "error_type": type(exc).__name__, "error": str(exc)},
             )
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Upstream service unavailable",
             ) from exc
+
+    async def _send(self, method: str, url: str, kwargs: dict[str, Any]) -> httpx.Response:
+        """One request, plus one retry when ``_retryable()`` says the upstream never saw it."""
+        for attempt in (1, 2):
+            opened: list[bool] = [False]
+
+            async def trace(event: str, _info: dict[str, Any], opened: list[bool] = opened) -> None:
+                # httpcore reports "connection.connect_tcp.started" (or _unix_socket) for a new one.
+                if event.startswith("connection.connect_"):
+                    opened[0] = True
+
+            try:
+                return await self._http().request(method, url, extensions={"trace": trace}, **kwargs)
+            except httpx.TimeoutException:
+                raise
+            except httpx.HTTPError as exc:
+                if attempt == 2 or not _retryable(exc, opened[0]):
+                    raise
+                log.info(
+                    "Retrying upstream call once",
+                    extra={"service": self.name, "upstream_url": url, "error_type": type(exc).__name__},
+                )
+        raise AssertionError("unreachable")  # pragma: no cover
 
     async def get_json(self, request: Request, path: str) -> Any:
         """GET ``path`` with the caller's headers; the JSON body, or ``upstream_error()`` unless 200."""

@@ -208,7 +208,11 @@ only, 1 MB elsewhere.
   `{exported_at, profile, activities, community}` with `Content-Disposition: attachment;
   filename="ecorise-export.json"`. Never partial: a 401 from any service is passed on, any other
   failure is `503 export_unavailable`.
-- **Connections** to each service are pooled and reused (`MAX_CONNECTIONS_PER_SERVICE`).
+- **Connections** to each service are pooled and reused (`MAX_CONNECTIONS_PER_SERVICE`); idle
+  ones are closed after `UPSTREAM_KEEPALIVE_EXPIRY_SECONDS`, below uvicorn's 5 s keep-alive. A
+  call is retried once, any method, only when the upstream can't have seen it: the connect
+  failed, or a reused connection was closed before any response ("Server disconnected without
+  sending a response"). Timeouts, other errors and every HTTP response are never retried.
 - **Request id.** Every request gets an `X-Request-ID` (the caller's, if it is a safe string
   of up to 128 characters, otherwise a new one). It is sent downstream, returned in the
   response, and in the gateway's one log line per request (`app.access`).
@@ -227,6 +231,7 @@ only, 1 MB elsewhere.
 | `AUTH_SERVICE_URL`, `ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL` | localhost :8000/:8004/:8005 | downstream base URLs |
 | `REQUEST_TIMEOUT_SECONDS` | `10` | per downstream call |
 | `MAX_CONNECTIONS_PER_SERVICE` | `100` | connection pool size |
+| `UPSTREAM_KEEPALIVE_EXPIRY_SECONDS` | `2` | idle pooled connections closed after this (below uvicorn's 5 s) |
 | `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/health/ready`, `/health`, `/health` | used by `/health/ready` (auth's readiness checks its database) |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
 | `AVATAR_UPLOAD_MAX_BYTES` | `2359296` (2.25 MiB) | largest `PUT /v1/users/me/avatar` body; 413 above, auth-service not called |

@@ -5,6 +5,8 @@ ACTIVITY_SERVICE_URL: "http://localhost:8004"
 LEADERBOARD_SERVICE_URL: "http://localhost:8005"
 REQUEST_TIMEOUT_SECONDS: 10.0
 MAX_CONNECTIONS_PER_SERVICE: 100
+# Idle pooled connections closed after this: below uvicorn's 5 s keep-alive.
+UPSTREAM_KEEPALIVE_EXPIRY_SECONDS: 2.0
 AUTH_HEALTH_PATH: "/health/ready"
 ACTIVITY_HEALTH_PATH: "/health"
 LEADERBOARD_HEALTH_PATH: "/health"

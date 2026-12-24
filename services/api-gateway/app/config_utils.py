@@ -27,6 +27,9 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     REQUEST_TIMEOUT_SECONDS: float = 10.0
     # Connection pool per downstream service (kept open between requests).
     MAX_CONNECTIONS_PER_SERVICE: int = 100
+    # Idle pooled connections are dropped after this, below uvicorn's 5 s keep-alive, so the
+    # gateway doesn't reuse one just as the service closes it (known issue #20).
+    UPSTREAM_KEEPALIVE_EXPIRY_SECONDS: float = 2.0
 
     # Health endpoints of the downstream services, checked by GET /health/ready.
     AUTH_HEALTH_PATH: str = "/health/ready"  # readiness: auth also checks its database

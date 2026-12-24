@@ -89,13 +89,6 @@ The per-person limit (`AVATAR_UPLOAD_RATE_LIMIT`, 10 an hour) uses `check_rate_l
 does nothing without Redis (#8), and many accounts can still keep both slots busy. Fine at our
 size; with real traffic, move decoding to a worker or a separate small service.
 
-### 20. Gateway calls sometimes fail on a connection the service just closed
-`GET /v1/me/export` occasionally answers 503: the gateway's pooled HTTP connections to
-activity- and leaderboard-service get reused just as uvicorn closes them after its 5 s
-keep-alive ("Server disconnected without sending a response"). Other gateway routes can hit
-it too, more rarely. Fix: retry once when an idle pooled connection was dropped, or keep the
-client's idle keep-alive (`httpx.Limits(keepalive_expiry=...)`) below uvicorn's 5 s.
-
 ### 21. openapi.json marks `is_active` of `PATCH /v1/activities/{id}/activate` optional
 activity-service requires `?is_active=true|false` (a 422 without it), but the spec lists the
 parameter with `required: false`, saying so in its description: adding a required parameter to
@@ -222,6 +215,11 @@ it in `docs/operations.md`.
 
 ## Fixed
 
+- **Gateway calls sometimes failed on a connection the service just closed** (was #20): a
+  pooled connection was reused just as uvicorn closed it after its 5 s keep-alive (503, "Server
+  disconnected without sending a response"). Idle connections now expire after
+  `UPSTREAM_KEEPALIVE_EXPIRY_SECONDS` (2 s), and a call is retried once, any method, on a
+  `ConnectError` or on that disconnect on a reused connection. The 503 log has `error_type`.
 - **auth-service logged raw emails** (was #14): login, bootstrap, SMTP and audit-failure logs
   carry the user id instead; a failed login for an unknown address logs `email_ref`, a 12-hex
   HMAC keyed with `INTERNAL_SECRET` (nothing without a secret). SMTP and audit failures log the

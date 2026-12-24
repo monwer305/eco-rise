@@ -29,6 +29,12 @@ Put both of these in your report (and in the PR description the manager writes):
 If the visual direction, a default, or copy that sets the product's tone isn't decided yet,
 ask the manager (who asks `product` and the owner) instead of inventing it.
 
+**Work fast, check once.** Your runs are the slowest part of the loop (the goal screens took two
+hours, mostly full e2e runs and screenshot sets after every change). While iterating, run only
+the spec and Playwright project you're changing (`--grep`, `--project`) and the unit tests of the
+touched package; run the full `make app-check`, `make app-build` and the whole e2e once, before
+you report. Take the screenshots the brief asks for once, at the end, not after each change.
+
 ## You may
 
 - Edit `apps/`, `packages/`, the workspace config, their tests and docs on the given branch.

@@ -33,7 +33,7 @@ export function Notice({ tone = "info", title, message, action, testID }: Notice
       testID={testID}
       accessibilityRole={tone === "danger" ? "alert" : "summary"}
       accessibilityLiveRegion={tone === "danger" ? "assertive" : "polite"}
-      className={`gap-2 rounded-md border-l-4 bg-surface-elevated p-4 ${borderClass[tone]}`}
+      className={`gap-2 rounded-lg border-l-4 bg-surface-elevated p-4 ${borderClass[tone]}`}
     >
       {title ? (
         <Text variant="label" tone={textTone}>

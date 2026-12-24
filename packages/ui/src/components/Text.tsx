@@ -1,19 +1,20 @@
 // Text in the type scale. The variant sets size and face; the tone sets the colour (so two
 // colour classes never fight). Headings are announced as headings.
+import type { ComponentRef, Ref } from "react";
 import { Platform, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
 export type TextVariant = "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
-export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onAccent" | "onDanger";
+export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onPrimary" | "onDanger" | "onBand" | "bandAccent" | "onSelected";
 
 const variantClass: Record<TextVariant, string> = {
   display: "font-display text-display",
   title: "font-display text-title",
-  heading: "font-display text-heading",
+  heading: "font-heading text-heading",
   subheading: "font-semibold text-subheading",
   body: "font-sans text-body",
   small: "font-sans text-small",
   caption: "font-sans text-caption",
-  label: "font-medium text-small",
+  label: "font-semibold text-small",
 };
 
 const toneClass: Record<TextTone, string> = {
@@ -24,7 +25,10 @@ const toneClass: Record<TextTone, string> = {
   warning: "text-warning",
   danger: "text-danger",
   info: "text-info",
-  onAccent: "text-on-accent",
+  onPrimary: "text-on-primary",
+  onBand: "text-on-band",
+  bandAccent: "text-band-accent",
+  onSelected: "text-on-selected",
   onDanger: "text-on-danger",
 };
 
@@ -41,6 +45,8 @@ const headings: ReadonlySet<TextVariant> = new Set(["display", "title", "heading
 const maxScale: Partial<Record<TextVariant, number>> = { display: 1.6, title: 1.8, heading: 2 };
 
 export interface TextProps extends RNTextProps {
+  /** React 19 passes `ref` as a prop; it reaches the native text (e.g. to move focus to a heading). */
+  ref?: Ref<ComponentRef<typeof RNText>>;
   variant?: TextVariant;
   tone?: TextTone;
   /** Tabular figures: for every metric and counter, so digits don't jump as they change. */

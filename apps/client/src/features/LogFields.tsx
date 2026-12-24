@@ -24,8 +24,10 @@ function rangeHint(field: FormField): string | undefined {
   return undefined;
 }
 
-function labelOf(field: FormField, required: boolean): string {
-  const unit = field.unit && (field.kind === "number" || field.kind === "integer") ? ` (${field.unit})` : "";
+/** "Distance (km)", once: a catalogue title may already name its unit ("Distance (km)"). */
+export function labelOf(field: FormField, required: boolean): string {
+  const named = field.unit !== undefined && field.label.toLowerCase().endsWith(`(${field.unit.toLowerCase()})`);
+  const unit = field.unit && !named && (field.kind === "number" || field.kind === "integer") ? ` (${field.unit})` : "";
   return `${field.label}${unit}${required ? "" : " (optional)"}`;
 }
 

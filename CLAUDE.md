@@ -126,6 +126,8 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - Never commit secrets, `.env` files or private keys. `config.yml` files hold dev-only values.
 - Don't print or paste the contents of `*.pem`, `.env`, or credential values from config.
 - Internal endpoints (`/internal/...`) must check the `X-Internal-Secret` header.
+- Every port a compose file publishes binds `127.0.0.1:` unless it is the gateway: the dev
+  stack runs with default credentials, and MailHog and the RabbitMQ UI were once open to the LAN.
 - Never store or serve user-uploaded bytes as they came: decode and re-encode them (profile
   pictures: `services/auth-service/app/services/avatars.py`, ADR 0009). Detect the type from the
   bytes, never the filename or content type, and cap size and pixels before decoding.

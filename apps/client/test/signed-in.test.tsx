@@ -119,8 +119,20 @@ describe("Together", () => {
     );
     await renderWithApp(<Together />, session);
     expect(await screen.findByLabelText("214 people took part today")).toBeOnTheScreen();
-    expect(screen.getByText("3.4 t CO₂ saved")).toBeOnTheScreen();
-    expect(screen.getByText("1 tree planted")).toBeOnTheScreen();
+    // A tile per metric, in a fixed order (never ranked), each read as one phrase.
+    expect(screen.getByLabelText("3.4 t CO₂ saved")).toBeOnTheScreen();
+    expect(screen.getByText("tonnes of CO₂ saved")).toBeOnTheScreen();
+    expect(screen.getByLabelText("1 tree planted")).toBeOnTheScreen();
+    expect(screen.getAllByTestId(/^metric-/).map((tile) => tile.props.testID as string)).toEqual(["metric-co2_kg", "metric-trees"]);
+    // The meadow: 214 people at 10 per sprout (40 sprouts at most), read as one sentence.
+    expect(screen.getByLabelText("214 people took part today, shown as a meadow. Each sprout is 10 people.")).toBeOnTheScreen();
+    // Its caption says only what a sprout stands for: the number is right above it.
+    expect(screen.getByText("Each sprout is 10 people", { includeHiddenElements: true })).toBeOnTheScreen();
+    // The period switch: short labels on screen, the full names for screen readers.
+    expect(screen.getByRole("radio", { name: "Today" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "This week" })).not.toBeChecked();
+    expect(screen.getByText("Week")).toBeOnTheScreen();
+    expect(screen.getByText("Everything everyone logged. Nobody is named.")).toBeOnTheScreen();
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();
     // Two retired activities: one line, their logs added up (1×2 + 2×2), not their people.
     expect(await screen.findByText("Activities that are no longer listed")).toBeOnTheScreen();
@@ -128,6 +140,20 @@ describe("Together", () => {
     expect(screen.getByText("Logged 6 times")).toBeOnTheScreen();
     expect(screen.queryByText("Ada")).toBeNull();
     expect(gateway.calls.filter((request) => new URL(request.url).pathname.startsWith("/v1/activities/"))).toHaveLength(0);
+  });
+
+  it("makes one comparison, labelled about, and says how it's worked out", async () => {
+    const { session } = await signedIn(communityRoutes(214));
+    await renderWithApp(<Together />, session);
+    // 3,400 kg / 0.17 kg per km = 20,000 km.
+    expect(await screen.findByText("That's about 20,000 km not driven by car.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "How we work this out" }));
+    expect(await screen.findByText(/We divide the CO₂ everyone saved by 0.17 kg/)).toBeOnTheScreen();
+    expect(screen.getByText(/UK Government's greenhouse gas conversion factors \(DESNZ and Defra\)/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/We divide the CO₂ everyone saved/)).toBeNull();
+    });
   });
 
   it("switches period", async () => {

@@ -3,7 +3,7 @@
 // EcoRise doesn't do yet is said plainly: it's only in English, it sends no notifications yet,
 // and days are counted in UTC for now.
 import { Button, Card, Checkbox, Notice, SegmentedControl, Text, TextField } from "@ecorise/ui";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useUpdateSettings, type Settings } from "../api/queries";
@@ -15,23 +15,35 @@ function SaveProblem({ error }: { error: unknown }) {
 
 export function UnitsSection({ settings }: { settings: Settings }) {
   const update = useUpdateSettings();
+  // Set in the press handler itself: two taps in one task both see the same render and
+  // mutation state, so only a ref stops the second save (docs/frontend-guidelines.md).
+  const sending = useRef<Settings["units"] | null>(null);
   return (
     <Card testID="settings-units">
       <Text variant="heading">Units</Text>
       <Text variant="small" tone="muted">
-        For distances, weights and water in your numbers and everyone's.
+        For distances, weights and water in your numbers and everyone's: kg and litres, or lb and gallons.
       </Text>
       <SegmentedControl
         accessibilityLabel="Units"
         value={settings.units}
         onChange={(units) => {
           // A double tap (before the change shows) sends one save.
-          if (units === settings.units || (update.isPending && update.variables.units === units)) return;
-          update.mutate({ units });
+          if (units === settings.units || sending.current === units) return;
+          sending.current = units;
+          // Only clears this screen's guard (gone with the screen anyway); rollback is in the hook.
+          update.mutate(
+            { units },
+            {
+              onSettled: () => {
+                if (sending.current === units) sending.current = null;
+              },
+            },
+          );
         }}
         options={[
-          { value: "metric", label: "Metric (kg, L)" },
-          { value: "imperial", label: "Imperial (lb, gal)" },
+          { value: "metric", label: "Metric", accessibilityLabel: "Metric (kg, L)" },
+          { value: "imperial", label: "Imperial", accessibilityLabel: "Imperial (lb, gal)" },
         ]}
       />
       {update.isError ? <SaveProblem error={update.error} /> : null}

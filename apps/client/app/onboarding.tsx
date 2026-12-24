@@ -2,7 +2,7 @@
 // appear to others: anonymous is preselected, both choices look the same, skipping keeps
 // anonymous (the server's default). (b) A few favourite activities from the real catalogue,
 // one tap away in Log (changeable there any time).
-import { Button, ChoiceGroup, Notice, Screen, Text, TextField } from "@ecorise/ui";
+import { Button, ChoiceGroup, Notice, Screen, SoftField, SproutScene, Text, TextField } from "@ecorise/ui";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../src/api/errors";
@@ -68,7 +68,7 @@ function Privacy({ onDone }: { onDone: () => void }) {
 
   return (
     <Screen testID="onboarding">
-      <View className="gap-3">
+      <SoftField className="gap-3 rounded-xl px-6 pt-6">
         <Text variant="label" tone="accent">
           Welcome to EcoRise · Step 1 of 2
         </Text>
@@ -77,7 +77,8 @@ function Privacy({ onDone }: { onDone: () => void }) {
           Everything you log joins what everyone does together: "you and 214 others biked today". Your name stays hidden unless you
           choose to show it.
         </Text>
-      </View>
+        <SproutScene height={96} className="-mx-6" />
+      </SoftField>
       <ChoiceGroup
         accessibilityLabel="How others see you"
         value={choice}

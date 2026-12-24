@@ -1,17 +1,26 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   Avatar,
+  Band,
   Button,
   Checkbox,
   ChoiceCard,
   ChoiceGroup,
   ChipGroup,
-  initialsOf,
+  categoryKind,
+  CategoryBadge,
+  fieldUnit,
   Notice,
-  paletteIndex,
+  Meadow,
+  MEADOW_MAX,
+  sproutSpot,
   SegmentedControl,
+  Sheet,
+  SproutScene,
   Tally,
+  Text,
   TextField,
   ThemeProvider,
 } from "../src";
@@ -30,6 +39,13 @@ afterEach(() => {
 });
 
 describe("Button", () => {
+  it("inline: no side padding, the touch area kept by hitSlop", async () => {
+    await render(withTheme(<Button variant="quiet" inline label="Back" onPress={jest.fn()} />));
+    const button = screen.getByRole("button", { name: "Back" });
+    expect(button).toHaveProp("hitSlop", { left: 12, right: 12 });
+    expect(String(button.props.className)).toContain("px-0");
+  });
+
   it("is a labelled button that calls onPress", async () => {
     const onPress = jest.fn();
     await render(withTheme(<Button label="Log in" onPress={onPress} />));
@@ -80,11 +96,11 @@ describe("TextField", () => {
 });
 
 describe("Avatar", () => {
-  it("shows anonymous people as a neutral placeholder, never initials", async () => {
+  it("shows anonymous people as the neutral sprout, never initials", async () => {
     await render(withTheme(<Avatar person={{ anonymous: true }} />));
     expect(screen.getByTestId("avatar-placeholder")).toBeOnTheScreen();
     expect(screen.getByLabelText("Someone")).toBeOnTheScreen();
-    expect(screen.queryByTestId("avatar-initials")).toBeNull();
+    expect(screen.queryByText(/^[A-Z]{1,2}$/)).toBeNull();
   });
 
   it("shows a public person's picture", async () => {
@@ -93,24 +109,170 @@ describe("Avatar", () => {
     expect(screen.getByLabelText("Picture of Ada Lovelace")).toBeOnTheScreen();
   });
 
-  it("falls back to initials when a public person's picture fails", async () => {
+  it("falls back to the same sprout, named, when a public person's picture fails", async () => {
     await render(withTheme(<Avatar person={{ anonymous: false, displayName: "Ada Lovelace", avatarUrl: "https://img.example/a.webp" }} />));
     await fireEvent(screen.getByTestId("avatar-picture"), "error");
-    expect(screen.getByTestId("avatar-initials")).toBeOnTheScreen();
-    expect(screen.getByText("AL")).toBeOnTheScreen();
+    expect(screen.getByTestId("avatar-placeholder")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Ada Lovelace")).toBeOnTheScreen();
+    expect(screen.queryByText("AL")).toBeNull();
   });
 
-  it("uses the placeholder for a public person with neither name nor picture", async () => {
+  it("gives everyone without a picture the same look: no colour or letters of their own", async () => {
+    const first = await render(withTheme(<Avatar person={{ anonymous: false, displayName: "Ada", avatarUrl: null }} />));
+    const ada = JSON.stringify(first.toJSON()).replace(/"Ada"/g, "");
+    await first.unmount();
+    const second = await render(withTheme(<Avatar person={{ anonymous: false, displayName: "Grace", avatarUrl: null }} />));
+    expect(JSON.stringify(second.toJSON()).replace(/"Grace"/g, "")).toBe(ada);
+  });
+
+  it("uses the placeholder, labelled Someone, for a public person with neither name nor picture", async () => {
     await render(withTheme(<Avatar person={{ anonymous: false, displayName: "  ", avatarUrl: null }} />));
     expect(screen.getByTestId("avatar-placeholder")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Someone")).toBeOnTheScreen();
+  });
+});
+
+describe("category icons", () => {
+  it("finds the icon family from the category's words, with a fallback", () => {
+    expect(categoryKind("TRANSPORT")).toBe("transport");
+    expect(categoryKind("WATER")).toBe("water");
+    expect(categoryKind("home_energy")).toBe("energy");
+    expect(categoryKind("NATURE")).toBe("nature");
+    expect(categoryKind("Community garden")).toBe("nature");
+    expect(categoryKind("WASTE")).toBe("waste");
+    expect(categoryKind("recycling")).toBe("waste");
+    expect(categoryKind("FOOD")).toBe("food");
+    expect(categoryKind("CARBON")).toBe("other");
+    expect(categoryKind("")).toBe("other");
   });
 
-  it("derives initials and a stable colour from the name", () => {
-    expect(initialsOf("ada")).toBe("A");
-    expect(initialsOf("  Ada  King Lovelace ")).toBe("AL");
-    expect(initialsOf("émile zola")).toBe("ÉZ");
-    expect(paletteIndex("Ada", 5)).toBe(paletteIndex("Ada", 5));
-    expect(paletteIndex("Ada", 5)).toBeLessThan(5);
+  it("is hidden from screen readers (the label next to it says the category)", async () => {
+    await render(withTheme(<CategoryBadge category="WATER" testID="badge" />));
+    expect(screen.getByTestId("badge", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("illustrations", () => {
+  it("picks a nice number of people per sprout", () => {
+    expect(fieldUnit(1)).toBe(1);
+    expect(fieldUnit(60)).toBe(1);
+    expect(fieldUnit(61)).toBe(2);
+    expect(fieldUnit(465)).toBe(10);
+    expect(fieldUnit(1_000_000)).toBe(20_000);
+  });
+
+  it("gives 1 for a count that isn't a positive finite number, instead of looping forever", () => {
+    expect(fieldUnit(0)).toBe(1);
+    expect(fieldUnit(-3)).toBe(1);
+    expect(fieldUnit(Number.NaN)).toBe(1);
+    expect(fieldUnit(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(fieldUnit(Number.NaN, MEADOW_MAX)).toBe(1);
+  });
+
+  it("keeps a billion people to the maximum number of sprouts or fewer", () => {
+    const unit = fieldUnit(1e9, MEADOW_MAX);
+    expect(Math.floor(1e9 / unit)).toBeLessThanOrEqual(MEADOW_MAX);
+    expect(unit).toBe(50_000_000);
+  });
+
+  it("draws an empty hill for NaN or Infinity people, without hanging", async () => {
+    await render(withTheme(<Meadow people={Number.NaN} peopleLabel="people" phrase="today" height={112} testID="meadow" />));
+    expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
+    await render(withTheme(<Meadow people={Number.POSITIVE_INFINITY} peopleLabel="people" phrase="today" height={112} testID="meadow" />));
+    expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  it("keeps the meadow to 40 sprouts or fewer", () => {
+    expect(fieldUnit(40, MEADOW_MAX)).toBe(1);
+    expect(fieldUnit(41, MEADOW_MAX)).toBe(2);
+    expect(fieldUnit(481, MEADOW_MAX)).toBe(20);
+  });
+
+  it("puts each sprout in a place of its own that never moves, 18-28 px, tilted at most 6 degrees", () => {
+    expect(sproutSpot(7)).toEqual(sproutSpot(7));
+    for (let index = 0; index < MEADOW_MAX; index += 1) {
+      const spot = sproutSpot(index);
+      expect(spot.size).toBeGreaterThanOrEqual(18);
+      expect(spot.size).toBeLessThanOrEqual(28);
+      expect(Math.abs(spot.tilt)).toBeLessThanOrEqual(6);
+      expect(spot.x).toBeGreaterThan(0);
+      expect(spot.x).toBeLessThan(1);
+      expect(spot.y).toBeLessThanOrEqual(0.94);
+    }
+  });
+
+  it("reads the meadow as one sentence and shows what each sprout stands for", async () => {
+    await render(withTheme(<Meadow people={481} peopleLabel="481 people" phrase="so far" height={120} testID="meadow" />));
+    expect(screen.getByLabelText("481 people so far, shown as a meadow. Each sprout is 20 people.")).toBeOnTheScreen();
+    // The caption says only what a sprout stands for: the number is right above the meadow.
+    expect(screen.getByText("Each sprout is 20 people", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  it("formats the people per sprout like the count, and reads them out in full", async () => {
+    const compact = (value: number) => new Intl.NumberFormat("en", { notation: "compact" }).format(value);
+    await render(withTheme(<Meadow people={1e9} peopleLabel="1B people" phrase="so far" height={112} formatCount={compact} />));
+    expect(screen.getByText("Each sprout is 50M people", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByLabelText("1B people so far, shown as a meadow. Each sprout is 50,000,000 people.")).toBeOnTheScreen();
+  });
+
+  it("says one person per sprout for a small group", async () => {
+    await render(withTheme(<Meadow people={3} peopleLabel="3 people" phrase="today" height={120} />));
+    expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  it("renders the scene still when the system asks for less motion", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    await render(withTheme(<SproutScene settle testID="scene" />));
+    expect(screen.getByTestId("scene", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("Band", () => {
+  it("holds its content and the meadow at its foot", async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        {withTheme(
+          <Band foot={<Text>foot</Text>} testID="band">
+            <Text tone="onBand">Together</Text>
+          </Band>,
+        )}
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByText("Together")).toBeOnTheScreen();
+    expect(screen.getByText("foot")).toBeOnTheScreen();
+  });
+});
+
+describe("Sheet", () => {
+  it("shows its title and content and closes from its button", async () => {
+    const onClose = jest.fn();
+    await render(
+      withTheme(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <Sheet visible title="How we work this out" onClose={onClose}>
+            <Text>We divide by 0.17.</Text>
+          </Sheet>
+        </SafeAreaProvider>,
+      ),
+    );
+    expect(screen.getByRole("header", { name: "How we work this out" })).toBeOnTheScreen();
+    expect(screen.getByText("We divide by 0.17.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("has one Close control: the scrim has no label and can't take focus", async () => {
+    await render(
+      withTheme(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <Sheet visible title="How we work this out" onClose={jest.fn()} testID="sheet">
+            <Text>We divide by 0.17.</Text>
+          </Sheet>
+        </SafeAreaProvider>,
+      ),
+    );
+    expect(screen.getAllByLabelText("Close", { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.getByTestId("sheet-heading")).toBeOnTheScreen();
   });
 });
 
@@ -139,6 +301,26 @@ describe("Tally", () => {
 });
 
 describe("choices", () => {
+  it("SegmentedControl shows the short label and gives screen readers the full name", async () => {
+    await render(
+      withTheme(
+        <SegmentedControl
+          accessibilityLabel="Period"
+          tone="band"
+          value="week"
+          onChange={jest.fn()}
+          options={[
+            { value: "today", label: "Today", accessibilityLabel: "Today" },
+            { value: "week", label: "Week", accessibilityLabel: "This week" },
+          ]}
+        />,
+      ),
+    );
+    expect(screen.getByRole("radio", { name: "This week" })).toBeChecked();
+    expect(screen.getByText("Week")).toBeOnTheScreen();
+    expect(screen.getByText("Week")).toHaveProp("numberOfLines", 1);
+  });
+
   it("SegmentedControl is a radio group with one checked", async () => {
     const onChange = jest.fn();
     await render(

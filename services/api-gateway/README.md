@@ -43,7 +43,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/users/me/avatar` (multipart `file`) | PUT | auth (body read and size-checked here, below) | user |
 | `/users/me/avatar` | DELETE | auth (204) | user |
 | `/activities/`, `/activities/{id}` | GET | activity | public |
-| `/activities/log` | POST | activity (+ leaderboard for `together`) | user |
+| `/activities/log` | POST | activity (+ leaderboard for `together` and `goal_contribution`) | user |
 | `/activities/my`, `/activities/my/stats` | GET | activity | user |
 | `/activities/` | POST | activity | admin |
 | `/activities/{id}` | PUT, DELETE | activity | admin |
@@ -92,7 +92,13 @@ meanwhile; that is the only time an expired copy is served: when the refetch fai
 gets the error and the copy isn't used for later ones. Errors map as usual and are never kept.
 The copy is per gateway instance (`infra/k8s` runs one replica today): a successful
 `POST`/`PATCH /v1/admin/community/goals` drops this instance's copy, so the next read through it
-shows the change; other instances show it within 30 s.
+shows the change; other instances show it within 30 s. A new log gets `goal_contribution`:
+`{goal_id, metric, amount}`, the log's own impact in the metric of the goal covering its UTC day
+(`amount` 0 when it has none in that metric), or `null` when no goal covers the day (also an ended
+goal still on show) or the goal is unavailable. It uses the kept copy (no call); without one it
+makes one fetch, in parallel with `together`, bounded by `GOAL_CONTRIBUTION_TIMEOUT_SECONDS`
+(1 s). The gateway never adds the log to the goal's `progress`: leaderboard-service counts it once
+its event arrives.
 
 **Activity names in the community feed.** leaderboard-service counts activities by id only;
 the gateway adds each item's `title` and `category` to `/community/activities` and

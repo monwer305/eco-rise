@@ -1,7 +1,7 @@
 name: Community goal
 description: >
   One shared target for everyone. A super admin sets a goal for today (UTC, taken from the
-  server's own `since`); everyone sees it in progress, and a log reaches its progress; goals
+  server's own `since`); everyone sees it in progress; a log shows what it adds to it; goals
   never overlap; only super admins set them. Goals can't be deleted, so the goal is then moved
   to one random day in 1000-1999 (`past_day()`), where later runs won't meet it (a collision
   with an earlier run's is a 409; a second and third random day follow, and the suite fails
@@ -85,9 +85,11 @@ tests:
           status: 200
           body: {goal.id: "{{goal_id}}", goal.state: in_progress, goal.starts_on: "{{today}}", goal.progress: {type: number}}
 
-  - name: a log is on its way to the goal
+  - name: a log says what it adds to the goal
     request: {method: POST, path: /v1/activities/log, auth: "{{walker_token}}", json: {activity_id: "{{walk_id}}"}}
-    expect: {status: 201}
+    expect:
+      status: 201
+      body: {goal_contribution: {goal_id: "{{goal_id}}", metric: co2_kg, amount: 0.5}}
 
   - name: and the goal's progress catches up (cached for up to 30 s)
     request: {method: GET, path: /v1/community/goal}

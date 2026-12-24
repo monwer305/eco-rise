@@ -207,6 +207,16 @@ Service logs carry `user_id` in their extra fields, and no retention period is s
 Fix: decide a retention period (an owner call once there is a production log store) and document
 it in `docs/operations.md`.
 
+### 46. Activities saved before whole-tree validation may give fractional trees
+
+Saving an activity now refuses a fractional fixed `trees` impact or `trees` per attribute (422),
+but activities saved earlier were not checked, so the catalogue may hold one (`{"trees": 0.5}`,
+`{"trees": {"per": ..., "amount": ...}}`). Logging one still works and stores a fractional tree
+count, which the app shows rounded. Not migrated on purpose. Check:
+`SELECT id, impact->'trees' FROM activities WHERE jsonb_typeof(impact->'trees') = 'object' OR
+(jsonb_typeof(impact->'trees') = 'number' AND (impact->>'trees')::numeric % 1 <> 0);` and fix
+any row with an admin `PUT`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

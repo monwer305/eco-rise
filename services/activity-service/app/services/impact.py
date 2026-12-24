@@ -8,6 +8,9 @@ An activity's ``impact`` says what one log of it is worth, per metric (eco_commo
 
 A submission's impact is computed once, when it's logged, and stored with it (like its points),
 so changing an activity later doesn't rewrite history. Only metrics above zero are kept.
+
+Trees are whole: ``trees`` is only ever a fixed whole number per log (the app shows trees as
+whole numbers), never fractional and never per unit of an attribute.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
-from eco_common.enums import IMPACT_METRICS
+from eco_common.enums import IMPACT_METRICS, ImpactMetric
 
 # One log can't claim more than this of any metric: keeps a typo ("distance_km": 1e9) from
 # swamping everyone's shared totals. Generous on purpose; trust is light (docs/product.md).
@@ -38,8 +41,12 @@ def validate_impact(spec: dict[str, Any] | None) -> None:
     for metric, rule in spec.items():
         if metric not in IMPACT_METRICS:
             raise _invalid(f"Unknown impact metric '{metric}'; use one of: {', '.join(IMPACT_METRICS)}")
+        if metric == ImpactMetric.TREES and not _is_number(rule):
+            raise _invalid("Impact 'trees' must be a whole number per log, not counted per attribute")
         if _is_number(rule):
             amount = rule
+            if metric == ImpactMetric.TREES and not float(rule).is_integer():
+                raise _invalid("Impact 'trees' must be a whole number per log")
         elif isinstance(rule, dict):
             per, amount = rule.get("per"), rule.get("amount")
             if not isinstance(per, str) or not per:

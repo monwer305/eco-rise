@@ -193,6 +193,20 @@ listed activity with a couple of people can be several "Show more" taps down. Fi
 leave retired activities out of the ranking (or return them as one total). The e2e pages with
 Show more until it finds its row.
 
+### 44. Dead-lettered score events keep personal data with no limit
+
+`leaderboard_queue.dead` keeps whole event bodies (user id, activity, points, impact, time).
+Export and account deletion don't reach them and nothing expires them: they stay until someone
+purges the queue by hand. Fix: a message TTL or a max length on the dead-letter queue (needs a
+queue recreate, see #6) and a runbook step in `docs/operations.md`. Found by the data-ownership
+map (`docs/architecture.md` §3.6).
+
+### 45. No stated retention for app logs that carry user ids
+
+Service logs carry `user_id` in their extra fields, and no retention period is set or documented.
+Fix: decide a retention period (an owner call once there is a production log store) and document
+it in `docs/operations.md`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

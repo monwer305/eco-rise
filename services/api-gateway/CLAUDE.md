@@ -12,8 +12,17 @@ first; the full route table and behaviour are in `README.md`.
 - Request id and access log: `app/request_context.py`.
 
 ## Rules specific to this service
-- No business logic, no database, no authorization decisions: the gateway forwards, aggregates
-  and maps errors. Downstream services check tokens and roles.
+- The gateway is a backend-for-frontend with limits (ADR 0011). It owns no data: no database,
+  no authorization decisions (downstream services check tokens and roles). It may combine reads
+  from several services, add display-only data (activity names), and keep caches that are safe
+  to lose on a restart. It must not:
+  - write to more than one service in one request;
+  - compute anything that needs consistency: the owning service returns the numbers and the
+    gateway only combines them (the `together` sum below is the limit);
+  - filter, sort or paginate by a field it added: that moves into the owning service (e.g.
+    hiding retired activities from the community feed);
+  - hand-list "every service" for a fan-out (export): use the one shared list once it exists.
+  When a change needs more than this, it belongs in a service: ask the architect.
 - Expose routes explicitly, one function each. Never add a catch-all proxy route, and never
   expose `/internal/...` or `/auth/verify`. Type path ids as `UUID`.
 - Fixed paths must be declared before `/{id}` paths in the same router (FastAPI matches in order).

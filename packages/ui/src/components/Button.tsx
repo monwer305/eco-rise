@@ -59,6 +59,10 @@ export function Button({
   const { colors } = useTheme();
   const ring = useFocusRing();
   const inactive = disabled === true || loading;
+  // Disabled (not busy): a quiet well with muted text (textMuted, 4.5:1 or more on it), not a
+  // faded fill. A busy button keeps its look, dimmed, with the spinner.
+  const off = disabled === true && !loading;
+  const container = off ? (variant === "quiet" ? "bg-transparent" : "bg-surface-sunken") : containerClass[variant];
   // aria-pressed isn't in React Native's types; react-native-web renders it.
   const toggle: object = pressed === undefined ? {} : Platform.OS === "web" ? { "aria-pressed": pressed } : { "aria-selected": pressed };
   const spinnerColour = variant === "primary" ? colors.onPrimary : variant === "danger" ? colors.onDanger : colors.accent;
@@ -85,14 +89,14 @@ export function Button({
           onBlur?.(event);
         }}
         style={({ pressed }) => (pressed && !reduced ? { transform: [{ scale: motion.pressScale }] } : undefined)}
-        className={`min-h-touch min-w-touch flex-row items-center gap-2 rounded-full ${sides} py-2 ${reduced ? "" : "web:transition-transform web:duration-150"} ${containerClass[variant]} ${inactive ? "opacity-60" : ""}`}
+        className={`min-h-touch min-w-touch flex-row items-center gap-2 rounded-full ${sides} py-2 ${reduced ? "" : "web:transition-transform web:duration-150"} ${container} ${loading ? "opacity-60" : ""}`}
         {...props}
       >
         {/* Hidden from assistive tech everywhere (web too: aria-hidden); the button says busy. */}
         {loading ? (
           <ActivityIndicator size="small" color={spinnerColour} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         ) : null}
-        <Text variant="label" tone={labelTone[variant]} className="text-center">
+        <Text variant="label" tone={off ? "muted" : labelTone[variant]} className="text-center">
           {label}
         </Text>
       </Pressable>

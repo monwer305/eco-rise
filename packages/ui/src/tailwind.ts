@@ -5,6 +5,8 @@ import { colorVariable, colors, fonts, radius, sizes, spacing, typeScale, type C
 
 type ColorName =
   | "surface"
+  | "canvas-from"
+  | "canvas-to"
   | "surface-elevated"
   | "surface-sunken"
   | "border-subtle"
@@ -41,6 +43,8 @@ type ColorName =
 /** Class-name colour (`bg-surface`, `text-ink-muted`) to token role. */
 export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   surface: "surface",
+  "canvas-from": "canvasFrom",
+  "canvas-to": "canvasTo",
   "surface-elevated": "surfaceElevated",
   "surface-sunken": "surfaceSunken",
   "border-subtle": "borderSubtle",

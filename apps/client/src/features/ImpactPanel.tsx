@@ -12,6 +12,7 @@ import {
   distanceNotDriven,
   formatCount,
   formatImpact,
+  hasImpact,
   IMPACT_METRICS,
   metricDisplay,
   nothingYet,
@@ -118,7 +119,7 @@ export function ImpactPanel({ period, units }: { period: Period; units: Units })
   // The band says it when the numbers can't load or nobody took part yet.
   if (!impact.data || impact.data.people === 0) return null;
   const data = impact.data;
-  const metrics = IMPACT_METRICS.filter((metric) => (data.impact[metric] ?? 0) > 0);
+  const metrics = IMPACT_METRICS.filter((metric) => hasImpact(metric, data.impact[metric]));
   return (
     <View testID="impact-tiles" className="gap-4">
       {metrics.length > 0 ? (

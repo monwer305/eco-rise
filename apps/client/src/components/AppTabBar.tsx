@@ -51,15 +51,18 @@ export function AppTabBar({ state, descriptors, emitter, navigateToTab, insets, 
     );
   }
 
+  // Behind the rounded corners: the canvas's bottom colour, so the page runs on under them.
   return (
-    <View
-      style={{ paddingBottom: insets.bottom + 4, paddingLeft: insets.left, paddingRight: insets.right, boxShadow: shadows.raised }}
-      className="rounded-t-xl bg-surface-elevated pt-2"
-    >
-      <View role="tablist" className="flex-row items-end justify-around">
-        {items.map((item) => (
-          <BottomItem key={item.id} {...item} />
-        ))}
+    <View className="bg-canvas-to">
+      <View
+        style={{ paddingBottom: insets.bottom + 4, paddingLeft: insets.left, paddingRight: insets.right, boxShadow: shadows.raised }}
+        className="rounded-t-xl bg-surface-elevated pt-2"
+      >
+        <View role="tablist" className="flex-row items-end justify-around">
+          {items.map((item) => (
+            <BottomItem key={item.id} {...item} />
+          ))}
+        </View>
       </View>
     </View>
   );

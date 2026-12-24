@@ -25,6 +25,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from eco_common.request_id import REQUEST_ID_HEADER, error_request_id
+
 log = logging.getLogger(__name__)
 
 CODES: dict[int, str] = {
@@ -127,13 +129,16 @@ async def _validation_handler(_: Request, exc: RequestValidationError) -> JSONRe
 
 
 async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
-    # Never leak internals; the traceback goes to the log.
+    # Never leak internals; the traceback goes to the log. This runs outside the request-id
+    # middleware (after its context was reset), so the id comes from the error itself.
+    request_id = error_request_id(exc)
     log.error(
         "Unhandled error",
         exc_info=exc,
-        extra={"path": request.url.path, "method": request.method},
+        extra={"path": request.url.path, "method": request.method, "request_id": request_id},
     )
-    return JSONResponse(error_body(500), status_code=500)
+    headers = {REQUEST_ID_HEADER: request_id} if request_id else None
+    return JSONResponse(error_body(500), status_code=500, headers=headers)
 
 
 def install_error_handlers(app: FastAPI) -> None:

@@ -42,7 +42,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
     install_metrics(app, "activity-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
-    app.add_middleware(RequestIdMiddleware)  # added last: outermost, so every log has the id
+    app.add_middleware(RequestIdMiddleware)  # added last: outermost
 
     prefix = settings.API_V1_PREFIX.rstrip("/")
     app.include_router(submissions.router, prefix=prefix)

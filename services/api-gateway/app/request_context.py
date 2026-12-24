@@ -15,6 +15,7 @@ from eco_common.request_id import (
     new_request_id,
     reset_request_id,
     set_request_id,
+    tag_error,
 )
 from app.logging_config import get_gateway_logger
 
@@ -43,6 +44,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             status_code = response.status_code
             response.headers[REQUEST_ID_HEADER] = request_id
             return response
+        except Exception as exc:
+            tag_error(exc, request_id)  # so the 500 log and response keep the id
+            raise
         finally:
             if request.url.path not in ("/health", "/health/ready"):
                 log.info(

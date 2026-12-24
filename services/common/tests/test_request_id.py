@@ -10,6 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from eco_common.errors import install_error_handlers
 from eco_common.logging import ConsoleFormatter, JsonFormatter
 from eco_common.request_id import (
     REQUEST_ID_HEADER,
@@ -47,14 +48,45 @@ def test_a_valid_id_is_kept_echoed_and_forwarded(client: TestClient) -> None:
 
 @pytest.mark.parametrize(
     "bad",
-    ["", "a" * 129, "has space", "tab\there", "semi;colon", "a/b", b"ctl\x01char", "zero\u200bwidth".encode()],
+    [b"", b"a" * 129, b"has space", b"tab\there", b"semi;colon", b"a/b", b"ctl\x01char", "zero\u200bwidth".encode()],
 )
-def test_an_invalid_id_is_replaced(client: TestClient, bad: str | bytes) -> None:
-    response = client.get("/id", headers={REQUEST_ID_HEADER: bad})
-    generated = response.headers[REQUEST_ID_HEADER]
-    assert generated != (bad.decode("latin-1") if isinstance(bad, bytes) else bad)
+def test_an_invalid_id_is_replaced(bad: bytes) -> None:
+    # Raw ASGI, so the bytes reach the middleware exactly as given (no client normalising them).
+    seen: list[str | None] = []
+    sent: list[dict] = []
+
+    async def app(scope, receive, send) -> None:  # type: ignore[no-untyped-def]
+        seen.append(current_request_id())
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def send(message) -> None:  # type: ignore[no-untyped-def]
+        sent.append(message)
+
+    scope = {"type": "http", "headers": [(b"x-request-id", bad)]}
+    asyncio.run(RequestIdMiddleware(app)(scope, None, send))  # type: ignore[arg-type]
+    [(name, value)] = sent[0]["headers"]
+    generated = value.decode("latin-1")
+    assert name == b"x-request-id" and value != bad
     assert len(generated) == 32 and generated.isalnum()
-    assert response.json()["id"] == generated
+    assert seen == [generated]
+
+
+def test_an_unhandled_error_keeps_the_id_in_its_log_and_500(caplog: pytest.LogCaptureFixture) -> None:
+    app = FastAPI()
+    install_error_handlers(app)
+    app.add_middleware(RequestIdMiddleware)
+
+    @app.get("/boom")
+    def boom() -> None:
+        raise RuntimeError("handler failed")
+
+    with caplog.at_level(logging.ERROR, logger="eco_common.errors"):
+        response = TestClient(app, raise_server_exceptions=False).get("/boom", headers={REQUEST_ID_HEADER: "req-500"})
+    assert response.status_code == 500
+    assert response.headers[REQUEST_ID_HEADER] == "req-500"
+    [record] = [r for r in caplog.records if r.getMessage() == "Unhandled error"]
+    assert record.request_id == "req-500"
+    assert json.loads(JsonFormatter().format(record))["request_id"] == "req-500"
 
 
 def test_the_longest_valid_id_is_kept(client: TestClient) -> None:

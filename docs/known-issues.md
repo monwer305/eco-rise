@@ -236,6 +236,9 @@ alert and a runbook step in `docs/operations.md`.
   leaderboard keep the gateway's id (same rule, else a new one), return it in the response,
   log it on every record (`request_id`, null outside a request) and forward it on their calls
   to other services (`eco_common.request_id`). Events don't carry it yet (`correlation_id`).
+  Still without the id: uvicorn's own `Exception in ASGI application` traceback after an
+  unhandled error (Starlette re-raises it outside every middleware; the service's `Unhandled
+  error` record just before it has the id).
 - **Gateway calls sometimes failed on a connection the service just closed** (was #20): a
   pooled connection was reused just as uvicorn closed it after its 5 s keep-alive (503, "Server
   disconnected without sending a response"). Idle connections now expire after

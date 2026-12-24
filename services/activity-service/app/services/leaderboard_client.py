@@ -44,7 +44,10 @@ class LeaderboardServiceClient:
             "impact": impact or {},
             "source": source,
         }
-        headers = {"X-Internal-Secret": self._internal_secret or "", **request_id_headers()}
+        headers = {
+            "X-Internal-Secret": self._internal_secret or "",
+            **request_id_headers(),
+        }
 
         url = f"{self._base_url}{INTERNAL_UPDATE_PATH}"
         async with httpx.AsyncClient(timeout=self._timeout) as client:

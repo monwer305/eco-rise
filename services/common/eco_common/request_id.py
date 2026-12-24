@@ -22,6 +22,9 @@ _HEADER_KEY = REQUEST_ID_HEADER.lower().encode("latin-1")
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 
 _request_id: ContextVar[str | None] = ContextVar("eco_request_id", default=None)
+# Starlette's ServerErrorMiddleware handles an unhandled error outside every user middleware,
+# after the id was reset: the middleware tags the error with it so the 500 log and response keep it.
+_ERROR_ATTR = "eco_request_id"
 
 
 def is_valid_request_id(value: str) -> bool:
@@ -44,6 +47,20 @@ def set_request_id(value: str | None) -> Token[str | None]:
 
 def reset_request_id(token: Token[str | None]) -> None:
     _request_id.reset(token)
+
+
+def tag_error(exc: BaseException, request_id: str) -> None:
+    """Remember the request id on an error that escapes the request (see `error_request_id`)."""
+    try:
+        setattr(exc, _ERROR_ATTR, request_id)
+    except (AttributeError, TypeError):  # an exception type that takes no attributes
+        pass
+
+
+def error_request_id(exc: BaseException) -> str | None:
+    """The id of the request an unhandled error escaped from (None if untagged)."""
+    value = getattr(exc, _ERROR_ATTR, None)
+    return value if isinstance(value, str) else None
 
 
 def request_id_headers() -> dict[str, str]:
@@ -80,5 +97,8 @@ class RequestIdMiddleware:
         token = _request_id.set(request_id)
         try:
             await self.app(scope, receive, send_with_id)
+        except Exception as exc:
+            tag_error(exc, request_id)
+            raise
         finally:
             _request_id.reset(token)

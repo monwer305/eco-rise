@@ -7,7 +7,8 @@ Shared library used by every service through a Poetry path dependency. Read the 
 - `logging.py`: `setup_logging()`, `get_logger()`, console/JSON formatters, redaction of sensitive keys.
   Every record gets `request_id` from `request_id.py`.
 - `request_id.py`: `RequestIdMiddleware` (pure ASGI; `X-Request-ID` kept if valid, else new,
-  echoed back), `current_request_id()`, `request_id_headers()` for outbound calls.
+  echoed back; tags an unhandled error so `errors.py` logs and returns the id), `current_request_id()`,
+  `request_id_headers()` for outbound calls.
 - `db.py`: thread-safe sync/async engine and session pools keyed by database URL.
 - `rate_limit.py`: in-memory and Redis sliding-window limiters.
 - `enums.py`: `UserRole`, `AuditEventType`.

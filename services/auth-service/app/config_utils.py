@@ -22,6 +22,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     DB_MAX_OVERFLOW: int = 10
     DB_POOL_TIMEOUT: int = 30
     DB_POOL_RECYCLE: int = 3600
+    # GET /health/ready: longest the database check may take (statement timeout and wait).
+    HEALTH_DB_TIMEOUT_SECONDS: float = 2.0
 
     JWT_PRIVATE_KEY_PATH: str
     JWT_PUBLIC_KEY_PATH: str

@@ -29,7 +29,7 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     MAX_CONNECTIONS_PER_SERVICE: int = 100
 
     # Health endpoints of the downstream services, checked by GET /health/ready.
-    AUTH_HEALTH_PATH: str = "/status"
+    AUTH_HEALTH_PATH: str = "/health/ready"  # readiness: auth also checks its database
     ACTIVITY_HEALTH_PATH: str = "/health"
     LEADERBOARD_HEALTH_PATH: str = "/health"
     READINESS_TIMEOUT_SECONDS: float = 2.0

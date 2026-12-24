@@ -2,7 +2,7 @@
 
 Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 
-- Entry point: `app/main.py` (`create_app()`), health at `GET /status`, JWKS at `/.well-known/jwks.json`.
+- Entry point: `app/main.py` (`create_app()`), health in `app/health.py` (`GET /health` liveness, `GET /health/ready` checks the database; `/status` is a deprecated alias), JWKS at `/.well-known/jwks.json`.
 - Routers: `app/auth/routes.py` (`/auth/*`), `app/users/routes.py` (`/users/*` and `admin_router` → `/admin/*`).
 - Auth dependencies and role checks: `app/auth/deps.py`.
 - JWT signing/verification: `app/utils/jwt.py` (RS256, key paths from `JWT_PRIVATE_KEY_PATH` / `JWT_PUBLIC_KEY_PATH`).

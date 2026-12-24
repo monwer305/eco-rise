@@ -74,6 +74,7 @@
 | GET | `/admin/users` | List users (pagination/filter) | `org_admin` + |
 | PATCH | `/admin/users/{id}/roles` | Replace user roles | `super_admin` |
 | GET | `/.well-known/jwks.json` | JWKS for downstream verifiers | Public |
+| GET | `/health`, `/health/ready` | Liveness; readiness (checks the database, 503 when it doesn't answer). `/status` is a deprecated alias of `/health` | Public |
 
 **Persistence**
 - `users` table (UUID PK, hashed credentials, role enum, audit fields, `settings` JSONB, `avatar_url`).

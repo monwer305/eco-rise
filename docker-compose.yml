@@ -131,7 +131,7 @@ services:
     environment: &auth-env
       # Not published: trust the gateway's X-Forwarded-For (it sends one address it resolved itself).
       FORWARDED_ALLOW_IPS: "*"
-      HEALTH_PATH: /status
+      HEALTH_PATH: /health/ready  # readiness: the process is up and its database answers
       METRICS_PORT: "9000"  # Prometheus metrics, inside the network only (see monitoring/)
       # glibc keeps freed memory per malloc arena (one per thread that allocates); picture
       # decoding left ~2 GiB behind (ADR 0009). Two arenas are plenty for this service.

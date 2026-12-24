@@ -59,7 +59,8 @@ kubectl -n ecorise get secret ecorise-app -o jsonpath='{.data.SUPER_ADMIN_PASSWO
 3. Each backend pod has a `wait-for-schema` init container that waits until `flyway validate`
    passes, so a service never starts on an old schema. The `auth-bootstrap` Job waits the
    same way before creating the super admin.
-4. Readiness probes gate traffic (`/status` for auth, `/health` for the others).
+4. Readiness probes gate traffic (`/health/ready` for auth, which checks its database; `/health`
+   for the others). Auth's liveness probe is `/health`, so a database outage never restarts it.
 
 Migrations run as their own step, never at service startup, so several replicas never race
 to migrate. Jobs can't be changed once created, so `make k8s-deploy` deletes the finished ones

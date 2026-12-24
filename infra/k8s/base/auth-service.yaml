@@ -78,11 +78,11 @@ spec:
             - {name: AVATAR_STORAGE_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: ecorise-storage, key: AVATAR_STORAGE_ACCESS_KEY_ID}}}
             - {name: AVATAR_STORAGE_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: ecorise-storage, key: AVATAR_STORAGE_SECRET_ACCESS_KEY}}}
           readinessProbe:
-            httpGet: {path: /status, port: http}
+            httpGet: {path: /health/ready, port: http}  # checks the database too
             periodSeconds: 5
             timeoutSeconds: 3
           livenessProbe:
-            httpGet: {path: /status, port: http}
+            httpGet: {path: /health, port: http}  # the process only: a database outage mustn't restart it
             initialDelaySeconds: 20
             periodSeconds: 15
             timeoutSeconds: 5

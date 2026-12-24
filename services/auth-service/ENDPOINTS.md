@@ -20,6 +20,9 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 | `POST` | `/auth/verify-email/resend` | Send the confirmation link again | Generic success message |
 | `GET` | `/auth/password-policy` | The password rules | From the settings |
 | `GET` | `/.well-known/jwks.json` | JWKS document for RS256 public keys | Used by downstream services |
+| `GET` | `/health` | Liveness | Checks nothing else; the k8s liveness probe |
+| `GET` | `/health/ready` | Readiness: the database answers | 503 `{"status": "degraded", "checks": {"database": "unavailable"}}`; k8s readiness, compose healthcheck, gateway `/health/ready` |
+| `GET` | `/status` | Deprecated alias of `/health` | Kept for old callers; will be removed |
 
 ### `POST /auth/register`
 ```json

@@ -3,8 +3,8 @@
 - Decided 2026-12-22 (manager, under the owner's "use your judgment"): one Expo codebase for
   iOS, Android and web (`apps/client`, `packages/ui`, `packages/api-client`). Visual direction
   replaced 2026-12-23 after the owner found it "ugly, very basic, not lively": now "fresh, kind,
-  together" (Plus Jakarta Sans, bright green fill + deeper green text, sky/sun/leaf tints, soft
-  fields, own SVG icons, sprout avatar, no initials), PR feature/app-visual-design. Round 2 (designer spec, 2026-12-23): green hero band + meadow on Together/Me, white cards on #E6F0E4, flat segments, keyboard-only rings; web word-spacing 0.06em because Plus Jakarta Sans space is 0.17 em (not a bad subset; native has no fix). PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
+  together" (bright green fill + deeper green text, sky/sun/leaf tints, soft
+  fields, own SVG icons, sprout avatar, no initials), PR feature/app-visual-design. Round 2 (designer spec, 2026-12-23): green hero band + meadow on Together/Me, white cards on #E6F0E4, flat segments, keyboard-only rings. Round 3 fixes: [design fix round 3](project_design_round3.md). PR 1 (getting in, Together read-only, Me) merged as #21; PR 2b
   (Log tab, the moment, my impact, favourites, password policy) on feature/app-logging
   (2026-12-23); PR 3 (cheers, settings screen, mobile offline queue) on
   feature/app-cheers-privacy-offline (2026-12-23).
@@ -18,3 +18,4 @@
   neutral placeholder, never initials.
 - The web e2e needs the gateway with `GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081`
   (empty by default in docker-compose).
+- [Design round 3 rules](project_design_round3.md): Figtree (space 0.24 em) replaced Plus Jakarta (0.17), `selected` token 3:1 on tracks, seed matches by id

@@ -28,6 +28,9 @@ existing structure in each service, not this template.
 - black (line length 88) and ruff with default rules; pylint errors-only in CI.
 - Routers stay thin: parse input, call a function in `services/`, return a schema.
 - Raise `HTTPException` with generic messages at the API edge; don't leak internals.
+- Logs: every record carries `request_id` (`eco_common.request_id`, set by
+  `RequestIdMiddleware` in `create_app()`). Calls to another service pass
+  `**request_id_headers()` in their headers so the id follows the request.
 
 ## API design
 

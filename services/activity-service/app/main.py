@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
+from eco_common.request_id import RequestIdMiddleware
 from app.api.routes import activities, admin, favourites, internal, submissions
 from app.config_utils import ConfigMapper
 from app.db import dispose_all_pools
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
     install_metrics(app, "activity-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
+    app.add_middleware(RequestIdMiddleware)  # added last: outermost, so every log has the id
 
     prefix = settings.API_V1_PREFIX.rstrip("/")
     app.include_router(submissions.router, prefix=prefix)

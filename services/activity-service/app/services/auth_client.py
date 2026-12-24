@@ -7,6 +7,7 @@ from typing import Any, Dict
 import httpx
 from fastapi import HTTPException, status
 
+from eco_common.request_id import request_id_headers
 from app.config_utils import ConfigMapper
 
 
@@ -22,7 +23,7 @@ class AuthServiceClient:
         """Call the auth service to validate token and return claims."""
 
         url = f"{self._base_url}/auth/verify"
-        headers = {"Authorization": f"Bearer {token}"}
+        headers = {"Authorization": f"Bearer {token}", **request_id_headers()}
 
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             try:

@@ -223,7 +223,14 @@ authorization decisions; each backend service verifies the token and role itself
   the spec doesn't follow fails there.
 
 **Cross-service contract (headers the gateway sends downstream)**
-- `X-Request-ID`: from the caller (or nginx) if valid, else generated; returned to the caller.
+- `X-Request-ID`: from the caller (or nginx) if valid (`[A-Za-z0-9._-]{1,128}`), else
+  generated; returned to the caller. Every service applies the same rule
+  (`eco_common.request_id.RequestIdMiddleware`), returns the id, logs it as `request_id` on
+  every record written while handling the request, and forwards it on its own calls to other
+  services (activity → auth `/auth/verify` and the leaderboard HTTP fallback, leaderboard →
+  auth profiles, auth → the deletion calls), so one id follows a request through every log.
+  Calls made outside a request (outbox and deletion workers) carry none. Events don't carry it
+  yet: `correlation_id` is still null.
 - `X-Forwarded-For`: the caller's address as resolved by the gateway (one value, never a
   client-supplied header). Backend services trust it via uvicorn's `FORWARDED_ALLOW_IPS`
   (`*` in the Docker stack, where they aren't published), so rate limits and the audit log see

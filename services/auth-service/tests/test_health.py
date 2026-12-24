@@ -94,3 +94,9 @@ def test_result_is_cached_for_a_second(client: TestClient, monkeypatch: pytest.M
     for _ in range(20):
         assert client.get("/health/ready").status_code == 200
     assert len(calls) == 1
+
+
+def test_responses_carry_the_request_id(client: TestClient) -> None:
+    assert client.get("/health", headers={"X-Request-ID": "from-gateway-1"}).headers["X-Request-ID"] == "from-gateway-1"
+    generated = client.get("/health", headers={"X-Request-ID": "not valid!"}).headers["X-Request-ID"]
+    assert generated != "not valid!" and len(generated) == 32

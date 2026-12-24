@@ -2,27 +2,29 @@
 
 from __future__ import annotations
 
-import re
 import time
-import uuid
-from contextvars import ContextVar
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
+from eco_common.request_id import (
+    REQUEST_ID_HEADER,
+    current_request_id,
+    is_valid_request_id,
+    new_request_id,
+    reset_request_id,
+    set_request_id,
+)
 from app.logging_config import get_gateway_logger
 
-REQUEST_ID_HEADER = "X-Request-ID"
-# Accept a caller's id only if it is short and harmless in logs and headers.
-_VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+__all__ = ["REQUEST_ID_HEADER", "RequestContextMiddleware", "get_request_id"]
 
-_request_id: ContextVar[str] = ContextVar("request_id", default="-")
 log = get_gateway_logger("app.access")
 
 
 def get_request_id() -> str:
-    return _request_id.get()
+    return current_request_id() or "-"
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -31,8 +33,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         incoming = request.headers.get(REQUEST_ID_HEADER, "")
-        request_id = incoming if _VALID_REQUEST_ID.match(incoming) else uuid.uuid4().hex
-        token = _request_id.set(request_id)
+        # Same rule and context as the backends (eco_common.request_id), so every log has the id.
+        request_id = incoming if is_valid_request_id(incoming) else new_request_id()
+        token = set_request_id(request_id)
         started = time.perf_counter()
         status_code = 500
         try:
@@ -52,4 +55,4 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                     },
                 )
-            _request_id.reset(token)
+            reset_request_id(token)

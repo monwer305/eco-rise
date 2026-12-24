@@ -9,6 +9,8 @@ import sys
 import threading
 from typing import Any, Dict
 
+from eco_common.request_id import current_request_id
+
 _LOG_SETUP_LOCK = threading.Lock()
 _LOGGING_CONFIGURED = False
 
@@ -49,6 +51,12 @@ def _sanitize_extras(extras: Dict[str, Any]) -> Dict[str, Any]:
     return sanitized
 
 
+def _request_id_of(record: logging.LogRecord) -> str | None:
+    """An explicit ``extra={"request_id": ...}`` wins, else the request being handled."""
+    explicit = getattr(record, "request_id", None)
+    return explicit if explicit is not None else current_request_id()
+
+
 class ConsoleFormatter(logging.Formatter):
     default_fmt = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
     default_datefmt = "%Y-%m-%d %H:%M:%S"
@@ -87,6 +95,9 @@ class ConsoleFormatter(logging.Formatter):
             for key, value in record.__dict__.items()
             if key not in self._reserved_keys
         }
+        request_id = _request_id_of(record)
+        if request_id is not None:
+            extras["request_id"] = request_id
         if extras:
             extras = _sanitize_extras(extras)
         if not extras:
@@ -106,6 +117,7 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
+            "request_id": _request_id_of(record),  # null outside a request
         }
 
         if record.exc_info:

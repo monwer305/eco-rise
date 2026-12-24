@@ -225,9 +225,6 @@ alert and a runbook step in `docs/operations.md`.
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
 - Pydantic class-based `Config` is deprecated (warnings in activity, leaderboard, gateway tests).
 - SQLAlchemy is held below 2.1 in `eco_common`; upgrade all services together.
-- `X-Request-ID` is logged by nginx and the gateway and sent downstream, but the backend
-  services don't log it yet. Adding it to `eco_common.logging` would let one id follow a
-  request through every service.
 - `services/test.http` and the per-service `test.http` files call the services directly on their
   own ports, and `services/test.http` contains pasted (expired) tokens. Rewrite it against the
   gateway with request variables (`{{login.response.body.access_token}}`).
@@ -235,6 +232,10 @@ alert and a runbook step in `docs/operations.md`.
 
 ## Fixed
 
+- **Backend services didn't log `X-Request-ID`** (was tech debt): auth, activity and
+  leaderboard keep the gateway's id (same rule, else a new one), return it in the response,
+  log it on every record (`request_id`, null outside a request) and forward it on their calls
+  to other services (`eco_common.request_id`). Events don't carry it yet (`correlation_id`).
 - **Gateway calls sometimes failed on a connection the service just closed** (was #20): a
   pooled connection was reused just as uvicorn closed it after its 5 s keep-alive (503, "Server
   disconnected without sending a response"). Idle connections now expire after

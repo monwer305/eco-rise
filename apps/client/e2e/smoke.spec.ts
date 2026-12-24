@@ -200,11 +200,13 @@ async function bandLeavesRoom(page: Page) {
   const viewport = page.viewportSize();
   const bar = await page.getByTestId("tab-together").boundingBox();
   const band = await page.getByTestId("together-band").boundingBox();
-  const tiles = await page.getByTestId("impact-tiles").boundingBox();
+  // A community goal (the goal e2e may have one up) is the first card, else the metric tiles.
+  const goal = page.locator('[data-testid="goal-in-progress"], [data-testid="goal-reached"], [data-testid="goal-ended"]').first();
+  const tiles = await ((await goal.count()) > 0 ? goal : page.getByTestId("impact-tiles")).boundingBox();
   expect(viewport && bar && band, "phone viewport, tab bar and band").toBeTruthy();
   if (!viewport || !bar || !band) return;
   expect(band.y + band.height, "the band's foot (the meadow) above the tab bar").toBeLessThanOrEqual(bar.y);
-  if (tiles) expect(tiles.y + 16, "the first metric card's top above the tab bar").toBeLessThanOrEqual(bar.y);
+  if (tiles) expect(tiles.y + 16, "the first card's top above the tab bar").toBeLessThanOrEqual(bar.y);
   const share = `${String(Math.round(band.height))} of ${String(viewport.height)} px (${String(Math.round((100 * band.height) / viewport.height))}%)`;
   test.info().annotations.push({ type: "band", description: share });
   process.stdout.write(`phone band: ${share}\n`);
@@ -277,6 +279,23 @@ function tenKm(kgPerKm: number): string {
   return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(10 * kgPerKm)} kg CO₂ saved`;
 }
 
+/** Everyone who took part so far, as the gateway counts them now. */
+async function allTimePeople(page: Page): Promise<number> {
+  const response = await page.request.get(`${API_URL}/v1/community/impact?period=all`);
+  expect(response.ok()).toBe(true);
+  return ((await response.json()) as { people: number }).people;
+}
+
+/**
+ * The labels ("214 people") a shared count may show when the gateway said `a` once and `b` a
+ * moment later: other tests add to it (or delete people) in between, so any value in the range.
+ */
+function peopleBetween(a: number, b: number): string[] {
+  const low = Math.min(a, b);
+  const high = Math.min(Math.max(a, b), low + 500);
+  return Array.from({ length: high - low + 1 }, (_, index) => peopleLabel(low + index));
+}
+
 async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: number }, email: string, password: string) {
   const { title } = target;
   await page.goto("/");
@@ -320,25 +339,29 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
   await expect(page.getByTestId("together")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Today" })).toBeChecked();
   await expect(page.getByTestId("impact").or(page.getByTestId("impact-empty"))).toBeVisible();
+  const before = await allTimePeople(page);
   await page.getByRole("radio", { name: "All time" }).click();
   // The screen must agree with the gateway, whatever the stack holds: a fresh stack (CI) has
-  // nobody yet and shows the empty state; a used one shows the shared number.
-  const allTime = await page.request.get(`${API_URL}/v1/community/impact?period=all`);
-  expect(allTime.ok()).toBe(true);
-  const { people } = (await allTime.json()) as { people: number };
-  if (people === 0) {
+  // nobody yet and shows the empty state; a used one shows the shared number. Other tests (the
+  // other project, the goal test) sign people up and log meanwhile, so the number shown may be
+  // any value the gateway gave from just before the screen to just after it.
+  const count = page.getByTestId("impact").getByRole("img", { name: / took part so far$/ });
+  // (Waits for all time's own words: today's numbers stay on screen while they load.)
+  const nobody = page.getByText("Nothing's been logged yet. Whatever anyone does next starts the count.");
+  await expect(count.or(nobody)).toBeVisible();
+  const empty = await nobody.isVisible();
+  if (empty) {
     await expect(page.getByTestId("impact-empty")).toBeVisible();
-    await expect(page.getByText("Nothing's been logged yet. Whatever anyone does next starts the count.")).toBeVisible();
     await expect(page.getByText("Nothing logged yet. Be the first.")).toBeVisible();
   } else {
-    await expect(page.getByTestId("impact")).toBeVisible();
-    await expect(page.getByTestId("impact").getByRole("img", { name: `${peopleLabel(people)} took part so far`, exact: true })).toBeVisible();
+    const label = ((await count.getAttribute("aria-label")) ?? "").replace(/ took part so far$/, "");
+    expect(peopleBetween(before, await allTimePeople(page)), "the number shown, against the gateway's before and after").toContain(label);
     // The meadow says the same number in words.
-    await expect(page.getByTestId("meadow")).toHaveAccessibleName(new RegExp(`^${escapeRegExp(peopleLabel(people))} took part so far, shown as a meadow`));
+    await expect(page.getByTestId("meadow")).toHaveAccessibleName(new RegExp(`^${escapeRegExp(label)} took part so far, shown as a meadow`));
     if (test.info().project.name === "phone") await bandLeavesRoom(page);
   }
   await check(page, "together");
-  if (people > 0) await sheetByKeyboard(page);
+  if (!empty) await sheetByKeyboard(page);
 
   // The session survives a reload: the refresh cookie brings it back.
   await page.reload();

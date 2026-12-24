@@ -236,8 +236,8 @@ authorization decisions; each backend service verifies the token and role itself
   `correlation_id`, `data`) on the `eco.events` exchange, with its schema in
   `eco_common/contracts/events/` (exported to `contracts/events/` by `make event-schemas`) and a row
   in the event catalogue ([events.md](events.md)). Today's
-  `activity.completed` (flat body) moves to `activity.logged` v1 in steps; until then the shapes
-  described in 3.2 and 3.3 apply.
+  `activity.completed` (flat body) moves to `activity.logged` v1 in steps; the leaderboard
+  consumer already reads both (step 1), the producer still sends the shapes described in 3.2 and 3.3.
 - **Boundaries** ([ADR 0011](adr/0011-service-boundaries-and-split-triggers.md)): at most seven
   services by Phase 6 (auth, activity, community, gateway, notification, environment,
   assistant); new features are modules inside a service, and a service is split only when a

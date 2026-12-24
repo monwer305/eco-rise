@@ -45,9 +45,18 @@ counters are built from them ([ADR 0005](adr/0005-shared-impact-counters.md)).
 | `points` | integer >= 0 | yes | Points awarded |
 | `impact` | object of metric -> number >= 0 | no (`{}`) | This log's impact per `eco_common.enums.ImpactMetric`; unknown metrics are ignored by consumers |
 
-**Status: migrating.** Today activity-service still publishes the legacy flat body below with
-routing key `activity.completed`; ADR 0010's steps move it to this envelope (consumer first, then
-producer, then dropping the flat fields and the old binding).
+**Status: migrating.** ADR 0010's steps move the legacy flat body below to this envelope (consumer
+first, then producer, then dropping the flat fields and the old binding).
+
+- Step 1 (consumer) has shipped: leaderboard-service reads both the envelope and the flat body
+  (`app/workers/rabbitmq.py`, `parse_message`), mapping both to the same score update, and binds
+  `leaderboard_queue` to both `activity.completed` (setting `RABBITMQ_ROUTING_KEY`) and
+  `activity.logged`. The queue's arguments are unchanged. A message with `event_type` or
+  `schema_version` is read as an envelope (also with the flat fields next to it, step 2); an
+  unknown type or version is dead-lettered, never retried. The envelope's `event_id` is the id
+  the flat body carries, so a log delivered in both forms counts once.
+- Step 2 (activity-service publishes the envelope) and step 3 are still to come: today
+  activity-service publishes the flat body with routing key `activity.completed`.
 
 ## Legacy: `activity.completed` (flat body, no version)
 

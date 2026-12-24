@@ -7,7 +7,7 @@ Aggregates EcoRise user points and exposes leaderboard APIs for client applicati
 - Global and monthly leaderboard endpoints with optional Redis caching.
 - Per-user rank lookup.
 - Internal HTTP endpoint to increment scores when operating in synchronous mode.
-- Optional RabbitMQ consumer for `activity.completed` events.
+- Optional RabbitMQ consumer for `activity.logged` v1 events and the legacy flat `activity.completed` body (ADR 0010).
 - Admin-triggered full rebuilds and snapshot persistence.
 - Async SQLAlchemy with PostgreSQL, optional Redis caching, and shared `eco_common` utilities.
 
@@ -70,7 +70,7 @@ Public (token optional) routes: a token that is sent but invalid (expired, wrong
 anonymously.
 
 ### RabbitMQ Mode
-- When `RABBITMQ_URL` is set the service connects to the declared exchange/queue and consumes `activity.completed` events.
+- When `RABBITMQ_URL` is set the service connects to the declared exchange/queue and consumes events. The queue is bound to `RABBITMQ_ROUTING_KEY` (`activity.completed`, the legacy flat body) and to `activity.logged` (the v1 envelope, `docs/events.md`); both forms count once per `event_id`. An unknown event type or `schema_version` is dead-lettered.
 - Successful messages update user scores and invalidate the cache. Duplicates (same `event_id`) are acknowledged and ignored.
 - A message that fails is retried once, then dead-lettered to `leaderboard_queue.dead` via the `<exchange>.dlx` exchange. Malformed messages go straight there.
 - The HTTP endpoint remains available for testing/fallback when running in hybrid environments.

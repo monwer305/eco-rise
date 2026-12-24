@@ -1,7 +1,9 @@
-"""The community goal: the cached public read and admin writes."""
+"""The community goal: the cached public read, admin writes, and a new log's goal_contribution."""
 
 from __future__ import annotations
 
+import asyncio
+import time
 import uuid
 
 import httpx
@@ -11,7 +13,7 @@ from httpx import Response
 
 from app.config_utils import ConfigMapper
 from app.services.registry import get_goal_cache
-from tests.conftest import LEADERBOARD
+from tests.conftest import ACTIVITY, LEADERBOARD
 from tests.test_openapi_schemas import _assert_valid, _response_schema
 
 BEARER = {"Authorization": "Bearer admin-token"}
@@ -150,6 +152,108 @@ async def test_a_read_that_started_before_a_write_isnt_kept(app):
     assert await cache.get() == {"goal": None}
     route.mock(return_value=Response(200, json={"goal": GOAL}))
     assert await cache.get() == {"goal": GOAL}
+
+
+# --- goal_contribution on a new log ---
+
+
+def _log(impact: dict | None, day: str = "2026-12-23") -> dict:
+    return {"id": str(uuid.uuid4()), "user_id": str(uuid.uuid4()), "activity_id": str(uuid.uuid4()),
+            "earned_points": 5, "impact": impact, "proof_url": None, "notes": None, "attributes": None,
+            "created_at": f"{day}T10:00:00Z", "today": {"day": day, "logs": 1, "impact": impact or {}}}
+
+
+async def _post_log(client, logged: dict) -> dict:
+    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=logged))
+    respx.get(f"{LEADERBOARD}/community/activities/{logged['activity_id']}").mock(return_value=Response(500))
+    response = await client.post("/v1/activities/log", json={"activity_id": logged["activity_id"]}, headers=BEARER)
+    assert response.status_code == 201
+    return response.json()
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_contribution_with_a_warm_cache_makes_no_call(client, spec):
+    goal = respx.get(GOAL_URL).mock(return_value=Response(200, json={"goal": GOAL}))
+    await client.get("/v1/community/goal")
+
+    body = await _post_log(client, _log({"co2_kg": 2.52, "trees": 1}))
+
+    assert body["goal_contribution"] == {"goal_id": GOAL_ID, "metric": "co2_kg", "amount": 2.52}
+    assert goal.call_count == 1
+    _assert_valid(spec, _response_schema(spec, "/v1/activities/log", "post", 201), body)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_contribution_with_a_cold_cache_fetches_once(client):
+    goal = respx.get(GOAL_URL).mock(return_value=Response(200, json={"goal": GOAL}))
+
+    first = await _post_log(client, _log({"co2_kg": 1.0}))
+    second = await _post_log(client, _log({"co2_kg": 2.0}))
+
+    assert (first["goal_contribution"]["amount"], second["goal_contribution"]["amount"]) == (1.0, 2.0)
+    assert goal.call_count == 1  # the first fetch filled the cache
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_contribution_is_null_when_the_goal_is_too_slow(client, monkeypatch):
+    monkeypatch.setattr(ConfigMapper.get(), "GOAL_CONTRIBUTION_TIMEOUT_SECONDS", 0.1)
+
+    async def slow(_request: httpx.Request) -> Response:
+        await asyncio.sleep(5)
+        return Response(200, json={"goal": GOAL})
+
+    respx.get(GOAL_URL).mock(side_effect=slow)
+    started = time.monotonic()
+
+    body = await _post_log(client, _log({"co2_kg": 1.0}))
+
+    assert body["goal_contribution"] is None
+    assert time.monotonic() - started < 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("failure", [Response(500), Response(200, text="nope"), httpx.ConnectError("down")])
+async def test_contribution_is_null_when_the_goal_is_unavailable(client, failure):
+    route = respx.get(GOAL_URL)
+    route.mock(side_effect=failure) if isinstance(failure, Exception) else route.mock(return_value=failure)
+
+    body = await _post_log(client, _log({"co2_kg": 1.0}))
+
+    assert body["goal_contribution"] is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("goal, impact, expected", [
+    (None, {"co2_kg": 1.0}, None),  # no goal
+    ({**GOAL, "ends_on": "2026-12-20", "state": "ended"}, {"co2_kg": 1.0}, None),  # ended, still on show
+    ({**GOAL, "starts_on": "2026-12-24"}, {"co2_kg": 1.0}, None),  # not started
+    (GOAL, {"trees": 1}, 0.0),  # the log has nothing in the goal's metric
+    (GOAL, None, 0.0),  # an activity without impact
+    ({**GOAL, "metric": "trees"}, {"trees": 1}, 1.0),
+    ({"id": "not-a-uuid"}, {"co2_kg": 1.0}, None),  # an answer we don't understand
+])
+async def test_contribution_follows_the_goal(client, goal, impact, expected):
+    respx.get(GOAL_URL).mock(return_value=Response(200, json={"goal": goal}))
+
+    contribution = (await _post_log(client, _log(impact)))["goal_contribution"]
+
+    assert (contribution if contribution is None else contribution["amount"]) == expected
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("today", [None, {"day": "yesterday"}, {"logs": 1}])
+async def test_contribution_is_null_without_the_logs_day(client, today):
+    respx.get(GOAL_URL).mock(return_value=Response(200, json={"goal": GOAL}))
+
+    body = await _post_log(client, {**_log({"co2_kg": 1.0}), "today": today})
+
+    assert body["goal_contribution"] is None
 
 
 def test_goal_metric_enum_matches_the_shared_one(spec):

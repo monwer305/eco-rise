@@ -143,6 +143,14 @@ class CurrentCommunityGoal(BaseModel):
     goal: CommunityGoal | None = Field(description="Today's goal, else one that ended in the last 3 days, else null")
 
 
+class GoalContribution(BaseModel):
+    """What one new log adds to the community goal that covers its day."""
+
+    goal_id: UUID
+    metric: ImpactMetric
+    amount: float = Field(description="This log's own impact in the goal's metric; 0 when it has none in it")
+
+
 class RecalculateResult(BaseModel):
     status: str = Field(description="`rebuild started`")
 

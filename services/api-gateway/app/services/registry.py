@@ -49,7 +49,7 @@ def get_activity_names() -> ActivityNames:
 
 
 def get_goal_cache() -> GoalCache:
-    """The community goal, kept for a short while (GET /v1/community/goal)."""
+    """The community goal, kept for a short while (GET /v1/community/goal, a log's contribution)."""
     global _goal_cache  # pylint: disable=global-statement
     if _goal_cache is None:
         _goal_cache = GoalCache(get_leaderboard_client())

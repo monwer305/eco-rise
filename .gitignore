@@ -230,3 +230,6 @@ node_modules/
 *.tsbuildinfo
 .eslintcache
 coverage/
+
+# Dev seed state (ids of the seed activities)
+tests/blackbox/.dev-seed.json

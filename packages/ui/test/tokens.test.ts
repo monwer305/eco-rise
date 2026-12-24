@@ -1,6 +1,6 @@
 import { contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { avatarPalette, colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, type ColorScheme } from "../src/tokens";
+import { colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -21,10 +21,18 @@ describe.each(schemes)("%s theme", (scheme) => {
     },
   );
 
-  it("gives every initials colour AA text", () => {
-    for (const { background, foreground } of avatarPalette[scheme]) {
-      expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  it("checks text over the soft colour field at both ends of its gradient", () => {
+    for (const background of ["fieldFrom", "fieldTo"] as const) {
+      expect(contrastPairs.some((pair) => pair.foreground === "text" && pair.background === background)).toBe(true);
     }
+  });
+
+  it("checks the selected segment's fill against both tracks it sits on, and its label", () => {
+    for (const background of ["surfaceSunken", "bandTrack"] as const) {
+      expect(contrastPairs.some((pair) => pair.foreground === "selected" && pair.background === background && pair.minimum >= 3)).toBe(true);
+    }
+    expect(contrastPairs.some((pair) => pair.foreground === "onSelected" && pair.background === "selected" && pair.minimum === 4.5)).toBe(true);
+    expect(contrastPairs.some((pair) => pair.foreground === "onBand" && pair.background === "bandTrack")).toBe(true);
   });
 
   it("publishes every role as a CSS variable", () => {

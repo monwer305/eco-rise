@@ -7,7 +7,7 @@ metadata:
 
 Owner (2026-12-22): "Use your judgment, latest best practices: Expo or separate web app or visual
 direction, anything." Manager decided: one Expo codebase for iOS/Android/web; the guidelines'
-"warm field notebook" visual direction; PR 1 = foundation + sign up/log in/onboarding + read-only
+"warm field notebook" visual direction (replaced 2026-12-23 at the owner's request by "Fresh, kind, together": lively green + sky/sun/leaf tints, soft gradients only behind big moments, no game look); PR 1 = foundation + sign up/log in/onboarding + read-only
 Together tab + Me; PR 2 = logging + moment after logging + my impact; PR 3 = cheers, privacy
 settings, offline queue. Store accounts (EAS/Apple/Google Play) and social sign-in wait for owner.
 

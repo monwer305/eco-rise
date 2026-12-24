@@ -30,7 +30,7 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .DEFAULT_GOAL := help
 .PHONY: monitoring-up monitoring-check help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
-        stack-up stack-down stack-logs keys blackbox blackbox-test openapi api-client api-client-check \
+        stack-up stack-down stack-logs keys blackbox blackbox-test seed seed-clean openapi api-client api-client-check \
         app-check app-build app-web app-preview app-preview-down app-e2e \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
@@ -204,6 +204,12 @@ export BBT_BASE_URL BBT_ADMIN_EMAIL BBT_ADMIN_PASSWORD
 
 blackbox: ## Run the black-box API suites (BBT_BASE_URL, BBT_ADMIN_*; ARGS="-k auth --tags smoke")
 	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run python -m bbt $(ARGS)
+
+seed: ## FAKE DATA for the local stack: catalogue, ~40 fake people logging and cheering today (docs/development.md)
+	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run python dev_seed.py seed $(ARGS)
+
+seed-clean: ## Delete the seed's fake people, retire its activities (ARGS=--purge-test-data: e2e/QA leftovers too)
+	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run python dev_seed.py clean $(ARGS)
 
 blackbox-test: ## Unit-test the black-box runner itself
 	cd tests/blackbox && poetry install -q --no-interaction --with dev && poetry run pytest -q && poetry run ruff check .

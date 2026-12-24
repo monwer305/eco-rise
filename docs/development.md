@@ -140,6 +140,8 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/repo -w 
   gateway (:8080, every interface), RabbitMQ UI (:15672), MailHog UI (:8025) and the picture
   proxy (:8333) are published, the last three on 127.0.0.1 only; override with `GATEWAY_PORT`,
   `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT`, `SEAWEEDFS_S3_PORT`. `make stack-down ARGS=-v` wipes it.
+  The gateway is reachable from your LAN with the dev super admin's default password: set
+  `GATEWAY_PORT=127.0.0.1:8080` unless you test on a phone.
   Set `ACTIVITY_RABBITMQ_URL=` (empty) to exercise the HTTP award path instead of RabbitMQ.
 
 The two projects use separate volumes, so the stack and the host-run setup don't share data.

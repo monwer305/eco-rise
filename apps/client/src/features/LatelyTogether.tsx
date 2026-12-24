@@ -4,10 +4,11 @@
 // Refreshes when the screen comes back into focus and on pull-to-refresh, never by polling.
 import type { Schemas } from "@ecorise/api-client";
 import { Button, Card, CategoryBadge, Icon, LoadingRegion, Skeleton, Text, typeScale, useFocusRing, useTheme } from "@ecorise/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { Pressable, View } from "react-native";
-import { useCommunityRecent } from "../api/queries";
+import { queryKeys, RECENT_FRESH_MS, useCommunityRecent } from "../api/queries";
 import { people } from "../format";
 
 type Group = Schemas["RecentGroup"];
@@ -79,13 +80,16 @@ function RecentRow({ group, first }: { group: Group; first: boolean }) {
 export function LatelyTogether({ wide }: { wide: boolean }) {
   const query = useCommunityRecent();
   const { refetch } = query;
-  // Coming back to the screen refreshes it (the first focus is the mount's own fetch).
+  const queryClient = useQueryClient();
+  // Coming back to the screen refreshes it once it's stale (older than its 30 s), like the
+  // gateway's cache; the first focus is the mount's own fetch.
   const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (focused.current) void refetch();
+      // (Checked by time now: the `stale` filter reads the observer's flag, which lags behind.)
+      if (focused.current) void queryClient.refetchQueries({ queryKey: queryKeys.recent, predicate: (cached) => cached.isStaleByTime(RECENT_FRESH_MS) });
       focused.current = true;
-    }, [refetch]),
+    }, [queryClient]),
   );
 
   let content;

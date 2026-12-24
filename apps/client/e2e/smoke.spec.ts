@@ -193,20 +193,23 @@ async function wordsHaveRoom(page: Page) {
 }
 
 /**
- * On a phone the band leaves room: the whole meadow and the top of the first metric card show
- * above the tab bar. Keeps a screenshot of just the screen (not the full page) at 320 px.
+ * On a phone the band leaves room: the whole meadow and the top of the first card under it
+ * (the goal if there is one, else "Lately, together"; the impact tiles come after) show above the
+ * tab bar. Keeps a screenshot of just the screen (not the full page) at 320 px.
  */
 async function bandLeavesRoom(page: Page) {
   const viewport = page.viewportSize();
   const bar = await page.getByTestId("tab-together").boundingBox();
   const band = await page.getByTestId("together-band").boundingBox();
-  // A community goal (the goal e2e may have one up) is the first card, else "Lately, together".
-  const goal = page.locator('[data-testid="goal-in-progress"], [data-testid="goal-reached"], [data-testid="goal-ended"], [data-testid="recent"]').first();
-  const tiles = await ((await goal.count()) > 0 ? goal : page.getByTestId("impact-tiles")).boundingBox();
-  expect(viewport && bar && band, "phone viewport, tab bar and band").toBeTruthy();
-  if (!viewport || !bar || !band) return;
+  // A community goal (the goal e2e may have one up) is the first card, else "Lately, together",
+  // which always shows (its header at least). The impact tiles follow, further down.
+  const goal = page.locator('[data-testid="goal-in-progress"], [data-testid="goal-reached"], [data-testid="goal-ended"]').first();
+  const first = await ((await goal.count()) > 0 ? goal : page.getByTestId("together").getByTestId("recent")).boundingBox();
+  await expect(page.getByTestId("impact-tiles")).toBeAttached();
+  expect(viewport && bar && band && first, "phone viewport, tab bar, band and the first card").toBeTruthy();
+  if (!viewport || !bar || !band || !first) return;
   expect(band.y + band.height, "the band's foot (the meadow) above the tab bar").toBeLessThanOrEqual(bar.y);
-  if (tiles) expect(tiles.y + 16, "the first card's top above the tab bar").toBeLessThanOrEqual(bar.y);
+  expect(first.y + 16, "the first card's top above the tab bar").toBeLessThanOrEqual(bar.y);
   const share = `${String(Math.round(band.height))} of ${String(viewport.height)} px (${String(Math.round((100 * band.height) / viewport.height))}%)`;
   test.info().annotations.push({ type: "band", description: share });
   process.stdout.write(`phone band: ${share}\n`);

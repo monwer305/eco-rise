@@ -58,13 +58,16 @@ export function useCommunityGoal() {
   });
 }
 
-/** Groups who did one activity lately (a count, never who). The gateway keeps it for 30 s. */
+/** How long recent groups stay fresh: the gateway keeps them for 30 s. */
+export const RECENT_FRESH_MS = 30 * 1000;
+
+/** Groups who did one activity lately (a count, never who). */
 export function useCommunityRecent() {
   const api = useApi();
   return useQuery({
     queryKey: queryKeys.recent,
     queryFn: () => unwrap(api.GET("/v1/community/recent", { params: { query: { limit: 5 } } })),
-    staleTime: 30 * 1000,
+    staleTime: RECENT_FRESH_MS,
   });
 }
 

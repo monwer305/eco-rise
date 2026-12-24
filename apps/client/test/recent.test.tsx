@@ -82,6 +82,29 @@ describe("Lately, together", () => {
     expect(screen.queryByText("Couldn't load this just now.")).toBeNull();
   });
 
+  it("coming back to the screen refreshes it once it's stale, never on the first focus", async () => {
+    const { mockFocusAgain } = jest.requireMock<{ mockFocusAgain: () => void }>("expo-router");
+    const { gateway } = await shown(page([cycle]));
+    expect(await screen.findByText("Cycle instead of driving")).toBeOnTheScreen();
+    expect(gateway.callsTo("GET /v1/community/recent")).toHaveLength(1);
+    await act(() => {
+      mockFocusAgain();
+    });
+    expect(gateway.callsTo("GET /v1/community/recent")).toHaveLength(1);
+    const now = Date.now();
+    const later = jest.spyOn(Date, "now").mockReturnValue(now + 31_000);
+    try {
+      await act(() => {
+        mockFocusAgain();
+      });
+      await waitFor(() => {
+        expect(gateway.callsTo("GET /v1/community/recent")).toHaveLength(2);
+      });
+    } finally {
+      later.mockRestore();
+    }
+  });
+
   it("can't refresh, with older rows: they stay, with no error line", async () => {
     let fail = false;
     const { queryClient } = await shown(() => (fail ? apiError(503, "unavailable", "upstream down") : json(200, page([cycle]))));

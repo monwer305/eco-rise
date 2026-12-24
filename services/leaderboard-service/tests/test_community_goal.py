@@ -90,6 +90,13 @@ async def test_reached_may_exceed_target(admin: TestClient, session_factory) -> 
         {"target": 0.0004},  # would round to 0 in numeric(16,3)
         {"title": "Ten\u202etonnes"},
         {"title": "Ten\x07tonnes"},
+        {"title": "Ten\u200btonnes"},  # zero-width space (Cf)
+        {"title": "Ten\u200dtonnes"},  # zero-width joiner
+        {"title": "\ufeffTen tonnes"},  # BOM
+        {"starts_on": f"{TODAY.isoformat()}T00:00:00Z"},
+        {"ends_on": f"{(TODAY + DAY).isoformat()}T00:00:00"},
+        {"starts_on": TODAY.isoformat().replace("-", "")},
+        {"starts_on": 1_766_534_400},
         {"title": ""},
         {"title": "   "},
         {"title": "x" * 81},
@@ -128,7 +135,8 @@ def test_patch_changes_only_what_is_sent(admin: TestClient) -> None:
     assert response.status_code == 200, response.text
     assert response.json() == {**goal, "target": 250.5, "title": "Bigger"}
 
-    for bad in ({"title": None}, {"ends_on": (TODAY - 5 * DAY).isoformat()}, {"target": 0}, {"x": 1}):
+    for bad in ({"title": None}, {"ends_on": (TODAY - 5 * DAY).isoformat()}, {"target": 0}, {"x": 1},
+                {"ends_on": f"{(TODAY + 9 * DAY).isoformat()}T00:00:00Z"}):
         assert admin.patch(f"{GOALS}/{goal['id']}", json=bad).status_code == 422, bad
     assert admin.patch(f"{GOALS}/{uuid.uuid4()}", json={"target": 5}).status_code == 404
 

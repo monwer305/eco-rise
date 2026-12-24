@@ -44,4 +44,5 @@ export {
   type CheckboxProps,
 } from "./components/Choice";
 export { Screen, type ScreenProps } from "./components/Screen";
+export { Canvas } from "./components/Canvas";
 export { useFocusRing } from "./components/FocusRing";

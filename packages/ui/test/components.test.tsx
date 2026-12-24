@@ -14,6 +14,7 @@ import {
   fieldUnit,
   Notice,
   Meadow,
+  Screen,
   MEADOW_MAX,
   sproutSpot,
   SegmentedControl,
@@ -61,6 +62,15 @@ describe("Button", () => {
     expect(button).toBeBusy();
     await fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("disabled: a quiet well with muted text, not a faded fill", async () => {
+    await render(withTheme(<Button label="Save name" disabled onPress={jest.fn()} />));
+    const button = screen.getByRole("button", { name: "Save name" });
+    expect(button).toBeDisabled();
+    expect(String(button.props.className)).toContain("bg-surface-sunken");
+    expect(String(button.props.className)).not.toContain("opacity-60");
+    expect(String(screen.getByText("Save name").props.className)).toContain("text-ink-muted");
   });
 
   it("can be a toggle that says whether it's on", async () => {
@@ -149,6 +159,23 @@ describe("category icons", () => {
   it("is hidden from screen readers (the label next to it says the category)", async () => {
     await render(withTheme(<CategoryBadge category="WATER" testID="badge" />));
     expect(screen.getByTestId("badge", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("Screen", () => {
+  it("draws the page canvas behind the content, hidden from screen readers", async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        {withTheme(
+          <Screen>
+            <Text>Hello</Text>
+          </Screen>,
+        )}
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByText("Hello")).toBeOnTheScreen();
+    expect(screen.getByTestId("canvas", { includeHiddenElements: true })).toHaveProp("aria-hidden", true);
+    expect(screen.queryByTestId("canvas")).toBeNull();
   });
 });
 

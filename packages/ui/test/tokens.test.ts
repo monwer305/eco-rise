@@ -27,6 +27,15 @@ describe.each(schemes)("%s theme", (scheme) => {
     }
   });
 
+  it("checks the page canvas at both ends: text, muted text, links, and cards apart from it", () => {
+    for (const background of ["canvasFrom", "canvasTo"] as const) {
+      for (const foreground of ["text", "textMuted", "accent"] as const) {
+        expect(contrastPairs.some((pair) => pair.foreground === foreground && pair.background === background && pair.minimum === 4.5)).toBe(true);
+      }
+      expect(contrastPairs.some((pair) => pair.foreground === "surfaceElevated" && pair.background === background && pair.minimum >= 1.2)).toBe(true);
+    }
+  });
+
   it("checks the selected segment's fill against both tracks it sits on, and its label", () => {
     for (const background of ["surfaceSunken", "bandTrack"] as const) {
       expect(contrastPairs.some((pair) => pair.foreground === "selected" && pair.background === background && pair.minimum >= 3)).toBe(true);

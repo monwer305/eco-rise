@@ -35,6 +35,7 @@ BIKE_SCHEMA = {
         ({"co2_kg": 0, "trees": 2}, {}, {"trees": 2.0}),  # zeros dropped
         ({"water_l": {"per": "minutes", "amount": 9.5}, "co2_kg": 0.1}, {"minutes": 3}, {"water_l": 28.5, "co2_kg": 0.1}),
         (BIKE_IMPACT, {"distance_km": 1e12}, {"co2_kg": MAX_IMPACT_PER_LOG}),  # capped
+        (BIKE_IMPACT, {"distance_km": 10**400}, {"co2_kg": MAX_IMPACT_PER_LOG}),  # no OverflowError
         (BIKE_IMPACT, {"distance_km": 1 / 3}, {"co2_kg": 0.07}),  # 3 decimals
     ],
 )
@@ -55,6 +56,14 @@ def test_compute_impact(spec, attributes, expected):
         {"co2_kg": {"per": "km", "amount": -0.2}},
         {"co2_kg": {"per": "km", "amount": 1, "max": 3}},
         {"co2_kg": [1]},
+        {"trees": 0.5},  # trees are whole
+        {"trees": 1.25},
+        {"trees": {"per": "saplings", "amount": 1}},  # and only fixed per log
+        {"trees": "1"},
+        {"trees": 10**400},  # too big for a float: a 422, not an OverflowError
+        {"co2_kg": 10**400},
+        {"co2_kg": MAX_IMPACT_PER_LOG + 1},
+        {"co2_kg": {"per": "km", "amount": 10**400}},
     ],
 )
 def test_invalid_impact_definitions_are_rejected(spec):
@@ -130,6 +139,35 @@ async def test_admin_gets_a_clear_error_for_a_bad_definition(client: AsyncClient
         )
         assert response.status_code == 422
         assert "Unknown impact metric 'smiles'" in response.json()["error"]["message"]
+    finally:
+        _get_app(client).dependency_overrides.clear()
+
+
+def test_whole_trees_are_fine():
+    validate_impact({"trees": 3})
+    validate_impact({"trees": 2.0, "co2_kg": 0.5})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("impact", "message"),
+    [
+        ({"trees": 0.5}, "whole number"),
+        ({"trees": {"per": "saplings", "amount": 1}}, "whole number"),
+        ({"trees": 10**400}, "at most"),
+    ],
+)
+async def test_fractional_or_per_unit_trees_are_422_on_save(client: AsyncClient, session_factory, impact, message):
+    try:
+        _as(client, make_admin_user(), session_factory)
+        body = {"title": "Plant", "category": "OTHER", "points": 1}
+        created = await client.post("/activities/", json={**body, "impact": impact})
+        assert created.status_code == 422, created.text
+        assert message in created.json()["error"]["message"]
+
+        activity = (await client.post("/activities/", json={**body, "impact": {"trees": 1}})).json()
+        updated = await client.put(f"/activities/{activity['id']}", json={"impact": impact})
+        assert updated.status_code == 422, updated.text
     finally:
         _get_app(client).dependency_overrides.clear()
 

@@ -13,8 +13,14 @@ export type ColorScheme = "light" | "dark";
 
 /** Every colour role, with one value per theme. */
 export interface ColorTokens {
-  /** The page: a fresh morning white with a breath of green (light), a deep forest night (dark). */
+  /**
+   * The page's flat colour, the canvas's top (mint, light; a deep forest night, dark): what
+   * shows wherever the canvas gradient isn't drawn.
+   */
   surface: string;
+  /** The page canvas: a fixed vertical gradient behind every screen, mint (top) to sky (bottom). */
+  canvasFrom: string;
+  canvasTo: string;
   /** Cards and sheets, one step up from the page (with a quiet shadow). */
   surfaceElevated: string;
   /** Wells, skeletons, inputs' backgrounds and pressed states, one step down. */
@@ -78,10 +84,14 @@ export interface ColorTokens {
 
 export const colors: Record<ColorScheme, ColorTokens> = {
   light: {
-    surface: "#E6F0E4",
+    surface: "#CFF0DC",
+    canvasFrom: "#CFF0DC",
+    // Not #D3E9F8: the sky card header (skySoft #D3E8F8) ran into it.
+    canvasTo: "#D6ECF6",
     surfaceElevated: "#FFFFFF",
-    surfaceSunken: "#DAE8D8",
-    borderSubtle: "#D9E5D8",
+    // The designer's #C2E8D0 left accent text 4.41:1 and warning 4.44:1 on it: one step lighter.
+    surfaceSunken: "#C6EBD3",
+    borderSubtle: "#C9E3D2",
     borderStrong: "#6F8276",
     text: "#10241A",
     textMuted: "#4A5D51",
@@ -113,9 +123,11 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     shadow: "#10241A",
   },
   dark: {
-    surface: "#0A140F",
-    surfaceElevated: "#182A1F",
-    surfaceSunken: "#060E0A",
+    surface: "#0C2619",
+    canvasFrom: "#0C2619",
+    canvasTo: "#0A1C26",
+    surfaceElevated: "#1D3428",
+    surfaceSunken: "#07170F",
     borderSubtle: "#243629",
     borderStrong: "#71907C",
     text: "#E9F5EC",
@@ -169,7 +181,8 @@ const surfaces = ["surface", "surfaceElevated", "surfaceSunken"] as const;
 export const contrastPairs: readonly {
   foreground: keyof ColorTokens;
   background: keyof ColorTokens;
-  minimum: 4.5 | 3;
+  /** 4.5 text, 3 non-text (WCAG 1.4.11), 1.2 a layer that must read apart from the page. */
+  minimum: 4.5 | 3 | 1.2;
 }[] = [
   ...(["text", "textMuted", "accent", "success", "warning", "danger", "info"] as const).flatMap((foreground) =>
     surfaces.map((background) => ({ foreground, background, minimum: 4.5 as const })),
@@ -178,6 +191,16 @@ export const contrastPairs: readonly {
   ...(["text", "textMuted", "accent"] as const).flatMap((foreground) =>
     (["fieldFrom", "fieldTo"] as const).map((background) => ({ foreground, background, minimum: 4.5 as const })),
   ),
+  // The page canvas, at both ends of its gradient: text, muted text and links, the focus ring,
+  // and cards (white / forest green) still read apart from it.
+  ...(["text", "textMuted", "accent"] as const).flatMap((foreground) =>
+    (["canvasFrom", "canvasTo"] as const).map((background) => ({ foreground, background, minimum: 4.5 as const })),
+  ),
+  ...(["canvasFrom", "canvasTo"] as const).flatMap((background) => [
+    { foreground: "accent" as const, background, minimum: 3 as const },
+    { foreground: "borderStrong" as const, background, minimum: 3 as const },
+    { foreground: "surfaceElevated" as const, background, minimum: 1.2 as const },
+  ]),
   { foreground: "text", background: "accentSoft", minimum: 4.5 },
   { foreground: "accent", background: "accentSoft", minimum: 4.5 },
   { foreground: "onPrimary", background: "primary", minimum: 4.5 },

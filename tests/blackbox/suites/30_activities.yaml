@@ -78,6 +78,16 @@ tests:
     expect: {status: 422}
     capture: {rule_id: "?body.id"}
 
+  - name: fractional trees are rejected (trees are whole, fixed per log)
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} half tree", category: OTHER, points: 1, impact: {trees: 0.5}}}
+    expect: {status: 422, body: {error.message: {type: str}}}
+    capture: {half_tree_id: "?body.id"}
+
+  - name: trees counted per attribute are rejected
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} per tree", category: OTHER, points: 1, impact: {trees: {per: saplings, amount: 1}}}}
+    expect: {status: 422}
+    capture: {per_tree_id: "?body.id"}
+
   - name: a missing title is rejected
     request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {category: OTHER, points: 1}}
     expect: {status: 422}
@@ -147,4 +157,10 @@ cleanup:
     expect: {status: [204, 404]}
   - name: remove anything a rejected create made by mistake (rule)
     request: {method: DELETE, path: "/v1/activities/{{rule_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove anything a rejected create made by mistake (half tree)
+    request: {method: DELETE, path: "/v1/activities/{{half_tree_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: remove anything a rejected create made by mistake (per tree)
+    request: {method: DELETE, path: "/v1/activities/{{per_tree_id}}", auth: "{{admin_token}}"}
     expect: {status: [204, 404]}

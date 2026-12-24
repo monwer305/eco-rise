@@ -64,7 +64,9 @@ Bearer token from `org_admin` or `super_admin` is required.
 - `impact` (optional): what one log is worth in real units, per metric (`co2_kg`, `water_l`,
   `waste_kg`, `trees`). A number per log, or an amount per unit of a submitted attribute:
   `{"co2_kg": {"per": "distance_km", "amount": 0.21}}` (the attribute should be a required
-  number in `metadata_schema`). Invalid definitions get a 422 that says what's wrong.
+  number in `metadata_schema`). `trees` is whole and fixed per log only (`{"trees": 1}`; a
+  fraction or a per-attribute amount is a 422). A number or `amount` above 10000 is a 422
+  (one log counts at most 10000 of a metric). Invalid definitions get a 422 that says what's wrong.
 - `metadata_schema` (optional): the JSON Schema subset logs are checked against: `type` (a
   single string: `string`, `number`, `integer`, `object`, `boolean`), `properties`, `required`
   (a list of names), `minimum`/`maximum` (numbers), `enum` (a list); other keys such as `title`

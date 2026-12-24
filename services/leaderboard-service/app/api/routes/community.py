@@ -13,7 +13,8 @@ from eco_common.errors import api_error
 
 from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload, get_token_payload
 from app.db import get_session
-from app.schemas import ActivityTogetherOut, CheersReceivedOut, CheersReceivedPage, TogetherOut
+from app.schemas import ActivityTogetherOut, CheersReceivedOut, CheersReceivedPage, CommunityGoalOut, TogetherOut
+from app.services.goals import current_goal, goal_out
 from app.services.user_data import is_deleted, lock_user
 from app.services.community import (
     DEFAULT_CHEERS_DAYS,
@@ -63,6 +64,14 @@ async def community_impact(
 ) -> TogetherOut:
     """Everyone together: people, logs and impact over the period."""
     return _as_out(await together(session, period), TogetherOut)
+
+
+@router.get("/goal", response_model=CommunityGoalOut)
+async def community_goal(session: AsyncSession = Depends(get_session)) -> CommunityGoalOut:
+    """The community goal for today, else one that ended in the last 3 days (to celebrate or
+    close it), else `{"goal": null}`. Progress is everyone's impact in the goal's metric."""
+    found = await current_goal(session)
+    return CommunityGoalOut(goal=None if found is None else goal_out(found))
 
 
 @router.get("/activities", response_model=Page[ActivityTogetherOut])

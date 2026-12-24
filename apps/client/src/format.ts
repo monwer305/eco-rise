@@ -73,6 +73,14 @@ export function nothingYet(start: string, period: Period): string {
   return period === "all" ? `${start} yet` : `${start} ${PERIOD_PHRASE[period]} yet`;
 }
 
+/** On the period switch: a quarter of a 320 px track each (the full name is PERIOD_LABEL). */
+export const PERIOD_SHORT: Record<Period, string> = {
+  today: "Today",
+  week: "Week",
+  month: "Month",
+  all: "All time",
+};
+
 export const PERIOD_LABEL: Record<Period, string> = {
   today: "Today",
   week: "This week",

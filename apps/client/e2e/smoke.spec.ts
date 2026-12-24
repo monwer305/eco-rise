@@ -148,9 +148,9 @@ async function feedRow(page: Page, title: string) {
 }
 
 /**
- * The app font's space is narrow (0.17 em): without the extra word spacing words ran together
- * ("Alltime"). Measures "All time" against "Alltime" in the body face and checks the gap is at
- * least 0.2 em.
+ * Words have space: an earlier app font drew its space at 0.17 em and words ran together
+ * ("Alltime"). Measures "All time" against "Alltime" in the app's label face (Figtree, 0.24 em)
+ * and checks the gap is at least 0.2 em, so a font change can't bring it back unnoticed.
  */
 async function wordsHaveRoom(page: Page) {
   const gapEm = await page.evaluate(() => {
@@ -158,7 +158,7 @@ async function wordsHaveRoom(page: Page) {
     const probe = (text: string) => {
       const span = document.createElement("span");
       span.textContent = text;
-      span.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-family:PlusJakartaSans_600SemiBold;font-size:20px";
+      span.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-family:Figtree_600SemiBold;font-size:20px";
       host.appendChild(span);
       const width = span.getBoundingClientRect().width;
       span.remove();
@@ -167,6 +167,29 @@ async function wordsHaveRoom(page: Page) {
     return (probe("All time") - probe("Alltime")) / 20;
   });
   expect(gapEm, "the space between two words, in em").toBeGreaterThanOrEqual(0.2);
+}
+
+/**
+ * On a phone the band leaves room: the whole meadow and the top of the first metric card show
+ * above the tab bar. Keeps a screenshot of just the screen (not the full page) at 320 px.
+ */
+async function bandLeavesRoom(page: Page) {
+  const viewport = page.viewportSize();
+  const bar = await page.getByTestId("tab-together").boundingBox();
+  const band = await page.getByTestId("together-band").boundingBox();
+  const tiles = await page.getByTestId("impact-tiles").boundingBox();
+  expect(viewport && bar && band, "phone viewport, tab bar and band").toBeTruthy();
+  if (!viewport || !bar || !band) return;
+  expect(band.y + band.height, "the band's foot (the meadow) above the tab bar").toBeLessThanOrEqual(bar.y);
+  if (tiles) expect(tiles.y + 16, "the first metric card's top above the tab bar").toBeLessThanOrEqual(bar.y);
+  const share = `${String(Math.round(band.height))} of ${String(viewport.height)} px (${String(Math.round((100 * band.height) / viewport.height))}%)`;
+  test.info().annotations.push({ type: "band", description: share });
+  process.stdout.write(`phone band: ${share}\n`);
+  if (SHOTS) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/phone-light-together-${String(viewport.width)}.png` });
+  }
 }
 
 /**
@@ -271,6 +294,7 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
     await expect(page.getByTestId("impact").getByRole("img", { name: `${peopleLabel(people)} took part so far`, exact: true })).toBeVisible();
     // The meadow says the same number in words.
     await expect(page.getByTestId("meadow")).toHaveAccessibleName(new RegExp(`^${escapeRegExp(peopleLabel(people))} took part so far, shown as a meadow`));
+    if (test.info().project.name === "phone") await bandLeavesRoom(page);
   }
   await check(page, "together");
 

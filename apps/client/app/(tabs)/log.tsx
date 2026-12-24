@@ -59,7 +59,7 @@ function Favourites() {
         {favourites.data.map((activity) => (
           <ActivityRow key={activity.id} testID="favourite" activity={activity} onPress={() => { open(activity); }} />
         ))}
-        <Button variant="quiet" label="Change favourites" onPress={() => { router.push("/favourites"); }} />
+        <Button variant="quiet" inline label="Change favourites" onPress={() => { router.push("/favourites"); }} />
       </View>
     );
   }

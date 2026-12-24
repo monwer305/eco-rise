@@ -126,6 +126,13 @@ describe("Together", () => {
     expect(screen.getAllByTestId(/^metric-/).map((tile) => tile.props.testID as string)).toEqual(["metric-co2_kg", "metric-trees"]);
     // The meadow: 214 people at 10 per sprout (40 sprouts at most), read as one sentence.
     expect(screen.getByLabelText("214 people took part today, shown as a meadow. Each sprout is 10 people.")).toBeOnTheScreen();
+    // Its caption says only what a sprout stands for: the number is right above it.
+    expect(screen.getByText("Each sprout is 10 people", { includeHiddenElements: true })).toBeOnTheScreen();
+    // The period switch: short labels on screen, the full names for screen readers.
+    expect(screen.getByRole("radio", { name: "Today" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "This week" })).not.toBeChecked();
+    expect(screen.getByText("Week")).toBeOnTheScreen();
+    expect(screen.getByText("Everything everyone logged. Nobody is named.")).toBeOnTheScreen();
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();
     // Two retired activities: one line, their logs added up (1×2 + 2×2), not their people.
     expect(await screen.findByText("Activities that are no longer listed")).toBeOnTheScreen();

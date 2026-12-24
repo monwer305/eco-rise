@@ -93,7 +93,7 @@ function BottomItem({ name, title, focused, onPress }: ItemProps) {
       >
         {primary ? (
           <View
-            className={`-mt-6 h-14 w-14 items-center justify-center rounded-full border-4 bg-primary ${focused ? "border-accent" : "border-surface-elevated"}`}
+            className="-mt-6 h-14 w-14 items-center justify-center rounded-full border-4 border-surface-elevated bg-primary"
           >
             <Ionicons name="add" size={30} color={colors.onPrimary} />
           </View>
@@ -129,7 +129,7 @@ function SideItem({ name, title, focused, onPress }: ItemProps) {
         onPress={onPress}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
-        className={`min-h-touch flex-row items-center gap-2 rounded-full px-3 py-2 ${background} ${primary && focused ? "border-2 border-accent" : ""}`}
+        className={`min-h-touch flex-row items-center gap-2 rounded-full px-3 py-2 ${background}`}
       >
         <Ionicons name={focused ? (icon?.on ?? "ellipse") : (icon?.off ?? "ellipse-outline")} size={sizes.icon} color={tint} />
         <Text variant="body" tone={primary ? "onPrimary" : focused ? "accent" : "default"} className="font-semibold">

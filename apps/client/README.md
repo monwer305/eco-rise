@@ -38,7 +38,14 @@ allows the web origin `http://localhost:8081` by default (`GATEWAY_CORS_ALLOW_OR
 make stack-up                    # once
 make app-web                     # web on http://localhost:8081, live reload
 make app-preview                 # web export in nginx on :8081, fast; stop: make app-preview-down
+make seed                        # FAKE DATA: a catalogue and ~40 fake people, so screens aren't empty
+make seed-clean                  # delete the fake people, retire the seed's activities
 ```
+
+`make seed` fills the local stack with fake people logging and cheering today, so Together, the
+meadow and the feed look like a used app (`docs/development.md`, "Fake data for the local
+stack"); `make seed-clean` removes them again. Add `ARGS=--purge-test-data` to either to also
+retire activities left by e2e, QA and black-box runs (titles starting "QA ", "E2E" and the like).
 
 `app-preview` has fast page loads but no live code changes (rerun it to rebuild); `app-web` reloads
 live but is slow on the /mnt/c mount. Moving the repo into the WSL filesystem speeds up both. Both use :8081, so run one at a time.
@@ -115,7 +122,7 @@ Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platfor
 ## Look and layout
 
 The visual direction is "fresh, kind, together" (`docs/frontend-guidelines.md` section 4; tokens
-and components in `packages/ui`). Fonts: Plus Jakarta Sans (`@expo-google-fonts/plus-jakarta-sans`,
+and components in `packages/ui`). Fonts: Figtree (SIL OFL, `@expo-google-fonts/figtree`,
 loaded in `app/_layout.tsx`; the system font until it's in). Icons and illustrations are our own
 SVGs (react-native-svg), plus Ionicons for navigation.
 
@@ -136,7 +143,8 @@ SVGs (react-native-svg), plus Ionicons for navigation.
 - **The moment after logging:** "Counted. Thank you." in a band strip, "You and 213 others"
   large, the shared total, your part small, and a sprout that grows and settles once along the
   card's foot (still with reduce motion).
-- **Web text:** `global.css` widens the space (the font's is 0.17 em), checked in the e2e.
+- **Font:** Figtree, whose space is 0.23-0.25 em (Plus Jakarta Sans's 0.17 em ran words
+  together on every platform); the e2e checks words still have room between them.
 
 ## Logging
 

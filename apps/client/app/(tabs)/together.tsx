@@ -9,10 +9,10 @@ import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivitiesPanel } from "../../src/features/ActivitiesPanel";
 import { BandMeadow, BandNumbers, ImpactPanel } from "../../src/features/ImpactPanel";
-import { PERIOD_LABEL, PERIOD_PHRASE, type Period } from "../../src/format";
+import { PERIOD_LABEL, PERIOD_SHORT, type Period } from "../../src/format";
 
 const PERIODS: Period[] = ["today", "week", "month", "all"];
-const OPTIONS = PERIODS.map((value) => ({ value, label: PERIOD_LABEL[value] }));
+const OPTIONS = PERIODS.map((value) => ({ value, label: PERIOD_SHORT[value], accessibilityLabel: PERIOD_LABEL[value] }));
 
 export default function Together() {
   const [period, setPeriod] = useState<Period>("today");
@@ -49,16 +49,16 @@ export default function Together() {
       }
     >
       {/* The hero band: who we are together right now, with the meadow along its foot. */}
-      <Band foot={<BandMeadow period={period} />}>
+      <Band testID="together-band" foot={<BandMeadow period={period} />}>
         <View className="gap-1">
-          <Text variant="title" tone="onBand">
+          <Text variant="heading" tone="onBand">
             Together
           </Text>
           <Text variant="small" tone="onBand">
-            Everything everyone has logged {PERIOD_PHRASE[period]}. Nobody is named: you're all part of the count.
+            Everything everyone logged. Nobody is named.
           </Text>
         </View>
-        <SegmentedControl accessibilityLabel="Period" options={OPTIONS} value={period} onChange={setPeriod} />
+        <SegmentedControl accessibilityLabel="Period" tone="band" options={OPTIONS} value={period} onChange={setPeriod} />
         <PanelBoundary what="the shared numbers">
           <BandNumbers period={period} />
         </PanelBoundary>

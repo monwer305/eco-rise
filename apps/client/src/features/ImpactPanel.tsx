@@ -71,16 +71,17 @@ export function BandNumbers({ period }: { period: Period }) {
     );
   }
   return (
-    <View testID="impact" className="gap-1">
+    <View testID="impact" className="gap-3">
       <Tally value={data.people} format={formatCount} tone="bandAccent" duration={600} accessibilityLabel={`${people(data.people)} took part ${phrase}`} />
-      {/* The label at about 2:3 of the number (44 / 28). */}
-      <Text variant="title" tone="onBand" className="font-heading">
-        {data.people === 1 ? "person" : "people"} took part {phrase}
-      </Text>
-      <Text variant="body" tone="onBand" numeric>
-        {formatCount(data.logs)} good {data.logs === 1 ? "thing" : "things"} done together
-        {data.cheers > 0 ? ` · ${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given` : ""}
-      </Text>
+      <View className="gap-1">
+        <Text variant="subheading" tone="onBand" className="font-semibold">
+          {data.people === 1 ? "person" : "people"} took part {phrase}
+        </Text>
+        <Text variant="small" tone="onBand" numeric>
+          {formatCount(data.logs)} good {data.logs === 1 ? "thing" : "things"} done together
+          {data.cheers > 0 ? ` · ${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given` : ""}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -91,7 +92,8 @@ export function BandMeadow({ period }: { period: Period }) {
   const wide = useWindowDimensions().width >= sizes.wide;
   const count = impact.data?.people ?? 0;
   if (count === 0) return null;
-  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} height={wide ? 160 : 120} />;
+  // The hill's height: 160 wide; 112 on phones, so with its caption the meadow is 140 at most.
+  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} height={wide ? 160 : 112} />;
 }
 
 /** Under the band: a tile per metric and the one comparison. */

@@ -22,6 +22,7 @@ from app.config_utils import ConfigMapper  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models import Base  # noqa: E402
 from app.services.leaderboard import clear_leaderboard_cache  # noqa: E402
+from app.services import recent  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -47,6 +48,7 @@ async def clear_tables() -> None:
     async with app_db.get_engine().begin() as conn:
         await conn.run_sync(truncate_all, Base.metadata)
     await clear_leaderboard_cache()
+    recent.clear_cache()
 
 
 @pytest.fixture

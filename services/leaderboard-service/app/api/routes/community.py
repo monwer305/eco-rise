@@ -13,7 +13,10 @@ from eco_common.errors import api_error
 
 from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload, get_token_payload
 from app.db import get_session
-from app.schemas import ActivityTogetherOut, CheersReceivedOut, CheersReceivedPage, CommunityGoalOut, TogetherOut
+from app.schemas import (
+    ActivityTogetherOut, CheersReceivedOut, CheersReceivedPage, CommunityGoalOut, RecentGroupOut, TogetherOut,
+)
+from app.services import recent
 from app.services.goals import current_goal, goal_out
 from app.services.user_data import is_deleted, lock_user
 from app.services.community import (
@@ -72,6 +75,19 @@ async def community_goal(session: AsyncSession = Depends(get_session)) -> Commun
     close it), else `{"goal": null}`. Progress is everyone's impact in the goal's metric."""
     found = await current_goal(session)
     return CommunityGoalOut(goal=None if found is None else goal_out(found))
+
+
+@router.get("/recent", response_model=Page[RecentGroupOut])
+async def community_recent(
+    limit: int = Query(recent.DEFAULT_LIMIT, ge=1, le=recent.MAX_LIMIT, description="Groups to return"),
+    session: AsyncSession = Depends(get_session),
+) -> Page[RecentGroupOut]:
+    """Groups who did the same activity lately: `last_hour` (10-70 min ago) first, then `earlier`
+    (up to 24 h), by activity_id. Only groups of at least COMMUNITY_RECENT_MIN_PEOPLE different
+    people; nothing from the last 10 minutes. `total` = items returned. Cached 60 s."""
+    groups = await recent.cached_recent_groups(session, limit)
+    items = [RecentGroupOut(activity_id=g.activity_id, people=g.people, window=g.window) for g in groups]
+    return Page(items=items, total=len(items), limit=limit, offset=0)
 
 
 @router.get("/activities", response_model=Page[ActivityTogetherOut])

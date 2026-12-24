@@ -280,6 +280,9 @@ schema and fails on an undeclared uuid column named `user_id`, `*_user_id`, `pri
 every `delete`/`anonymise` column for one person, runs the deletion (auth: `DELETE /users/me`;
 others: `DELETE /internal/users/{id}`) and fails if any of them still contains the id. A third
 checks the registry's `export_path` (and internal delete) is served and refuses anonymous calls.
+Limits: the automatic check finds only uuid columns matching the name pattern. Emails, IP
+addresses, user agents, JSONB and ids under other names must be declared by hand (auth declares
+the `audit_events` fields, and its seed test searches for the email, IP and user agent too).
 
 | Owner | Table / store | Personal data | Read by others via | Export | Account deletion |
 | --- | --- | --- | --- | --- | --- |

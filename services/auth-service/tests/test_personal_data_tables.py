@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi.testclient import TestClient
 
 from eco_common.db import _sync_pools
@@ -23,15 +25,19 @@ def test_every_column_with_a_persons_id_is_declared(test_settings):
 
 def test_deleting_an_account_leaves_no_declared_row_linked_to_it(client: TestClient, test_settings):
     user_id, email, auth, _ = _user(client)  # users, refresh_tokens
-    client.post("/auth/login", json={"email": email, "password": "Wrong-password!1"})  # audit_events
+    agent = f"conformance-ua/{uuid.uuid4().hex}"
+    # audit_events: id, email, IP ("testclient") and user agent
+    wrong = {"email": email, "password": "Wrong-password!1"}
+    assert client.post("/auth/login", json=wrong, headers={"user-agent": agent}).status_code == 401
+    person = [user_id, email, agent, "testclient"]
     with _connection(test_settings) as conn:
-        seeded = rows_linked_to(conn, PERSONAL_DATA_TABLES, user_id)
+        seeded = rows_linked_to(conn, PERSONAL_DATA_TABLES, person)
     assert all(seeded.values()), f"seed a row for every delete/anonymise column: {seeded}"
 
     assert _delete(client, auth).status_code == 202
 
     with _connection(test_settings) as conn:
-        left = rows_linked_to(conn, PERSONAL_DATA_TABLES, user_id)
+        left = rows_linked_to(conn, PERSONAL_DATA_TABLES, person)
     assert not any(left.values()), left
 
 

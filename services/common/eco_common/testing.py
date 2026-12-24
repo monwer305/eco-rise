@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import MetaData, text
@@ -109,14 +110,20 @@ def personal_data_problems(declared: PersonalDataTables, columns: dict[str, dict
     return problems
 
 
-def rows_linked_to(connection: Connection, declared: PersonalDataTables, person_id: str) -> dict[str, int]:
-    """For each ``delete``/``anonymise`` column, how many rows still contain the id (as text)."""
+def rows_linked_to(connection: Connection, declared: PersonalDataTables, values: Sequence[str]) -> dict[str, int]:
+    """For each ``delete``/``anonymise`` column, how many rows still contain one of ``values``.
 
+    ``values`` are what identifies the person (their id, email, ...); compared case-insensitively
+    as text, so JSONB and uuid columns are searched too.
+    """
+
+    params = {f"v{i}": value.lower() for i, value in enumerate(values)}
     counts: dict[str, int] = {}
     for table, table_columns in sorted(declared.items()):
         for column, action in sorted(table_columns.items()):
             if action in (DELETE, ANONYMISE):
                 # Names come from the service's own declaration, never from input.
-                query = f'SELECT count(*) FROM "{table}" WHERE position(:id IN CAST("{column}" AS text)) > 0'
-                counts[f"{table}.{column}"] = connection.execute(text(query), {"id": person_id}).scalar_one()
+                found = " OR ".join(f'position(:{name} IN lower(CAST("{column}" AS text))) > 0' for name in params)
+                query = f'SELECT count(*) FROM "{table}" WHERE {found}'
+                counts[f"{table}.{column}"] = connection.execute(text(query), params).scalar_one()
     return counts

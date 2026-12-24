@@ -15,7 +15,13 @@ PERSONAL_DATA_TABLES: PersonalDataTables = {
     "users": {"id": DELETE, "created_by": _ADMIN_PROVENANCE, "updated_by": _ADMIN_PROVENANCE},
     "refresh_tokens": {"user_id": DELETE},  # cascades from users
     # Kept so security history stays countable; id, email, IP and user agent are cleared.
-    "audit_events": {"principal_id": ANONYMISE},
+    "audit_events": {
+        "principal_id": ANONYMISE,
+        "principal_email": ANONYMISE,
+        "ip_address": ANONYMISE,
+        "user_agent": ANONYMISE,
+        "details": "keep: reason codes and flags only (app/auth/routes.py), never an id or address",
+    },
     "account_deletions": {"user_id": _OUTBOX},
     "account_deletion_steps": {"user_id": _OUTBOX},
 }

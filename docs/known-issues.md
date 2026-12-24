@@ -220,6 +220,16 @@ with the reason in `last_error` and is retried every few minutes. Only the backl
 failed on a `ValueError` or after N attempts, stop retrying it, and count it in a metric with an
 alert and a runbook step in `docs/operations.md`.
 
+### 48. A deleted admin's bare id stays in provenance columns
+
+When an admin deletes their own account, their id stays in `users.created_by`/`updated_by`
+(auth), `activities.created_by`/`updated_by` and `activity_logs.actor_id` (activity) and
+`community_goals.created_by` (leaderboard). ADR 0007 allows it (a bare id, no account behind it),
+but leaderboard's `deleted_users` tombstone holds the same id, so the rows stay linkable to "a
+deleted account". Declared `keep` in each service's `PERSONAL_DATA_TABLES`. Fix direction (a
+product call): replace the id with the nil uuid or a per-account stand-in on deletion. Found by
+the personal-data conformance tests (ADR 0012).
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

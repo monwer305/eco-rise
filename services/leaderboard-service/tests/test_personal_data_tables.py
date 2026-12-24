@@ -33,12 +33,12 @@ def test_deletion_leaves_no_declared_row_linked_to_the_person(client: TestClient
     client.app.dependency_overrides[require_super_admin] = lambda: {"sub": str(uuid.uuid4())}
     assert client.post("/admin/leaderboard/recalculate").status_code == 200  # snapshots
     client.app.dependency_overrides.pop(require_super_admin, None)
-    seeded = _run_sync(session_factory, rows_linked_to, PERSONAL_DATA_TABLES, str(me))
+    seeded = _run_sync(session_factory, rows_linked_to, PERSONAL_DATA_TABLES, [str(me)])
     assert all(seeded.values()), f"seed a row for every delete/anonymise column: {seeded}"
 
     assert _delete(client, me).status_code == 204
 
-    left = _run_sync(session_factory, rows_linked_to, PERSONAL_DATA_TABLES, str(me))
+    left = _run_sync(session_factory, rows_linked_to, PERSONAL_DATA_TABLES, [str(me)])
     assert not any(left.values()), left
 
 

@@ -18,7 +18,7 @@ from tests.test_account_data import _activity, _as, _delete, _get_app, _submissi
 async def _linked(session_factory, person: uuid.UUID) -> dict[str, int]:
     async with session_factory() as session:
         conn = await session.connection()
-        return await conn.run_sync(rows_linked_to, PERSONAL_DATA_TABLES, str(person))
+        return await conn.run_sync(rows_linked_to, PERSONAL_DATA_TABLES, [str(person)])
 
 
 @pytest.mark.asyncio

@@ -26,6 +26,7 @@ export { Sheet, type SheetProps } from "./components/Sheet";
 export { Tally, useCountUp, type TallyProps } from "./components/Tally";
 export { Avatar, type AvatarPerson, type AvatarProps, type AvatarSize } from "./components/Avatar";
 export { Skeleton, LoadingRegion, type SkeletonProps } from "./components/Skeleton";
+export { ProgressBar, progressPercent, type ProgressBarProps } from "./components/ProgressBar";
 export { Notice, type NoticeProps, type NoticeTone } from "./components/Notice";
 export {
   SegmentedControl,

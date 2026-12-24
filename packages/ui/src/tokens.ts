@@ -78,6 +78,10 @@ export interface ColorTokens {
   selected: string;
   /** Text on `selected` (4.5:1). */
   onSelected: string;
+  /** The community goal's bar: the part already done (3:1 on its track and on the card). */
+  goalFill: string;
+  /** The rest of the bar, a well in the card (reads apart from the card, 1.2:1). */
+  goalTrack: string;
   /** Shadows (decorative): the colour, used at a low opacity. */
   shadow: string;
 }
@@ -120,6 +124,8 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     bandTrack: "#E3F6E9",
     selected: "#1A7340",
     onSelected: "#FFFFFF",
+    goalFill: "#1A7340",
+    goalTrack: "#C6EBD3",
     shadow: "#10241A",
   },
   dark: {
@@ -157,6 +163,8 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     bandTrack: "#0F3520",
     selected: "#7EDB9F",
     onSelected: "#04250F",
+    goalFill: "#9BE8B6",
+    goalTrack: "#0F2419",
     shadow: "#000000",
   },
 };
@@ -233,6 +241,10 @@ export const contrastPairs: readonly {
   ...(["text", "onBand"] as const).map((foreground) => ({ foreground, background: "bandTrack" as const, minimum: 4.5 as const })),
   ...(["surfaceSunken", "bandTrack"] as const).map((background) => ({ foreground: "selected" as const, background, minimum: 3 as const })),
   { foreground: "onSelected", background: "selected", minimum: 4.5 },
+  // The community goal's bar, in a card: the done part 3:1 on the track and the card, the track
+  // a well that reads apart from the card.
+  ...(["goalTrack", "surfaceElevated"] as const).map((background) => ({ foreground: "goalFill" as const, background, minimum: 3 as const })),
+  { foreground: "goalTrack", background: "surfaceElevated", minimum: 1.2 },
 ];
 
 /**

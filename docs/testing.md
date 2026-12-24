@@ -11,6 +11,10 @@ make test-all                           # every service + eco_common
 
 `make test` runs `flyway clean migrate` on the service's `*_test` database, so every run starts
 from exactly the schema the migrations produce, then sets `TEST_DATABASE_URL` and runs pytest.
+Flyway (`make test`, `test-db`, `migrate`, `migrate-info`) starts Postgres if it isn't running but
+never recreates it (`up --no-recreate --wait postgres`, then `run --no-deps`): parallel worktrees
+share `gp_postgres`, and a recreate would cut every other test run's connections. To apply a change
+to `docker-compose.deps.yml`, run `make deps-up` deliberately.
 To run pytest yourself, export the URL first:
 
 | Service | `TEST_DATABASE_URL` |

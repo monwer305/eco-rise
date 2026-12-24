@@ -12,3 +12,4 @@
   in compose and k8s, not the Dockerfile.
 - Make keeps the spaces before an inline `# comment` in a variable value (`PORT ?= 8081  # x` is "8081  "): put comments on their own line, and test a target with its defaults, not only with overrides (app-preview, PR after #24).
 - `rhysd/actionlint:1.7.7` pulls (flag is `-no-color`); develop's ci.yml already has one SC2086 info at the line-68 `run:` block, so exit 1 there isn't yours.
+- Worktrees share the deps project (`name: eco-rise-deps`, fixed `gp_postgres`): never `compose run`/`up` a dep without `--no-deps`/`--no-recreate`, or a differing worktree compose file recreates Postgres and kills others' tests. Make's `flyway` helper does this; only `make deps-up` may recreate.

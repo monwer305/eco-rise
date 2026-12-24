@@ -23,8 +23,12 @@ DB_SERVICES            := auth-service activity-service leaderboard-service
 POSTGRES_PORT ?= 5432
 DEPS_COMPOSE   = docker compose -f docker-compose.deps.yml
 db_field       = $(word $(1),$(DB_$(SERVICE)))
-# $(call flyway,<flyway args...>): run Flyway with SERVICE's db/flyway.toml against the compose Postgres
-flyway         = $(DEPS_COMPOSE) run --rm -T -v "$(CURDIR)/$(SVC_DIR)/db:/flyway/project:ro" flyway $(1)
+# $(call flyway,<flyway args...>): run Flyway with SERVICE's db/flyway.toml against the compose Postgres.
+# Starts Postgres if missing but never recreates it (worktrees share gp_postgres; a recreate kills
+# other runs' connections), then runs Flyway with --no-deps. `make deps-up` applies config changes.
+flyway         = { $(DEPS_COMPOSE) up -d --no-recreate --wait postgres >/dev/null 2>&1 || \
+                   { echo "ERROR: could not start/reach deps Postgres (try make deps-up)"; false; }; } && \
+                 $(DEPS_COMPOSE) run --rm --no-deps -T -v "$(CURDIR)/$(SVC_DIR)/db:/flyway/project:ro" flyway $(1)
 TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@localhost:$(POSTGRES_PORT)/$(call db_field,1)
 
 .DEFAULT_GOAL := help

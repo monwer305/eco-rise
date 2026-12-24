@@ -8,6 +8,7 @@ import { useProfile } from "../../src/api/queries";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivitiesPanel } from "../../src/features/ActivitiesPanel";
+import { GoalCard } from "../../src/features/CommunityGoal";
 import { BandMeadow, BandNumbers, ImpactPanel } from "../../src/features/ImpactPanel";
 import { PERIOD_LABEL, PERIOD_SHORT, type Period } from "../../src/format";
 
@@ -65,7 +66,11 @@ export default function Together() {
       </Band>
       <OfflineNotice />
       <View className={wide ? "flex-row items-start gap-8" : "gap-6"}>
-        <View className={wide ? "min-w-0 flex-1" : ""}>
+        {/* The goal first: on wide screens it heads the numbers' column, at the column's width. */}
+        <View className={wide ? "min-w-0 flex-1 gap-6" : "gap-6"}>
+          <PanelBoundary what="the community goal">
+            <GoalCard units={units} />
+          </PanelBoundary>
           <PanelBoundary what="what it adds up to">
             <ImpactPanel period={period} units={units} />
           </PanelBoundary>

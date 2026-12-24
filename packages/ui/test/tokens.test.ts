@@ -44,6 +44,13 @@ describe.each(schemes)("%s theme", (scheme) => {
     expect(contrastPairs.some((pair) => pair.foreground === "onBand" && pair.background === "bandTrack")).toBe(true);
   });
 
+  it("checks the goal bar's done part on its track and the card, and the track apart from the card", () => {
+    for (const background of ["goalTrack", "surfaceElevated"] as const) {
+      expect(contrastPairs.some((pair) => pair.foreground === "goalFill" && pair.background === background && pair.minimum >= 3)).toBe(true);
+    }
+    expect(contrastPairs.some((pair) => pair.foreground === "goalTrack" && pair.background === "surfaceElevated" && pair.minimum >= 1.2)).toBe(true);
+  });
+
   it("publishes every role as a CSS variable", () => {
     const variables = colorVariables(scheme);
     expect(Object.keys(variables)).toHaveLength(Object.keys(colors[scheme]).length);

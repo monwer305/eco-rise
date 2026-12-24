@@ -14,6 +14,8 @@ import {
   fieldUnit,
   Notice,
   Meadow,
+  ProgressBar,
+  progressPercent,
   Screen,
   MEADOW_MAX,
   sproutSpot,
@@ -476,5 +478,22 @@ describe("Notice", () => {
     expect(screen.getByTestId("notice")).toHaveProp("accessibilityRole", "alert");
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(onPress).toHaveBeenCalled();
+  });
+});
+
+describe("ProgressBar", () => {
+  it("whole percentages, clamped, with nothing for NaN, Infinity or below 0", () => {
+    expect([0.64, 1.04, 0.999, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1e12].map(progressPercent)).toEqual([64, 100, 99, 0, 0, 0, 0, 100]);
+  });
+
+  it("is a progressbar with min, max, now and its words; a tiny start still shows", async () => {
+    await render(withTheme(<ProgressBar testID="bar" value={0.001} accessibilityLabel="Progress towards A tonne" valueText="1 of 1,000 kg CO₂" />));
+    expect(screen.getByRole("progressbar", { name: "Progress towards A tonne" }).props).toMatchObject({
+      "aria-valuemin": 0,
+      "aria-valuemax": 100,
+      "aria-valuenow": 0,
+      "aria-valuetext": "1 of 1,000 kg CO₂",
+    });
+    expect(screen.getByTestId("bar-fill")).toHaveStyle({ width: "2%" });
   });
 });

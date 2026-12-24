@@ -28,6 +28,8 @@ export const queryKeys = {
   cheersReceived: ["me", "cheers"] as const,
   impact: (period: Period) => ["community", "impact", period] as const,
   activities: (period: Period) => ["community", "activities", period] as const,
+  // Under "community": a new log invalidates it with the shared numbers.
+  goal: ["community", "goal"] as const,
   activity: (id: string) => ["activity", id] as const,
   me: ["me"] as const,
 };
@@ -42,6 +44,16 @@ export function useCommunityImpact(period: Period, options: { enabled?: boolean 
     queryFn: () => unwrap(api.GET("/v1/community/impact", { params: { query: { period } } })),
     placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
+  });
+}
+
+/** The community goal on show (null: none). The gateway keeps it for 30 s, so fresh for 30 s. */
+export function useCommunityGoal() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.goal,
+    queryFn: async () => (await unwrap(api.GET("/v1/community/goal"))).goal,
+    staleTime: 30 * 1000,
   });
 }
 

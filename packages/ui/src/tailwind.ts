@@ -38,6 +38,8 @@ type ColorName =
   | "band-track"
   | "selected"
   | "on-selected"
+  | "goal-fill"
+  | "goal-track"
   | "shadow";
 
 /** Class-name colour (`bg-surface`, `text-ink-muted`) to token role. */
@@ -76,6 +78,8 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "band-track": "bandTrack",
   selected: "selected",
   "on-selected": "onSelected",
+  "goal-fill": "goalFill",
+  "goal-track": "goalTrack",
   shadow: "shadow",
 };
 

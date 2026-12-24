@@ -78,6 +78,9 @@ implement it are in `packages/ui/src/tokens.ts` (contrast checked in
   Guards against double submit use a ref set synchronously in the handler, never rendered or
   mutation state: two events in one task both pass a state check (QA, PR 3).
 - Honour the user's settings: `units` (metric/imperial), `time_zone`, `language`.
+- **Days from the API are UTC days:** date-only fields (a goal's `starts_on`/`ends_on`, a cheer's
+  day, `since`) are the API's UTC days, not the device's local dates: compare them with today's
+  UTC date ("12 days to go", "today") and show them with `timeZone: "UTC"`.
 
 ## 3. Privacy in the UI
 
@@ -131,8 +134,17 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   green-to-gold "reward" sweeps.
 - **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
   repeat (there are only three), the icons tell them apart.
-- **No targets:** no progress bars, rings or fills that imply a goal (there is no community goal
-  yet). Collective visuals only grow and have no "remaining" part: the **meadow** at the foot of
+- **One shared goal, no other targets:** the only progress bar is the **community goal** card on
+  Together, under the band (on wide screens, at the top of the numbers' column; hidden when there's
+  no goal): one flat `goalFill` bar in a `goalTrack` well (`ProgressBar`: a progressbar with min,
+  max, now and the amounts as its value text). What we did leads ("6.4 t CO₂ saved together",
+  subheading, accent), then "of our 10 t goal · 12 days to go" (small, muted; days left in gentle
+  words, "Ends tomorrow", "Last day", never a countdown), all in the person's units. Reached: "We
+  did it: 10.4 t CO₂ together" in a band strip; ended short: "Together we saved 8.2 t CO₂", then
+  "82% of our 10 t goal. Thank you, everyone who joined in.", never shame. Aggregates only: no
+  names, no "your share". After a log, the "Your part" line ends ", added to our goal" while the
+  goal is in progress (or this log reached it).
+  No other bars, rings or fills that imply a target. Collective visuals only grow and have no "remaining" part: the **meadow** at the foot of
   Together's band, a hill with one sprout per fixed number of people (1, 2, 5, 10, 20, 50…, at
   most 40 sprouts) and a small seed for the rest, each sprout in a place of its own derived from
   its index (it never moves when others arrive). Its caption is only "Each sprout is 10 people"

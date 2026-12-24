@@ -38,7 +38,7 @@ from app.services.limits import (
     check_limits,
     find_replay,
     fingerprint,
-    lock_user_logs,
+    lock_live_user,
     parse_idempotency_key,
 )
 from app.services.scoring import score_submission
@@ -189,8 +189,9 @@ async def log_activity(
 
     attributes = _validate_metadata(activity.metadata_schema, payload.attributes)
 
-    # Under a per-user lock until commit: limits and the key can't be raced by a parallel request.
-    await lock_user_logs(session, user_uuid)
+    # Under a per-user lock until commit: limits and the key can't be raced by a parallel request,
+    # and a log arriving after the account's deletion is refused (tombstone).
+    await lock_live_user(session, user_uuid)
     if key is not None:
         request_fp = fingerprint(
             {

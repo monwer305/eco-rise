@@ -31,14 +31,6 @@ ends at the wrong hour. Fix later by keeping a time zone per user (or per place)
 login, forgot-password and verification-email limits are off without Redis (`ENDPOINTS.md` used
 to say there was an in-process fallback; there isn't). Every deployment must set `REDIS_URL`.
 
-### 11. A log can slip in just as an account is deleted
-`POST /activities/log` verifies the token with auth-service, then takes the per-user log lock;
-the internal delete takes the same lock. A log whose token check passed just before auth-service
-deleted the account, but which reaches the lock after activity-service's internal delete, is
-saved and stays in activity-service (a millisecond window). Its award reaches the leaderboard,
-which ignores it (tombstone, ADR 0007), so it shows up nowhere, but the row remains. A fix: a
-tombstone in activity-service too, checked under the lock.
-
 ### 12. Audit `user_agent` is the gateway's, not the caller's
 The gateway doesn't forward `User-Agent`, so auth-service records the gateway's httpx client
 (`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
@@ -134,12 +126,6 @@ Keychain items outlive the app on iOS, so after deleting and reinstalling the ap
 refresh token (`expo-secure-store`) may sign the person straight back in. Optionally clear it on
 the first launch after install (a marker that isn't in the Keychain, e.g. a file in the app's
 documents directory).
-
-### 35. A favourite saved just as an account is deleted can stay
-`PUT /activities/my/favourites` takes the same per-person lock as the internal delete, so the two
-never interleave, but a PUT whose token check passed just before auth-service deleted the
-account and which reaches the lock after activity-service's delete saves its rows (the same
-millisecond window as #11, same fix: a tombstone checked under the lock).
 
 ### 36. Activities saved before metadata schemas were checked may hold unsupported ones
 Since `metadata_schema` is checked on create and update (`app/services/metadata_schema.py`),
@@ -242,6 +228,11 @@ the personal-data conformance tests (ADR 0012).
 
 ## Fixed
 
+- **A log or favourite saved just as an account was deleted could stay** (was #11, #35): a
+  request whose token check passed just before auth-service deleted the account, but which
+  reached the per-person lock after activity-service's internal delete, was saved. The delete
+  now writes a tombstone (`deleted_users`) under that lock; `POST /activities/log` and
+  `PUT /activities/my/favourites` check it after taking the lock and refuse with the generic 401.
 - **Backend services didn't log `X-Request-ID`** (was tech debt): auth, activity and
   leaderboard keep the gateway's id (same rule, else a new one), return it in the response,
   log it on every record (`request_id`, null outside a request) and forward it on their calls

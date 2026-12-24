@@ -123,7 +123,7 @@
 | GET | `/activities/my` | User’s activity logs | User JWT |
 | GET | `/activities/my/stats` | Aggregate stats (points/logs) | User JWT |
 | GET | `/activities/my/export` | Every log of theirs, all fields, plus stats (not paginated) | User JWT |
-| DELETE | `/internal/users/{id}` | Delete a deleted account's logs and unsent awards (idempotent) | Internal secret |
+| DELETE | `/internal/users/{id}` | Delete a deleted account's logs, favourites and unsent awards; tombstone the id so later logs and favourites are refused (idempotent) | Internal secret |
 | GET | `/activities/submissions` | Admin review (limit/offset/user/activity filters) | Admin |
 | GET | `/health` | Liveness check | Public |
 
@@ -299,6 +299,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
 | activity | `favourite_activities` | a person's favourites and order | none | yes | deleted |
 | activity | `award_outbox` | user id, activity, points, impact until delivered | sent as `activity.logged` | no (transient) | pending rows deleted |
+| activity | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | activity | `activity_logs` | `actor_id` (reviewer) | none | no | unused table (known issue 2); cascades with its log |
 | leaderboard | `user_scores` | total and monthly points | `/leaderboard/*` (rank, public people named) | yes | deleted |
 | leaderboard | `score_events` | id, activity, points, impact, time per event | none | yes | id replaced by a stand-in; rows kept for idempotency |

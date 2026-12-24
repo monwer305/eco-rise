@@ -133,6 +133,14 @@ tests:
     retry: {timeout: 30, interval: 1}
     expect: {status: 401}
 
+  - name: their old token can't log or save favourites (auth refuses it; activity has a tombstone too)
+    request: {method: POST, path: /v1/activities/log, auth: "{{user_token}}", json: {activity_id: "{{activity_id}}"}}
+    expect: {status: 401}
+    verify:
+      - name: nor favourites
+        request: {method: PUT, path: /v1/me/favourites, auth: "{{user_token}}", json: {activity_ids: ["{{activity_id}}"]}}
+        expect: {status: 401}
+
   - name: they're off the leaderboard
     request: {method: GET, path: /v1/leaderboard/global, query: {limit: 200}}
     retry: {timeout: 45, interval: 1}

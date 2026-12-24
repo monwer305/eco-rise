@@ -10,11 +10,12 @@ from app.api.deps import require_bearer
 from app.api.schemas import FORBIDDEN, UNAUTHORIZED, VALIDATION, error, json_body, responses
 from app.api.schemas.auth import RoleUpdate, UserPage
 from app.api.schemas.common import Message
-from app.api.schemas.community import RecalculateResult
+from app.api.schemas.community import CommunityGoal, CommunityGoalCreate, CommunityGoalUpdate, RecalculateResult
 from app.api.schemas.params import EMAIL_FILTER, PAGE, ROLE_FILTER
 from app.services.auth import AuthClient
 from app.services.leaderboard import LeaderboardClient
-from app.services.registry import get_auth_client, get_leaderboard_client
+from app.services.community_goal import GoalCache
+from app.services.registry import get_auth_client, get_goal_cache, get_leaderboard_client
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_bearer)])
 ADMIN = {**UNAUTHORIZED, **FORBIDDEN}
@@ -62,3 +63,56 @@ async def update_user_role(
 )
 async def recalculate(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
     return await svc.forward(request, "/admin/leaderboard/recalculate")
+
+
+_OVERLAP = {409: error("`goal_overlap`: another goal already covers part of this period")}
+
+
+async def _goal_write(request: Request, path: str, svc: LeaderboardClient, goals: GoalCache) -> Response:
+    response = await svc.forward(request, path)
+    if response.status_code < 300:
+        goals.invalidate()  # the next read shows the change at once (on this gateway instance)
+    return response
+
+
+@router.post(
+    "/community/goals",
+    status_code=201,
+    openapi_extra=json_body(CommunityGoalCreate),
+    responses=responses(201, CommunityGoal, "The new goal", {**ADMIN, **_OVERLAP, **VALIDATION}),
+    summary="Set a community goal (super admin)",
+)
+async def create_goal(
+    request: Request,
+    svc: LeaderboardClient = Depends(get_leaderboard_client),
+    goals: GoalCache = Depends(get_goal_cache),
+) -> Response:
+    return await _goal_write(request, "/admin/community/goals", svc, goals)
+
+
+@router.patch(
+    "/community/goals/{goal_id}",
+    openapi_extra=json_body(CommunityGoalUpdate),
+    responses=responses(
+        200,
+        CommunityGoal,
+        "The changed goal",
+        {
+            **ADMIN,
+            404: error("No such goal (`not_found`)"),
+            409: error(
+                "`goal_overlap`: another goal covers part of the new period; `goal_ended`: the goal has "
+                "ended, so only its title may change"
+            ),
+            **VALIDATION,
+        },
+    ),
+    summary="Change a community goal (super admin)",
+)
+async def update_goal(
+    goal_id: UUID,
+    request: Request,
+    svc: LeaderboardClient = Depends(get_leaderboard_client),
+    goals: GoalCache = Depends(get_goal_cache),
+) -> Response:
+    return await _goal_write(request, f"/admin/community/goals/{goal_id}", svc, goals)

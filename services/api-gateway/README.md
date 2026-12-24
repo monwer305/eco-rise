@@ -55,8 +55,10 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/community/activities` (`period`, `limit`, `offset`) | GET | leaderboard (+ activity names, below) | public; a token makes `others` leave the caller out and fills `cheered` |
 | `/community/activities/{id}` (`period`) | GET | leaderboard (+ activity names) | public; a token makes `others` leave the caller out |
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
+| `/community/goal` | GET | leaderboard (cached about 30 s, below) | public |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
+| `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |
 | `/me/summary` | GET | all three | user |
 | `/me/export` | GET | all three (one JSON file) | user |
 | `/me/favourites` (PUT: `{activity_ids}`, at most 12) | GET, PUT | activity (`/activities/my/favourites`) | user |
@@ -81,6 +83,16 @@ pieces don't fit (different UTC days around midnight, an older service), `togeth
 leaderboard's counters as they are with `includes_this_log: false`. It's one extra call with the
 caller's token and a `TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null`
 and the log still succeeds.
+
+**The community goal** (`app/services/community_goal.py`). `GET /v1/community/goal` is the same
+for everyone, so the gateway keeps one copy of leaderboard-service's answer for
+`COMMUNITY_GOAL_TTL_SECONDS` (30 s), in memory only (lost on a restart; no token or query is
+part of it). Only one request fetches at a time; with an expired copy the others answer with it
+meanwhile; that is the only time an expired copy is served: when the refetch fails, that request
+gets the error and the copy isn't used for later ones. Errors map as usual and are never kept.
+The copy is per gateway instance (`infra/k8s` runs one replica today): a successful
+`POST`/`PATCH /v1/admin/community/goals` drops this instance's copy, so the next read through it
+shows the change; other instances show it within 30 s.
 
 **Activity names in the community feed.** leaderboard-service counts activities by id only;
 the gateway adds each item's `title` and `category` to `/community/activities` and

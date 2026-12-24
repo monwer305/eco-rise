@@ -11,12 +11,14 @@ from typing import Callable, TypeVar
 from app.services.activity import ActivityClient
 from app.services.activity_names import ActivityNames
 from app.services.auth import AuthClient
+from app.services.community_goal import GoalCache
 from app.services.http_client import ServiceClient
 from app.services.leaderboard import LeaderboardClient
 
 C = TypeVar("C", bound=ServiceClient)
 _clients: dict[type[ServiceClient], ServiceClient] = {}
 _activity_names: ActivityNames | None = None
+_goal_cache: GoalCache | None = None
 
 
 def _get(cls: type[C], factory: Callable[[], C]) -> C:
@@ -46,11 +48,19 @@ def get_activity_names() -> ActivityNames:
     return _activity_names
 
 
+def get_goal_cache() -> GoalCache:
+    """The community goal, kept for a short while (GET /v1/community/goal)."""
+    global _goal_cache  # pylint: disable=global-statement
+    if _goal_cache is None:
+        _goal_cache = GoalCache(get_leaderboard_client())
+    return _goal_cache
+
+
 async def close_clients() -> None:
     """Close every client that was created (lifespan shutdown, and between tests); the names
-    cache goes with them."""
-    global _activity_names  # pylint: disable=global-statement
-    _activity_names = None
+    and goal caches go with them."""
+    global _activity_names, _goal_cache  # pylint: disable=global-statement
+    _activity_names = _goal_cache = None
     clients = list(_clients.values())
     _clients.clear()
     for client in clients:

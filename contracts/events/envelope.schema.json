@@ -1,0 +1,67 @@
+{
+  "description": "`{event_id, event_type, schema_version, occurred_at, producer, correlation_id, data}`.\n\nUnknown fields are ignored, at the top level and in `data` (ADR 0010: adding an optional\nfield is not breaking). During the migration's step 2 the old flat fields sit next to these.",
+  "properties": {
+    "event_id": {
+      "description": "Stable and unique per fact; also the AMQP message_id",
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "description": "Also the routing key",
+      "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$",
+      "title": "Event Type",
+      "type": "string"
+    },
+    "schema_version": {
+      "description": "Version of `data` for this type",
+      "minimum": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "occurred_at": {
+      "description": "When the fact happened, RFC 3339 in UTC",
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "producer": {
+      "description": "Sending service",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Producer",
+      "type": "string"
+    },
+    "correlation_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Request id that caused the event, if any",
+      "title": "Correlation Id"
+    },
+    "data": {
+      "additionalProperties": true,
+      "description": "The event's payload, per its type and version",
+      "title": "Data",
+      "type": "object"
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "producer",
+    "data"
+  ],
+  "title": "EventEnvelope",
+  "type": "object"
+}

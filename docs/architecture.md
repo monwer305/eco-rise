@@ -228,7 +228,8 @@ authorization decisions; each backend service verifies the token and role itself
 - **Events** ([ADR 0010](adr/0010-versioned-event-envelope.md)): every event is one versioned
   envelope (`event_id`, `event_type`, `schema_version`, `occurred_at`, `producer`,
   `correlation_id`, `data`) on the `eco.events` exchange, with its schema in
-  `eco_common/contracts/events/` and a row in the event catalogue (`docs/events.md`, to be created). Today's
+  `eco_common/contracts/events/` (exported to `contracts/events/` by `make event-schemas`) and a row
+  in the event catalogue ([events.md](events.md)). Today's
   `activity.completed` (flat body) moves to `activity.logged` v1 in steps; until then the shapes
   described in 3.2 and 3.3 apply.
 - **Boundaries** ([ADR 0011](adr/0011-service-boundaries-and-split-triggers.md)): at most seven

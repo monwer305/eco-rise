@@ -33,3 +33,122 @@ def test_catalogue_is_consistent():
             if isinstance(impact, dict):  # per attribute: the schema asks for that number
                 assert impact["per"] in activity["metadata_schema"]["required"]
         assert not activity["title"].startswith(dev_seed.TEST_DATA_PREFIXES)
+
+
+class FakeResponse:
+    def __init__(self, status_code: int, body: object = None) -> None:
+        self.status_code = status_code
+        self._body = body
+        self.text = ""
+        self.headers: dict[str, str] = {}
+
+    def json(self) -> object:
+        return self._body
+
+
+class FakeApi:
+    """The gateway's activity endpoints, in memory: `active` is what GET /v1/activities/ lists."""
+
+    def __init__(self, active: list[dict]) -> None:
+        self.active = {a["id"]: dict(a) for a in active}
+        self.retired: dict[str, dict] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.next_id = 1000
+
+    def call(self, method: str, path: str, token: str | None = None, **kwargs) -> FakeResponse:
+        self.calls.append((method, path))
+        if method == "GET" and path == "/v1/activities/":
+            items = list(self.active.values())
+            return FakeResponse(200, {"items": items[kwargs["params"]["offset"]:], "total": len(items)})
+        if method == "POST" and path == "/v1/activities/":
+            self.next_id += 1
+            activity = {**kwargs["json"], "id": f"new-{self.next_id}"}
+            self.active[activity["id"]] = activity
+            return FakeResponse(201, activity)
+        activity_id = path.split("/")[3]
+        if method == "PUT":
+            self.active[activity_id].update(kwargs["json"])
+            return FakeResponse(200, self.active[activity_id])
+        if method == "PATCH" and path.endswith("/activate"):
+            if kwargs["params"]["is_active"] == "false" and activity_id in self.active:
+                self.retired[activity_id] = self.active.pop(activity_id)
+                return FakeResponse(200, self.retired[activity_id])
+            if kwargs["params"]["is_active"] == "true" and activity_id in self.retired:
+                self.active[activity_id] = self.retired.pop(activity_id)
+                return FakeResponse(200, self.active[activity_id])
+            return FakeResponse(404)
+        raise AssertionError(f"unexpected call {method} {path}")
+
+    def touched(self, activity_id: str) -> list[tuple[str, str]]:
+        return [call for call in self.calls if f"/{activity_id}" in call[1]]
+
+
+@pytest.fixture
+def state_file(tmp_path, monkeypatch):
+    path = tmp_path / ".dev-seed.json"
+    monkeypatch.setattr(dev_seed, "STATE_FILE", path)
+    return path
+
+
+def test_retire_matches_the_seeds_ids_never_a_real_activity_with_the_same_title(state_file):
+    dev_seed.save_state({"Recycle": "seed-recycle"})
+    api = FakeApi([
+        {"id": "seed-recycle", "title": "Recycle"},
+        {"id": "real-recycle", "title": "Recycle"},  # an organiser's own, same title
+        {"id": "real-plant", "title": "Plant a tree"},  # a seed title the seed never created
+    ])
+    dev_seed.retire(api, "admin", seed=True, test_data=False)
+    assert set(api.retired) == {"seed-recycle"}
+    assert api.touched("real-recycle") == [] and api.touched("real-plant") == []
+
+
+@pytest.mark.parametrize(
+    ("title", "purged"),
+    [
+        ("QA cycle 1766", True),
+        ("E2E walk 42", True),
+        ("BBT activity", True),
+        ("Quality time outdoors", False),  # "QA" without its space is a real word's start
+        ("QAnon", False),
+        ("Recycle", False),
+    ],
+)
+def test_purge_test_data_matches_the_prefixes_with_their_space(state_file, title, purged):
+    api = FakeApi([{"id": "a1", "title": title}])
+    dev_seed.retire(api, "admin", seed=False, test_data=True)
+    assert ("a1" in api.retired) is purged
+
+
+def test_purge_test_data_alone_leaves_the_seeds_activities(state_file):
+    dev_seed.save_state({"Recycle": "seed-recycle"})
+    api = FakeApi([{"id": "seed-recycle", "title": "Recycle"}])
+    dev_seed.retire(api, "admin", seed=False, test_data=True)
+    assert api.retired == {}
+
+
+def test_seed_skips_a_real_activity_with_a_seed_title_and_creates_the_rest(state_file):
+    api = FakeApi([{"id": "real-recycle", "title": "recycle"}])
+    activities = dev_seed.seed_catalogue(api, "admin")
+    assert "Recycle" not in activities
+    assert len(activities) == len(dev_seed.CATALOGUE) - 1
+    assert api.touched("real-recycle") == []
+    assert "Recycle" not in dev_seed.load_state()
+
+
+def test_seed_updates_and_brings_back_only_its_own_activities(state_file):
+    dev_seed.save_state({"Recycle": "seed-recycle", "Plant a tree": "seed-plant"})
+    api = FakeApi([{"id": "seed-recycle", "title": "Recycle"}])
+    api.retired["seed-plant"] = {"id": "seed-plant", "title": "Plant a tree"}
+    activities = dev_seed.seed_catalogue(api, "admin")
+    assert activities["Recycle"]["id"] == "seed-recycle"
+    assert ("PUT", "/v1/activities/seed-recycle") in api.calls
+    assert activities["Plant a tree"]["id"] == "seed-plant"  # brought back, not created again
+    assert "seed-plant" in api.active
+
+
+def test_seed_then_clean_round_trip_leaves_a_real_twin_alone(state_file):
+    api = FakeApi([{"id": "real-walk", "title": "Walk a short trip"}])
+    dev_seed.seed_catalogue(api, "admin")
+    dev_seed.retire(api, "admin", seed=True, test_data=True)
+    assert set(api.active) == {"real-walk"}
+    assert len(api.retired) == len(dev_seed.CATALOGUE) - 1

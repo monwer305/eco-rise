@@ -6,8 +6,10 @@
     make seed-clean ARGS=--purge-test-data   # clean, and retire those leftovers too
 
 Talks only to the gateway's public API (never the database), like a real client would. Refuses
-any base URL that isn't localhost/127.0.0.1. Re-running is safe: activities are found by title
-(their ids are remembered in `.dev-seed.json`, gitignored, so retired ones can be brought back),
+any base URL that isn't localhost/127.0.0.1. Re-running is safe: the ids of the activities the
+seed created are remembered in `.dev-seed.json` (gitignored), and only those are ever updated,
+brought back or retired. An activity with a seed title that the seed didn't create (a real one)
+is left alone, with a warning, and never touched by seed-clean;
 people have stable fake emails (seed.N@example.com, a reserved domain; `.invalid` is refused by the API) and a password derived from the dev
 admin password, and every log carries a stable Idempotency-Key, so a second run the same day
 adds nothing. The API can't back-date logs, so everything is logged today (UTC).
@@ -48,7 +50,7 @@ EMAIL = "seed.{n}@example.com"
 STATE_FILE = Path(__file__).resolve().parent / ".dev-seed.json"
 SEED_NAMESPACE = uuid.UUID("6b1d3f5e-3c55-4c8e-9a43-5eedda7a0001")
 # Titles left behind by e2e, QA and black-box runs (prefixes), retired by --purge-test-data
-TEST_DATA_PREFIXES = ("E2E ", "QA", "BBT ", "Supercalifragilistic", "Unroutable check")
+TEST_DATA_PREFIXES = ("E2E ", "QA ", "BBT ", "Supercalifragilistic", "Unroutable check")
 # A few people choose to be shown by name; everyone else is counted, never named (the default)
 PUBLIC_NAMES = {3: "Amara Okafor", 7: "Jonas Weber", 12: "Priya Nair", 18: "Lucía Fernández", 25: "Tom Becker", 33: "Mei Chen"}
 
@@ -106,6 +108,8 @@ CATALOGUE: list[dict[str, Any]] = [
      "points": 3, "impact": {"co2_kg": 2}, "daily_limit": 3, "cooldown_seconds": 1800},
 ]
 SEED_TITLES = {a["title"] for a in CATALOGUE}
+# How popular each activity is (same order as CATALOGUE): a few most people do, a long tail
+WEIGHTS = [6, 3, 5, 2, 3, 4, 2, 2, 3, 1, 4, 2, 2, 4]
 
 
 def say(message: str) -> None:
@@ -169,31 +173,44 @@ def listed(api: Api) -> list[dict[str, Any]]:
             return items
 
 
+def is_test_data(title: str) -> bool:
+    """A title left by an e2e, QA or black-box run (by prefix: "QA " with its space, not "Quality")."""
+    return title.startswith(TEST_DATA_PREFIXES)
+
+
 def seed_catalogue(api: Api, admin: str) -> dict[str, dict[str, Any]]:
+    """Create, update or bring back the seed's activities: only the ones it created (by id)."""
     state = load_state()
-    by_title = {a["title"].lower(): a for a in listed(api)}
+    active = listed(api)
+    by_id = {a["id"]: a for a in active}
+    by_title = {a["title"].lower(): a for a in active}
     activities: dict[str, dict[str, Any]] = {}
     for spec in CATALOGUE:
         body = {k: v for k, v in spec.items() if k != "sample"}
-        existing = by_title.get(spec["title"].lower())
-        if existing is None and spec["title"] in state:  # retired by seed-clean: bring it back
-            activity_id = state[spec["title"]]
-            back = api.call("PATCH", f"/v1/activities/{activity_id}/activate", admin, params={"is_active": "true"})
+        title = spec["title"]
+        ours = state.get(title)
+        existing = by_id.get(ours) if ours else None
+        if ours and existing is None:  # retired by seed-clean: bring it back
+            back = api.call("PATCH", f"/v1/activities/{ours}/activate", admin, params={"is_active": "true"})
             if back.status_code == 200:
                 existing = back.json()
         if existing is None:
+            other = by_title.get(title.lower())
+            if other is not None and other["id"] != ours:
+                say(f"  ! {title!r} exists but the seed didn't create it (id {other['id']}): left alone, skipped")
+                continue
             created = api.call("POST", "/v1/activities/", admin, json=body)
             if created.status_code != 201:
-                sys.exit(f"dev_seed: creating {spec['title']!r} failed: {created.status_code} {created.text[:200]}")
+                sys.exit(f"dev_seed: creating {title!r} failed: {created.status_code} {created.text[:200]}")
             existing = created.json()
-            say(f"  + {spec['title']}")
+            say(f"  + {title}")
         else:
             updated = api.call("PUT", f"/v1/activities/{existing['id']}", admin, json=body)  # keep it in sync
             if updated.status_code != 200:
-                sys.exit(f"dev_seed: updating {spec['title']!r} failed: {updated.status_code} {updated.text[:200]}")
+                sys.exit(f"dev_seed: updating {title!r} failed: {updated.status_code} {updated.text[:200]}")
             existing = updated.json()
-        state[spec["title"]] = existing["id"]
-        activities[spec["title"]] = {**spec, "id": existing["id"]}
+        state[title] = existing["id"]
+        activities[title] = {**spec, "id": existing["id"]}
     save_state(state)
     return activities
 
@@ -201,7 +218,12 @@ def seed_catalogue(api: Api, admin: str) -> dict[str, dict[str, Any]]:
 def seed_people(api: Api, admin_password: str, activities: dict[str, dict[str, Any]]) -> None:
     day = time.strftime("%Y-%m-%d", time.gmtime())
     rng = random.Random(f"ecorise-seed-{day}")  # the same choices on a re-run the same day
+    if not activities:
+        say("  no seed activities to log (all skipped): nobody added")
+        return
     titles = list(activities)
+    # Popular things are popular (only the activities seeded this run: some may have been skipped)
+    weights = [weight for spec, weight in zip(CATALOGUE, WEIGHTS, strict=True) if spec["title"] in activities]
     tokens: dict[int, str] = {}
     did: dict[str, int] = {}
     replays = 0
@@ -216,8 +238,6 @@ def seed_people(api: Api, admin_password: str, activities: dict[str, dict[str, A
         tokens[n] = token
         if n in PUBLIC_NAMES:
             api.call("PATCH", "/v1/users/me", token, json={"display_name": PUBLIC_NAMES[n], "visibility": "public"})
-        # Popular things are popular: a few activities most people do, a long tail
-        weights = [6, 3, 5, 2, 3, 4, 2, 2, 3, 1, 4, 2, 2, 4]
         for i, title in enumerate(rng.sample(titles, k=rng.randint(1, 4), counts=weights)):
             spec = activities[title]
             body: dict[str, Any] = {"activity_id": spec["id"]}
@@ -265,15 +285,22 @@ def clean(api: Api, admin: str, admin_password: str, purge: bool) -> None:
 
 
 def retire(api: Api, admin: str, *, seed: bool, test_data: bool) -> None:
-    """Deactivate (never delete: logs keep pointing at them) the seed's and/or test activities."""
+    """Deactivate (never delete: logs keep pointing at them) the seed's and/or test activities.
+
+    The seed's are matched by the ids it remembered, never by title, so a real activity that
+    happens to share a seed title is never retired.
+    """
+    seed_ids = set(load_state().values()) if seed else set()
     retired = 0
     for activity in listed(api):
         title = activity["title"]
-        if (seed and title in SEED_TITLES) or (test_data and title.startswith(TEST_DATA_PREFIXES)):
+        if activity["id"] in seed_ids or (test_data and is_test_data(title)):
             response = api.call("PATCH", f"/v1/activities/{activity['id']}/activate", admin, params={"is_active": "false"})
             if response.status_code == 200:
                 retired += 1
                 say(f"  - {title}")
+        elif seed and title in SEED_TITLES:
+            say(f"  ! {title!r} (id {activity['id']}) wasn't created by the seed: left alone")
     say(f"  {retired} activities retired")
 
 

@@ -56,6 +56,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/community/activities/{id}` (`period`) | GET | leaderboard (+ activity names) | public; a token makes `others` leave the caller out |
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/community/goal` | GET | leaderboard (cached about 30 s, below) | public |
+| `/community/recent` (`limit` 1-20, default 10) | GET | leaderboard (+ activity names; cached about 30 s, below) | public; a token is ignored |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |
@@ -99,6 +100,17 @@ goal still on show) or the goal is unavailable. It uses the kept copy (no call);
 makes one fetch, in parallel with `together`, bounded by `GOAL_CONTRIBUTION_TIMEOUT_SECONDS`
 (1 s). The gateway never adds the log to the goal's `progress`: leaderboard-service counts it once
 its event arrives.
+
+**Recent activity** (`app/services/community_recent.py`). `GET /v1/community/recent` is
+leaderboard-service's groups (`{activity_id, people, window}`, `last_hour` first, then
+`earlier`), the same for everyone: the gateway checks `limit` itself (1-20, else 422) and keeps
+one copy of the longest list (`limit=20`, no token sent) for `COMMUNITY_RECENT_TTL_SECONDS` (30 s),
+in memory only, answering each `limit` with the first items of it (what the service itself
+returns for that `limit`); `total` is the number of items, `offset` 0. Only one request fetches
+at a time; with an expired copy the others answer with it meanwhile. Errors map as usual
+(5xx and an unknown shape 502, unreachable 503, timeout 504, 4xx pass through) and are never
+kept. Each item gets `title` and `category` per request from the activity names below (null
+when not listed); items are never dropped or reordered because of them.
 
 **Activity names in the community feed.** leaderboard-service counts activities by id only;
 the gateway adds each item's `title` and `category` to `/community/activities` and

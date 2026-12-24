@@ -12,6 +12,7 @@ from app.services.activity import ActivityClient
 from app.services.activity_names import ActivityNames
 from app.services.auth import AuthClient
 from app.services.community_goal import GoalCache
+from app.services.community_recent import RecentCache
 from app.services.http_client import ServiceClient
 from app.services.leaderboard import LeaderboardClient
 
@@ -19,6 +20,7 @@ C = TypeVar("C", bound=ServiceClient)
 _clients: dict[type[ServiceClient], ServiceClient] = {}
 _activity_names: ActivityNames | None = None
 _goal_cache: GoalCache | None = None
+_recent_cache: RecentCache | None = None
 
 
 def _get(cls: type[C], factory: Callable[[], C]) -> C:
@@ -56,11 +58,19 @@ def get_goal_cache() -> GoalCache:
     return _goal_cache
 
 
+def get_recent_cache() -> RecentCache:
+    """Recent activity on Together, kept for a short while (GET /v1/community/recent)."""
+    global _recent_cache  # pylint: disable=global-statement
+    if _recent_cache is None:
+        _recent_cache = RecentCache(get_leaderboard_client())
+    return _recent_cache
+
+
 async def close_clients() -> None:
-    """Close every client that was created (lifespan shutdown, and between tests); the names
-    and goal caches go with them."""
-    global _activity_names, _goal_cache  # pylint: disable=global-statement
-    _activity_names = _goal_cache = None
+    """Close every client that was created (lifespan shutdown, and between tests); the names,
+    goal and recent caches go with them."""
+    global _activity_names, _goal_cache, _recent_cache  # pylint: disable=global-statement
+    _activity_names = _goal_cache = _recent_cache = None
     clients = list(_clients.values())
     _clients.clear()
     for client in clients:

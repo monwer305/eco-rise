@@ -47,6 +47,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     # most a log waits for it (goal_contribution) when none is kept.
     COMMUNITY_GOAL_TTL_SECONDS: float = 30.0
     GOAL_CONTRIBUTION_TIMEOUT_SECONDS: float = 1.0
+    # Recent activity on Together (app/services/community_recent.py): one list kept this long.
+    COMMUNITY_RECENT_TTL_SECONDS: float = 30.0
     # PUT /v1/users/me/avatar: the whole multipart body, refused (413) as soon as it's over this.
     # A little above auth-service's AVATAR_MAX_BYTES (2 MiB), for the multipart framing.
     AVATAR_UPLOAD_MAX_BYTES: int = 2 * 1024 * 1024 + 256 * 1024

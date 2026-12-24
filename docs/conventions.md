@@ -44,6 +44,10 @@ existing structure in each service, not this template.
 - Service-to-service HTTP endpoints live under `/internal/` and require `X-Internal-Secret`.
 - Every service exposes a health endpoint (`/health`; auth-service also has `/health/ready`, which checks its database, and keeps
   `/status` as a deprecated alias).
+- A readiness probe runs one check at a time, caches the result for about a second, and bounds
+  connect and pool waits, not only the query: a timed-out `wait_for` leaves its thread running,
+  and probes every 5 s on a dead DB starved the threadpool. It logs failures once per state
+  change, with the error type only (driver messages name the host and user).
 - **Errors** have one format everywhere (`eco_common.errors`, installed in each `create_app()`):
   `{"error": {"code": "not_found", "message": "..."}}`, plus `fields: [{field, message}]` for
   validation errors. Raise `HTTPException` as usual (the status picks the `code`), or

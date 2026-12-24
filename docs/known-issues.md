@@ -127,13 +127,6 @@ ones (`log_activity_v1_activities_log_post`), which make ugly names in operation
 as an enum (adding enum values to a response is not breaking) and set short `operation_id`s on
 the gateway routes. Check whether renaming operation ids counts as breaking in oasdiff first.
 
-### 26. The stack publishes MailHog and the RabbitMQ UI on every interface
-`docker-compose.yml` maps `${MAILHOG_UI_PORT:-8025}:8025` and `${RABBITMQ_UI_PORT:-15672}:15672`
-(also Prometheus, Alertmanager, Grafana and the gateway) without `127.0.0.1:`, so anyone on the
-same network can read the mail catcher, including password reset links, which take over the
-account. `docker-compose.deps.yml` does the same for 1025/8025. Bind dev ports to 127.0.0.1
-like the SeaweedFS one.
-
 ### 27. `PATCH /admin/users/{id}/roles` takes a list but keeps only the first role
 The body is `{"roles": [...]}` and `User.roles` stores only `roles[0]` (`["user", "org_admin"]`
 becomes `user`), with no error; the list is also uncapped. Capping it (`maxItems`) or turning it
@@ -163,11 +156,6 @@ Keychain items outlive the app on iOS, so after deleting and reinstalling the ap
 refresh token (`expo-secure-store`) may sign the person straight back in. Optionally clear it on
 the first launch after install (a marker that isn't in the Keychain, e.g. a file in the app's
 documents directory).
-
-### 33. CI actions are pinned by tag, not by commit SHA
-Every workflow in `.github/workflows/` uses `actions/...@v4`-style tags, which the action's
-owner can move. Pin them to full commit SHAs (with the tag in a comment) and let Dependabot
-update them. Repo-wide.
 
 ### 35. A favourite saved just as an account is deleted can stay
 `PUT /activities/my/favourites` takes the same per-person lock as the internal delete, so the two
@@ -234,6 +222,13 @@ Show more until it finds its row.
 - `services/frontend` is a placeholder (the apps live in `apps/client`); `infra/` has no Terraform yet.
 
 ## Fixed
+
+- **Dev ports were published on every interface** (was #26): anyone on the same network could
+  read MailHog (password reset links) or the RabbitMQ UI. Every published port in
+  `docker-compose.yml` and `docker-compose.deps.yml` is now bound to 127.0.0.1, except the
+  gateway (:8080, the documented entry point; `GATEWAY_PORT=127.0.0.1:8080` keeps it local).
+- **CI actions were pinned by tag** (was #33): every `uses:` in `.github/workflows/` is now a
+  full commit SHA with its `# vX.Y.Z` tag, and `.github/dependabot.yml` updates them weekly.
 
 - **The Together feed didn't say whether you did it or cheered it** (#41): `GET /v1/community/activities`
   ignored the bearer token, so `others` and `cheered` were null even when signed in. It now

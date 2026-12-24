@@ -97,6 +97,16 @@ async def test_flat_fields_are_kept_for_one_release_and_equal_the_data(exchange:
 
 
 @pytest.mark.asyncio
+async def test_correlation_id_is_the_request_id_the_outbox_kept(exchange: FakeExchange) -> None:
+    await _publish(correlation_id="req-42.abc")
+
+    [(message, _)] = exchange.published
+    body = json.loads(message.body)
+    assert ActivityLoggedV1Event.model_validate(body).correlation_id == "req-42.abc"
+    assert "correlation_id" not in body["data"]
+
+
+@pytest.mark.asyncio
 async def test_zero_points_without_impact_is_still_published(exchange: FakeExchange) -> None:
     await _publish(points=0, impact=None)
 

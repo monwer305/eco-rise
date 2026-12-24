@@ -14,6 +14,7 @@ import asyncio
 from datetime import timedelta
 from uuid import UUID
 
+from eco_common.request_id import current_request_id
 from prometheus_client import Counter, Gauge
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +51,7 @@ def enqueue_award(session: AsyncSession, submission: UserActivity) -> None:
 
     Every submission is sent, also with 0 points: the leaderboard/community service counts it
     in the shared numbers ("214 people biked today") and adds its impact to everyone's total.
+    The request id is kept so the worker can send it later as the event's correlation_id.
     """
     session.add(
         AwardOutbox(
@@ -59,6 +61,7 @@ def enqueue_award(session: AsyncSession, submission: UserActivity) -> None:
             points=max(submission.earned_points or 0, 0),
             impact=submission.impact or None,
             occurred_at=submission.created_at,
+            correlation_id=current_request_id(),
         )
     )
 
@@ -74,8 +77,10 @@ async def _send(award: AwardOutbox) -> None:
             points=award.points,
             impact=award.impact or {},
             occurred_at=award.occurred_at,
+            correlation_id=award.correlation_id,
         )
     else:
+        # The HTTP body is frozen (ADR 0010): no correlation_id there.
         await leaderboard_client.get_leaderboard_client().award_points(
             event_id=str(award.submission_id),
             user_id=str(award.user_id),

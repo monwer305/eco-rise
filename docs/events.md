@@ -60,7 +60,10 @@ first, then producer, then dropping the flat fields and the old binding).
   `ActivityLoggedV1Event` (`app/services/message_bus.py`, `build_activity_logged`). For one
   release the body also keeps the legacy flat fields at the top level, with the same values as
   `data` (`event`, `event_id`, `user_id`, `activity_id`, `points`, `impact`, `timestamp`).
-  `correlation_id` is `null`: the outbox sends after the request and keeps no request id. The
+  `correlation_id` is the request id (`X-Request-ID`, `eco_common.request_id`) of the submission
+  that logged the activity: the award outbox stores it with the award (`award_outbox.correlation_id`)
+  and the worker sends it later; it is `null` for an award written outside a request. The flat
+  fields and the HTTP fallback body (frozen) don't carry it. The
   `activity.completed` binding stays until step 3, so rolling step 2 back is safe.
 - Step 3 (drop the flat fields, unbind `activity.completed`) is still to come.
 

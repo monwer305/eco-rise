@@ -223,7 +223,8 @@ Service-to-service only (never exposed by the gateway); require `X-Internal-Secr
 - Awards reach the leaderboard through a transactional outbox (`app/services/award_outbox.py`):
   published to RabbitMQ as `activity.logged` v1 (`docs/events.md`) when `RABBITMQ_URL` is set, otherwise `POST
   /internal/leaderboard/update` on `LEADERBOARD_SERVICE_URL` with `X-Internal-Secret`. Each award
-  carries `event_id` = the submission id, so delivering it twice is harmless. Worker settings:
+  carries `event_id` = the submission id, so delivering it twice is harmless. The outbox also keeps
+  the submission's request id and sends it as the envelope's `correlation_id` (not in the HTTP body). Worker settings:
   `OUTBOX_POLL_SECONDS`, `OUTBOX_BATCH_SIZE`, `OUTBOX_RETRY_MAX_SECONDS`, `OUTBOX_WORKER_ENABLED`.
 - Logging and configuration share the `eco_common` utilities, ensuring consistent structured logs and sensitive-field redaction.
 

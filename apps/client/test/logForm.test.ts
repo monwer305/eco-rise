@@ -12,6 +12,7 @@ import {
   parseNumber,
   sentObjects,
 } from "../src/features/logForm";
+import { labelOf } from "../src/features/LogFields";
 
 const schema = {
   type: "object",
@@ -28,6 +29,16 @@ const schema = {
 };
 
 describe("forms from an activity's schema", () => {
+  it("names a field's unit once, even when the catalogue's title already has it", () => {
+    const titled = formFromSchema({ type: "object", properties: { distance_km: { type: "number", title: "Distance (km)" } }, required: ["distance_km"] });
+    const plain = formFromSchema({ type: "object", properties: { distance_km: { type: "number" } } });
+    const [first] = titled.fields;
+    const [second] = plain.fields;
+    if (!first || !second) throw new Error("expected a field");
+    expect(labelOf(first, true)).toBe("Distance (km)");
+    expect(labelOf(second, false)).toBe("Distance (km) (optional)");
+  });
+
   const spec = formFromSchema(schema);
   const field = (key: string) => {
     const found = spec.fields.find((candidate) => candidate.key === key);

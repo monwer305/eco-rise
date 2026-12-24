@@ -20,3 +20,4 @@
   tell frontend that e2e must not assume existing data (PR #21 failed on that).
 - Sub-agent hand-back reports often reach the main session, not me: if a report "never arrived",
   check git yourself (commits, tests) instead of waiting; the coordinator forwards them.
+- [Architecture direction](project_architecture_direction.md) — owner adopted the review 2026-12-23: now-items before the goal; no environment-service until licences checked

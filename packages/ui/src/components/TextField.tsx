@@ -46,10 +46,11 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
         {label}
       </Text>
       <View
-        className={`min-h-touch flex-row items-center rounded-sm bg-surface-elevated ${
+        className={`min-h-touch flex-row items-center rounded-md bg-surface-elevated ${
           error ? "border-2 border-danger" : ring.focused ? "border-2 border-accent" : "border border-border-strong"
         } ${editable ? "" : "opacity-60"}`}
       >
+        {/* The field's border is its focus ring (2 px accent): no second browser outline inside. */}
         <TextInput
           ref={ref}
           id={inputId}
@@ -60,14 +61,14 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           autoCorrect={password ? false : props.autoCorrect}
           editable={editable}
           onFocus={(event) => {
-            ring.onFocus();
+            ring.onFocus(event);
             onFocus?.(event);
           }}
           onBlur={(event) => {
             ring.onBlur();
             onBlur?.(event);
           }}
-          className="min-h-touch min-w-0 flex-1 px-3 py-2 font-sans text-body text-ink"
+          className="min-h-touch min-w-0 flex-1 px-3 py-2 font-sans text-body text-ink web:outline-none"
           {...webAria}
           {...props}
         />

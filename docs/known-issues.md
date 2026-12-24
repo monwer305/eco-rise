@@ -200,6 +200,14 @@ The units option's double-submit guard reads rendered mutation state, so two cli
 one browser task (a very fast double-click) both pass and send two identical PATCHes. Harmless
 (the same value twice, idempotent); fix with a ref set synchronously in the handler.
 
+### 43. Retired activities take up pages of Together's "What people did"
+`GET /v1/community/activities` returns each retired activity as its own item (title null),
+ranked by people like any other. The app folds them into one "no longer listed" line, but they
+still fill the pages: on a stack with many retired activities (every e2e run retires one) a
+listed activity with a couple of people can be several "Show more" taps down. Fix in the API:
+leave retired activities out of the ranking (or return them as one total). The e2e pages with
+Show more until it finds its row.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

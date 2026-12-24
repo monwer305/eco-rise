@@ -363,7 +363,8 @@ def test_forgot_password_does_the_same_work_for_real_and_unknown_accounts(
         response = client.post("/auth/forgot-password", json={"email": address})
         assert response.json() == {"message": "Reset link sent if email exists"}
         traces.append((list(calls), [func for func, _ in queued[-1:]]))
-    assert traces[0] == traces[1] == ([("audit", AuditEventType.AUTH_PASSWORD_RESET_REQUEST)], [routes.send_password_reset_email])
+    task = routes._send_password_reset_email  # pylint: disable=protected-access
+    assert traces[0] == traces[1] == ([("audit", AuditEventType.AUTH_PASSWORD_RESET_REQUEST)], [task])
     assert len(queued) == 2 and sent_emails == []
 
     for func, args in queued:  # after the response: only the real account gets a link

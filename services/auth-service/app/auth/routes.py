@@ -567,7 +567,7 @@ def forgot_password(
         details={"user_exists": user is not None},
     )
     background_tasks.add_task(
-        send_password_reset_email,
+        _send_password_reset_email,
         str(user.id) if user else None,
         user.email if user else None,
         user.password_hash if user else None,
@@ -576,7 +576,7 @@ def forgot_password(
     return MessageResponse(message="Reset link sent if email exists")
 
 
-def send_password_reset_email(
+def _send_password_reset_email(
     user_id: str | None, email: str | None, password_hash: str | None, settings: Settings
 ) -> None:
     """Email the reset link (after the response); a no-op for an unknown account."""
@@ -711,7 +711,8 @@ def reset_password(
         )
 
     # Bound to the address it was sent to (known issue #29): once the account's email changed, a
-    # link mailed to the old address stops working. Checked under the same row lock.
+    # link mailed to the old address stops working. Inside the locked section that the
+    # concurrent-reset tests cover.
     if not isinstance(token_email, str) or token_email != user.email:
         db.rollback()
         record_audit_event(

@@ -215,7 +215,8 @@ one browser task (a very fast double-click) both pass and send two identical PAT
 - **auth-service logged raw emails** (was #14): login, bootstrap, SMTP and audit-failure logs
   carry the user id instead; a failed login for an unknown address logs `email_ref`, a 12-hex
   HMAC keyed with `INTERNAL_SECRET` (nothing without a secret). SMTP and audit failures log the
-  error type, not the message or traceback (both quote the address).
+  error type, not the message or traceback (both quote the address). Every engine sets
+  `hide_parameters=True`, so SQL errors and tracebacks never quote values.
 - **`forgot-password` answered more slowly for real accounts** (was #28): both paths write one
   audit event and queue the same background task; the token and the email are made after the
   response (a no-op for an unknown address).

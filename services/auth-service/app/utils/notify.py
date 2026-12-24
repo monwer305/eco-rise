@@ -30,7 +30,7 @@ def send_email(to_email: str, subject: str, body: str) -> None:
 
     context = ssl.create_default_context()
     try:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=settings.SMTP_TIMEOUT_SECONDS) as server:
             if settings.SMTP_USE_TLS:
                 server.starttls(context=context)
             if settings.SMTP_USE_AUTH and settings.SMTP_USER:

@@ -172,14 +172,14 @@ def weak_password_error(exc: WeakPassword) -> HTTPException:
     return api_error(status.HTTP_400_BAD_REQUEST, WEAK_PASSWORD_CODE, str(exc))
 
 
-_EMAIL_REF_CONTEXT = b"ecorise:log-email-ref:v1:"
+_EMAIL_REF_CONTEXT = b"ecorise:log-email-ref:v1"
 
 
 def email_log_ref(email: str | None) -> str | None:
     """A short keyed hash of an email address, to correlate log lines without logging the
     address (known issue #14). Use the user id instead whenever the account is known.
 
-    HMAC-SHA256 keyed with ``INTERNAL_SECRET``, so nobody without the secret can test guesses
+    HMAC-SHA256 with a key derived from ``INTERNAL_SECRET``, so nobody without the secret can test guesses
     against it; ``None`` (log nothing) without a secret or an address. 12 hex characters.
     """
     if not email:
@@ -190,5 +190,6 @@ def email_log_ref(email: str | None) -> str | None:
         return None
     if not secret:
         return None
-    canonical = email.strip().lower().encode()
-    return hmac.new(secret.encode(), _EMAIL_REF_CONTEXT + canonical, sha256).hexdigest()[:12]
+    # A key derived for this use only, never the raw shared secret.
+    key = hmac.new(secret.encode(), _EMAIL_REF_CONTEXT, sha256).digest()
+    return hmac.new(key, email.strip().lower().encode(), sha256).hexdigest()[:12]

@@ -107,12 +107,17 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   (`primary`) is for fills (primary buttons; chips and checkboxes, with an `accent` border) with deep ink text on it
   (`onPrimary`); a deeper green (`accent`) is for text, links, focus rings and the big shared
   numbers. No red except real errors (`danger`). Tokens, each with light and dark values:
-  `surface`, `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
+  `surface`, `canvasFrom`/`canvasTo` (the page canvas), `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
   `textMuted`, `accent`, `accentSoft`, `primary`, `onPrimary`, `success`, `warning`, `danger`,
   `onDanger`, `info`, `sky`/`skySoft`, `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo`
   (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero
-  band), `selected`/`onSelected` (a selected segment) and `shadow`. Light page `#E6F0E4` with white cards (1 px `#D9E5D8` hairline and a quiet shadow);
-  dark page `#0A140F` with `#182A1F` cards. Nothing outside the tokens. Dark mode is a deep forest
+  band), `selected`/`onSelected` (a selected segment) and `shadow`. The page is a **canvas**, a
+  fixed vertical gradient behind every screen (`Canvas`, drawn by `Screen` behind its scroll view,
+  so it stays put while content scrolls): light mint `#CFF0DC` to sky `#D3E9F8`, dark `#0B2116` to
+  `#0A1C26`; `surface` is its flat top colour. Light cards are white (1 px `#C9E3D2` hairline and a
+  quiet shadow, 1.22-1.25:1 against the canvas), dark cards `#1D3428`; wells `#C6EBD3` / `#07170F`.
+  Text, muted text and links are checked at both canvas ends, cards at 1.2:1 (replaced the flat
+  sage `#E6F0E4` on 2026-12-23: the owner found it dull). Nothing outside the tokens. Dark mode is a deep forest
   night with the same bright greens, not a grey version of light.
 - **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
   (including both ends of the soft field, its worst points, and every tint), icons and control
@@ -138,6 +143,9 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   at display 44, 12 px, then "people took part …" at subheading 17 semibold and one small line;
   16 px (phones) or 24 px (wide) before the meadow. On a phone the band takes about 60% of the
   screen at most, so the hill and the top of the first metric card show above the tab bar.
+- **Whole trees:** trees are whole things: shown floored to an integer ("2 trees planted", never
+  "2.5"), and a total under one tree shows nothing for that metric (like a metric at 0), in every
+  list, tile, the moment after logging and any goal amount (`shownAmount`, `hasImpact`).
 - **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
   ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
   CO₂e per km, UK DESNZ/Defra conversion factors).

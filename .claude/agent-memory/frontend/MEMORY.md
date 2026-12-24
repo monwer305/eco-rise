@@ -19,3 +19,4 @@
 - The web e2e needs the gateway with `GATEWAY_CORS_ALLOW_ORIGINS=http://localhost:8081`
   (empty by default in docker-compose).
 - [Design round 3 rules](project_design_round3.md): Figtree (space 0.24 em) replaced Plus Jakarta (0.17), `selected` token 3:1 on tracks, seed matches by id
+- [Canvas gradient](project_canvas_gradient.md): mint-to-sky page canvas in Screen, sunken #C6EBD3 not #C2E8D0, whole trees via hasImpact

@@ -14,6 +14,7 @@ import {
   fieldUnit,
   Notice,
   Meadow,
+  Screen,
   MEADOW_MAX,
   sproutSpot,
   SegmentedControl,
@@ -149,6 +150,23 @@ describe("category icons", () => {
   it("is hidden from screen readers (the label next to it says the category)", async () => {
     await render(withTheme(<CategoryBadge category="WATER" testID="badge" />));
     expect(screen.getByTestId("badge", { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe("Screen", () => {
+  it("draws the page canvas behind the content, hidden from screen readers", async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        {withTheme(
+          <Screen>
+            <Text>Hello</Text>
+          </Screen>,
+        )}
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByText("Hello")).toBeOnTheScreen();
+    expect(screen.getByTestId("canvas", { includeHiddenElements: true })).toHaveProp("aria-hidden", true);
+    expect(screen.queryByTestId("canvas")).toBeNull();
   });
 });
 

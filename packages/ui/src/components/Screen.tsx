@@ -1,9 +1,11 @@
 // The frame of every screen: safe areas (notch, home indicator), the keyboard kept out of the
 // way of inputs, a readable column on wide screens, and optional scrolling with pull to refresh.
+// Behind it all, the page canvas: fixed to the screen while the content scrolls over it.
 import type { ReactElement, ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, useWindowDimensions, View, type RefreshControlProps } from "react-native";
 import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 import { sizes } from "../tokens";
+import { Canvas } from "./Canvas";
 
 export interface ScreenProps {
   children: ReactNode;
@@ -35,6 +37,7 @@ export function Screen({ children, scroll = true, refreshControl, edges = allEdg
   );
   return (
     <View testID={testID} style={padding} className="flex-1 bg-surface">
+      <Canvas />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
         {scroll ? (
           <ScrollView

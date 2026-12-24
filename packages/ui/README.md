@@ -17,22 +17,23 @@ for the system's light or dark scheme. Components that need a raw value use `use
 
 | Token | Class | Light | Dark | Ratio measured |
 | --- | --- | --- | --- | --- |
-| `surface` | `bg-surface` | `#E6F0E4` (13.92:1) | `#0A140F` (16.73:1) | text on it |
-| `surfaceElevated` | `bg-surface-elevated` | `#FFFFFF` (16.29:1) | `#182A1F` (13.48:1) | text on it |
-| `surfaceSunken` | `bg-surface-sunken` | `#DAE8D8` (12.81:1) | `#060E0A` (17.43:1) | text on it |
-| `borderSubtle` | `border-border-subtle` | `#D9E5D8` | `#243629` | decorative |
-| `borderStrong` | `border-border-strong` | `#6F8276` (3.22:1) | `#71907C` (4.30:1) | worst surface |
-| `text` | `text-ink` | `#10241A` (12.81:1) | `#E9F5EC` (13.48:1) | worst surface |
-| `textMuted` | `text-ink-muted` | `#4A5D51` (5.55:1) | `#A5BAAC` (7.35:1) | worst surface |
-| `accent` | `text-accent` | `#1A7340` (4.63:1) | `#7EDB9F` (9.01:1) | worst surface |
+| `surface` | `bg-surface` | `#CFF0DC` (13.30:1) | `#0B2116` (15.07:1) | text on it |
+| `canvasFrom` / `canvasTo` | `Canvas` | `#CFF0DC` / `#D3E9F8` (13.02:1) | `#0B2116` / `#0A1C26` (15.07:1) | text on it (worst end) |
+| `surfaceElevated` | `bg-surface-elevated` | `#FFFFFF` (16.29:1) | `#1D3428` (11.90:1) | text on it |
+| `surfaceSunken` | `bg-surface-sunken` | `#C6EBD3` (12.58:1) | `#07170F` (16.46:1) | text on it |
+| `borderSubtle` | `border-border-subtle` | `#C9E3D2` | `#243629` | decorative |
+| `borderStrong` | `border-border-strong` | `#6F8276` (3.16:1) | `#71907C` (3.80:1) | worst surface |
+| `text` | `text-ink` | `#10241A` (12.58:1) | `#E9F5EC` (11.90:1) | worst surface |
+| `textMuted` | `text-ink-muted` | `#4A5D51` (5.45:1) | `#A5BAAC` (6.49:1) | worst surface |
+| `accent` | `text-accent` | `#1A7340` (4.54:1) | `#7EDB9F` (7.95:1) | worst surface |
 | `accentSoft` | `bg-accent-soft` | `#DCF2E1` (13.83:1) | `#173A25` (11.23:1) | text on it |
 | `primary` | `bg-primary` | `#2FB463` (6.13:1) | `#5CD68A` (8.96:1) | onPrimary on it |
 | `onPrimary` | `text-on-primary` | `#04250F` (6.13:1) | `#04250F` (8.96:1) | on primary |
-| `success` | `text-success` | `#1A7340` (4.63:1) | `#7EDB9F` (9.01:1) | worst surface |
-| `warning` | `text-warning` | `#8A5A00` (4.66:1) | `#F0C068` (8.95:1) | worst surface |
-| `danger` | `text-danger` | `#B3261E` (5.14:1) | `#FF9C8F` (7.49:1) | worst surface |
+| `success` | `text-success` | `#1A7340` (4.54:1) | `#7EDB9F` (7.95:1) | worst surface |
+| `warning` | `text-warning` | `#8A5A00` (4.58:1) | `#F0C068` (7.91:1) | worst surface |
+| `danger` | `text-danger` | `#B3261E` (5.05:1) | `#FF9C8F` (6.61:1) | worst surface |
 | `onDanger` | `text-on-danger` | `#FFFFFF` (6.54:1) | `#2A0905` (9.13:1) | on danger |
-| `info` | `text-info` | `#1F5F99` (5.23:1) | `#8EC5F5` (8.24:1) | worst surface |
+| `info` | `text-info` | `#1F5F99` (5.14:1) | `#8EC5F5` (7.28:1) | worst surface |
 | `sky` | `text-sky` | `#24679C` (4.77:1) | `#8EC5F5` (6.85:1) | on its soft tint |
 | `skySoft` | `bg-sky-soft` | `#D3E8F8` (12.93:1) | `#17364D` (11.21:1) | text on it |
 | `sun` | `text-sun` | `#8A5A00` (5.03:1) | `#F0C870` (8.28:1) | on its soft tint |

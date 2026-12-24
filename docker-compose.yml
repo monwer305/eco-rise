@@ -43,7 +43,7 @@ services:
       RABBITMQ_DEFAULT_USER: admin
       RABBITMQ_DEFAULT_PASS: admin
     ports:
-      - "${RABBITMQ_UI_PORT:-15672}:15672"
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
     healthcheck:
       # `ping` passes before AMQP accepts connections; check the listener itself.
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
@@ -54,7 +54,7 @@ services:
   smtp:
     image: mailhog/mailhog:latest
     ports:
-      - "${MAILHOG_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILHOG_UI_PORT:-8025}:8025"
 
   # Object storage for profile pictures (ADR 0009): SeaweedFS's S3 gateway, reached only through
   # seaweedfs-proxy (published on the host, because browsers load pictures straight from it:
@@ -237,6 +237,8 @@ services:
       timeout: 3s
       retries: 20
     ports:
+      # The only port on every interface (the documented entry point); every other published
+      # port is 127.0.0.1 only (known issue #26). GATEWAY_PORT=127.0.0.1:8080 keeps it local.
       - "${GATEWAY_PORT:-8080}:8000"
     depends_on:
       auth-service: { condition: service_healthy }
@@ -250,7 +252,7 @@ services:
     image: prom/prometheus:v3.1.0
     profiles: [monitoring]
     volumes: ["./monitoring/prometheus:/etc/prometheus:ro"]
-    ports: ["${PROMETHEUS_PORT:-9090}:9090"]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
     depends_on: [alertmanager]
 
   alertmanager:
@@ -258,7 +260,7 @@ services:
     profiles: [monitoring]
     command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
     volumes: ["./monitoring/alertmanager:/etc/alertmanager:ro"]
-    ports: ["${ALERTMANAGER_PORT:-9093}:9093"]
+    ports: ["127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"]
     depends_on: [smtp]
 
   grafana:
@@ -272,7 +274,7 @@ services:
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports: ["${GRAFANA_PORT:-3001}:3000"]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
     depends_on: [prometheus]
 
 networks:

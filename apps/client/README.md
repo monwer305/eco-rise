@@ -38,7 +38,14 @@ allows the web origin `http://localhost:8081` by default (`GATEWAY_CORS_ALLOW_OR
 make stack-up                    # once
 make app-web                     # web on http://localhost:8081, live reload
 make app-preview                 # web export in nginx on :8081, fast; stop: make app-preview-down
+make seed                        # FAKE DATA: a catalogue and ~40 fake people, so screens aren't empty
+make seed-clean                  # delete the fake people, retire the seed's activities
 ```
+
+`make seed` fills the local stack with fake people logging and cheering today, so Together, the
+meadow and the feed look like a used app (`docs/development.md`, "Fake data for the local
+stack"); `make seed-clean` removes them again. Add `ARGS=--purge-test-data` to either to also
+retire activities left by e2e, QA and black-box runs (titles starting "QA ", "E2E" and the like).
 
 `app-preview` has fast page loads but no live code changes (rerun it to rebuild); `app-web` reloads
 live but is slow on the /mnt/c mount. Moving the repo into the WSL filesystem speeds up both. Both use :8081, so run one at a time.
@@ -111,6 +118,33 @@ e2e/                 Playwright smoke test against the local stack
 ```
 
 Platform files: `x.ts` is iOS/Android, `x.web.ts` is web (Metro picks by platform).
+
+## Look and layout
+
+The visual direction is "fresh, kind, together" (`docs/frontend-guidelines.md` section 4; tokens
+and components in `packages/ui`). Fonts: Figtree (SIL OFL, `@expo-google-fonts/figtree`,
+loaded in `app/_layout.tsx`; the system font until it's in). Icons and illustrations are our own
+SVGs (react-native-svg), plus Ionicons for navigation.
+
+- **Navigation** (`src/components/AppTabBar.tsx`): phones get a bottom bar with Log as a raised
+  green button in the middle; from 900 px wide, a side navigation (EcoRise mark, Together,
+  "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
+  selected state (iOS: buttons, as React Navigation does).
+- **Wide screens:** Together, Log and Me become pages up to 1080 px with two columns (numbers
+  beside the list, favourites beside the catalogue, you beside your settings); the welcome puts
+  its morning scene beside the way in. Forms stay a 640 px reading column.
+- **Together:** a green hero band first (title, the period switch, the people count counting up
+  once, and the meadow along its foot: one sprout per fixed number of people, that only grows),
+  then a tile per metric in a fixed order (never ranked, its icon and name in a tinted strip),
+  then one comparison: CO₂ as "about N km not driven by car" at 0.17 kg CO₂e/km, with "How we
+  work this out" (a sheet citing UK DESNZ/Defra). Rows show their category's icon and label.
+- **Me:** the band again, with your picture (the sprout unless you're public with a photo), name
+  and how others see you.
+- **The moment after logging:** "Counted. Thank you." in a band strip, "You and 213 others"
+  large, the shared total, your part small, and a sprout that grows and settles once along the
+  card's foot (still with reduce motion).
+- **Font:** Figtree, whose space is 0.23-0.25 em (Plus Jakarta Sans's 0.17 em ran words
+  together on every platform); the e2e checks words still have room between them.
 
 ## Logging
 

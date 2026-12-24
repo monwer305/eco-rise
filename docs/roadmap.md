@@ -106,3 +106,5 @@ consent for photos, how long they're kept, sending only what's needed.
   Phase 4 (Belonging) comes before Phase 5 (Organisations).
 - ~~Expo for all three platforms (recommended) or a separate web app.~~ Decided 2026-12-22: one
   Expo codebase for iOS, Android and web (`apps/client`).
+- ~~Visual direction.~~ Decided 2026-12-22 ("warm, tactile, grounded"), replaced 2026-12-23 by
+  "fresh, kind, together" (`docs/frontend-guidelines.md` section 4).

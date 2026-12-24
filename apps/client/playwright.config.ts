@@ -16,9 +16,12 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 320, height: 640 } } },
     { name: "desktop", use: { ...devices["Desktop Chrome"], colorScheme: "dark" } },
   ],
+  // Always our own server for the fresh build, with the production headers: never whatever else
+  // is on :8081 (a `make app-web` dev server or an older `make app-preview` build), which once
+  // made local runs test the wrong app. If :8081 is taken, the run stops and says so.
   webServer: {
     command: "node e2e/serve.mjs",
     url: "http://localhost:8081",
-    reuseExistingServer: true,
+    reuseExistingServer: false,
   },
 });

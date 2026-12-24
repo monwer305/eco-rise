@@ -12,20 +12,23 @@ import { useSession } from "../session/SessionProvider";
 import { useDownloadMyData } from "./useExport";
 import { checkName, NAME_MAX } from "./validation";
 
+/** Who you are here, for the hero band at the top of Me. */
 export function ProfileHeader({ profile }: { profile: MyProfile }) {
   const anonymous = profile.visibility === "anonymous";
   return (
-    <View className="flex-row items-center gap-4">
+    <View testID="profile-header" className="flex-row items-center gap-4">
       <Avatar
         size="large"
         person={anonymous ? { anonymous: true } : { anonymous: false, displayName: profile.display_name, avatarUrl: profile.avatar_url }}
       />
-      <View className="flex-1 gap-1">
-        <Text variant="heading">{profile.display_name ?? "You"}</Text>
-        <Text variant="small" tone="muted" selectable>
+      <View className="min-w-0 flex-1 gap-1">
+        <Text variant="heading" tone="onBand">
+          {profile.display_name ?? "You"}
+        </Text>
+        <Text variant="small" tone="onBand" selectable>
           {profile.email}
         </Text>
-        <Text variant="small" tone="muted">
+        <Text variant="small" tone="onBand">
           {anonymous ? "Others see you as part of the count, never by name." : "Others can see your name and picture."}
         </Text>
       </View>

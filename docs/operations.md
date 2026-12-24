@@ -20,7 +20,7 @@ port, so the ingress and the gateway can't expose them.
 
 ```bash
 make stack-up        # the services, with METRICS_PORT=9000
-make monitoring-up   # Prometheus :9090, Alertmanager :9093, Grafana :3001 (no login, read-only)
+make monitoring-up   # Prometheus :9090, Alertmanager :9093, Grafana :3001 on 127.0.0.1 (no login, read-only)
 make monitoring-check   # validate configs + unit-test the alert rules (also runs in CI)
 ```
 

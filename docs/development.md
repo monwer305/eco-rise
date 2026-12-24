@@ -14,7 +14,7 @@
 ```bash
 make install-all                 # poetry install --with dev in every service
 make keys                        # dev JWT key pair (never committed)
-make deps-up                     # Postgres :5432, Redis :6379, RabbitMQ :5672 (UI :15672), MailHog :1025 (UI :8025)
+make deps-up                     # Postgres :5432, Redis :6379, RabbitMQ :5672 (UI :15672), MailHog :1025 (UI :8025), all on 127.0.0.1
 make migrate-all                 # Flyway: bring the three dev databases to the latest version
 pre-commit install               # optional, runs ruff/black/hygiene checks on commit
 ```
@@ -102,6 +102,33 @@ make run SERVICE=api-gateway          # :8080
 Interactive API docs are at `http://localhost:<port>/docs`.
 `services/test.http` walks through a full user journey across services; each service also has its own `test.http`.
 
+## Fake data for the local stack (dev seed)
+
+An empty stack makes the app look broken ("you and 0 others"). With the stack up (`make stack-up`):
+
+```bash
+make seed                              # FAKE DATA: 14 activities, 40 fake people logging and cheering today
+make seed ARGS=--purge-test-data       # first retire activities left by e2e/QA/black-box runs
+make seed-clean                        # delete the fake people, retire the seed's activities
+make seed-clean ARGS=--purge-test-data # and retire the test leftovers too
+```
+
+`tests/blackbox/dev_seed.py` uses only the gateway's public API (as the admin from the dev config
+and as each fake person), never the database, and refuses any base URL but localhost/127.0.0.1.
+Re-running is safe: activities are matched by the ids kept in `tests/blackbox/.dev-seed.json`
+(gitignored, so a retired one comes back; a same-title activity the seed didn't create is left
+alone with a warning), people are `seed.1@example.com` to `seed.40@example.com`
+(passwords derived from the dev admin password), and every log has a stable Idempotency-Key, so a
+second run the same day adds nothing; a run on another day logs that day. A few people are public
+with made-up names, the rest anonymous.
+
+- Logs are all today: the API can't back-date them, so week/month views fill up only over days.
+- The impact figures are estimates, not authoritative (sources in the script's header).
+- `seed-clean` doesn't lower the shared totals: account deletion keeps a person's logs in the
+  counters, unlinked (ADR 0007). Re-seeding after a clean adds on top.
+- Test leftovers are activities whose titles start with `E2E `, `QA`, `BBT `,
+  `Supercalifragilistic` or `Unroutable check`; they're deactivated, not deleted.
+
 ## Node and pnpm (apps and packages)
 
 The apps and their shared packages (`apps/client`, the Expo app for iOS, Android and web;
@@ -137,8 +164,11 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/repo -w 
 - `docker-compose.yml` (project `eco-rise`): the whole system. `make stack-up` builds one image
   per service from `services/Dockerfile`, runs Flyway on each database, bootstraps the super
   admin (`SUPER_ADMIN_*` in `services/auth-service/config.yml`) and starts everything. Only the
-  gateway (:8080), RabbitMQ UI (:15672) and MailHog UI (:8025) are published; override with
-  `GATEWAY_PORT`, `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT`. `make stack-down ARGS=-v` wipes it.
+  gateway (:8080, every interface), RabbitMQ UI (:15672), MailHog UI (:8025) and the picture
+  proxy (:8333) are published, the last three on 127.0.0.1 only; override with `GATEWAY_PORT`,
+  `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT`, `SEAWEEDFS_S3_PORT`. `make stack-down ARGS=-v` wipes it.
+  The gateway is reachable from your LAN with the dev super admin's default password: set
+  `GATEWAY_PORT=127.0.0.1:8080` unless you test on a phone.
   Set `ACTIVITY_RABBITMQ_URL=` (empty) to exercise the HTTP award path instead of RabbitMQ.
 
 The two projects use separate volumes, so the stack and the host-run setup don't share data.

@@ -14,8 +14,9 @@ TOGETHER_TIMEOUT_SECONDS: 1.0
 ACTIVITY_NAMES_TTL_SECONDS: 60.0
 ACTIVITY_NAMES_TIMEOUT_SECONDS: 2.0
 ACTIVITY_NAMES_MAX: 2000
-# The community goal: cached this long.
+# The community goal: cached this long; a log waits at most this for it (goal_contribution).
 COMMUNITY_GOAL_TTL_SECONDS: 30.0
+GOAL_CONTRIBUTION_TIMEOUT_SECONDS: 1.0
 # PUT /v1/users/me/avatar: largest body (multipart), a little above auth's 2 MiB picture limit.
 AVATAR_UPLOAD_MAX_BYTES: 2359296
 # Browser origins allowed to call the gateway, e.g. ["http://localhost:3000"]. Empty: CORS off.

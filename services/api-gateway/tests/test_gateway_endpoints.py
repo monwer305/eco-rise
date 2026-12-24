@@ -419,12 +419,15 @@ async def test_logging_returns_who_else_did_it_today(client):
     community = respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(
         return_value=Response(200, json=together)
     )
+    respx.get(f"{LEADERBOARD}/community/goal").mock(return_value=Response(200, json={"goal": None}))
 
     response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
 
     assert response.status_code == 201
     # Without the pieces to combine (an older activity- or leaderboard-service), as they came
-    assert response.json() == {**submission, "together": {**together, "includes_this_log": False}}
+    assert response.json() == {
+        **submission, "together": {**together, "includes_this_log": False}, "goal_contribution": None
+    }
     sent = community.calls.last.request
     assert sent.url.params["period"] == "today"
     assert sent.headers["authorization"] == BEARER["Authorization"]  # so "others" leaves the caller out
@@ -535,16 +538,16 @@ async def test_logging_succeeds_when_the_counters_are_unavailable(client, failur
     activity_id = str(uuid.uuid4())
     submission = {"id": str(uuid.uuid4()), "activity_id": activity_id}
     respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=submission))
-    route = respx.get(f"{LEADERBOARD}/community/activities/{activity_id}")
-    if isinstance(failure, Exception):
-        route.mock(side_effect=failure)
-    else:
-        route.mock(return_value=failure)
+    for route in (respx.get(f"{LEADERBOARD}/community/activities/{activity_id}"), respx.get(f"{LEADERBOARD}/community/goal")):
+        if isinstance(failure, Exception):
+            route.mock(side_effect=failure)
+        else:
+            route.mock(return_value=failure)
 
     response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
 
     assert response.status_code == 201
-    assert response.json() == {**submission, "together": None}
+    assert response.json() == {**submission, "together": None, "goal_contribution": None}
 
 
 @pytest.mark.asyncio

@@ -72,6 +72,8 @@ export interface paths {
          * Log an activity
          * @description The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "you and 213 others did this today". When `together.includes_this_log` is true (normally), `people`, `logs` and `impact` include this log and your earlier ones today, however soon you ask; `others`, `others_logs` and `others_impact` are everyone but you. `today` is your own day for this activity (this log included). `together` is null when the counters are unavailable; the log itself has still succeeded.
          *
+         *     `goal_contribution` is what this log adds to the community goal covering its day (`amount` in the goal's metric, 0 when the log has none in it); null without such a goal or when the goal is unavailable.
+         *
          *     An activity can have light limits (`daily_limit`, `cooldown_seconds`): logging past one is a 429 with code `daily_limit_reached` or `cooldown_active`, a kind message to show as is, and `Retry-After`.
          */
         post: operations["log_activity_v1_activities_log_post"];
@@ -1487,6 +1489,23 @@ export interface components {
              */
             email: string;
         };
+        /**
+         * GoalContribution
+         * @description What one new log adds to the community goal that covers its day.
+         */
+        GoalContribution: {
+            /**
+             * Amount
+             * @description This log's own impact in the goal's metric; 0 when it has none in it
+             */
+            amount: number;
+            /**
+             * Goal Id
+             * Format: uuid
+             */
+            goal_id: string;
+            metric: components["schemas"]["ImpactMetric"];
+        };
         /** Health */
         Health: {
             /**
@@ -1601,6 +1620,8 @@ export interface components {
             created_at: string;
             /** Earned Points */
             earned_points: number | null;
+            /** @description What this log adds to the community goal covering its day; null when there is none or it's unavailable. Not yet in the goal's `progress`, which catches up a moment later */
+            goal_contribution?: components["schemas"]["GoalContribution"] | null;
             /**
              * Id
              * Format: uuid

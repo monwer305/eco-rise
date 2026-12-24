@@ -11,6 +11,7 @@
 // in a `finally`. With E2E_SCREENSHOTS set, every checked screen is kept in light and dark.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, request as apiRequest, test, type APIRequestContext, type Page } from "@playwright/test";
+import { colors, hexToRgbChannels } from "../../../packages/ui/src/tokens";
 import { people as peopleLabel } from "../src/format";
 
 const SHOTS = process.env.E2E_SCREENSHOTS;
@@ -106,11 +107,33 @@ async function fitsWidth(page: Page) {
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
 
+/** The `selected` token as the browser reports it, e.g. "rgb(26, 115, 64)". */
+function selectedFill(scheme: "light" | "dark"): string {
+  return `rgb(${hexToRgbChannels(colors[scheme].selected).split(" ").join(", ")})`;
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * Waits until every finite CSS transition and animation has finished (spinners loop forever and
+ * are left alone): axe measures colours as they are at that moment, so a fill still fading in
+ * under its final text colour reads as a contrast failure.
+ */
+async function settled(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+
 async function check(page: Page, name: string) {
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(results.violations.map(
       (violation) => `${name}: ${violation.id}: ${violation.help}: ${violation.nodes.map((node) => node.html).join(" | ")}`,
@@ -463,6 +486,9 @@ test("a cheer reaches everyone who did it, as a count; a setting stays saved", a
     const saved = page.waitForResponse((response) => response.url().endsWith("/v1/users/me/settings") && response.request().method() === "PATCH");
     await imperial.click();
     expect((await saved).ok()).toBe(true);
+    // The selected segment shows its final fill (the `selected` token) before axe measures it.
+    await expect(imperial).toBeChecked();
+    await expect(imperial).toHaveCSS("background-color", selectedFill(test.info().project.use.colorScheme === "dark" ? "dark" : "light"));
     await expect(page.getByText("EcoRise doesn't send notifications yet: they come in a later version. Choose now what you'd like then.")).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Send me occasional EcoRise news by email" })).not.toBeChecked();
     await fitsWidth(page);

@@ -5,7 +5,6 @@
 // jump to the ends.
 import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
 import { Platform, Pressable, useWindowDimensions, View, type KeyDownEvent, type ViewProps } from "react-native";
-import { useReducedMotion } from "../motion";
 import { sizes } from "../tokens";
 import { useFocusRing } from "./FocusRing";
 import { Text } from "./Text";
@@ -78,7 +77,6 @@ function Segment<T extends string>({
   keyboard: RadioKeyboardProps;
 }) {
   const ring = useFocusRing();
-  const reduced = useReducedMotion();
   return (
     <View className="relative min-w-0 flex-1">
       <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
@@ -92,11 +90,12 @@ function Segment<T extends string>({
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch items-center justify-center rounded-full px-2 ${reduced ? "" : "web:transition-colors web:duration-150"} ${
-          selected ? "bg-selected" : "bg-transparent"
-        }`}
+        className={`min-h-touch items-center justify-center rounded-full px-2 ${selected ? "bg-selected" : "bg-transparent"}`}
       >
-        {/* Equal shares of the track, one line each: labels are short so nothing clips at 320 px. */}
+        {/* Equal shares of the track, one line each: labels are short so nothing clips at 320 px.
+            No colour transition: the fill and the label swap in the same frame, because a fading
+            fill under an already-white label is white on the light track for 150 ms (CI's axe
+            caught it). */}
         <Text variant="small" tone={selected ? "onSelected" : "default"} numberOfLines={1} className="text-center font-semibold">
           {option.label}
         </Text>

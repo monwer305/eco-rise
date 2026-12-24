@@ -171,9 +171,10 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   EcoRise mark and Log first, and pages up to 1080 px with two columns where it helps. Never a
   phone column in the middle of a desktop screen.
 - **Motion:** eases in and settles, never bounces, shakes or sparkles. A slight scale on press,
-  smooth colour transitions on toggles, sheets that slide in (fade on wide screens), a gentle
-  count-up for shared numbers, and a sprout that grows and settles once after logging. Respect
-  "reduce motion" (system setting) by turning these off.
+  smooth colour transitions on toggles (never on a fill whose text changes colour with it),
+  sheets that slide in (fade on wide screens), a gentle count-up for shared numbers, and a
+  sprout that grows and settles once after logging. Respect "reduce motion" (system setting) by
+  turning these off.
 - Haptics on mobile for key moments: logging an activity, sending a cheer.
 
 ## 5. States every screen, list and form must handle
@@ -295,3 +296,7 @@ Besides the agent's own checklist, check these; each comes from something that s
 - **Every overlay, sheet or dialog has an e2e step that opens it by keyboard and runs axe, and
   focus moves into it on open and back on close.** The Sheet's scrim took focus with a
   prohibited `aria-label`, and the axe pass never opened it.
+- **Run axe only after state transitions settle, and never fade a fill under text that changes
+  colour at once.** CI caught white text on a still-fading segment track (the fill took 150 ms,
+  the label switched instantly). The e2e's `check` waits for finite animations to finish; a
+  control whose text and background change together swaps both in the same frame.

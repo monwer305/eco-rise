@@ -18,28 +18,47 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    # Decides which areas a pull request touches, so a docs-only PR doesn't run the whole
+    # pipeline. .github/scripts/ci_changes.sh: `git diff --no-renames -z` of the PR's merge
+    # commit against its first parent (the base tip); no third-party action. Pushes (to
+    # develop and main) always run everything, as a safety net. Branch protection requires only
+    # `ci-ok` (below): a skipped job doesn't block a merge, a failed or cancelled one does.
+    name: Changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      all: ${{ steps.filter.outputs.all }}
+      services: ${{ steps.filter.outputs.services }}
+      migrations: ${{ steps.filter.outputs.migrations }}
+      api: ${{ steps.filter.outputs.api }}
+      app: ${{ steps.filter.outputs.app }}
+      monitoring: ${{ steps.filter.outputs.monitoring }}
+      blackbox: ${{ steps.filter.outputs.blackbox }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Self-test of the classifier (renames, odd paths, docs-only...)
+        run: .github/scripts/test_ci_changes.sh
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          .github/scripts/ci_changes.sh > changes.txt
+          cat changes.txt >> "$GITHUB_OUTPUT"
+          cat changes.txt
+
   lint-and-test:
     name: ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Test database for TEST_DATABASE_URL (Flyway's own settings: services/<svc>/db/flyway.toml)
-          - service: auth-service
-            db: auth_service_test
-            db_user: auth_user1
-            db_password: Auth123
-          - service: activity-service
-            db: activity_service_test
-            db_user: activity_user
-            db_password: activity_pass
-          - service: leaderboard-service
-            db: leaderboard_test
-            db_user: leaderboard_user
-            db_password: leaderboard_pass
-          - service: api-gateway
-            db: ""
+        # Service and test database, from the changes job.
+        include: ${{ fromJSON(needs.changes.outputs.services) }}
     services:
       postgres:
         image: postgres:15
@@ -99,6 +118,9 @@ jobs:
 
   common:
     name: eco_common
+    needs: changes
+    # Any services/common change runs everything; its tests also check contracts/events/.
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.contracts == 'true'
     runs-on: ubuntu-latest
     services:
       redis:
@@ -126,6 +148,8 @@ jobs:
 
   migrations:
     name: Flyway migrations (fresh database, then re-run is a no-op)
+    needs: changes
+    if: needs.changes.outputs.migrations != '[]'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -139,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [auth-service, activity-service, leaderboard-service]
+        service: ${{ fromJSON(needs.changes.outputs.migrations) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Create databases and logins
@@ -174,7 +198,8 @@ jobs:
     # base branch, either change to it fails again; after the branch that typed every gateway
     # body is merged no placeholder remains, so it can't fire again. Every other ERR fails.
     name: API contract (no breaking changes)
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -202,9 +227,10 @@ jobs:
   api-client:
     # The typed TypeScript client for the gateway (packages/api-client); the app packages have
     # their own job below. check-generated fails if src/schema.ts is stale against openapi.json: run
-    # `make api-client` after `make openapi` and commit both. Runs on every push and PR (a path
-    # filter would leave a skipped check, which doesn't count as green).
+    # `make api-client` after `make openapi` and commit both.
     name: TypeScript API client
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -238,6 +264,8 @@ jobs:
     # typecheck, lint, unit and component tests (with the tokens' WCAG AA check), the web and
     # native exports, then the web end-to-end smoke test (Playwright + axe) on the full stack.
     name: App (Expo) and web end-to-end
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -300,6 +328,8 @@ jobs:
     # Alert rules are code: a broken rule would fail silently in production, so CI checks the
     # Prometheus and Alertmanager configs and runs the rules' unit tests (alerts.test.yml).
     name: Monitoring config and alert rules
+    needs: changes
+    if: needs.changes.outputs.monitoring == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -307,6 +337,8 @@ jobs:
 
   blackbox:
     name: Black-box API tests (full Docker stack)
+    needs: changes
+    if: needs.changes.outputs.blackbox == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -335,3 +367,18 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  ci-ok:
+    # The one required check. Passes when every job succeeded or was skipped (its area didn't
+    # change); fails if any failed or was cancelled. Add new jobs to `needs`.
+    name: ci-ok
+    if: always()
+    needs: [changes, lint-and-test, common, migrations, api-contract, api-client, app, monitoring, blackbox]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          if [ "$FAILED" = true ]; then echo "::error::a CI job failed or was cancelled"; exit 1; fi

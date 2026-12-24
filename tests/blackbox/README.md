@@ -89,6 +89,7 @@ the rule, never the value (bodies carry tokens and passwords); formats include `
 | `favourites` | favourite activities: order, limits, unknown/paused activities, export | 1 user, 3 activities (deactivated afterwards) |
 | `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
 | `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
+| `goal` | community goal: set for today by the super admin, shown to everyone, a log's `goal_contribution`, overlap 409, a user's 403; then moved to a random day in 1000-1999 (goals can't be deleted) | 1 user, 1 activity (deactivated), 1 goal (parked in the past); needs no goal covering today |
 | `account`, `privacy` | data export, account deletion with password re-confirm, the person's data gone from every service while shared counts stay | 1 user (deletes itself), 1 activity (deactivated) |
 
 A password reset link arrives only by email, which the suites can't read, so "a link works
@@ -164,7 +165,8 @@ response sets is only sent again if a later step captures and sends it explicitl
 **Variables:** `{{name}}` anywhere in a request or expectation. A value that is exactly one
 placeholder keeps its type (`"{{points}}"` stays a number). Built-ins: `run_id`, `base_url`,
 `admin_email`, `admin_password`, `user_password` (a fresh password meeting the policy),
-`email_domain`, `{{uuid()}}`, `{{now()}}`. Variables named like `*password*`, `*token*`,
+`email_domain`, `{{uuid()}}`, `{{now()}}`, `{{past_day()}}` (a random day in 1000-1999: somewhere
+to park dated test data, such as a community goal, where later runs won't meet it). Variables named like `*password*`, `*token*`,
 `*secret*` are never printed, and Bearer tokens and password fields are masked in all output.
 
 **Capture:** `body` / `body.<path>`, `headers.<name>`, `cookies.<name>` (the value a

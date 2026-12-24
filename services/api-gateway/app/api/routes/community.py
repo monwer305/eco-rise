@@ -11,14 +11,22 @@ import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 
 from app.api.deps import require_bearer
 from app.api.schemas import UNAUTHORIZED, VALIDATION, error, responses
-from app.api.schemas.community import ActivityTogether, ActivityTogetherPage, CommunityActivity, Together
+from app.api.schemas.community import (
+    ActivityTogether,
+    ActivityTogetherPage,
+    CommunityActivity,
+    CurrentCommunityGoal,
+    Together,
+)
 from app.api.schemas.params import PAGE, PERIOD
 from app.services.leaderboard import LeaderboardClient
 from app.services.activity_names import ActivityNames
-from app.services.registry import get_activity_names, get_leaderboard_client
+from app.services.community_goal import GoalCache
+from app.services.registry import get_activity_names, get_goal_cache, get_leaderboard_client
 
 router = APIRouter(prefix="/community", tags=["community"])
 
@@ -57,6 +65,21 @@ async def with_names(response: Response, names: ActivityNames, *, many: bool) ->
 )
 async def impact(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
     return await svc.forward(request, "/community/impact")
+
+
+@router.get(
+    "/goal",
+    responses=responses(200, CurrentCommunityGoal, "The community goal, or `{\"goal\": null}`", {}),
+    summary="The community goal: today's, else one that ended in the last 3 days",
+    description=(
+        "One shared target for everyone over a period, in one impact metric. `progress` is everyone's "
+        "impact in that metric over the period (it may exceed `target`); `state` is `reached` once "
+        "progress >= target, else `ended` after `ends_on`, else `in_progress`. Kept by the gateway for "
+        "about 30 seconds, so a new log shows up in `progress` a little later."
+    ),
+)
+async def goal(goals: GoalCache = Depends(get_goal_cache)) -> Response:
+    return JSONResponse(await goals.get())
 
 
 @router.get(

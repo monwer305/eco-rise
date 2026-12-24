@@ -32,3 +32,8 @@
   object-literal fixtures in packages/api-client and apps/ (`make api-client-check` typecheck).
 - Black-box `body:` nested dicts match exactly; use dotted keys (`together.people: 2`) to check
   a few fields of an object.
+- Black-box templates have no date math: capture today's UTC day from `GET /v1/community/impact
+  ?period=today` (`body.since`); suite `vars` render once per run, a `retry` re-renders the request.
+- PR budget: count hand-written lines early (`git diff --numstat` minus openapi.json/schema.ts);
+  an endpoint + cache + tests + black-box suite is already ~550. `make api-client-check` takes
+  ~10 min here and packages/ui Jest can time out on a busy machine (unrelated flake).

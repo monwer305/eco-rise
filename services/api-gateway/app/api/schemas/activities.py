@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 from eco_common.pagination import Page
 
-from app.api.schemas.community import ActivityTogether
+from app.api.schemas.community import ActivityTogether, GoalContribution
 
 _IMPACT = (
     "Real-world impact of one log, per metric (`co2_kg`, `water_l`, `waste_kg`, `trees`): a number, "
@@ -131,6 +131,13 @@ class LoggedSubmission(Submission):
             "Today's counters for this activity: `people` = you and `others` (everyone but you), "
             "see `includes_this_log`; null when unavailable"
         )
+    )
+    goal_contribution: GoalContribution | None = Field(
+        default=None,
+        description=(
+            "What this log adds to the community goal covering its day; null when there is none or "
+            "it's unavailable. Not yet in the goal's `progress`, which catches up a moment later"
+        ),
     )
 
 

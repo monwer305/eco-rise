@@ -1,0 +1,151 @@
+name: Community goal
+description: >
+  One shared target for everyone. A super admin sets a goal for today (UTC, taken from the
+  server's own `since`); everyone sees it in progress; a log shows what it adds to it; goals
+  never overlap; only super admins set them. Goals can't be deleted, so the goal is then moved
+  to one random day in 1000-1999 (`past_day()`), where later runs won't meet it (a collision
+  with an earlier run's is a 409; a second and third random day follow, and the suite fails
+  if the goal still covers today), and today is free
+  again. Needs no goal covering today beforehand (an
+  empty stack has none).
+tags: [community, goal]
+
+vars:
+  walker: "bbt.goal.{{run_id}}@{{email_domain}}"
+  goal_title: "BBT {{run_id}} A tonne together"
+  park_day: "{{past_day()}}"    # vars are rendered once per run
+  spare_day: "{{past_day()}}"
+  last_day: "{{past_day()}}"
+  stray_day: "{{past_day()}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: walking instead of driving, 0.5 kg CO₂
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Walk to work", category: ENERGY, points: 1, impact: {co2_kg: 0.5}}
+    expect: {status: 201}
+    capture: {walk_id: body.id}
+  - name: register the walker
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{walker}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: the walker logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{walker}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {walker_token: body.access_token}
+  - name: today's UTC day, as the server counts it
+    request: {method: GET, path: /v1/community/impact, query: {period: today}}
+    expect: {status: 200}
+    capture: {today: body.since}
+
+tests:
+  - name: a normal user can't set a goal
+    request:
+      method: POST
+      path: /v1/admin/community/goals
+      auth: "{{walker_token}}"
+      json: {title: "{{goal_title}}", metric: co2_kg, target: 1000, starts_on: "{{today}}", ends_on: "{{today}}"}
+    expect: {status: 403, body: {error.code: forbidden}}
+    capture: {stray_goal_id: "?body.id"}
+    verify:
+      - name: nor can anyone signed out
+        request:
+          method: POST
+          path: /v1/admin/community/goals
+          json: {title: "{{goal_title}}", metric: co2_kg, target: 1000, starts_on: "{{today}}", ends_on: "{{today}}"}
+        expect: {status: 401}
+
+  - name: unknown fields are refused
+    request:
+      method: POST
+      path: /v1/admin/community/goals
+      auth: "{{admin_token}}"
+      json: {title: x, metric: co2_kg, target: 1, starts_on: "{{today}}", ends_on: "{{today}}", colour: green}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: a super admin sets a goal for today
+    request:
+      method: POST
+      path: /v1/admin/community/goals
+      auth: "{{admin_token}}"
+      json: {title: "{{goal_title}}", metric: co2_kg, target: 1000000, starts_on: "{{today}}", ends_on: "{{today}}"}
+    expect:
+      status: 201
+      body: {id: {type: uuid}, title: "{{goal_title}}", metric: co2_kg, target: 1000000, state: in_progress}
+    capture: {goal_id: body.id}
+    verify:
+      - name: everyone sees it in progress at once
+        request: {method: GET, path: /v1/community/goal}
+        expect:
+          status: 200
+          body: {goal.id: "{{goal_id}}", goal.state: in_progress, goal.starts_on: "{{today}}", goal.progress: {type: number}}
+
+  - name: a log says what it adds to the goal
+    request: {method: POST, path: /v1/activities/log, auth: "{{walker_token}}", json: {activity_id: "{{walk_id}}"}}
+    expect:
+      status: 201
+      body: {goal_contribution: {goal_id: "{{goal_id}}", metric: co2_kg, amount: 0.5}}
+
+  - name: and the goal's progress catches up (cached for up to 30 s)
+    request: {method: GET, path: /v1/community/goal}
+    retry: {timeout: 45, interval: 1}
+    expect: {status: 200, body: {goal.id: "{{goal_id}}", goal.progress: {gte: 0.5}}}
+
+  - name: goals never overlap
+    request:
+      method: POST
+      path: /v1/admin/community/goals
+      auth: "{{admin_token}}"
+      json: {title: "{{goal_title}} again", metric: trees, target: 10, starts_on: "{{today}}", ends_on: "{{today}}"}
+    expect: {status: 409, body: {error.code: goal_overlap}}
+    capture: {stray_goal_id: "?body.id"}
+
+  # Three random days, one try each: a day an earlier run parked a goal on is a 409 goal_overlap,
+  # and once parked, the next tries are a 409 goal_ended. The check after them fails red if the
+  # goal still covers today.
+  - name: the goal is moved far into the past, freeing today for later runs
+    request:
+      method: PATCH
+      path: "/v1/admin/community/goals/{{goal_id}}"
+      auth: "{{admin_token}}"
+      json: {starts_on: "{{park_day}}", ends_on: "{{park_day}}"}
+    expect: {status: [200, 409]}
+  - name: second day, if the first was taken
+    request:
+      method: PATCH
+      path: "/v1/admin/community/goals/{{goal_id}}"
+      auth: "{{admin_token}}"
+      json: {starts_on: "{{spare_day}}", ends_on: "{{spare_day}}"}
+    expect: {status: [200, 409]}
+  - name: third day, if both were taken
+    request:
+      method: PATCH
+      path: "/v1/admin/community/goals/{{goal_id}}"
+      auth: "{{admin_token}}"
+      json: {starts_on: "{{last_day}}", ends_on: "{{last_day}}"}
+    expect: {status: [200, 409]}
+
+  - name: today has no goal again
+    request: {method: GET, path: /v1/community/goal}
+    expect: {status: 200, body: {goal: null}}
+    verify:
+      - name: and an ended goal keeps its numbers
+        request: {method: PATCH, path: "/v1/admin/community/goals/{{goal_id}}", auth: "{{admin_token}}", json: {target: 5}}
+        expect: {status: 409, body: {error.code: goal_ended}}
+
+cleanup:
+  - name: deactivate walking
+    request: {method: PATCH, path: "/v1/activities/{{walk_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: park a goal a refused create made anyway
+    request:
+      method: PATCH
+      path: "/v1/admin/community/goals/{{stray_goal_id}}"
+      auth: "{{admin_token}}"
+      json: {starts_on: "{{stray_day}}", ends_on: "{{stray_day}}"}
+    expect: {status: 200}

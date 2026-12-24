@@ -1,4 +1,4 @@
-import { formatCount, formatImpact, impactLines, nothingYet, people, times } from "../src/format";
+import { distanceNotDriven, formatCount, formatImpact, impactLines, metricDisplay, nothingYet, people, times } from "../src/format";
 
 describe("formatting", () => {
   it("groups and compacts counts", () => {
@@ -35,5 +35,32 @@ describe("formatting", () => {
   it("says 'nothing yet' without 'so far yet' for all time", () => {
     expect(nothingYet("Nothing logged", "today")).toBe("Nothing logged today yet");
     expect(nothingYet("Nothing logged", "all")).toBe("Nothing logged yet");
+  });
+});
+
+describe("metric tiles", () => {
+  it("fix the unit by the total, so a count-up doesn't switch units half way", () => {
+    const tonnes = metricDisplay("co2_kg", 3400);
+    expect(tonnes.unit).toBe("tonnes of CO₂ saved");
+    expect(tonnes.format(3400)).toBe("3.4");
+    expect(tonnes.format(500)).toBe("0.5");
+    expect(metricDisplay("co2_kg", 12.5).format(12.5)).toBe("12.5");
+    expect(metricDisplay("co2_kg", 10, "imperial").unit).toBe("lb of CO₂ saved");
+    expect(metricDisplay("water_l", 144).unit).toBe("litres of water saved");
+    expect(metricDisplay("water_l", 37.85, "imperial").format(37.85)).toBe("10");
+    expect(metricDisplay("waste_kg", 6.9).unit).toBe("kg of waste kept out");
+    expect(metricDisplay("trees", 1).unit).toBe("tree planted");
+    expect(metricDisplay("trees", 58.5).unit).toBe("trees planted");
+  });
+});
+
+describe("the one comparison", () => {
+  it("says CO₂ as about a distance not driven, rounded, and nothing when it's under 1", () => {
+    expect(distanceNotDriven(3400)).toBe("about 20,000 km not driven by car");
+    expect(distanceNotDriven(603)).toBe("about 3,500 km not driven by car");
+    expect(distanceNotDriven(1)).toBe("about 6 km not driven by car");
+    expect(distanceNotDriven(0.1)).toBeNull();
+    expect(distanceNotDriven(0)).toBeNull();
+    expect(distanceNotDriven(603, "imperial")).toBe("about 2,200 miles not driven by car");
   });
 });

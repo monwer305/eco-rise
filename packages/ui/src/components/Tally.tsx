@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useReducedMotion } from "../motion";
 import { motion } from "../tokens";
-import { Text } from "./Text";
+import { Text, type TextTone } from "./Text";
 
 export interface TallyProps {
   value: number;
@@ -14,6 +14,10 @@ export interface TallyProps {
   /** What screen readers say; defaults to the formatted value. */
   accessibilityLabel?: string;
   size?: "display" | "title" | "heading";
+  /** Default: the deep green; `bandAccent` on the hero band. */
+  tone?: TextTone;
+  /** The count-up's length in ms (default: the tally token). */
+  duration?: number;
   testID?: string;
 }
 
@@ -49,9 +53,9 @@ export function useCountUp(to: number, reduced: boolean, duration: number = moti
   return still ? to : shown;
 }
 
-export function Tally({ value, format, accessibilityLabel, size = "display", testID }: TallyProps) {
+export function Tally({ value, format, accessibilityLabel, size = "display", tone = "accent", duration, testID }: TallyProps) {
   const reduced = useReducedMotion();
-  const shown = useCountUp(value, reduced);
+  const shown = useCountUp(value, reduced, duration);
   const label = accessibilityLabel ?? format(value);
   return (
     // On web a labelled element needs a role: "img" (a picture of a number) is the one that
@@ -66,7 +70,7 @@ export function Tally({ value, format, accessibilityLabel, size = "display", tes
     >
       <Text
         variant={size}
-        tone="accent"
+        tone={tone}
         numeric
         accessibilityRole="none"
         accessibilityElementsHidden

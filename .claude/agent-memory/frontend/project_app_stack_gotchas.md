@@ -68,5 +68,20 @@ Built on branch feature/app-foundation (2026-12-22/23). Things that cost time an
 - Optimistic updates that `await cancelQueries` first aren't visible right after
   `fireEvent.press`: assert them in `waitFor`.
 
+- Local e2e once tested the wrong app: Playwright's `reuseExistingServer: true` reused a
+  `make app-web` dev server someone left on :8081 (the reset-link address-bar test fails there).
+  It's now `false`. If :8081 is someone else's, don't stop it: run Playwright in its own
+  network namespace (container without `--network host`, serve.mjs on its own :8081, a tiny TCP
+  forwarder from the container's 127.0.0.1:8080 to `host.docker.internal:8080`; the gateway
+  still sees Origin http://localhost:8081).
+- Playwright role names match as case-insensitive substrings: `name: "Me"` also hits "Log
+  something good". Use `exact: true` (or an anchored regex), and escape titles in `RegExp`.
+- On a used stack (`make seed` + many e2e runs), `/v1/community/activities` has hundreds of
+  retired items (known issue #43): a new activity is pages down; the e2e pages with Show more.
+- react-native-svg 15.16.0 is SDK 58's; RN 0.88 `boxShadow` style strings work on native and
+  web; NativeWind `web:` variants compile to real CSS on web (transitions).
+- RNTL `getByTestId`/`getByText` skip `accessibilityElementsHidden` elements: pass
+  `{ includeHiddenElements: true }` for decorative ones.
+
 **How to apply:** check these before debugging a similar failure in apps/ or packages/ui.
 Related: [[api-client-tooling]]

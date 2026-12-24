@@ -2,7 +2,7 @@
 // moment with everyone who did the same today. The activity comes from the catalogue already
 // loaded, or is fetched; one that's no longer listed says so kindly.
 import type { Schemas } from "@ecorise/api-client";
-import { Button, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
+import { Button, CategoryBadge, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -31,14 +31,18 @@ export default function LogOne() {
   if (activity) {
     body = (
       <>
+        {/* After logging, the moment is the headline: the activity steps back. */}
         <View className="gap-2">
-          <Text variant="caption" tone="muted">
-            {categoryLabel(activity.category)}
-          </Text>
-          <Text variant="title" numberOfLines={3}>
+          <View className="flex-row items-center gap-2">
+            <CategoryBadge category={activity.category} size={32} />
+            <Text variant="caption" tone="muted">
+              {categoryLabel(activity.category)}
+            </Text>
+          </View>
+          <Text variant={logged ? "subheading" : "title"} numberOfLines={3}>
             {activity.title}
           </Text>
-          {activity.description ? (
+          {activity.description && !logged ? (
             <Text variant="body" tone="muted">
               {activity.description}
             </Text>

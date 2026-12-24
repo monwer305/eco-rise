@@ -4,9 +4,11 @@ Rules for the EcoRise apps (Phase 3 onward). The `frontend` agent follows them, 
 and `qa` check against them. Read `docs/product.md` first: the apps exist to make people feel
 they're not alone and that their contribution matters. Every screen should feel like that.
 
-Decided on 2026-12-22: **one Expo codebase for iOS, Android and web** (`docs/roadmap.md`), and
-the visual direction in section 4, "warm, tactile, grounded". The tokens that implement it are in
-`packages/ui/src/tokens.ts` (contrast checked in `packages/ui/test/tokens.test.ts`).
+Decided on 2026-12-22: **one Expo codebase for iOS, Android and web** (`docs/roadmap.md`).
+The visual direction in section 4, "fresh, kind, together", replaced the first one ("warm,
+tactile, grounded") on 2026-12-23, after the owner found the app too plain. The tokens that
+implement it are in `packages/ui/src/tokens.ts` (contrast checked in
+`packages/ui/test/tokens.test.ts`).
 
 ## 1. Stack and structure
 
@@ -79,11 +81,12 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
 
 ## 3. Privacy in the UI
 
-- Anonymous people are never named or pictured: an entry with `anonymous: true` shows a neutral
-  placeholder, never initials (initials identify people).
-- Show `avatar_url` only when the API returns it (public people). Fallback for public people
-  without a picture: deterministic initials on a colour from the palette, derived from the
-  display name.
+- Anonymous people are never named or pictured: an entry with `anonymous: true` shows the
+  neutral sprout placeholder, never initials (initials identify people).
+- Show `avatar_url` only when the API returns it (public people). Everyone else (anonymous
+  people, public people without a picture, a picture that fails to load) gets the same default:
+  one neutral sprout mark on a soft green tint. No initials and no colour of their own, so nobody
+  is set apart by how they're drawn.
 - Never put personal data in URLs, analytics events or crash reports.
 - Account deletion and export are easy to find in settings, with a clear confirmation step.
 
@@ -92,24 +95,86 @@ the visual direction in section 4, "warm, tactile, grounded". The tokens that im
 Avoid the generic: no default Material/Bootstrap look, no purple-blue gradients, no unstyled
 library defaults.
 
-**Direction (decided 2026-12-22): warm, tactile, grounded.** Think of a
-well-made field notebook: paper-warm surfaces, ink-dark text, one living green accent, soft
-organic shapes, numbers that feel like a shared tally rather than a scoreboard. Celebration is
-communal ("you and 214 others"), never "you beat X".
+**Direction (decided 2026-12-23, replacing "warm, tactile, grounded"): fresh, kind, together.**
+EcoRise looks like a bright morning outdoors: a lively but calm green, with sky, sun and leaf
+tints used sparingly for categories and highlights. Soft colour fields and gentle gradients lift
+the big moments (welcome, the moment after logging). Rounded shapes and quiet shadows keep it
+friendly; motion eases in and settles. It celebrates people, not scores: no confetti, badges,
+targets or glossy rewards. Every colour meaning is backed by an icon and a label, and text always
+meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X".
 
-- **Typography:** one expressive display face for headings and big shared numbers (Fraunces,
-  a humanist serif), one highly legible UI face (Inter), and
-  `tabular-nums` for every metric and counter. A strict type scale (e.g. 12/14/16/20/24/32/48),
-  slightly tight tracking on large headings.
-- **Colour tokens**, each with light and dark values, WCAG AA contrast checked:
-  `surface`, `surface-elevated`, `border-subtle`, `text`, `text-muted`, `accent` (high contrast,
-  the green), and semantic `success`, `warning`, `danger`, `info`. Nothing outside the tokens.
-- **Spacing:** a 4 px base grid (4, 8, 12, 16, 24, 32, 48, 64). Layers separate with 1 px
-  borders or tonal shifts, not heavy shadows.
-- **Shape:** one radius scale (e.g. 6, 12, 20, full) used consistently.
-- **Motion:** purposeful and short. Springs for sheets and modals, a slight scale on press,
-  smooth layout transitions for lists, a gentle count-up for shared numbers. Respect
-  "reduce motion" (system setting) by turning these off.
+- **Colour:** one primary green and at most three tints (sky, a pale sun, leaf). The bright green
+  (`primary`) is for fills (primary buttons; chips and checkboxes, with an `accent` border) with deep ink text on it
+  (`onPrimary`); a deeper green (`accent`) is for text, links, focus rings and the big shared
+  numbers. No red except real errors (`danger`). Tokens, each with light and dark values:
+  `surface`, `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
+  `textMuted`, `accent`, `accentSoft`, `primary`, `onPrimary`, `success`, `warning`, `danger`,
+  `onDanger`, `info`, `sky`/`skySoft`, `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo`
+  (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero
+  band), `selected`/`onSelected` (a selected segment) and `shadow`. Light page `#E6F0E4` with white cards (1 px `#D9E5D8` hairline and a quiet shadow);
+  dark page `#0A140F` with `#182A1F` cards. Nothing outside the tokens. Dark mode is a deep forest
+  night with the same bright greens, not a grey version of light.
+- **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
+  (including both ends of the soft field, its worst points, and every tint), icons and control
+  borders 3:1, the focus ring 3:1.
+- **Gradients** only as soft backgrounds behind text: the low-contrast `SoftField`, and the
+  **hero band**, a single-hue green gradient at the top of Together and Me (light `#2FB463` to
+  `#45C777` with `#04250F` text, worst 6.13:1; dark `#174D2E` to `#1C5E37` with `#E9F5EC` text,
+  6.93:1, the big number `#9BE8B6`, 5.4:1). On the band, secondary lines are `onBand` one type
+  step smaller, never grey. Never on buttons, a number's fill or progress; no neon, metallic or
+  green-to-gold "reward" sweeps.
+- **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
+  repeat (there are only three), the icons tell them apart.
+- **No targets:** no progress bars, rings or fills that imply a goal (there is no community goal
+  yet). Collective visuals only grow and have no "remaining" part: the **meadow** at the foot of
+  Together's band, a hill with one sprout per fixed number of people (1, 2, 5, 10, 20, 50…, at
+  most 40 sprouts) and a small seed for the rest, each sprout in a place of its own derived from
+  its index (it never moves when others arrive). Its caption is only "Each sprout is 10 people"
+  (the number is right above it); screen readers hear one sentence ("481 people took part so far,
+  shown as a meadow. Each sprout is 10 people."). The hill's crest is near the top of its box
+  (no empty sky above it): 112 px plus the caption (140 px at most) on phones, 160 px wide.
+- **The hero band** is as tall as its content (no minimum height, nothing stretches in it). On
+  Together: the title at heading 22, a one-line intro at small 13, the period switch, the number
+  at display 44, 12 px, then "people took part …" at subheading 17 semibold and one small line;
+  16 px (phones) or 24 px (wide) before the meadow. On a phone the band takes about 60% of the
+  screen at most, so the hill and the top of the first metric card show above the tab bar.
+- **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
+  ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
+  CO₂e per km, UK DESNZ/Defra conversion factors).
+- **Illustration and icons:** our own simple vector drawings (`packages/ui`, react-native-svg),
+  bundled, no third-party runtime fetch: the category and metric icons, the sprout mark, the
+  morning scene for welcome, onboarding and the moment after logging.
+- **Selection:** a segmented switch is a full-width pill track (`surfaceSunken`, on the band
+  `bandTrack`) with equal segments, one line each in small 13 semibold: visible labels are short
+  ("Today", "Week", "Month", "All time") and the full name ("This week") is the accessible label,
+  so nothing clips or scrolls at 320 px. The selected segment is a flat `selected` fill (the
+  deeper green: 3:1 or more against both tracks, in both themes) with `onSelected` text, no border
+  or shadow; others are transparent. (The bright `primary` was 2.1:1 on the track.) Tabs show
+  their selected state by the label (accent, semibold) and the icon, never an extra ring. The
+  focus ring (2 px, 2 px outside the control) shows only for keyboard focus (`:focus-visible` on
+  web). Quiet text links that start a line ("Back", "Change favourites") line up with the content
+  edge (`Button inline`: no side padding, the 44 pt target kept).
+- **Typography:** Figtree (SIL OFL, `@expo-google-fonts/figtree`), a friendly open geometric
+  sans, for everything: ExtraBold for the big shared numbers and the title, Bold for headings,
+  SemiBold for labels, Regular for body text; `tabular-nums` for every metric and counter. Type
+  scale 12/13/15/17/22/28/44, slightly tight tracking on large text. Figtree replaced Plus Jakarta
+  Sans on 2026-12-23: that face's space is 0.17 em and words ran together on every platform
+  (a web-only `word-spacing` patch can't fix iOS and Android); Figtree's is 0.23-0.25 em (measured
+  with fontTools, `hmtx` of the space glyph). Measure the space of any new face before adopting
+  it (at least 0.23 em); the e2e checks words still have room.
+- **Spacing:** a 4 px base grid (4, 8, 12, 16, 20, 24, 32, 40, 48, 64), one rhythm everywhere.
+- **Depth and shape:** cards are a white (night: forest green) layer with a 1 px hairline and a
+  quiet two-part shadow. Radius scale 8, 14, 20, 28 and full; buttons, segmented
+  controls and chips are pills.
+- **Layout:** phones get a bottom tab bar with Log as a raised green button in the middle (the
+  main action; Together stays the landing tab). From 900 px wide, a side navigation with the
+  EcoRise mark and Log first, and pages up to 1080 px with two columns where it helps. Never a
+  phone column in the middle of a desktop screen.
+- **Motion:** eases in and settles, never bounces, shakes or sparkles. A slight scale on press,
+  smooth colour transitions on toggles (never on a fill whose text changes colour with it),
+  sheets that slide in (fade on wide screens), a gentle count-up for shared numbers, and a
+  sprout that grows and settles once after logging. Respect "reduce motion" (system setting) by
+  turning these off.
 - Haptics on mobile for key moments: logging an activity, sending a cheer.
 
 ## 5. States every screen, list and form must handle
@@ -216,3 +281,22 @@ The web export is static files; whatever serves them (CDN, nginx) must send:
 - Tests that use fake timers restore real ones in `afterEach`, so a failing test can't leave the
   next ones on fake time.
 - Visual check in light and dark mode, at 320 px and on a small and a large phone.
+
+## 10. Before handing back (checklist)
+
+Besides the agent's own checklist, check these; each comes from something that shipped wrong.
+
+- **A selected, on or checked state needs 3:1 against what is next to it, or a cue besides
+  colour; put every state fill in `contrastPairs`** (`packages/ui/src/tokens.ts`), against each
+  background it can sit on, in both themes. The flat period switch shipped at 2.1:1 because the
+  pair wasn't in the test.
+- **Pure helpers that loop or divide on a number from the API guard NaN, Infinity and <= 0**,
+  and have tests for them (0, a negative, NaN, Infinity, a huge value). `fieldUnit` hung the
+  render on NaN.
+- **Every overlay, sheet or dialog has an e2e step that opens it by keyboard and runs axe, and
+  focus moves into it on open and back on close.** The Sheet's scrim took focus with a
+  prohibited `aria-label`, and the axe pass never opened it.
+- **Run axe only after state transitions settle, and never fade a fill under text that changes
+  colour at once.** CI caught white text on a still-fading segment track (the fill took 150 ms,
+  the label switched instantly). The e2e's `check` waits for finite animations to finish; a
+  control whose text and background change together swaps both in the same frame.

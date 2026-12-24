@@ -68,7 +68,30 @@ The `smoke`/`readonly` tags are safe against production.
 
 ## CI
 
-`.github/workflows/ci.yml`, on pushes to `develop`/`main` and on every PR:
+`.github/workflows/ci.yml`, on pushes to `develop`/`main` and on every PR.
+
+**What runs.** A first job (`changes`) diffs the PR's merge commit against the base branch
+and turns each job on only if its area changed; pushes to `develop`/`main` always run
+everything. Docs and agent files (`docs/**`, any `*.md`, `.claude/**`) run nothing.
+
+| Changed | Runs |
+|---|---|
+| `services/<svc>/**` | that service's tests and lint, black-box |
+| `services/<svc>/db/**` | also that service's Flyway job |
+| `services/api-gateway/**`, `packages/api-client/**` | also API contract and TS client |
+| `apps/**`, `packages/**` | app (Expo) and web end-to-end |
+| `.nvmrc`, `.node-version`, `package.json`, `pnpm-workspace.yaml` | TS client and app |
+| `monitoring/**` | monitoring |
+| `tests/blackbox/**`, other `services/**` (nginx, `Dockerfile.migrations`) | black-box |
+| `contracts/**` | eco_common (it tests the event contracts) |
+| `services/common/**`, `.github/**`, `Makefile`, `docker-compose*.yml`, `services/Dockerfile`, `pnpm-lock.yaml`, any `pyproject.toml`/`poetry.lock`, `.python-version`, `infra/local/**` | everything |
+
+Anything else (`infra/k8s/**`, editor files) runs nothing. A last job, **`ci-ok`**, needs every
+other job: it fails if any failed or was cancelled and passes when they succeeded or were
+skipped. **Branch protection should require only `ci-ok`**: a skipped job never reports
+green, so requiring it would block the merge. A new job must be added to `ci-ok`'s `needs`.
+
+The jobs:
 
 - **Per service** (auth, activity, leaderboard, gateway): a Postgres 15 service container, the
   databases from `infra/local/postgres-init.sql`, Flyway `migrate` on the test database, then

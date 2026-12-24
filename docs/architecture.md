@@ -198,7 +198,9 @@ authorization decisions; each backend service verifies the token and role itself
   requests can only reach declared downstream paths.
 - `GET /me/summary` calls auth, activity and leaderboard concurrently; stats and rank degrade
   to `null` (listed in `unavailable`) if their service fails.
-- `GET /me/export` calls each service's export with the caller's token and returns one JSON
+- `GET /me/export` calls the export of each entry in the personal-data registry
+  (`eco_common.personal_data`, [ADR 0012](adr/0012-personal-data-service-registry.md)) with the
+  caller's token and returns one JSON
   file; unlike the summary it is never partial (any failure: 503 `export_unavailable`).
 - `GET /community/activities` (and `/{id}`) add each activity's `title` and `category` from
   activity-service's public catalogue (`GET /activities/`), cached in memory for
@@ -262,9 +264,9 @@ authorization decisions; each backend service verifies the token and role itself
 Every table, its owner, who else sees it and how, and how export and account deletion
 ([ADR 0007](adr/0007-account-deletion.md)) treat it. No service reads another's tables
 ([ADR 0002](adr/0002-service-per-database-and-shared-lib.md)). Export: the gateway's
-`GET /v1/me/export` joins `profile` (auth `/users/me/export`), `activities` (activity
-`/activities/my/export`) and `community` (leaderboard `/leaderboard/me/export`). Delete: auth
-deletes its own rows at once and its `account_deletions` worker calls `DELETE
+`GET /v1/me/export` joins, from the registry (ADR 0012), `profile` (auth `/users/me/export`),
+`activities` (activity `/activities/my/export`) and `community` (leaderboard
+`/leaderboard/me/export`). Delete: auth deletes its own rows at once and its `account_deletions` worker calls `DELETE
 /internal/users/{id}` of every service in `eco_common.personal_data.PERSONAL_DATA_SERVICES`
 that deletes (activity, then leaderboard), plus the picture step, one `account_deletion_steps`
 row each ([ADR 0012](adr/0012-personal-data-service-registry.md)). A new service with personal

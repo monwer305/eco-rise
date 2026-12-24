@@ -217,8 +217,10 @@ only, 1 MB elsewhere.
   traces never reach the caller.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;
   if only stats or rank fail, that field is `null` and named in `unavailable`.
-- **`/me/export`** calls each service's export (`/users/me/export`, `/activities/my/export`,
-  `/leaderboard/me/export`) with the caller's token and returns
+- **`/me/export`** calls the export of every entry in the shared personal-data registry
+  (`eco_common.personal_data.PERSONAL_DATA_SERVICES`, ADR 0012: today `/users/me/export`,
+  `/activities/my/export`, `/leaderboard/me/export`) with the caller's token, puts each answer
+  under the entry's `export_key`, and returns
   `{exported_at, profile, activities, community}` with `Content-Disposition: attachment;
   filename="ecorise-export.json"`. Never partial: a 401 from any service is passed on, any other
   failure is `503 export_unavailable`.

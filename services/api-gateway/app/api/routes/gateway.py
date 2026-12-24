@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from eco_common.errors import api_error
+from eco_common.personal_data import PERSONAL_DATA_SERVICES
 
 from app.api.deps import require_bearer
 from app.api.schemas import UNAUTHORIZED, VALIDATION, error, json_body, responses
@@ -28,6 +29,7 @@ from app.services.registry import (
     get_activity_names,
     get_auth_client,
     get_leaderboard_client,
+    personal_data_client,
 )
 
 router = APIRouter(tags=["gateway"])
@@ -160,25 +162,21 @@ EXPORT_FILENAME = "ecorise-export.json"
     description="`{exported_at, profile, activities, community}`, as an attachment. Complete or "
     "nothing: if any service can't answer, 503 `export_unavailable` (try again later).",
 )
-async def export_me(
-    request: Request,
-    auth: AuthClient = Depends(get_auth_client),
-    activity: ActivityClient = Depends(get_activity_client),
-    leaderboard: LeaderboardClient = Depends(get_leaderboard_client),
-) -> JSONResponse:
+async def export_me(request: Request) -> JSONResponse:
     """Data export (GDPR): each service's own export, with the caller's token, in one document.
 
-    Unlike /me/summary, never partial: a missing part would make it look like we keep less than
-    we do. A 401 from any service (bad or expired token) is passed on as is.
+    The services are the entries of the shared personal-data registry (ADR 0012) that have an
+    ``export_path``; each answer goes under its ``export_key``. Unlike /me/summary, never
+    partial: a missing part would make it look like we keep less than we do. A 401 from any
+    service (bad or expired token) is passed on as is.
     """
 
+    services = [service for service in PERSONAL_DATA_SERVICES if service.export_path]
     parts = await asyncio.gather(
-        auth.get_json(request, "/users/me/export"),
-        activity.get_json(request, "/activities/my/export"),
-        leaderboard.get_json(request, "/leaderboard/me/export"),
+        *(personal_data_client(service).get_json(request, service.export_path) for service in services),
         return_exceptions=True,
     )
-    names = ("profile", "activities", "community")
+    names = [service.export_key for service in services]
     for result in parts:
         if isinstance(result, HTTPException) and result.status_code == status.HTTP_401_UNAUTHORIZED:
             raise result
@@ -192,5 +190,8 @@ async def export_me(
             503, "export_unavailable", "We couldn't gather all your data just now. Please try again in a few minutes."
         )
 
-    body = {"exported_at": datetime.now(UTC).isoformat(), **dict(zip(names, parts))}
+    # Keys in the documented order (Export's fields), any others after them.
+    order = list(Export.model_fields)
+    answers = sorted(zip(names, parts), key=lambda item: order.index(item[0]) if item[0] in order else len(order))
+    body = {"exported_at": datetime.now(UTC).isoformat(), **dict(answers)}
     return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="{EXPORT_FILENAME}"'})

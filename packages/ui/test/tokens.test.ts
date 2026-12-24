@@ -41,7 +41,8 @@ describe.each(schemes)("%s theme", (scheme) => {
       expect(contrastPairs.some((pair) => pair.foreground === "selected" && pair.background === background && pair.minimum >= 3)).toBe(true);
     }
     expect(contrastPairs.some((pair) => pair.foreground === "onSelected" && pair.background === "selected" && pair.minimum === 4.5)).toBe(true);
-    expect(contrastPairs.some((pair) => pair.foreground === "onBand" && pair.background === "bandTrack")).toBe(true);
+    // The band's track is a light pill: its unselected labels are `text`, never `onBand`.
+    expect(contrastPairs.some((pair) => pair.foreground === "text" && pair.background === "bandTrack" && pair.minimum === 4.5)).toBe(true);
   });
 
   it("checks the goal bar's done part on its track and the card, and the track apart from the card", () => {

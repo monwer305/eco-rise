@@ -98,40 +98,45 @@ implement it are in `packages/ui/src/tokens.ts` (contrast checked in
 Avoid the generic: no default Material/Bootstrap look, no purple-blue gradients, no unstyled
 library defaults.
 
-**Direction (decided 2026-12-23, replacing "warm, tactile, grounded"): fresh, kind, together.**
-EcoRise looks like a bright morning outdoors: a lively but calm green, with sky, sun and leaf
-tints used sparingly for categories and highlights. Soft colour fields and gentle gradients lift
-the big moments (welcome, the moment after logging). Rounded shapes and quiet shadows keep it
-friendly; motion eases in and settles. It celebrates people, not scores: no confetti, badges,
+**Direction (decided 2026-12-24, replacing the mint-to-sky "fresh, kind, together"): Forest &
+Lime.** A confident, modern green, like a park in full sun: grown-up and alive, still calm. A
+deep forest hero band holds the shared number in bright lime, on a flat light lime-washed page
+with white cards; sky, sun and leaf tints are used sparingly for categories. Dark mode is a
+night forest with the same lime, not a grey copy of light. Rounded shapes and quiet shadows keep
+it friendly; motion eases in and settles. It celebrates people, not scores: no confetti, badges,
 targets or glossy rewards. Every colour meaning is backed by an icon and a label, and text always
 meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X".
 
-- **Colour:** one primary green and at most three tints (sky, a pale sun, leaf). The bright green
-  (`primary`) is for fills (primary buttons; chips and checkboxes, with an `accent` border) with deep ink text on it
-  (`onPrimary`); a deeper green (`accent`) is for text, links, focus rings and the big shared
-  numbers. No red except real errors (`danger`). Tokens, each with light and dark values:
-  `surface`, `canvasFrom`/`canvasTo` (the page canvas), `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
-  `textMuted`, `accent`, `accentSoft`, `primary`, `onPrimary`, `success`, `warning`, `danger`,
-  `onDanger`, `info`, `sky`/`skySoft`, `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo`
-  (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero
-  band), `selected`/`onSelected` (a selected segment) and `shadow`. The page is a **canvas**, a
-  fixed vertical gradient behind every screen (`Canvas`, drawn by `Screen` behind its scroll view,
-  so it stays put while content scrolls): light mint `#CFF0DC` to sky `#D6ECF6`, dark `#0C2619` to
-  `#0A1C26`; `surface` is its flat top colour. Light cards are white (1 px `#C9E3D2` hairline and a
-  quiet shadow, 1.22:1 against the canvas), dark cards `#1D3428` (1.2:1); wells `#C6EBD3` / `#07170F`.
-  A disabled button is a `surfaceSunken` well with `textMuted` text, not a faded fill.
-  Text, muted text and links are checked at both canvas ends, cards at 1.2:1 (replaced the flat
-  sage `#E6F0E4` on 2026-12-23: the owner found it dull). Nothing outside the tokens. Dark mode is a deep forest
-  night with the same bright greens, not a grey version of light.
+- **Colour:** one green family and at most three tints (sky `#1C5E94`, sun `#7F4E00`, leaf
+  `#2A6410`, each on its own soft chip). Primary actions are a forest fill (`primary` `#163300`)
+  with a lime label (`onPrimary` `#9FE870`, 9.45:1); dark mode swaps them (lime fill, forest
+  label). The leaf green (`accent` `#2A6410`, dark `#AEEB85`) is for text, links, focus rings and
+  the big numbers off the band. No red except real errors (`danger`). Tokens, each with light and
+  dark values: `surface`, `canvasFrom`/`canvasTo` (the page canvas), `surfaceElevated`,
+  `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`, `textMuted`, `accent`, `accentSoft`,
+  `primary`, `onPrimary`, `success`, `warning`, `danger`, `onDanger`, `info`, `sky`/`skySoft`,
+  `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo` (the soft colour field),
+  `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero band),
+  `selected`/`onSelected` (a selected segment), `goalFill`/`goalTrack` and `shadow`. The page is a
+  **canvas** behind every screen (`Canvas`, drawn by `Screen` behind its scroll view), flat today:
+  light lime wash `#E0EDC8`, dark night forest `#0F1D09` (`canvasFrom` = `canvasTo` = `surface`).
+  Light cards are white (1 px `#CFE0B4` hairline and a quiet shadow in the forest ink `#132A0B`,
+  1.23:1 against the page), dark cards `#1E3115` (1.25:1); wells `#D9E9BE` / `#08120A`. The side
+  navigation sits on the page colour with a hairline on its edge, not a white strip. A disabled
+  button is a `surfaceSunken` well with `textMuted` text, not a faded fill. Nothing outside the
+  tokens.
 - **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
   (including both ends of the soft field, its worst points, and every tint), icons and control
   borders 3:1, the focus ring 3:1.
 - **Gradients** only as soft backgrounds behind text: the low-contrast `SoftField`, and the
-  **hero band**, a single-hue green gradient at the top of Together and Me (light `#2FB463` to
-  `#45C777` with `#04250F` text, worst 6.13:1; dark `#174D2E` to `#1C5E37` with `#E9F5EC` text,
-  6.93:1, the big number `#9BE8B6`, 5.4:1). On the band, secondary lines are `onBand` one type
-  step smaller, never grey. Never on buttons, a number's fill or progress; no neon, metallic or
-  green-to-gold "reward" sweeps.
+  **hero band**, a single-hue green gradient at the top of Together and Me (light deep forest
+  `#163300` to `#1F4A0C` with near-white `#F3FBE8` text, worst 9.68:1, the big number in lime
+  `#9FE870`, 6.98:1; dark `#1E4510` to `#275A14`, brighter than the page so it doesn't sink, same
+  ink and lime, 7.73:1 and 5.57:1). The meadow is a darker hill (`#2B5A14`, dark `#163300`) with
+  lime sprouts. The period switch on the band is a light pill (`bandTrack` `#F3FBE8`, dark
+  `#0F2606`) with `text` labels and a forest (dark: lime) selected segment. On the band, secondary
+  lines are `onBand` one type step smaller, never grey. Never on buttons, a number's fill or
+  progress; no neon, metallic or green-to-gold "reward" sweeps.
 - **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
   repeat (there are only three), the icons tell them apart.
 - **One shared goal, no other targets:** the only progress bar is the **community goal** card on
@@ -168,9 +173,9 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
 - **Selection:** a segmented switch is a full-width pill track (`surfaceSunken`, on the band
   `bandTrack`) with equal segments, one line each in small 13 semibold: visible labels are short
   ("Today", "Week", "Month", "All time") and the full name ("This week") is the accessible label,
-  so nothing clips or scrolls at 320 px. The selected segment is a flat `selected` fill (the
-  deeper green: 3:1 or more against both tracks, in both themes) with `onSelected` text, no border
-  or shadow; others are transparent. (The bright `primary` was 2.1:1 on the track.) Tabs show
+  so nothing clips or scrolls at 320 px. The selected segment is a flat `selected` fill (forest,
+  dark: lime; 3:1 or more against both tracks, in both themes) with `onSelected` text, no border
+  or shadow; others are transparent. Tabs show
   their selected state by the label (accent, semibold) and the icon, never an extra ring. The
   focus ring (2 px, 2 px outside the control) shows only for keyboard focus (`:focus-visible` on
   web). Quiet text links that start a line ("Back", "Change favourites") line up with the content

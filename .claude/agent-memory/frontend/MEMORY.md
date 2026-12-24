@@ -21,3 +21,4 @@
 - [Design round 3 rules](project_design_round3.md): Figtree (space 0.24 em) replaced Plus Jakarta (0.17), `selected` token 3:1 on tracks, seed matches by id
 - [Canvas gradient](project_canvas_gradient.md): mint-to-sky page canvas in Screen, sunken #C6EBD3 not #C2E8D0, whole trees via hasImpact
 - [Community goal UI](project_community_goal.md): goal card states, goalFill/goalTrack, "added to our goal" needs cached goal, e2e local-only + fixtures
+- [Forest & Lime palette](project_palette_forest_lime.md): direction A chosen 2026-12-24, light band track, side nav on page colour, shot recipe

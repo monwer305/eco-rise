@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 
+from pydantic import Field
+
 
 from eco_common.config import SettingsManager
 from eco_common.observability import ObservabilitySettings
@@ -23,6 +25,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     AUTH_SERVICE_URL: str | None = None
     PROFILE_LOOKUP_TIMEOUT_SECONDS: float = 1.0
     PROFILE_CACHE_SECONDS: int = 30
+    # GET /community/recent (app/services/recent.py): a group shows only with this many people.
+    COMMUNITY_RECENT_MIN_PEOPLE: int = Field(default=3, ge=2)
 
     CACHE_TTL_SECONDS: int = 60
     LEADERBOARD_PAGE_SIZE: int = 50

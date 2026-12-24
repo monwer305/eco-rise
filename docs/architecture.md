@@ -290,6 +290,7 @@ a person's data adds a row here in the same PR.
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |
+| leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | gateway | in-memory activity names cache | none | none | n/a | n/a |
 | RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |

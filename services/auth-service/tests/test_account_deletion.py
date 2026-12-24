@@ -320,3 +320,37 @@ def test_export_leaves_out_events_for_the_address_before_the_account_existed(cli
 def test_export_needs_a_login(client: TestClient):
     assert client.get("/users/me/export").status_code in (401, 403)
     assert client.get("/users/me/export", headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_concurrent_deletions_of_one_account_never_fail(db_session, monkeypatch):
+    """QA: 4 identical DELETE /users/me at once gave one 202 and three 500s (UniqueViolation)."""
+    import threading
+    import time
+
+    from app.main import app
+    from app.users import routes
+
+    user_id, _, auth, _ = _user(TestClient(app))
+    real = routes.ensure_not_last_super_admin
+
+    def slow_check(db, uid):
+        real(db, uid)
+        time.sleep(0.5)  # every request has checked the password before any commits
+
+    monkeypatch.setattr(routes, "ensure_not_last_super_admin", slow_check)
+    statuses: list[int] = [0] * 4
+
+    def run(index: int) -> None:
+        # Without `with`: a TestClient context runs the lifespan, whose shutdown disposes the pools.
+        statuses[index] = _delete(TestClient(app, raise_server_exceptions=False), auth).status_code
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    # The first wins; the others find the account gone: the generic 401, never a 500.
+    assert sorted(statuses) == [202, 401, 401, 401], statuses
+    deletions = db_session.query(AccountDeletion).all()
+    assert [str(d.user_id) for d in deletions] == [user_id]
+    assert {s.step for s in deletions[0].steps} == set(account_deletion.STEPS)

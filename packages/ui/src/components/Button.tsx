@@ -1,5 +1,5 @@
-// The one button: a rounded pill, at least 44 pt tall. Primary is the bright green fill with
-// deep ink text; secondary a soft green tone; quiet a green text button. While `loading` it is
+// The one button: a rounded pill, at least 44 pt tall. Primary is the forest fill with a lime
+// label (lime with forest, dark); secondary a soft green tone; quiet a green text button. While `loading` it is
 // disabled and says so, so a form can't be sent twice. Shrinks slightly when pressed (and eases
 // on web) unless the system asks for less motion.
 import { ActivityIndicator, Platform, Pressable, View, type PressableProps } from "react-native";

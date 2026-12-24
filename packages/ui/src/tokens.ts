@@ -2,23 +2,23 @@
 // apps (docs/frontend-guidelines.md section 4). The Tailwind preset (tailwind.ts) and the theme
 // (theme.tsx) are built from these; nothing in a screen uses a raw value.
 //
-// Direction: "fresh, kind, together", a bright morning outdoors. One lively green (a bright
-// fill for actions, a deeper green for text and links), with three tints used sparingly for
-// categories and highlights (sky, a pale sun, leaf). Soft colour fields lift the big moments;
-// rounded shapes and quiet shadows keep it friendly. Colour never carries meaning alone (every
-// tint comes with an icon and a label), and every text/background pair is checked for WCAG AA
-// in test/tokens.test.ts, in both themes, including text over the soft fields at either end.
+// Direction: "Forest & Lime", a confident green like a park in full sun. A deep forest hero band
+// holds the shared number in lime, on a flat lime-washed page with white cards; actions are
+// forest with a lime label. Dark mode is a night forest with the same lime, its band brighter
+// than the page. Three tints are used sparingly for categories (sky, sun, leaf). Colour never
+// carries meaning alone (every tint comes with an icon and a label), and every text/background
+// pair is checked for WCAG AA in test/tokens.test.ts, in both themes.
 
 export type ColorScheme = "light" | "dark";
 
 /** Every colour role, with one value per theme. */
 export interface ColorTokens {
   /**
-   * The page's flat colour, the canvas's top (mint, light; a deep forest night, dark): what
-   * shows wherever the canvas gradient isn't drawn.
+   * The page's flat colour (a lime wash, light; a night forest, dark): what shows wherever the
+   * canvas isn't drawn.
    */
   surface: string;
-  /** The page canvas: a fixed vertical gradient behind every screen, mint (top) to sky (bottom). */
+  /** The page canvas behind every screen, top to bottom (flat today: both equal `surface`). */
   canvasFrom: string;
   canvasTo: string;
   /** Cards and sheets, one step up from the page (with a quiet shadow). */
@@ -33,11 +33,11 @@ export interface ColorTokens {
   text: string;
   /** Secondary text: hints, captions, timestamps. */
   textMuted: string;
-  /** The deeper green: links, quiet buttons, focus rings, the big shared numbers. */
+  /** The leaf green: links, quiet buttons, focus rings, the big shared numbers off the band. */
   accent: string;
   /** A soft green wash behind selected choices and highlights. */
   accentSoft: string;
-  /** The bright green fill of primary actions and selected controls. */
+  /** The forest fill of primary actions (lime in dark mode). */
   primary: string;
   /** Text and icons on `primary`. */
   onPrimary: string;
@@ -69,7 +69,7 @@ export interface ColorTokens {
   bandAccent: string;
   /** The meadow's hill at the foot of the band. */
   meadow: string;
-  /** The period switch's track on the band (lighter than the band, the selected fill 3:1 on it). */
+  /** The period switch's track on the band: a light pill (its labels are `text`, never `onBand`). */
   bandTrack: string;
   /**
    * A selected segment's fill: 3:1 against both tracks it sits on (surfaceSunken, bandTrack),
@@ -88,83 +88,81 @@ export interface ColorTokens {
 
 export const colors: Record<ColorScheme, ColorTokens> = {
   light: {
-    surface: "#CFF0DC",
-    canvasFrom: "#CFF0DC",
-    // Not #D3E9F8: the sky card header (skySoft #D3E8F8) ran into it.
-    canvasTo: "#D6ECF6",
+    surface: "#E0EDC8",
+    canvasFrom: "#E0EDC8",
+    canvasTo: "#E0EDC8",
     surfaceElevated: "#FFFFFF",
-    // The designer's #C2E8D0 left accent text 4.41:1 and warning 4.44:1 on it: one step lighter.
-    surfaceSunken: "#C6EBD3",
-    borderSubtle: "#C9E3D2",
-    borderStrong: "#6F8276",
-    text: "#10241A",
-    textMuted: "#4A5D51",
-    accent: "#1A7340",
-    accentSoft: "#DCF2E1",
-    primary: "#2FB463",
-    onPrimary: "#04250F",
-    success: "#1A7340",
-    warning: "#8A5A00",
+    surfaceSunken: "#D9E9BE",
+    borderSubtle: "#CFE0B4",
+    borderStrong: "#5E7251",
+    text: "#132A0B",
+    textMuted: "#45573A",
+    accent: "#2A6410",
+    accentSoft: "#E8F7CF",
+    primary: "#163300",
+    onPrimary: "#9FE870",
+    success: "#2A6410",
+    warning: "#7F4E00",
     danger: "#B3261E",
     onDanger: "#FFFFFF",
-    info: "#1F5F99",
-    sky: "#24679C",
-    skySoft: "#D3E8F8",
-    sun: "#8A5A00",
-    sunSoft: "#FFEBB8",
-    leaf: "#2E6618",
-    leafSoft: "#DDEFC4",
-    fieldFrom: "#E2F1FC",
-    fieldTo: "#E3F6E3",
-    band: "#2FB463",
-    bandTo: "#45C777",
-    onBand: "#04250F",
-    bandAccent: "#04250F",
-    meadow: "#A8E6BE",
-    bandTrack: "#E3F6E9",
-    selected: "#1A7340",
+    info: "#1C5A92",
+    sky: "#1C5E94",
+    skySoft: "#D9EAF8",
+    sun: "#7F4E00",
+    sunSoft: "#FFE6A6",
+    leaf: "#2A6410",
+    leafSoft: "#DDF3C4",
+    fieldFrom: "#F1F9E2",
+    fieldTo: "#E6F6CF",
+    band: "#163300",
+    bandTo: "#1F4A0C",
+    onBand: "#F3FBE8",
+    bandAccent: "#9FE870",
+    meadow: "#2B5A14",
+    bandTrack: "#F3FBE8",
+    selected: "#163300",
     onSelected: "#FFFFFF",
-    goalFill: "#1A7340",
-    goalTrack: "#C6EBD3",
-    shadow: "#10241A",
+    goalFill: "#2A6410",
+    goalTrack: "#DCEDC2",
+    shadow: "#132A0B",
   },
   dark: {
-    surface: "#0C2619",
-    canvasFrom: "#0C2619",
-    canvasTo: "#0A1C26",
-    surfaceElevated: "#1D3428",
-    surfaceSunken: "#07170F",
-    borderSubtle: "#243629",
-    borderStrong: "#71907C",
-    text: "#E9F5EC",
-    textMuted: "#A5BAAC",
-    accent: "#7EDB9F",
-    accentSoft: "#173A25",
-    primary: "#5CD68A",
-    onPrimary: "#04250F",
-    success: "#7EDB9F",
-    warning: "#F0C068",
+    surface: "#0F1D09",
+    canvasFrom: "#0F1D09",
+    canvasTo: "#0F1D09",
+    surfaceElevated: "#1E3115",
+    surfaceSunken: "#08120A",
+    borderSubtle: "#2A3D20",
+    borderStrong: "#7A9469",
+    text: "#EEF7E4",
+    textMuted: "#B1C3A3",
+    accent: "#AEEB85",
+    accentSoft: "#26401A",
+    primary: "#9FE870",
+    onPrimary: "#163300",
+    success: "#AEEB85",
+    warning: "#F2C266",
     danger: "#FF9C8F",
     onDanger: "#2A0905",
-    info: "#8EC5F5",
-    sky: "#8EC5F5",
-    skySoft: "#17364D",
-    sun: "#F0C870",
-    sunSoft: "#3A2F12",
-    leaf: "#B3DD82",
-    leafSoft: "#223D1B",
-    fieldFrom: "#0F2738",
-    fieldTo: "#11301E",
-    band: "#174D2E",
-    bandTo: "#1C5E37",
-    onBand: "#E9F5EC",
-    bandAccent: "#9BE8B6",
-    meadow: "#24704A",
-    bandTrack: "#0F3520",
-    selected: "#7EDB9F",
-    onSelected: "#04250F",
-    goalFill: "#9BE8B6",
-    goalTrack: "#0F2419",
+    info: "#93C6F2",
+    sky: "#93C6F2",
+    skySoft: "#173650",
+    sun: "#F2C870",
+    sunSoft: "#3B2F10",
+    leaf: "#B8E38A",
+    leafSoft: "#243F19",
+    fieldFrom: "#15270D",
+    fieldTo: "#1A3110",
+    band: "#1E4510",
+    bandTo: "#275A14",
+    onBand: "#F3FBE8",
+    bandAccent: "#9FE870",
+    meadow: "#163300",
+    bandTrack: "#0F2606",
+    selected: "#9FE870",
+    onSelected: "#163300",
+    goalFill: "#9FE870",
+    goalTrack: "#08120A",
     shadow: "#000000",
   },
 };
@@ -238,7 +236,8 @@ export const contrastPairs: readonly {
   { foreground: "onBand", background: "meadow", minimum: 4.5 },
   // The period switch: labels on both tracks, and the selected segment (fill 3:1 against the
   // track it sits on, its label 4.5:1 on the fill). A state shown by colour alone needs both.
-  ...(["text", "onBand"] as const).map((foreground) => ({ foreground, background: "bandTrack" as const, minimum: 4.5 as const })),
+  // Unselected labels are `text` (Choice's Segment), so `onBand` is never drawn on the track.
+  { foreground: "text", background: "bandTrack", minimum: 4.5 },
   ...(["surfaceSunken", "bandTrack"] as const).map((background) => ({ foreground: "selected" as const, background, minimum: 3 as const })),
   { foreground: "onSelected", background: "selected", minimum: 4.5 },
   // The community goal's bar, in a card: the done part 3:1 on the track and the card, the track
@@ -306,8 +305,8 @@ export const radius = {
  */
 export const shadows: Record<ColorScheme, { card: string; raised: string }> = {
   light: {
-    card: "0px 1px 2px rgba(16, 36, 26, 0.06), 0px 8px 24px rgba(16, 36, 26, 0.08)",
-    raised: "0px 2px 4px rgba(16, 36, 26, 0.06), 0px 12px 32px rgba(16, 36, 26, 0.10)",
+    card: "0px 1px 2px rgba(19, 42, 11, 0.06), 0px 8px 24px rgba(19, 42, 11, 0.08)",
+    raised: "0px 2px 4px rgba(19, 42, 11, 0.06), 0px 12px 32px rgba(19, 42, 11, 0.10)",
   },
   dark: {
     card: "0px 1px 2px rgba(0, 0, 0, 0.35), 0px 8px 24px rgba(0, 0, 0, 0.25)",

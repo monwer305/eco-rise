@@ -93,7 +93,7 @@ export function SproutScene({ height = 140, settle = false, className, testID }:
           ],
         }}
       >
-        <SproutMark size={sprout} leaf={colors.primary} stem={colors.accent} />
+        <SproutMark size={sprout} leaf={colors.accent} stem={colors.primary} />
       </Animated.View>
     </View>
   );

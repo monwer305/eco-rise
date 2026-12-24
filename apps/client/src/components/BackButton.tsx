@@ -6,6 +6,7 @@ export function BackButton({ fallback = "/", label = "Back" }: { fallback?: Href
   return (
     <Button
       variant="quiet"
+      inline
       label={label}
       onPress={() => {
         if (router.canGoBack()) router.back();

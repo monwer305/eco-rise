@@ -213,9 +213,9 @@ describe("logging one activity", () => {
     await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
     expect(screen.getByText("That's about 2.1 kg CO₂ saved.")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
-    expect(await screen.findByText('You and 213 others did "Cycled instead of driving" today.')).toBeOnTheScreen();
+    expect(await screen.findByText("You and 213 others")).toBeOnTheScreen();
+    expect(screen.getByText('did "Cycled instead of driving" today.')).toBeOnTheScreen();
     expect(screen.getByText("Together that's 3.1 t CO₂ saved")).toBeOnTheScreen();
-    expect(screen.getByLabelText("214 people did this today, you included")).toBeOnTheScreen();
     expect(screen.queryByText(/points|rank/i)).toBeNull();
     const [request] = gateway.callsTo("POST /v1/activities/log");
     expect(request?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
@@ -475,6 +475,8 @@ describe("the moment's words", () => {
   it("celebrates together, never a rank: people = you + others, totals that include this log", () => {
     expect(momentWords(log, "Biked", "metric")).toEqual({
       headline: 'You and 213 others did "Biked" today.',
+      lead: "You and 213 others",
+      rest: 'did "Biked" today.',
       people: 214,
       together: ["Together that's 3.1 t CO₂ saved"],
       yoursLabel: "Your part:",

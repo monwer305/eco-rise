@@ -1,68 +1,32 @@
-// The signed-in tabs: Together, Log and Me.
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { fonts, sizes, spacing, typeScale, useTheme } from "@ecorise/ui";
+// The signed-in tabs: Together (where the app opens), Log (the main action) and Me.
+// Phones: a bottom bar with Log as a raised green button in the middle. Wide screens (tablets
+// and desktop web): a side navigation with the EcoRise mark, Log first and prominent, and the
+// page beside it. The order is the same everywhere (Together, Log, Me), for keyboards and
+// screen readers.
 import { Tabs } from "expo-router/js-tabs";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWindowDimensions } from "react-native";
+import { AppTabBar } from "../../src/components/AppTabBar";
+import { sizes, useTheme } from "@ecorise/ui";
 
 // Open on Together (tabs are otherwise ordered by file name).
 export const unstable_settings = { initialRouteName: "together" };
 
 export default function TabsLayout() {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  // Room for a 44 pt target plus the label's full line height (the default bar squeezes it).
-  const barHeight = sizes.touch + typeScale.caption.lineHeight + spacing[2];
+  const { width } = useWindowDimensions();
+  const wide = width >= sizes.wide;
   return (
     <Tabs
+      tabBar={(props) => <AppTabBar {...props} wide={wide} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: {
-          backgroundColor: colors.surfaceElevated,
-          borderTopColor: colors.borderSubtle,
-          height: barHeight + insets.bottom,
-          paddingTop: spacing[1],
-          paddingBottom: insets.bottom + spacing[1],
-        },
-        tabBarLabelStyle: { fontFamily: fonts.bodyMedium, fontSize: typeScale.caption.fontSize, lineHeight: typeScale.caption.lineHeight },
+        tabBarPosition: wide ? "left" : "bottom",
         sceneStyle: { backgroundColor: colors.surface },
       }}
     >
-      <Tabs.Screen
-        name="together"
-        options={{
-          title: "Together",
-          tabBarAccessibilityLabel: "Together",
-          tabBarIcon: ({ focused }) => (
-            <Ionicons name={focused ? "people" : "people-outline"} color={focused ? colors.accent : colors.textMuted} size={sizes.icon} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="log"
-        options={{
-          title: "Log",
-          tabBarAccessibilityLabel: "Log",
-          tabBarIcon: ({ focused }) => (
-            <Ionicons name={focused ? "add-circle" : "add-circle-outline"} color={focused ? colors.accent : colors.textMuted} size={sizes.icon} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="me"
-        options={{
-          title: "Me",
-          tabBarAccessibilityLabel: "Me",
-          tabBarIcon: ({ focused }) => (
-            <Ionicons
-              name={focused ? "person-circle" : "person-circle-outline"}
-              color={focused ? colors.accent : colors.textMuted}
-              size={sizes.icon}
-            />
-          ),
-        }}
-      />
+      <Tabs.Screen name="together" options={{ title: "Together" }} />
+      <Tabs.Screen name="log" options={{ title: "Log" }} />
+      <Tabs.Screen name="me" options={{ title: "Me" }} />
     </Tabs>
   );
 }

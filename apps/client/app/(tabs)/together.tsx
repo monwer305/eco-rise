@@ -1,17 +1,18 @@
-// Together (read-only for now): everyone's shared counters over a period, and what people did.
-import { SegmentedControl, Screen, Text, useTheme } from "@ecorise/ui";
+// Together: everyone's shared counters over a period, and what people did. On wide screens the
+// numbers and the list sit side by side.
+import { Band, SegmentedControl, Screen, sizes, Text, useTheme } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { RefreshControl, View } from "react-native";
+import { RefreshControl, useWindowDimensions, View } from "react-native";
 import { useProfile } from "../../src/api/queries";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivitiesPanel } from "../../src/features/ActivitiesPanel";
-import { ImpactPanel } from "../../src/features/ImpactPanel";
-import { PERIOD_LABEL, PERIOD_PHRASE, type Period } from "../../src/format";
+import { BandMeadow, BandNumbers, ImpactPanel } from "../../src/features/ImpactPanel";
+import { PERIOD_LABEL, PERIOD_SHORT, type Period } from "../../src/format";
 
 const PERIODS: Period[] = ["today", "week", "month", "all"];
-const OPTIONS = PERIODS.map((value) => ({ value, label: PERIOD_LABEL[value] }));
+const OPTIONS = PERIODS.map((value) => ({ value, label: PERIOD_SHORT[value], accessibilityLabel: PERIOD_LABEL[value] }));
 
 export default function Together() {
   const [period, setPeriod] = useState<Period>("today");
@@ -20,6 +21,7 @@ export default function Together() {
   const { colors } = useTheme();
   const profile = useProfile();
   const units = profile.data?.settings.units ?? "metric";
+  const wide = useWindowDimensions().width >= sizes.wide;
 
   async function refresh() {
     setRefreshing(true);
@@ -33,7 +35,8 @@ export default function Together() {
   return (
     <Screen
       testID="together"
-      edges={["top", "left", "right"]}
+      edges={wide ? ["top", "left", "right"] : ["left", "right"]}
+      width="page"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -45,26 +48,40 @@ export default function Together() {
         />
       }
     >
-      <View className="gap-2">
-        <Text variant="title">Together</Text>
-        <Text variant="body" tone="muted">
-          Everything everyone has logged {PERIOD_PHRASE[period]}. Nobody is named: you're all part of the count.
-        </Text>
-      </View>
-      <SegmentedControl accessibilityLabel="Period" options={OPTIONS} value={period} onChange={setPeriod} />
+      {/* The hero band: who we are together right now, with the meadow along its foot. */}
+      <Band testID="together-band" foot={<BandMeadow period={period} />}>
+        <View className="gap-1">
+          <Text variant="heading" tone="onBand">
+            Together
+          </Text>
+          <Text variant="small" tone="onBand">
+            Everything everyone logged. Nobody is named.
+          </Text>
+        </View>
+        <SegmentedControl accessibilityLabel="Period" tone="band" options={OPTIONS} value={period} onChange={setPeriod} />
+        <PanelBoundary what="the shared numbers">
+          <BandNumbers period={period} />
+        </PanelBoundary>
+      </Band>
       <OfflineNotice />
-      <PanelBoundary what="the shared numbers">
-        <ImpactPanel period={period} units={units} />
-      </PanelBoundary>
-      <PanelBoundary what="what people did">
-        <ActivitiesPanel
-          period={period}
-          units={units}
-          onSeeAllTime={() => {
-            setPeriod("all");
-          }}
-        />
-      </PanelBoundary>
+      <View className={wide ? "flex-row items-start gap-8" : "gap-6"}>
+        <View className={wide ? "min-w-0 flex-1" : ""}>
+          <PanelBoundary what="what it adds up to">
+            <ImpactPanel period={period} units={units} />
+          </PanelBoundary>
+        </View>
+        <View className={wide ? "min-w-0 flex-1" : ""}>
+          <PanelBoundary what="what people did">
+            <ActivitiesPanel
+              period={period}
+              units={units}
+              onSeeAllTime={() => {
+                setPeriod("all");
+              }}
+            />
+          </PanelBoundary>
+        </View>
+      </View>
     </Screen>
   );
 }

@@ -64,6 +64,15 @@ describe("Button", () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
+  it("disabled: a quiet well with muted text, not a faded fill", async () => {
+    await render(withTheme(<Button label="Save name" disabled onPress={jest.fn()} />));
+    const button = screen.getByRole("button", { name: "Save name" });
+    expect(button).toBeDisabled();
+    expect(String(button.props.className)).toContain("bg-surface-sunken");
+    expect(String(button.props.className)).not.toContain("opacity-60");
+    expect(String(screen.getByText("Save name").props.className)).toContain("text-ink-muted");
+  });
+
   it("can be a toggle that says whether it's on", async () => {
     const view = await render(withTheme(<Button label="Cheer" pressed={false} onPress={jest.fn()} />));
     expect(screen.getByRole("button", { name: "Cheer" })).not.toBeSelected();

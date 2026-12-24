@@ -86,7 +86,8 @@ export const colors: Record<ColorScheme, ColorTokens> = {
   light: {
     surface: "#CFF0DC",
     canvasFrom: "#CFF0DC",
-    canvasTo: "#D3E9F8",
+    // Not #D3E9F8: the sky card header (skySoft #D3E8F8) ran into it.
+    canvasTo: "#D6ECF6",
     surfaceElevated: "#FFFFFF",
     // The designer's #C2E8D0 left accent text 4.41:1 and warning 4.44:1 on it: one step lighter.
     surfaceSunken: "#C6EBD3",
@@ -122,8 +123,8 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     shadow: "#10241A",
   },
   dark: {
-    surface: "#0B2116",
-    canvasFrom: "#0B2116",
+    surface: "#0C2619",
+    canvasFrom: "#0C2619",
     canvasTo: "#0A1C26",
     surfaceElevated: "#1D3428",
     surfaceSunken: "#07170F",

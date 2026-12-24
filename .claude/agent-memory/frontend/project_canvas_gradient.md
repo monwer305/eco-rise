@@ -6,7 +6,7 @@ metadata:
 ---
 
 - The owner found the sage page #E6F0E4 dull; designer option B: `canvasFrom`/`canvasTo` vertical
-  gradient (light #CFF0DC to #D3E9F8, dark #0B2116 to #0A1C26), drawn by `Canvas` inside `Screen`
+  gradient (light #CFF0DC to #D6ECF6, dark #0C2619 to #0A1C26), drawn by `Canvas` inside `Screen`
   (absolute layer behind the ScrollView, so fixed on web and native). Sidebar stays white with a hairline.
 - Designer's light `surfaceSunken` #C2E8D0 failed existing pairs (accent 4.41, warning 4.44 on it):
   used #C6EBD3 (4.54 / 4.58). Designers' ratio lists may skip pairs already in contrastPairs:

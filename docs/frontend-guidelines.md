@@ -113,9 +113,10 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero
   band), `selected`/`onSelected` (a selected segment) and `shadow`. The page is a **canvas**, a
   fixed vertical gradient behind every screen (`Canvas`, drawn by `Screen` behind its scroll view,
-  so it stays put while content scrolls): light mint `#CFF0DC` to sky `#D3E9F8`, dark `#0B2116` to
+  so it stays put while content scrolls): light mint `#CFF0DC` to sky `#D6ECF6`, dark `#0C2619` to
   `#0A1C26`; `surface` is its flat top colour. Light cards are white (1 px `#C9E3D2` hairline and a
-  quiet shadow, 1.22-1.25:1 against the canvas), dark cards `#1D3428`; wells `#C6EBD3` / `#07170F`.
+  quiet shadow, 1.22:1 against the canvas), dark cards `#1D3428` (1.2:1); wells `#C6EBD3` / `#07170F`.
+  A disabled button is a `surfaceSunken` well with `textMuted` text, not a faded fill.
   Text, muted text and links are checked at both canvas ends, cards at 1.2:1 (replaced the flat
   sage `#E6F0E4` on 2026-12-23: the owner found it dull). Nothing outside the tokens. Dark mode is a deep forest
   night with the same bright greens, not a grey version of light.

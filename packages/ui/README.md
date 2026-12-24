@@ -17,8 +17,8 @@ for the system's light or dark scheme. Components that need a raw value use `use
 
 | Token | Class | Light | Dark | Ratio measured |
 | --- | --- | --- | --- | --- |
-| `surface` | `bg-surface` | `#CFF0DC` (13.30:1) | `#0B2116` (15.07:1) | text on it |
-| `canvasFrom` / `canvasTo` | `Canvas` | `#CFF0DC` / `#D3E9F8` (13.02:1) | `#0B2116` / `#0A1C26` (15.07:1) | text on it (worst end) |
+| `surface` | `bg-surface` | `#CFF0DC` (13.30:1) | `#0C2619` (14.34:1) | text on it |
+| `canvasFrom` / `canvasTo` | `Canvas` | `#CFF0DC` / `#D6ECF6` (13.30:1) | `#0C2619` / `#0A1C26` (14.34:1) | text on it (worst end) |
 | `surfaceElevated` | `bg-surface-elevated` | `#FFFFFF` (16.29:1) | `#1D3428` (11.90:1) | text on it |
 | `surfaceSunken` | `bg-surface-sunken` | `#C6EBD3` (12.58:1) | `#07170F` (16.46:1) | text on it |
 | `borderSubtle` | `border-border-subtle` | `#C9E3D2` | `#243629` | decorative |

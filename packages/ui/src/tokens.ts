@@ -261,7 +261,10 @@ export const fonts = {
   bodySemibold: "Figtree_600SemiBold",
 } as const;
 
-/** The type scale (px): 12/13/15/17/22/28/44, each with its line height and tracking. */
+/**
+ * The type scale (px): 12/13/15/17/22/28/44, each with its line height and tracking, and the
+ * `hero` step (60, phones 52) for the band's big shared number only.
+ */
 export const typeScale = {
   caption: { fontSize: 12, lineHeight: 16, letterSpacing: 0.2 },
   small: { fontSize: 13, lineHeight: 18, letterSpacing: 0 },
@@ -270,6 +273,10 @@ export const typeScale = {
   heading: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
   title: { fontSize: 28, lineHeight: 34, letterSpacing: -0.6 },
   display: { fontSize: 44, lineHeight: 50, letterSpacing: -1.2 },
+  /** The band's big number on wide screens (from `sizes.wide`). */
+  hero: { fontSize: 60, lineHeight: 64, letterSpacing: -1.8 },
+  /** The band's big number on phones. */
+  heroPhone: { fontSize: 52, lineHeight: 56, letterSpacing: -1.5 },
 } as const;
 
 export type TypeStep = keyof typeof typeScale;
@@ -335,6 +342,19 @@ export const sizes = {
   avatarSmall: 32,
   avatarMedium: 48,
   avatarLarge: 72,
+} as const;
+
+/**
+ * The still leaf shapes in the hero band's top-right corner (`bandAccent`, decorative). The box
+ * is anchored to the corner and short enough to end above the big number: wide, above it; phones,
+ * above the period switch (plus the top safe area). Text that can sit over them (the title and
+ * intro, `onBand`) is checked against the wash at both ends of the band (test/tokens.test.ts).
+ */
+export const bandLeaves = {
+  /** Every shape's opacity: 10-14% (the spec's range); the shapes never overlap, so it never adds up. */
+  opacity: 0.12,
+  wide: { width: 220, height: 140 },
+  phone: { width: 150, height: 88 },
 } as const;
 
 /** Motion: eases in and settles. Everything here turns off with the system's reduce motion. */

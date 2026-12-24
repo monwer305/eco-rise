@@ -137,6 +137,14 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   `#0F2606`) with `text` labels and a forest (dark: lime) selected segment. On the band, secondary
   lines are `onBand` one type step smaller, never grey. Never on buttons, a number's fill or
   progress; no neon, metallic or green-to-gold "reward" sweeps.
+- **Band leaves:** Together's band has two still leaves and a circle bleeding off its top-right
+  corner (`Band leaves`), `bandAccent` at 12% (`bandLeaves.opacity`, 10-14%), shapes that never
+  overlap. Decorative (hidden from assistive tech, no touches), behind the content, no motion.
+  Their box (`bandLeaves`: 220 x 140 wide, 150 x 88 plus the top safe area on phones) ends above
+  the big number (wide) and above the period switch (phones), so only the title and intro can sit
+  over them: `onBand` on the wash is tested at both ends of the band (worst: light 7.34:1, dark
+  6.04:1). The lime number is never over them (on the dark band's lighter end it would be 4.35:1,
+  under AA). The switch's track is opaque, so its labels never meet them.
 - **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
   repeat (there are only three), the icons tell them apart.
 - **One shared goal, no other targets:** the only progress bar is the **community goal** card on
@@ -158,8 +166,9 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   (no empty sky above it): 112 px plus the caption (140 px at most) on phones, 160 px wide.
 - **The hero band** is as tall as its content (no minimum height, nothing stretches in it). On
   Together: the title at heading 22, a one-line intro at small 13, the period switch, the number
-  at display 44, 12 px, then "people took part …" at subheading 17 semibold and one small line;
-  16 px (phones) or 24 px (wide) before the meadow. On a phone the band takes about 60% of the
+  at the `hero` step (60/64, phones 52/56, tracking -1.8/-1.5; ExtraBold, lime, tabular; it grows
+  with system font size up to 1.3x and, on iOS/Android, shrinks to fit its line), 12 px, then
+  "people took part …" at subheading 17 semibold and one small line; 16 px (phones) or 24 px (wide) before the meadow. On a phone the band takes about 60% of the
   screen at most, so the hill and the top of the first metric card show above the tab bar.
 - **Whole trees:** trees are whole things: shown floored to an integer ("2 trees planted", never
   "2.5"), and a total under one tree shows nothing for that metric (like a metric at 0), in every
@@ -183,7 +192,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
 - **Typography:** Figtree (SIL OFL, `@expo-google-fonts/figtree`), a friendly open geometric
   sans, for everything: ExtraBold for the big shared numbers and the title, Bold for headings,
   SemiBold for labels, Regular for body text; `tabular-nums` for every metric and counter. Type
-  scale 12/13/15/17/22/28/44, slightly tight tracking on large text. Figtree replaced Plus Jakarta
+  scale 12/13/15/17/22/28/44, slightly tight tracking on large text, plus `hero` (60, phones 52)
+  for the band's big shared number only. Figtree replaced Plus Jakarta
   Sans on 2026-12-23: that face's space is 0.17 em and words ran together on every platform
   (a web-only `word-spacing` patch can't fix iOS and Android); Figtree's is 0.23-0.25 em (measured
   with fontTools, `hmtx` of the space glyph). Measure the space of any new face before adopting

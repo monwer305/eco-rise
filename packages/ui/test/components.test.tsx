@@ -26,6 +26,7 @@ import {
   Text,
   TextField,
   ThemeProvider,
+  bandLeaves,
 } from "../src";
 
 function withTheme(children: React.ReactNode) {
@@ -269,6 +270,23 @@ describe("Band", () => {
     );
     expect(screen.getByText("Together")).toBeOnTheScreen();
     expect(screen.getByText("foot")).toBeOnTheScreen();
+    expect(screen.queryByTestId("band-leaves", { includeHiddenElements: true })).toBeNull();
+  });
+
+  it("leaves: a still, decorative corner above the content (phones: below the top inset)", async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 0 } }}>
+        {withTheme(
+          <Band leaves testID="band">
+            <Text tone="onBand">Together</Text>
+          </Band>,
+        )}
+      </SafeAreaProvider>,
+    );
+    const leaves = screen.getByTestId("band-leaves", { includeHiddenElements: true });
+    expect(leaves.props.accessibilityElementsHidden).toBe(true);
+    expect(leaves.props.pointerEvents).toBe("none");
+    expect(leaves).toHaveStyle({ position: "absolute", top: 0, right: 0, width: bandLeaves.phone.width, height: bandLeaves.phone.height + 47 });
   });
 });
 
@@ -320,6 +338,14 @@ describe("Tally", () => {
       jest.advanceTimersByTime(2000);
     });
     expect(screen.getByText("500", { includeHiddenElements: true })).not.toBeVisible();
+  });
+
+  it("hero: the band's number at the phone step under the wide breakpoint", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    await render(withTheme(<Tally size="hero" value={1204} format={format} />));
+    const number = await screen.findByText("1,204", { includeHiddenElements: true });
+    expect(String(number.props.className)).toContain("text-heroPhone");
+    expect(number.props.maxFontSizeMultiplier).toBe(1.3);
   });
 
   it("jumps straight to the value with reduce motion on", async () => {

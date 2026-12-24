@@ -39,10 +39,11 @@ function together(phrase: string): string {
 export function BandNumbers({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
   const phrase = PERIOD_PHRASE[period];
+  const wide = useWindowDimensions().width >= sizes.wide;
   if (impact.isPending) {
     return (
       <LoadingRegion label="Loading what everyone did">
-        <Skeleton height={typeScale.display.lineHeight} width="35%" />
+        <Skeleton height={(wide ? typeScale.hero : typeScale.heroPhone).lineHeight} width="35%" />
         <Skeleton height={typeScale.title.lineHeight} width="70%" />
       </LoadingRegion>
     );
@@ -78,7 +79,7 @@ export function BandNumbers({ period }: { period: Period }) {
   }
   return (
     <View testID="impact" className="gap-3">
-      <Tally value={data.people} format={formatCount} tone="bandAccent" duration={600} accessibilityLabel={`${people(data.people)} took part ${phrase}`} />
+      <Tally size="hero" value={data.people} format={formatCount} tone="bandAccent" duration={600} accessibilityLabel={`${people(data.people)} took part ${phrase}`} />
       <View className="gap-1">
         <Text variant="subheading" tone="onBand" className="font-semibold">
           {data.people === 1 ? "person" : "people"} took part {phrase}

@@ -1,6 +1,6 @@
 // @ecorise/ui: design tokens and the shared components of the EcoRise apps.
 export * from "./tokens";
-export { contrastRatio, relativeLuminance } from "./contrast";
+export { blend, contrastRatio, relativeLuminance } from "./contrast";
 export { ThemeProvider, useTheme, type ThemeProviderProps } from "./theme";
 export { useReducedMotion } from "./motion";
 export { Text, type TextProps, type TextTone, type TextVariant } from "./components/Text";

@@ -2,9 +2,9 @@
 // straight there when the system asks for less motion. Screen readers hear the final value,
 // once, politely; the in-between numbers are hidden from them.
 import { useEffect, useRef, useState } from "react";
-import { Platform, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "../motion";
-import { motion } from "../tokens";
+import { motion, sizes } from "../tokens";
 import { Text, type TextTone } from "./Text";
 
 export interface TallyProps {
@@ -13,7 +13,8 @@ export interface TallyProps {
   format: (value: number) => string;
   /** What screen readers say; defaults to the formatted value. */
   accessibilityLabel?: string;
-  size?: "display" | "title" | "heading";
+  /** `hero`: the band's big number (60 px wide, 52 px on phones). */
+  size?: "hero" | "display" | "title" | "heading";
   /** Default: the deep green; `bandAccent` on the hero band. */
   tone?: TextTone;
   /** The count-up's length in ms (default: the tally token). */
@@ -57,6 +58,11 @@ export function Tally({ value, format, accessibilityLabel, size = "display", ton
   const reduced = useReducedMotion();
   const shown = useCountUp(value, reduced, duration);
   const label = accessibilityLabel ?? format(value);
+  const wide = useWindowDimensions().width >= sizes.wide;
+  const hero = size === "hero";
+  const variant = hero ? (wide ? "hero" : "heroPhone") : size;
+  // Native: a hero number shrinks to fit its line rather than wrap (web keeps px sizes as set).
+  const fit = hero && Platform.OS !== "web" ? { numberOfLines: 1, adjustsFontSizeToFit: true } : {};
   return (
     // On web a labelled element needs a role: "img" (a picture of a number) is the one that
     // lets the label stand in for the animated digits.
@@ -69,9 +75,10 @@ export function Tally({ value, format, accessibilityLabel, size = "display", ton
       accessibilityLiveRegion="polite"
     >
       <Text
-        variant={size}
+        variant={variant}
         tone={tone}
         numeric
+        {...fit}
         accessibilityRole="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"

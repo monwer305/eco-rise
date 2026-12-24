@@ -2,14 +2,14 @@
 // gradient (a single hue, behind text only: never on a number fill, never a "reward" sweep).
 // Text on it uses `onBand` (checked at both ends of the gradient), the big number `bandAccent`.
 // On phones it reaches the screen's edges and top and rounds off at the bottom; on wide screens
-// it's a card. The meadow sits along its foot.
+// it's a card. The meadow sits along its foot; still leaf shapes may grow from its top-right corner.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Animated, Easing, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { useReducedMotion } from "../motion";
 import { useTheme } from "../theme";
-import { sizes } from "../tokens";
+import { bandLeaves, sizes } from "../tokens";
 import { SeedMark, SproutMark } from "./Icons";
 import { fieldUnit } from "./Illustrations";
 import { decorative } from "./SoftField";
@@ -21,10 +21,34 @@ export interface BandProps {
   foot?: ReactNode;
   /** `strip`: a smaller band across the top of a card (no bleeding, no rounding of its own). */
   variant?: "hero" | "strip";
+  /** Still leaf shapes in the top-right corner (hero only), kept above the content below the intro. */
+  leaves?: boolean;
   testID?: string;
 }
 
-export function Band({ children, foot, variant = "hero", testID }: BandProps) {
+/**
+ * Two leaves and a circle bleeding off the band's top-right corner, at a low opacity of
+ * `bandAccent`: decorative, still (nothing to turn off for reduce motion), behind the content.
+ * The shapes don't overlap, so no spot is more opaque than `bandLeaves.opacity`. The box ends
+ * above the big number (wide) or the period switch (phones): only the title and intro can sit
+ * over it, and their contrast on the wash is tested.
+ */
+function BandLeaves({ wide, top, testID }: { wide: boolean; top: number; testID?: string }) {
+  const { colors } = useTheme();
+  const box = wide ? bandLeaves.wide : { width: bandLeaves.phone.width, height: bandLeaves.phone.height + top };
+  const paint = { fill: colors.bandAccent, fillOpacity: bandLeaves.opacity };
+  return (
+    <View {...decorative} testID={testID} style={{ position: "absolute", top: 0, right: 0, width: box.width, height: box.height }}>
+      <Svg width="100%" height="100%" viewBox="0 0 220 140" preserveAspectRatio="xMaxYMin slice">
+        <Circle cx="205" cy="5" r="48" {...paint} />
+        <Path d="M110 30 Q184 49 190 125 Q116 106 110 30 Z" {...paint} />
+        <Path d="M52 -6 Q88 -9 96 26 Q60 29 52 -6 Z" {...paint} />
+      </Svg>
+    </View>
+  );
+}
+
+export function Band({ children, foot, variant = "hero", leaves = false, testID }: BandProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const wide = useWindowDimensions().width >= sizes.wide;
@@ -48,6 +72,7 @@ export function Band({ children, foot, variant = "hero", testID }: BandProps) {
           <Rect width="100" height="100" fill={`url(#${id})`} />
         </Svg>
       </View>
+      {leaves && !strip ? <BandLeaves wide={wide} top={wide ? 0 : insets.top} testID={testID ? `${testID}-leaves` : undefined} /> : null}
       <View className={`gap-4 ${padding}`}>{children}</View>
       {foot}
     </View>

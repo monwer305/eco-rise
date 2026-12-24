@@ -104,14 +104,14 @@ targets or glossy rewards. Every colour meaning is backed by an icon and a label
 meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X".
 
 - **Colour:** one primary green and at most three tints (sky, a pale sun, leaf). The bright green
-  (`primary`) is for fills (primary buttons, selected controls) with deep ink text on it
+  (`primary`) is for fills (primary buttons; chips and checkboxes, with an `accent` border) with deep ink text on it
   (`onPrimary`); a deeper green (`accent`) is for text, links, focus rings and the big shared
   numbers. No red except real errors (`danger`). Tokens, each with light and dark values:
   `surface`, `surfaceElevated`, `surfaceSunken`, `borderSubtle`, `borderStrong`, `text`,
   `textMuted`, `accent`, `accentSoft`, `primary`, `onPrimary`, `success`, `warning`, `danger`,
   `onDanger`, `info`, `sky`/`skySoft`, `sun`/`sunSoft`, `leaf`/`leafSoft`, `fieldFrom`/`fieldTo`
-  (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow` (the hero band) and
-  `shadow`. Light page `#E6F0E4` with white cards (1 px `#D9E5D8` hairline and a quiet shadow);
+  (the soft colour field), `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero
+  band), `selected`/`onSelected` (a selected segment) and `shadow`. Light page `#E6F0E4` with white cards (1 px `#D9E5D8` hairline and a quiet shadow);
   dark page `#0A140F` with `#182A1F` cards. Nothing outside the tokens. Dark mode is a deep forest
   night with the same bright greens, not a grey version of light.
 - **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
@@ -129,23 +129,39 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   yet). Collective visuals only grow and have no "remaining" part: the **meadow** at the foot of
   Together's band, a hill with one sprout per fixed number of people (1, 2, 5, 10, 20, 50…, at
   most 40 sprouts) and a small seed for the rest, each sprout in a place of its own derived from
-  its index (it never moves when others arrive), labelled "Each sprout is 10 people · 481 people
-  so far" and read as one sentence by screen readers.
+  its index (it never moves when others arrive). Its caption is only "Each sprout is 10 people"
+  (the number is right above it); screen readers hear one sentence ("481 people took part so far,
+  shown as a meadow. Each sprout is 10 people."). The hill's crest is near the top of its box
+  (no empty sky above it): 112 px plus the caption (140 px at most) on phones, 160 px wide.
+- **The hero band** is as tall as its content (no minimum height, nothing stretches in it). On
+  Together: the title at heading 22, a one-line intro at small 13, the period switch, the number
+  at display 44, 12 px, then "people took part …" at subheading 17 semibold and one small line;
+  16 px (phones) or 24 px (wide) before the meadow. On a phone the band takes about 60% of the
+  screen at most, so the hill and the top of the first metric card show above the tab bar.
 - **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
   ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
   CO₂e per km, UK DESNZ/Defra conversion factors).
 - **Illustration and icons:** our own simple vector drawings (`packages/ui`, react-native-svg),
   bundled, no third-party runtime fetch: the category and metric icons, the sprout mark, the
   morning scene for welcome, onboarding and the moment after logging.
-- **Selection:** a segmented switch is a sunken pill track; the selected segment is a flat
-  `primary` fill with `onPrimary` text (no border, no shadow), others transparent; segments are
-  sized to their one-line label and the track scrolls sideways if a phone needs it. The focus ring
-  (2 px, 2 px outside the control) shows only for keyboard focus (`:focus-visible` on web).
-- **Typography:** Plus Jakarta Sans (OFL), a friendly open geometric sans, for everything:
-  ExtraBold for the big shared numbers and the title, Bold for headings, SemiBold for labels,
-  Regular for body text; `tabular-nums` for every metric and counter. Type scale
-  12/13/15/17/22/28/44, slightly tight tracking on large text. Its space is narrow (0.17 em), so
-  the web adds `word-spacing: 0.06em` (`apps/client/global.css`; the e2e checks the gap).
+- **Selection:** a segmented switch is a full-width pill track (`surfaceSunken`, on the band
+  `bandTrack`) with equal segments, one line each in small 13 semibold: visible labels are short
+  ("Today", "Week", "Month", "All time") and the full name ("This week") is the accessible label,
+  so nothing clips or scrolls at 320 px. The selected segment is a flat `selected` fill (the
+  deeper green: 3:1 or more against both tracks, in both themes) with `onSelected` text, no border
+  or shadow; others are transparent. (The bright `primary` was 2.1:1 on the track.) Tabs show
+  their selected state by the label (accent, semibold) and the icon, never an extra ring. The
+  focus ring (2 px, 2 px outside the control) shows only for keyboard focus (`:focus-visible` on
+  web). Quiet text links that start a line ("Back", "Change favourites") line up with the content
+  edge (`Button inline`: no side padding, the 44 pt target kept).
+- **Typography:** Figtree (SIL OFL, `@expo-google-fonts/figtree`), a friendly open geometric
+  sans, for everything: ExtraBold for the big shared numbers and the title, Bold for headings,
+  SemiBold for labels, Regular for body text; `tabular-nums` for every metric and counter. Type
+  scale 12/13/15/17/22/28/44, slightly tight tracking on large text. Figtree replaced Plus Jakarta
+  Sans on 2026-12-23: that face's space is 0.17 em and words ran together on every platform
+  (a web-only `word-spacing` patch can't fix iOS and Android); Figtree's is 0.23-0.25 em (measured
+  with fontTools, `hmtx` of the space glyph). Measure the space of any new face before adopting
+  it (at least 0.23 em); the e2e checks words still have room.
 - **Spacing:** a 4 px base grid (4, 8, 12, 16, 20, 24, 32, 40, 48, 64), one rhythm everywhere.
 - **Depth and shape:** cards are a white (night: forest green) layer with a 1 px hairline and a
   quiet two-part shadow. Radius scale 8, 14, 20, 28 and full; buttons, segmented
@@ -264,3 +280,15 @@ The web export is static files; whatever serves them (CDN, nginx) must send:
 - Tests that use fake timers restore real ones in `afterEach`, so a failing test can't leave the
   next ones on fake time.
 - Visual check in light and dark mode, at 320 px and on a small and a large phone.
+
+## 10. Before handing back (checklist)
+
+Besides the agent's own checklist, check these; each comes from something that shipped wrong.
+
+- **A selected, on or checked state needs 3:1 against what is next to it, or a cue besides
+  colour; put every state fill in `contrastPairs`** (`packages/ui/src/tokens.ts`), against each
+  background it can sit on, in both themes. The flat period switch shipped at 2.1:1 because the
+  pair wasn't in the test.
+- **Pure helpers that loop or divide on a number from the API guard NaN, Infinity and <= 0**,
+  and have tests for them (0, a negative, NaN, Infinity, a huge value). `fieldUnit` hung the
+  render on NaN.

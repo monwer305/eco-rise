@@ -157,7 +157,7 @@ def test_worker_retries_with_a_growing_delay_and_keeps_finished_steps(db_session
     db_session.expire_all()
     row = db_session.get(AccountDeletion, user_id)
     assert row.attempts == 1 and row.activity_done_at is not None and row.leaderboard_done_at is None
-    assert row.last_error == "RuntimeError: leaderboard service answered 503"
+    assert row.last_error == "StepFailed: leaderboard service answered 503"
     first_delay = row.next_attempt_at - utcnow()
     assert timedelta(seconds=5) < first_delay <= timedelta(seconds=10)
 

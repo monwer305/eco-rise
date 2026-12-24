@@ -261,8 +261,11 @@ Every table, its owner, who else sees it and how, and how export and account del
 ([ADR 0002](adr/0002-service-per-database-and-shared-lib.md)). Export: the gateway's
 `GET /v1/me/export` joins `profile` (auth `/users/me/export`), `activities` (activity
 `/activities/my/export`) and `community` (leaderboard `/leaderboard/me/export`). Delete: auth
-deletes its own rows at once and its `account_deletions` worker calls activity, then
-leaderboard, `DELETE /internal/users/{id}`, plus the picture step. A new table or store holding
+deletes its own rows at once and its `account_deletions` worker calls `DELETE
+/internal/users/{id}` of every service in `eco_common.personal_data.PERSONAL_DATA_SERVICES`
+that deletes (activity, then leaderboard), plus the picture step, one `account_deletion_steps`
+row each ([ADR 0012](adr/0012-personal-data-service-registry.md)). A new service with personal
+data adds an entry there. A new table or store holding
 a person's data adds a row here in the same PR.
 
 | Owner | Table / store | Personal data | Read by others via | Export | Account deletion |
@@ -270,8 +273,9 @@ a person's data adds a row here in the same PR.
 | auth | `users` | email, display name, password hash, role, visibility, settings, avatar URL, verified time | `/auth/verify` (activity), JWKS / public key (leaderboard), `/internal/users/profiles` (leaderboard: public people's names and pictures) | yes, without the hash | row deleted at once |
 | auth | `refresh_tokens` | token hashes, times | none | no (secrets) | cascade with the user |
 | auth | `audit_events` | id, email, IP, user agent per security event | none | events with the person's id | id, email, IP and user agent cleared (by id or email); rows kept |
-| auth | `account_deletions` | the deleted id, step times | none | n/a | row deleted when every step is done |
-| auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar_done_at`) |
+| auth | `account_deletions` | the deleted id, times, last error | none | n/a | row deleted when every step is done |
+| auth | `account_deletion_steps` | the deleted id, step, attempts, times, error (no response body) | none | n/a | cascade with its `account_deletions` row |
+| auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar` step) |
 | auth | Redis rate-limit keys | hashed identifiers | none | no | expire with their window |
 | activity | `activities` | `created_by`/`updated_by`: an admin's id | public catalogue `GET /activities/` (gateway names cache) | no | kept (provenance; ADR 0007) |
 | activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |

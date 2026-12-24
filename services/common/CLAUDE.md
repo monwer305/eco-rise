@@ -16,6 +16,8 @@ Shared library used by every service through a Poetry path dependency. Read the 
 - `contracts/events/`: event envelope and one Pydantic model per event and version (ADR 0010,
   `docs/events.md`); models only. After changing one run `make event-schemas` and commit
   `contracts/events/` (a test fails otherwise); a breaking change needs a new version.
+- `personal_data.py`: `PERSONAL_DATA_SERVICES` (services holding a person's data: export path and
+  key, whether auth's deletion worker asks them, order) and `AUTH_LOCAL_STEPS` (ADR 0012); data only.
 - `observability.py`: `ObservabilitySettings` (base of every service's `Settings`), Prometheus
   request metrics (`install_metrics`, on `METRICS_PORT`) and Sentry (`init_error_tracking`, only with `SENTRY_DSN`).
 

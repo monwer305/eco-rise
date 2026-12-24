@@ -1,6 +1,6 @@
 # 0012. One registry of services holding personal data, and one row per deletion step
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context

@@ -36,11 +36,14 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Every table holding a person's data must be covered by account deletion (deleted, or kept
   with the personal fields cleared like `audit_events`) and by `GET /users/me/export` (without
   secrets: no password or token hashes). A new service that stores people's data needs its own
-  `DELETE /internal/users/{id}` and a step in the deletion worker, activity before leaderboard.
+  `DELETE /internal/users/{id}` and an entry in `eco_common.personal_data` (ADR 0012): the worker
+  reconciles each claimed row with that list (`account_deletion_steps`, one row per step; `after`
+  orders them, activity before leaderboard), so no migration or worker code. Only 2xx is done.
+  Until the old `*_done_at` columns are dropped, keep writing them for the three original steps.
 - Never store or serve user-uploaded bytes without re-encoding them (`app/services/avatars.py`:
   type from the magic bytes, size and pixel caps before decoding, a new WebP from the pixels
   alone). Profile pictures and settings are personal data: covered by `GET /users/me/export` and
-  by account deletion (the outbox's `avatar_done_at` step deletes `avatars/<user_id>/`). Other
+  by account deletion (the outbox's `avatar` step deletes `avatars/<user_id>/`). Other
   people see `avatar_url` only for public people, like the name.
 - Object storage goes through the `AvatarStorage` protocol (`app/services/avatar_storage.py`);
   storage failures are `StorageUnavailable` → 503 `avatars_unavailable`, never a 500, and never

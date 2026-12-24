@@ -210,6 +210,16 @@ count, which the app shows rounded. Not migrated on purpose. Check:
 (jsonb_typeof(impact->'trees') = 'number' AND (impact->>'trees')::numeric % 1 <> 0);` and fix
 any row with an admin `PUT`.
 
+### 47. The award outbox retries a permanent failure forever
+
+`award_outbox` retries every failed award with a capped backoff (`OUTBOX_RETRY_MAX_SECONDS`) and
+never gives up: an award that can never be sent, for example one that doesn't fit
+`activity.logged` v1 (`ValueError` from `message_bus.build_activity_logged`), stays in the table
+with the reason in `last_error` and is retried every few minutes. Only the backlog gauges
+(`ecorise_award_outbox_pending`, `..._oldest_age_seconds`) show it. Fix: mark a row permanently
+failed on a `ValueError` or after N attempts, stop retrying it, and count it in a metric with an
+alert and a runbook step in `docs/operations.md`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

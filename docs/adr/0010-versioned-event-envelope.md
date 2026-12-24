@@ -1,6 +1,7 @@
 # 0010. Events have one versioned envelope, schemas in eco_common, and a catalogue
 
-- **Status:** Accepted
+- **Status:** Accepted. Migration progress (see `docs/events.md`): steps 1 and 2 have shipped,
+  step 3 is to come.
 - **Date:** 2026-12-23
 
 ## Context

@@ -148,7 +148,7 @@ async def test_with_rabbitmq_the_award_is_published(client, db_session, session_
     async def fake_publish(**kwargs) -> None:
         published.append(kwargs)
 
-    monkeypatch.setattr(message_bus, "publish_activity_completed", fake_publish)
+    monkeypatch.setattr(message_bus, "publish_activity_logged", fake_publish)
     user = make_regular_user()
 
     response = await _log(client, session_factory, await _activity(db_session), user)
@@ -173,8 +173,8 @@ async def test_publisher_refuses_to_report_success_without_rabbitmq(monkeypatch)
     # The outbox deletes an award only when sending didn't raise, so "not configured" must raise.
     monkeypatch.setattr(ConfigMapper.get(), "RABBITMQ_URL", None)
     with pytest.raises(RuntimeError):
-        await message_bus.publish_activity_completed(
-            event_id="e", user_id="u", activity_id="a", points=1, timestamp="t"
+        await message_bus.publish_activity_logged(
+            event_id="e", user_id="u", activity_id="a", points=1, occurred_at=utcnow()
         )
 
 

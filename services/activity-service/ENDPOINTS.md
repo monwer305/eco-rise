@@ -221,7 +221,7 @@ Service-to-service only (never exposed by the gateway); require `X-Internal-Secr
 ## Integration Notes
 - Activity service depends on Auth service for token verification and uses the same RS256 trust chain.
 - Awards reach the leaderboard through a transactional outbox (`app/services/award_outbox.py`):
-  published to RabbitMQ when `RABBITMQ_URL` is set, otherwise `POST
+  published to RabbitMQ as `activity.logged` v1 (`docs/events.md`) when `RABBITMQ_URL` is set, otherwise `POST
   /internal/leaderboard/update` on `LEADERBOARD_SERVICE_URL` with `X-Internal-Secret`. Each award
   carries `event_id` = the submission id, so delivering it twice is harmless. Worker settings:
   `OUTBOX_POLL_SECONDS`, `OUTBOX_BATCH_SIZE`, `OUTBOX_RETRY_MAX_SECONDS`, `OUTBOX_WORKER_ENABLED`.

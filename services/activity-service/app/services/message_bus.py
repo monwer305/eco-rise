@@ -1,16 +1,25 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import json
 from typing import Any, Dict
 
 import aio_pika
 from aio_pika import ExchangeType
+from eco_common.contracts.events import (
+    ACTIVITY_LOGGED,
+    LEGACY_ACTIVITY_COMPLETED,
+    ActivityLoggedV1Event,
+)
+from pydantic import ValidationError
 
 from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
 
 log = get_logger(__name__)
+
+PRODUCER = "activity-service"
 
 _connection_lock = asyncio.Lock()
 _connection: aio_pika.RobustConnection | None = None
@@ -50,16 +59,71 @@ async def _ensure_connection() -> None:
             raise
 
 
-async def publish_activity_completed(
+def build_activity_logged(
     *,
     event_id: str,
     user_id: str,
     activity_id: str,
     points: int,
-    timestamp: str,
+    occurred_at: dt.datetime,
+    impact: dict[str, float] | None = None,
+) -> Dict[str, Any]:
+    """The `activity.logged` v1 body (ADR 0010, step 2), with the legacy flat fields kept.
+
+    The envelope comes from the eco_common contract models. For one release the flat
+    `activity.completed` fields stay at the top level, exactly as before, so a consumer still on
+    the flat parser reads the same values; they go in step 3. Raises ValueError when the award
+    doesn't fit the contract (the message names the field paths and rules, never the values).
+    """
+    try:
+        event = ActivityLoggedV1Event.model_validate(
+            {
+                "event_id": event_id,
+                "event_type": ACTIVITY_LOGGED,
+                "schema_version": 1,
+                "occurred_at": occurred_at,
+                "producer": PRODUCER,
+                # The outbox sends after the request (or from the worker) and keeps no request
+                # id, so there is none to pass on yet.
+                "correlation_id": None,
+                "data": {
+                    "user_id": user_id,
+                    "activity_id": activity_id,
+                    "points": points,
+                    "impact": impact or {},
+                },
+            }
+        )
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['type']}" for error in exc.errors()
+        )
+        raise ValueError(f"Award does not fit activity.logged v1: {problems}") from None
+
+    message = event.model_dump(mode="json")
+    message.update(
+        {
+            "event": LEGACY_ACTIVITY_COMPLETED,
+            "user_id": user_id,
+            "activity_id": activity_id,
+            "points": points,
+            "impact": impact or {},
+            "timestamp": occurred_at.isoformat(),
+        }
+    )
+    return message
+
+
+async def publish_activity_logged(
+    *,
+    event_id: str,
+    user_id: str,
+    activity_id: str,
+    points: int,
+    occurred_at: dt.datetime,
     impact: dict[str, float] | None = None,
 ) -> None:
-    """Publish one award; raises unless the broker confirms it reached a queue.
+    """Publish one award as `activity.logged` v1; raises unless the broker confirms it reached a queue.
 
     event_id (the submission id) lets the consumer drop duplicates. Callers (the award outbox)
     retry on any exception, so nothing here may swallow an error.
@@ -68,23 +132,22 @@ async def publish_activity_completed(
     if not settings.RABBITMQ_URL:
         raise RuntimeError("RABBITMQ_URL is not set")
 
+    message = build_activity_logged(
+        event_id=event_id,
+        user_id=user_id,
+        activity_id=activity_id,
+        points=points,
+        occurred_at=occurred_at,
+        impact=impact,
+    )
     await _ensure_connection()
     if not _exchange:
         raise RuntimeError("RabbitMQ publisher is not ready")
-    message: Dict[str, Any] = {
-        "event": "activity.completed",
-        "event_id": event_id,
-        "user_id": user_id,
-        "activity_id": activity_id,
-        "points": points,
-        "impact": impact or {},
-        "timestamp": timestamp,
-    }
     await _exchange.publish(
         aio_pika.Message(
             body=json.dumps(message).encode("utf-8"),
             content_type="application/json",
-            message_id=event_id,
+            message_id=message["event_id"],
             # Survive a broker restart; the default is transient.
             delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
         ),

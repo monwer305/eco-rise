@@ -90,7 +90,7 @@ Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
                                     │                         ▲
                                     └── RabbitMQ ─────────────┘
                                   exchange eco.events
-                                  key activity.completed
+                                  key activity.logged
 ```
 
 Principles (see [ADR 0002](docs/adr/0002-service-per-database-and-shared-lib.md)):
@@ -103,7 +103,7 @@ Principles (see [ADR 0002](docs/adr/0002-service-per-database-and-shared-lib.md)
 **How a submission flows:** a user logs in through auth (via the gateway) and gets an access
 token. They `POST /activities/log` with the activity's attributes. activity-service checks the
 token with auth, validates the attributes against the activity's schema, computes points with the
-scoring rule, and stores the submission. It then publishes `activity.completed` (or, without
+scoring rule, and stores the submission. It then publishes `activity.logged` ([event catalogue](docs/events.md)) (or, without
 RabbitMQ, calls the leaderboard's internal endpoint) with the submission id as `event_id`.
 leaderboard-service records the event once, so a redelivered message never counts twice, and
 updates the user's total and monthly scores in a single atomic statement.

@@ -180,7 +180,7 @@ async def test_rabbitmq_event_carries_activity_and_impact(client: AsyncClient, s
     async def fake_publish(**kwargs) -> None:
         published.append(kwargs)
 
-    monkeypatch.setattr(message_bus, "publish_activity_completed", fake_publish)
+    monkeypatch.setattr(message_bus, "publish_activity_logged", fake_publish)
     try:
         _as(client, make_admin_user(), session_factory)
         activity = (await client.post(

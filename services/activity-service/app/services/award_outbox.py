@@ -67,13 +67,13 @@ async def _send(award: AwardOutbox) -> None:
     """Deliver one award; raises on any failure."""
     settings = ConfigMapper.get()
     if settings.RABBITMQ_URL:
-        await message_bus.publish_activity_completed(
+        await message_bus.publish_activity_logged(
             event_id=str(award.submission_id),
             user_id=str(award.user_id),
             activity_id=str(award.activity_id),
             points=award.points,
             impact=award.impact or {},
-            timestamp=award.occurred_at.isoformat(),
+            occurred_at=award.occurred_at,
         )
     else:
         await leaderboard_client.get_leaderboard_client().award_points(

@@ -55,10 +55,19 @@ first, then producer, then dropping the flat fields and the old binding).
   `schema_version` is read as an envelope (also with the flat fields next to it, step 2); an
   unknown type or version is dead-lettered, never retried. The envelope's `event_id` is the id
   the flat body carries, so a log delivered in both forms counts once.
-- Step 2 (activity-service publishes the envelope) and step 3 are still to come: today
-  activity-service publishes the flat body with routing key `activity.completed`.
+- Step 2 (producer) has shipped: activity-service's award outbox publishes `activity.logged` v1
+  with routing key `activity.logged` (setting `RABBITMQ_ROUTING_KEY`), built with
+  `ActivityLoggedV1Event` (`app/services/message_bus.py`, `build_activity_logged`). For one
+  release the body also keeps the legacy flat fields at the top level, with the same values as
+  `data` (`event`, `event_id`, `user_id`, `activity_id`, `points`, `impact`, `timestamp`).
+  `correlation_id` is `null`: the outbox sends after the request and keeps no request id. The
+  `activity.completed` binding stays until step 3, so rolling step 2 back is safe.
+- Step 3 (drop the flat fields, unbind `activity.completed`) is still to come.
 
 ## Legacy: `activity.completed` (flat body, no version)
+
+No longer published on its own since step 2 (its fields ride along in the envelope until step 3);
+queues may still hold older messages, so consumers keep reading it.
 
 ```json
 {"event": "activity.completed", "event_id": "<submission id>", "user_id": "...",
@@ -66,7 +75,7 @@ first, then producer, then dropping the flat fields and the old binding).
 ```
 
 Its `user_id`, `activity_id`, `points` and `impact` are exactly `activity.logged` v1's `data`, so
-`ActivityLoggedV1.model_validate(flat_body)` reads what today's producer sends. Older flat bodies
+`ActivityLoggedV1.model_validate(flat_body)` reads what the producer sent before step 2. Older flat bodies
 may lack `activity_id` (before ADR 0005) or carry impact the strict model rejects, so until the
 flat body is retired a consumer keeps its lenient legacy parser for flat bodies
 (leaderboard-service's `parse_message`: `activity_id` optional, `clean_impact`). A flat body is not a valid envelope (no

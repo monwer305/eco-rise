@@ -1,6 +1,6 @@
 # 0011. At most seven services by Phase 6; split only on a named trigger
 
-- **Status:** Accepted (2026-12-23, owner)
+- **Status:** Accepted
 - **Date:** 2026-12-23
 
 ## Context
@@ -50,7 +50,7 @@ together. The gateway, meant to be thin, already composes (`/me/summary`, `/me/e
   never on a user's write path (callers keep a cached copy and use the last known version).
   **No environment-service is built until the owner has checked the data sources' licences**
   (commercial use, redistribution, attribution, storage limits) in a register,
-  `docs/data-sources.md`; an importer is enabled only for a source listed there.
+  `docs/data-sources.md` (to be created with that check, before any environment-service PR); an importer is enabled only for a source listed there.
 - **The gateway composes, never coordinates:**
   1. it may combine reads from several services and add display-only data (names);
   2. it holds no state beyond caches that are safe to lose;

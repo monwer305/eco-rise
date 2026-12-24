@@ -78,7 +78,7 @@ everything. Docs and agent files (`docs/**`, any `*.md`, `.claude/**`) run nothi
 |---|---|
 | `services/<svc>/**` | that service's tests and lint, black-box |
 | `services/<svc>/db/**` | also that service's Flyway job |
-| `services/api-gateway/**`, `packages/api-client/**` | also API contract and TS client |
+| `services/api-gateway/**`, `packages/api-client/**` | also API contract, TS client and app e2e |
 | `apps/**`, `packages/**` | app (Expo) and web end-to-end |
 | `.nvmrc`, `.node-version`, `package.json`, `pnpm-workspace.yaml` | TS client and app |
 | `monitoring/**` | monitoring |

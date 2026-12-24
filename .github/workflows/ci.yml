@@ -66,7 +66,8 @@ jobs:
               case "$f" in services/"$svc"/*) hit[$svc]=1 ;; esac
               case "$f" in services/"$svc"/db/*) hit[db-$svc]=1 ;; esac
             done
-            case "$f" in services/api-gateway/*|packages/api-client/*) hit[api]=1 ;; esac
+            # The app talks to the gateway through the client: its e2e runs for those too.
+            case "$f" in services/api-gateway/*|packages/api-client/*) hit[api]=1; hit[app]=1 ;; esac
             case "$f" in apps/*|packages/*) hit[app]=1 ;; esac
             if [[ "$f" =~ ^($node_root)$ ]]; then hit[api]=1; hit[app]=1; fi
             case "$f" in monitoring/*) hit[monitoring]=1 ;; esac

@@ -44,6 +44,7 @@ from app.utils.security import (
     hash_token,
     PASSWORD_MAX_BYTES,
     WeakPassword,
+    email_log_ref,
     password_fingerprint_matches,
     required_password_rules,
     verify_password,
@@ -305,7 +306,12 @@ def login(
     if not user or not verify_password(payload.password, user.password_hash):
         log.warning(
             "Login failed",
-            extra={"email": payload.email, "reason": "invalid_credentials"},
+            # Never the address (#14): the id when the account exists, else a keyed hash.
+            extra={
+                "user_id": str(user.id) if user else None,
+                "email_ref": None if user else email_log_ref(canonical_email),
+                "reason": "invalid_credentials",
+            },
         )
         record_audit_event(
             AuditEventType.AUTH_LOGIN_FAILURE,
@@ -323,7 +329,7 @@ def login(
     if user.disabled or not user.is_active:
         log.warning(
             "Login blocked for inactive account",
-            extra={"user_id": str(user.id), "email": user.email},
+            extra={"user_id": str(user.id)},
         )
         record_audit_event(
             AuditEventType.AUTH_LOGIN_FAILURE,
@@ -368,7 +374,7 @@ def login(
         refresh_info["expires_at"],
     )
 
-    log.info("User login successful", extra={"user_id": str(user.id), "email": user.email})
+    log.info("User login successful", extra={"user_id": str(user.id)})
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_info["token"],
@@ -518,6 +524,7 @@ def password_policy(settings: Settings = Depends(get_settings)) -> PasswordPolic
 def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db_session),
 ) -> MessageResponse:
@@ -547,47 +554,44 @@ def forgot_password(
     user_agent = request.headers.get("user-agent")
     canonical_email = payload.email.lower()
 
-    audit_user_id = None
-
     user = db.query(User).filter(User.email == canonical_email).first()
-    if not user:
-        log.debug(
-            "Password reset requested for unknown account",
-            extra={"email": payload.email},
-        )
-        record_audit_event(
-            AuditEventType.AUTH_PASSWORD_RESET_REQUEST,
-            principal_email=canonical_email,
-            ip_address=client_host,
-            user_agent=user_agent,
-            success=False,
-            details={"user_exists": False},
-        )
-        return MessageResponse(message="Reset link sent if email exists")
+    # The same work on both paths (known issue #28): one audit write, one queued task, and the
+    # token and SMTP only after the response, so its timing doesn't tell whether the account exists.
+    record_audit_event(
+        AuditEventType.AUTH_PASSWORD_RESET_REQUEST,
+        principal_id=user.id if user else None,
+        principal_email=canonical_email,
+        ip_address=client_host,
+        user_agent=user_agent,
+        success=user is not None,
+        details={"user_exists": user is not None},
+    )
+    background_tasks.add_task(
+        send_password_reset_email,
+        str(user.id) if user else None,
+        user.email if user else None,
+        user.password_hash if user else None,
+        settings,
+    )
+    return MessageResponse(message="Reset link sent if email exists")
 
-    token = create_reset_token(subject=str(user.id), email=user.email, password_hash=user.password_hash)
+
+def send_password_reset_email(
+    user_id: str | None, email: str | None, password_hash: str | None, settings: Settings
+) -> None:
+    """Email the reset link (after the response); a no-op for an unknown account."""
+    if user_id is None or email is None:
+        return
+    token = create_reset_token(subject=user_id, email=email, password_hash=password_hash)
     reset_link = f"{settings.APP_URL.rstrip('/')}/reset-password?token={token}"
-    subject = "Password Reset Request"
     body = (
-        f"<p>Hello {user.email},</p>"
+        f"<p>Hello {email},</p>"
         "<p>You requested a password reset. Click the link below to set a new password:</p>"
         f"<p><a href=\"{reset_link}\">Reset Password</a></p>"
         "<p>This link will expire in 30 minutes.</p>"
     )
-    send_email(user.email, subject, body)
-    audit_user_id = user.id
-
-    record_audit_event(
-        AuditEventType.AUTH_PASSWORD_RESET_REQUEST,
-        principal_id=audit_user_id,
-        principal_email=canonical_email,
-        ip_address=client_host,
-        user_agent=user_agent,
-        success=True,
-        details={"user_exists": True},
-    )
-    log.info("Password reset email queued", extra={"user_id": str(audit_user_id)})
-    return MessageResponse(message="Reset link sent if email exists")
+    send_email(email, "Password Reset Request", body)
+    log.info("Password reset email sent", extra={"user_id": user_id})
 
 
 @router.post("/reset-password", response_model=MessageResponse)
@@ -700,6 +704,24 @@ def reset_password(
             user_agent=user_agent,
             success=False,
             details={"reason": "token_used_or_superseded"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=GENERIC_AUTH_ERROR,
+        )
+
+    # Bound to the address it was sent to (known issue #29): once the account's email changed, a
+    # link mailed to the old address stops working. Checked under the same row lock.
+    if not isinstance(token_email, str) or token_email != user.email:
+        db.rollback()
+        record_audit_event(
+            AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
+            principal_id=user.id,
+            principal_email=token_email if isinstance(token_email, str) else "unknown",
+            ip_address=client_host,
+            user_agent=user_agent,
+            success=False,
+            details={"reason": "email_changed"},
         )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

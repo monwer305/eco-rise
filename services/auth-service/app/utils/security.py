@@ -170,3 +170,25 @@ WEAK_PASSWORD_CODE = "weak_password"
 def weak_password_error(exc: WeakPassword) -> HTTPException:
     """400 ``weak_password``, the message listing what's missing (never the password)."""
     return api_error(status.HTTP_400_BAD_REQUEST, WEAK_PASSWORD_CODE, str(exc))
+
+
+_EMAIL_REF_CONTEXT = b"ecorise:log-email-ref:v1:"
+
+
+def email_log_ref(email: str | None) -> str | None:
+    """A short keyed hash of an email address, to correlate log lines without logging the
+    address (known issue #14). Use the user id instead whenever the account is known.
+
+    HMAC-SHA256 keyed with ``INTERNAL_SECRET``, so nobody without the secret can test guesses
+    against it; ``None`` (log nothing) without a secret or an address. 12 hex characters.
+    """
+    if not email:
+        return None
+    try:
+        secret = ConfigMapper.get().INTERNAL_SECRET
+    except RuntimeError:
+        return None
+    if not secret:
+        return None
+    canonical = email.strip().lower().encode()
+    return hmac.new(secret.encode(), _EMAIL_REF_CONTEXT + canonical, sha256).hexdigest()[:12]

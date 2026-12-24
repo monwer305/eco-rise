@@ -44,10 +44,6 @@ The gateway doesn't forward `User-Agent`, so auth-service records the gateway's 
 (`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
 header (it isn't personal beyond what the audit log already keeps) or drop the column.
 
-### 14. auth-service login logs raw emails
-`app/auth/routes.py` `login` puts `email` in `extra` on failure and success. The formatter
-redacts the `email` key today, but the rule is not to rely on it: log the user id (or nothing).
-
 ### 15. No refresh-token reuse detection
 Refresh tokens are rotated, but presenting an already-rotated (revoked) token only gets a 401.
 It doesn't revoke the rest of that token's chain ("family"), so if a stolen token and the real
@@ -140,17 +136,6 @@ becomes `user`), with no error; the list is also uncapped. Capping it (`maxItems
 into one `role` is a breaking change to `/v1`: do it in `/v2`, or refuse more than one with 422
 in auth-service and document it.
 
-### 28. `forgot-password` answers more slowly for real accounts
-`/auth/forgot-password` sends the email synchronously only when the account exists, so its
-response time (SMTP latency) tells whether an email is registered, although the body is the
-same. Send it with `BackgroundTasks`, as registration and resend already do.
-
-### 29. Reset tokens aren't checked against the current email
-`/auth/reset-password` doesn't compare the token's `email` claim to the account's email
-(verification links do). Today the `pwv` check covers it in practice (a link only works until
-the password changes), but if emails become changeable, a link sent to the old address keeps
-working: compare them, with the same generic 400.
-
 ### 30. The mobile apps have no verified https app links yet
 Emailed links (`{APP_URL}/reset-password?token=`, `/verify-email?token=`) are https links to the
 web app. Opening them on a phone opens the browser, not the installed app: iOS Universal Links
@@ -227,6 +212,17 @@ one browser task (a very fast double-click) both pass and send two identical PAT
 
 ## Fixed
 
+- **auth-service logged raw emails** (was #14): login, bootstrap, SMTP and audit-failure logs
+  carry the user id instead; a failed login for an unknown address logs `email_ref`, a 12-hex
+  HMAC keyed with `INTERNAL_SECRET` (nothing without a secret). SMTP and audit failures log the
+  error type, not the message or traceback (both quote the address).
+- **`forgot-password` answered more slowly for real accounts** (was #28): both paths write one
+  audit event and queue the same background task; the token and the email are made after the
+  response (a no-op for an unknown address).
+- **Reset tokens weren't checked against the current email** (was #29): `/auth/reset-password`
+  compares the token's `email` claim to the account's under the row lock; after an email change
+  the link gets the same generic 400 (audited as `email_changed`). No migration: the claim was
+  already in the token.
 - **The Together feed didn't say whether you did it or cheered it** (#41): `GET /v1/community/activities`
   ignored the bearer token, so `others` and `cheered` were null even when signed in. It now
   takes the optional token like the one-activity endpoint.

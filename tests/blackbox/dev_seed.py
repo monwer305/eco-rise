@@ -200,6 +200,13 @@ def seed_catalogue(api: Api, admin: str) -> dict[str, dict[str, Any]]:
                 say(f"  ! {title!r} exists but the seed didn't create it (id {other['id']}): left alone, skipped")
                 continue
             created = api.call("POST", "/v1/activities/", admin, json=body)
+            if created.status_code == 409:  # a retired one with this title: never reactivated by title
+                sys.exit(
+                    f"dev_seed: {title!r} already exists but isn't listed, so it's retired, and {STATE_FILE.name} "
+                    "doesn't have its id (the file is missing or was reset). The seed only touches activities it "
+                    "knows by id, so it won't bring this one back by its title. Either reactivate it in the admin, "
+                    f"or restore {STATE_FILE.name} and run `make seed-clean`, then `make seed`."
+                )
             if created.status_code != 201:
                 sys.exit(f"dev_seed: creating {title!r} failed: {created.status_code} {created.text[:200]}")
             existing = created.json()

@@ -61,6 +61,9 @@ class FakeApi:
             items = list(self.active.values())
             return FakeResponse(200, {"items": items[kwargs["params"]["offset"]:], "total": len(items)})
         if method == "POST" and path == "/v1/activities/":
+            titles = {a["title"].lower() for a in [*self.active.values(), *self.retired.values()]}
+            if kwargs["json"]["title"].lower() in titles:
+                return FakeResponse(409, {"error": {"code": "conflict", "message": "title already exists"}})
             self.next_id += 1
             activity = {**kwargs["json"], "id": f"new-{self.next_id}"}
             self.active[activity["id"]] = activity
@@ -152,3 +155,14 @@ def test_seed_then_clean_round_trip_leaves_a_real_twin_alone(state_file):
     dev_seed.retire(api, "admin", seed=True, test_data=True)
     assert set(api.active) == {"real-walk"}
     assert len(api.retired) == len(dev_seed.CATALOGUE) - 1
+
+
+def test_a_lost_state_file_and_a_retired_seed_activity_stop_with_a_clear_message(state_file, capsys):
+    api = FakeApi([])
+    api.retired["seed-recycle"] = {"id": "seed-recycle", "title": "Recycle"}  # no state file
+    with pytest.raises(SystemExit) as stopped:
+        dev_seed.seed_catalogue(api, "admin")
+    message = str(stopped.value)
+    assert "'Recycle'" in message and "retired" in message and ".dev-seed.json" in message
+    assert "reactivate it in the admin" in message and "make seed-clean" in message
+    assert api.touched("seed-recycle") == []  # never reactivated by its title

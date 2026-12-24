@@ -207,6 +207,8 @@ authorization decisions; each backend service verifies the token and role itself
   it couldn't resolve are remembered (no early re-read for them), no request waits for a
   refresh once names are loaded, and the feed never fails for it. Names are looked up when read, not stored with the counters, so
   a renamed activity shows its new name and a deactivated one none.
+- `GET /community/goal` keeps leaderboard-service's answer in memory for about 30 s (one copy,
+  the same for everyone); goal writes through the gateway drop it.
 - Errors: downstream 4xx pass through; 5xx → 502, unreachable → 503, timeout → 504, with no
   internal URLs in the response.
 - One pooled HTTP client per downstream service; `GET /health` (liveness) and

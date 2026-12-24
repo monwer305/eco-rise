@@ -14,11 +14,12 @@ A step sends one HTTP request, checks the response (``expect``), may save values
 from __future__ import annotations
 
 import json
+import random
 import re
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -52,8 +53,8 @@ class ContractFailure(AssertionError):
 
 
 class Variables:
-    """Suite variables plus built-ins. ``{{name}}`` substitutes a value; ``{{uuid()}}`` and
-    ``{{now()}}`` produce a fresh value each time."""
+    """Suite variables plus built-ins. ``{{name}}`` substitutes a value; ``{{uuid()}}``,
+    ``{{now()}}`` and ``{{past_day()}}`` produce a fresh value each time."""
 
     def __init__(self, initial: dict[str, Any]) -> None:
         self._values: dict[str, Any] = dict(initial)
@@ -77,6 +78,8 @@ class Variables:
                 return str(uuid.uuid4())
             if name == "now":
                 return datetime.now().astimezone().isoformat()
+            if name == "past_day":  # a random day in 1000-1999, e.g. to park something dated
+                return (date(1000, 1, 1) + timedelta(days=random.randrange(365_000))).isoformat()
             raise SuiteError(f"Unknown function {{{{{name}()}}}}")
         value = self._values.get(name, MISSING)
         if value is MISSING:

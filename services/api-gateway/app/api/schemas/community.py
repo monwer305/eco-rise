@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from eco_common.pagination import Page
 
-from app.api.schemas.common import Period
+from app.api.schemas.common import ImpactMetric, Period
 
 _IMPACT = "Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`"
 
@@ -85,6 +86,61 @@ class CommunityActivity(ActivityTogether):
 
 class ActivityTogetherPage(Page[CommunityActivity]):
     """Per activity, most people first."""
+
+
+_GOAL_TITLE = "1-80 characters after trimming; no control or bidi override characters"
+_GOAL_TARGET = "In the metric's unit, 0.001 to 1,000,000,000"
+_GOAL_DAYS = "UTC days, both included; a goal lasts at most 366 days and never overlaps another"
+
+
+class CommunityGoalCreate(BaseModel):
+    """A goal for everyone over a period (super admin)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=80, description=_GOAL_TITLE)
+    metric: ImpactMetric
+    target: float = Field(ge=0.001, le=1_000_000_000, description=_GOAL_TARGET)
+    starts_on: date = Field(description=_GOAL_DAYS)
+    ends_on: date = Field(description=_GOAL_DAYS)
+
+
+def _no_null_defaults(schema: dict[str, Any]) -> None:
+    """Optional, but null isn't allowed: don't advertise a null default."""
+    for prop in schema.get("properties", {}).values():
+        prop.pop("default", None)
+
+
+class CommunityGoalUpdate(BaseModel):
+    """Only the fields sent change, and none may be null; the result is checked like a new goal.
+    Once a goal has ended only `title` may change."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_no_null_defaults)
+
+    title: str = Field(default=None, min_length=1, max_length=80, description=_GOAL_TITLE)
+    metric: ImpactMetric = Field(default=None)
+    target: float = Field(default=None, ge=0.001, le=1_000_000_000, description=_GOAL_TARGET)
+    starts_on: date = Field(default=None, description=_GOAL_DAYS)
+    ends_on: date = Field(default=None, description=_GOAL_DAYS)
+
+
+class CommunityGoal(BaseModel):
+    """One shared target for everyone. Progress counts everyone's logs, nobody is named."""
+
+    id: UUID
+    title: str
+    metric: ImpactMetric
+    target: float = Field(description="In the metric's unit")
+    starts_on: date = Field(description="First UTC day")
+    ends_on: date = Field(description="Last UTC day (included)")
+    progress: float = Field(description="Everyone's impact in the metric over the period; may exceed target")
+    state: Literal["in_progress", "reached", "ended"] = Field(
+        description="`reached` once progress >= target (during or after the period); `ended`: over, not reached"
+    )
+
+
+class CurrentCommunityGoal(BaseModel):
+    goal: CommunityGoal | None = Field(description="Today's goal, else one that ended in the last 3 days, else null")
 
 
 class RecalculateResult(BaseModel):

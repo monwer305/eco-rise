@@ -7,6 +7,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, WithJsonSchema
 
+from eco_common.enums import ImpactMetric as SharedImpactMetric
+
 # Downstream uses pydantic's EmailStr; the gateway doesn't validate, so it only documents the format.
 Email = Annotated[str, WithJsonSchema({"type": "string", "format": "email"})]
 
@@ -40,3 +42,11 @@ class Period(StrEnum):
     WEEK = "week"
     MONTH = "month"
     ALL = "all"
+
+
+# The shared enum's members, under a user-facing description (its own docstring is internal).
+ImpactMetric = StrEnum("ImpactMetric", {m.name: m.value for m in SharedImpactMetric})  # type: ignore[misc]
+ImpactMetric.__doc__ = (
+    "A real-world impact unit: kg CO₂-equivalent avoided, litres of water saved, kg of waste\n"
+    "diverted, trees planted."
+)

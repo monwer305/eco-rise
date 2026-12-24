@@ -14,6 +14,7 @@ CREATE TABLE community_goals (
     updated_at timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT ck_community_goals_target_positive CHECK (target > 0),
     CONSTRAINT ck_community_goals_dates CHECK (ends_on >= starts_on AND ends_on - starts_on < 366),
+    -- eco_common ImpactMetric: a new metric needs a migration here (and in activity_daily_totals)
     CONSTRAINT ck_community_goals_metric CHECK (metric IN ('co2_kg', 'water_l', 'waste_kg', 'trees')),
     CONSTRAINT ex_community_goals_no_overlap
         EXCLUDE USING gist (daterange(starts_on, ends_on, '[]') WITH &&)

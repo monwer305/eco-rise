@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import unicodedata
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from eco_common.enums import ImpactMetric
 from eco_common.pagination import Page
@@ -170,8 +171,20 @@ class CheersReceivedPage(Page[CheersReceivedOut]):
     people: int = Field(description="Different people who cheered any of them over the window")
 
 
-GoalTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-GoalTarget = Annotated[float, Field(strict=True, gt=0, le=1_000_000_000, allow_inf_nan=False)]
+_BIDI_CONTROLS = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+
+
+def _plain_title(value: str) -> str:
+    if any(unicodedata.category(ch) == "Cc" or ch in _BIDI_CONTROLS for ch in value):
+        raise ValueError("can't contain control or bidi override characters")
+    return value
+
+
+GoalTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), AfterValidator(_plain_title)
+]
+# Stored as numeric(16,3): anything below 0.001 would round to 0
+GoalTarget = Annotated[float, Field(strict=True, ge=0.001, le=1_000_000_000, allow_inf_nan=False)]
 
 
 class GoalCreate(BaseModel):

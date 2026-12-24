@@ -11,7 +11,7 @@ from app.core.security import GENERIC_AUTH_ERROR, require_super_admin
 from app.db import get_session
 from app.logging_config import get_logger
 from app.schemas import GoalCreate, GoalOut, GoalUpdate, RecalculateResponse
-from app.services.goals import GoalOverlap, InvalidGoal, create_goal, goal_out, update_goal, view
+from app.services.goals import GoalEnded, GoalOverlap, InvalidGoal, create_goal, goal_out, update_goal, view
 from app.services.leaderboard import refresh_leaderboard_cache
 
 router = APIRouter(tags=["admin"])
@@ -72,6 +72,8 @@ async def update_community_goal(
         changes["metric"] = str(changes["metric"])
     try:
         goal = await update_goal(session, goal_id, changes)
+    except GoalEnded as exc:
+        raise api_error(409, "goal_ended", "This goal has ended: only its title can change") from exc
     except InvalidGoal as exc:
         raise api_error(422, "validation_error", str(exc)) from exc
     except GoalOverlap as exc:

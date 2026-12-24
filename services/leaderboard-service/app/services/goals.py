@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import desc, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CommunityGoal, utcnow
@@ -19,6 +19,8 @@ from app.services.community import metric_total
 GRACE_DAYS = 3  # an ended goal stays on show this many days after ends_on
 MAX_DAYS = 366  # longest goal, both ends counted
 EXCLUSION_VIOLATION = "23P01"
+CHECK_VIOLATION = "23514"
+DEADLOCK = "40P01"  # opposing changes waiting on each other's ranges: one of them overlaps
 
 
 class GoalOverlap(ValueError):
@@ -27,6 +29,10 @@ class GoalOverlap(ValueError):
 
 class InvalidGoal(ValueError):
     pass
+
+
+class GoalEnded(ValueError):
+    """An ended goal's metric, target and dates are history: only its title may change."""
 
 
 @dataclass
@@ -77,9 +83,17 @@ async def _flush(session: AsyncSession) -> None:
         await session.flush()
     except IntegrityError as exc:
         await session.rollback()
-        if getattr(exc.orig, "sqlstate", None) == EXCLUSION_VIOLATION:
+        code = getattr(exc.orig, "sqlstate", None)
+        if code == EXCLUSION_VIOLATION:
             raise GoalOverlap() from exc
+        if code == CHECK_VIOLATION:
+            raise InvalidGoal("The goal's values are out of range") from exc
         raise
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) != DEADLOCK:
+            raise
+        await session.rollback()
+        raise GoalOverlap() from exc
 
 
 async def create_goal(session: AsyncSession, fields: dict[str, Any], admin_id: UUID) -> CommunityGoal:
@@ -94,6 +108,10 @@ async def update_goal(session: AsyncSession, goal_id: UUID, changes: dict[str, A
     goal = await session.get(CommunityGoal, goal_id, with_for_update=True)
     if goal is None:
         return None
+    if goal.ends_on < utcnow().date() and any(
+        getattr(goal, key) != value for key, value in changes.items() if key != "title"
+    ):
+        raise GoalEnded(str(goal_id))
     check_period(changes.get("starts_on", goal.starts_on), changes.get("ends_on", goal.ends_on))
     for key, value in changes.items():
         setattr(goal, key, value)

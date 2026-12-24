@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import uuid
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -85,6 +87,9 @@ async def test_reached_may_exceed_target(admin: TestClient, session_factory) -> 
         {"target": 0},
         {"target": -5},
         {"target": "100"},
+        {"target": 0.0004},  # would round to 0 in numeric(16,3)
+        {"title": "Ten\u202etonnes"},
+        {"title": "Ten\x07tonnes"},
         {"title": ""},
         {"title": "   "},
         {"title": "x" * 81},
@@ -141,7 +146,7 @@ def test_anonymous_gets_401(client: TestClient) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("ended_days_ago", "shown"), [(1, True), (3, True), (4, False)])
+@pytest.mark.parametrize(("ended_days_ago", "shown"), [(0, False), (1, True), (3, True), (4, False)])
 async def test_an_ended_goal_shows_for_three_days(
     admin: TestClient, session_factory, ended_days_ago: int, shown: bool
 ) -> None:
@@ -149,7 +154,9 @@ async def test_an_ended_goal_shows_for_three_days(
     await _totals(session_factory, (end, {"co2_kg": 10}))
     assert admin.post(GOALS, json=_body(end - 5 * DAY, end)).status_code == 201
     goal = admin.get("/community/goal").json()["goal"]
-    if shown:
+    if ended_days_ago == 0:
+        assert goal["state"] == "in_progress"  # ends today: still on
+    elif shown:
         assert goal["state"] == "ended" and goal["progress"] == 10.0
     else:
         assert goal is None
@@ -168,3 +175,94 @@ async def test_an_ended_goal_that_was_reached_stays_reached(admin: TestClient, s
     await _totals(session_factory, (TODAY - 2 * DAY, {"co2_kg": 100}))
     admin.post(GOALS, json=_body(TODAY - 3 * DAY, TODAY - 2 * DAY))
     assert admin.get("/community/goal").json()["goal"]["state"] == "reached"
+
+
+def test_patch_within_its_own_range_and_invalid_periods(admin: TestClient) -> None:
+    goal = admin.post(GOALS, json=_body(TODAY, TODAY + 9 * DAY)).json()
+    url = f"{GOALS}/{goal['id']}"
+    moved = admin.patch(url, json={"starts_on": (TODAY + DAY).isoformat(), "ends_on": (TODAY + 5 * DAY).isoformat()})
+    assert moved.status_code == 200, moved.text  # overlapping its own old range is fine
+    assert admin.patch(url, json={"ends_on": TODAY.isoformat()}).status_code == 422  # before starts_on
+    assert admin.patch(url, json={"ends_on": (TODAY + 400 * DAY).isoformat()}).status_code == 422
+    assert admin.patch(url, json={"target": 0.0004}).status_code == 422
+
+
+def test_an_ended_goal_can_only_be_renamed(admin: TestClient) -> None:
+    goal = admin.post(GOALS, json=_body(TODAY - 5 * DAY, TODAY - DAY)).json()
+    url = f"{GOALS}/{goal['id']}"
+    for change in ({"target": 5}, {"metric": "trees"}, {"ends_on": TODAY.isoformat()}):
+        response = admin.patch(url, json=change)
+        assert response.status_code == 409, change
+        assert response.json()["error"]["code"] == "goal_ended"
+    renamed = admin.patch(url, json={"title": "We did it", "target": goal["target"]})  # same value: no change
+    assert renamed.status_code == 200 and renamed.json()["title"] == "We did it"
+
+
+async def _concurrently(*requests: tuple[str, str, dict]) -> list[int]:
+    from app.main import create_app  # pylint: disable=import-outside-toplevel
+
+    app = create_app()
+    app.dependency_overrides[get_token_payload] = lambda: {"sub": str(ADMIN), "roles": ["super_admin"]}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as http:
+        responses = await asyncio.gather(*(http.request(m, u, json=b) for m, u, b in requests))
+    return sorted(r.status_code for r in responses)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_overlapping_creates_give_one_201_and_one_409() -> None:
+    for _ in range(20):
+        statuses = await _concurrently(
+            ("POST", GOALS, _body(TODAY + 50 * DAY, TODAY + 60 * DAY)),
+            ("POST", GOALS, _body(TODAY + 55 * DAY, TODAY + 65 * DAY)),
+        )
+        assert statuses[0] == 201 and statuses[1] == 409
+        await _clear_goals()
+
+
+@pytest.mark.asyncio
+async def test_opposing_patches_never_500(admin: TestClient) -> None:
+    """Each PATCH locks its row and then waits on the other's new range: a deadlock (40P01)."""
+    for _ in range(100):  # the deadlock is a race: often enough to see it
+        a = admin.post(GOALS, json=_body(TODAY + 10 * DAY, TODAY + 19 * DAY)).json()["id"]
+        b = admin.post(GOALS, json=_body(TODAY + 30 * DAY, TODAY + 39 * DAY)).json()["id"]
+        statuses = await _concurrently(
+            ("PATCH", f"{GOALS}/{a}", {"ends_on": (TODAY + 35 * DAY).isoformat()}),
+            ("PATCH", f"{GOALS}/{b}", {"starts_on": (TODAY + 15 * DAY).isoformat()}),
+        )
+        assert statuses == [409, 409] or statuses == [200, 409], statuses
+        await _clear_goals()
+
+
+async def _clear_goals() -> None:
+    import app.db as app_db  # pylint: disable=import-outside-toplevel
+    from sqlalchemy import delete  # pylint: disable=import-outside-toplevel
+
+    async with app_db.get_session_factory()() as session:
+        await session.execute(delete(CommunityGoal))
+        await session.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("sqlstate", "raised"), [("40P01", "GoalOverlap"), ("23514", "InvalidGoal")])
+async def test_deadlocks_and_check_violations_map_to_4xx_errors(sqlstate: str, raised: str) -> None:
+    """The race above hits a deadlock only some of the time; this pins the mapping itself."""
+    from sqlalchemy.exc import IntegrityError, OperationalError  # pylint: disable=import-outside-toplevel
+
+    from app.services import goals  # pylint: disable=import-outside-toplevel
+
+    class Orig(Exception):
+        pass
+
+    orig = Orig()
+    orig.sqlstate = sqlstate
+    error = (OperationalError if sqlstate == "40P01" else IntegrityError)("UPDATE", {}, orig)
+
+    class Session:
+        async def flush(self) -> None:
+            raise error
+
+        async def rollback(self) -> None:
+            pass
+
+    with pytest.raises(getattr(goals, raised)):
+        await goals._flush(Session())  # pylint: disable=protected-access

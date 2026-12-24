@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
+import logging
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -218,3 +220,55 @@ async def test_queue_is_bound_to_both_keys_with_unchanged_arguments() -> None:
     assert queue.arguments == {"x-dead-letter-exchange": "eco.events.dlx"}
     assert dead.name == "leaderboard_queue.dead" and dead.arguments is None
     assert dead.bindings == [("eco.events.dlx", None)]
+
+
+# --- failure paths through _handle_message ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "redelivered, outcome, expected",
+    [(False, "retried", "nack(requeue=True)"), (True, "dead_lettered", "nack(requeue=False)")],
+)
+def test_envelope_db_error_is_retried_once_then_dead_lettered(
+    monkeypatch, redelivered: bool, outcome: str, expected: str
+) -> None:
+    calls: list[dict[str, Any]] = []
+
+    async def failing_process(**kwargs):
+        calls.append(kwargs)
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(rabbitmq, "process_score_update", failing_process)
+    event_id = uuid.uuid4()
+    message = FakeMessage(json.dumps(_envelope(event_id, uuid.uuid4())).encode(), redelivered=redelivered)
+    before = rabbitmq.EVENTS.labels(outcome)._value.get()
+
+    asyncio.run(rabbitmq._handle_message(message))
+
+    assert message.outcome == expected
+    assert rabbitmq.EVENTS.labels(outcome)._value.get() == before + 1
+    assert calls[0]["event_id"] == event_id  # parsed as the envelope before the failure
+
+
+@pytest.mark.parametrize(
+    "field, value", [("event_type", "activity.deleted"), ("schema_version", True)]
+)
+def test_unknown_type_or_bool_version_is_dead_lettered_without_quoting(
+    monkeypatch, caplog, field: str, value: Any
+) -> None:
+    async def must_not_run(**kwargs):
+        raise AssertionError("an unsupported event must never be applied")
+
+    monkeypatch.setattr(rabbitmq, "process_score_update", must_not_run)
+    body = _envelope(uuid.uuid4(), uuid.uuid4())
+    body[field] = value
+    message = FakeMessage(json.dumps(body).encode())
+
+    with caplog.at_level(logging.ERROR, logger=rabbitmq.log.name):
+        asyncio.run(rabbitmq._handle_message(message))
+
+    assert message.outcome == "reject(requeue=False)"
+    logged = " ".join(f"{r.getMessage()} {getattr(r, 'error', '')}" for r in caplog.records)
+    assert "Dead-lettering" in logged
+    for quoted in (body["data"]["user_id"], body["event_id"], "activity.deleted", "True", "true"):
+        assert quoted not in logged

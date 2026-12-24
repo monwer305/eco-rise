@@ -200,7 +200,11 @@ async def _watch_dead_letters(channel: aio_pika.abc.AbstractChannel, queue_name:
 
 
 def routing_keys(settings) -> list[str]:
-    """The legacy key (setting) and ``activity.logged``, bound side by side until step 3."""
+    """The legacy key (setting) and ``activity.logged``, bound side by side.
+
+    The legacy key stays bound until every producer has switched and the queue has drained;
+    removing it is ADR 0010 step 3's explicit unbind (declaring never removes a binding).
+    """
     return list(dict.fromkeys([settings.RABBITMQ_ROUTING_KEY, ACTIVITY_LOGGED]))
 
 

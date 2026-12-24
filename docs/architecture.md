@@ -273,6 +273,19 @@ row each ([ADR 0012](adr/0012-personal-data-service-registry.md)). A new service
 data adds an entry there. A new table or store holding
 a person's data adds a row here in the same PR.
 
+Conformance tests (each service's `tests/test_personal_data_tables.py`, ADR 0012): every column
+holding a person's id is declared in the service's `app/personal_data.py` `PERSONAL_DATA_TABLES`
+(table -> column -> `delete`, `anonymise` or `keep: <reason>`). The test reads the Flyway-built
+schema and fails on an undeclared uuid column named `user_id`, `*_user_id`, `principal_id`,
+`created_by` or `updated_by`, or a declared column that no longer exists (other names, like
+`users.id` or snapshot entries in JSONB, are declared by hand). A second test seeds a row for
+every `delete`/`anonymise` column for one person, runs the deletion (auth: `DELETE /users/me`;
+others: `DELETE /internal/users/{id}`) and fails if any of them still contains the id. A third
+checks the registry's `export_path` (and internal delete) is served and refuses anonymous calls.
+Limits: the automatic check finds only uuid columns matching the name pattern. Emails, IP
+addresses, user agents, JSONB and ids under other names must be declared by hand (auth declares
+the `audit_events` fields, and its seed test searches for the email, IP and user agent too).
+
 | Owner | Table / store | Personal data | Read by others via | Export | Account deletion |
 | --- | --- | --- | --- | --- | --- |
 | auth | `users` | email, display name, password hash, role, visibility, settings, avatar URL, verified time | `/auth/verify` (activity), JWKS / public key (leaderboard), `/internal/users/profiles` (leaderboard: public people's names and pictures) | yes, without the hash | row deleted at once |

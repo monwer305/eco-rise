@@ -168,6 +168,40 @@ export interface paths {
         patch: operations["activate_activity_v1_activities__activity_id__activate_patch"];
         trace?: never;
     };
+    "/v1/admin/community/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a community goal (super admin) */
+        post: operations["create_goal_v1_admin_community_goals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/community/goals/{goal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a community goal (super admin) */
+        patch: operations["update_goal_v1_admin_community_goals__goal_id__patch"];
+        trace?: never;
+    };
     "/v1/admin/leaderboard/recalculate": {
         parameters: {
             query?: never;
@@ -463,6 +497,26 @@ export interface paths {
         post: operations["cheer_v1_community_activities__activity_id__cheers_post"];
         /** Take back today's cheer for this activity */
         delete: operations["uncheer_v1_community_activities__activity_id__cheers_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/community/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The community goal: today's, else one that ended in the last 3 days
+         * @description One shared target for everyone over a period, in one impact metric. `progress` is everyone's impact in that metric over the period (it may exceed `target`); `state` is `reached` once progress >= target, else `ended` after `ends_on`, else `in_progress`. Kept by the gateway for about 30 seconds, so a new log shows up in `progress` a little later.
+         */
+        get: operations["goal_v1_community_goal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1206,6 +1260,107 @@ export interface components {
             user_id: string;
         };
         /**
+         * CommunityGoal
+         * @description One shared target for everyone. Progress counts everyone's logs, nobody is named.
+         */
+        CommunityGoal: {
+            /**
+             * Ends On
+             * Format: date
+             * @description Last UTC day (included)
+             */
+            ends_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            metric: components["schemas"]["ImpactMetric"];
+            /**
+             * Progress
+             * @description Everyone's impact in the metric over the period; may exceed target
+             */
+            progress: number;
+            /**
+             * Starts On
+             * Format: date
+             * @description First UTC day
+             */
+            starts_on: string;
+            /**
+             * State
+             * @description `reached` once progress >= target (during or after the period); `ended`: over, not reached
+             * @enum {string}
+             */
+            state: "in_progress" | "reached" | "ended";
+            /**
+             * Target
+             * @description In the metric's unit
+             */
+            target: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * CommunityGoalCreate
+         * @description A goal for everyone over a period (super admin).
+         */
+        CommunityGoalCreate: {
+            /**
+             * Ends On
+             * Format: date
+             * @description UTC days, both included; a goal lasts at most 366 days and never overlaps another
+             */
+            ends_on: string;
+            metric: components["schemas"]["ImpactMetric"];
+            /**
+             * Starts On
+             * Format: date
+             * @description UTC days, both included; a goal lasts at most 366 days and never overlaps another
+             */
+            starts_on: string;
+            /**
+             * Target
+             * @description In the metric's unit, 0.001 to 1,000,000,000
+             */
+            target: number;
+            /**
+             * Title
+             * @description 1-80 characters after trimming; no control or bidi override characters
+             */
+            title: string;
+        };
+        /**
+         * CommunityGoalUpdate
+         * @description Only the fields sent change, and none may be null; the result is checked like a new goal.
+         *     Once a goal has ended only `title` may change.
+         */
+        CommunityGoalUpdate: {
+            /**
+             * Ends On
+             * Format: date
+             * @description UTC days, both included; a goal lasts at most 366 days and never overlaps another
+             */
+            ends_on?: string;
+            metric?: components["schemas"]["ImpactMetric"];
+            /**
+             * Starts On
+             * Format: date
+             * @description UTC days, both included; a goal lasts at most 366 days and never overlaps another
+             */
+            starts_on?: string;
+            /**
+             * Target
+             * @description In the metric's unit, 0.001 to 1,000,000,000
+             */
+            target?: number;
+            /**
+             * Title
+             * @description 1-80 characters after trimming; no control or bidi override characters
+             */
+            title?: string;
+        };
+        /**
          * CountedInExport
          * @description A day on which the person was counted among those who did an activity.
          */
@@ -1220,6 +1375,11 @@ export interface components {
              * Format: date
              */
             day: string;
+        };
+        /** CurrentCommunityGoal */
+        CurrentCommunityGoal: {
+            /** @description Today's goal, else one that ended in the last 3 days, else null */
+            goal: components["schemas"]["CommunityGoal"] | null;
         };
         /**
          * ErrorDetail
@@ -1337,6 +1497,13 @@ export interface components {
         } & {
             [key: string]: string;
         };
+        /**
+         * ImpactMetric
+         * @description A real-world impact unit: kg CO₂-equivalent avoided, litres of water saved, kg of waste
+         *     diverted, trees planted.
+         * @enum {string}
+         */
+        ImpactMetric: "co2_kg" | "water_l" | "waste_kg" | "trees";
         /**
          * LeaderboardEntry
          * @description One place on a board. People are named only if they chose to be public.
@@ -3016,6 +3183,189 @@ export interface operations {
             };
         };
     };
+    create_goal_v1_admin_community_goals_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunityGoalCreate"];
+            };
+        };
+        responses: {
+            /** @description The new goal */
+            201: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityGoal"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller's role may not do this (`forbidden`) */
+            403: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `goal_overlap`: another goal already covers part of this period */
+            409: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_goal_v1_admin_community_goals__goal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                goal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunityGoalUpdate"];
+            };
+        };
+        responses: {
+            /** @description The changed goal */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityGoal"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller's role may not do this (`forbidden`) */
+            403: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such goal (`not_found`) */
+            404: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `goal_overlap`: another goal covers part of the new period; `goal_ended`: the goal has ended, so only its title may change */
+            409: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     recalculate_v1_admin_leaderboard_recalculate_post: {
         parameters: {
             query?: never;
@@ -4121,6 +4471,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    goal_v1_community_goal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The community goal, or `{"goal": null}` */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentCommunityGoal"];
                 };
             };
             /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */

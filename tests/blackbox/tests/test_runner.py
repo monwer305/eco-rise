@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import textwrap
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -37,6 +38,7 @@ def test_render_keeps_type_of_single_placeholder_and_interpolates_strings():
     assert v.render("user-{{name}}-{{n}}") == "user-ana-3"
     assert v.render({"a": ["{{name}}"]}) == {"a": ["ana"]}
     assert len(v.render("{{uuid()}}")) == 36
+    assert re.fullmatch(r"1[0-9]{3}-[0-9]{2}-[0-9]{2}", v.render("{{past_day()}}"))
     with pytest.raises(SuiteError, match="Undefined variable"):
         v.render("{{missing}}")
 

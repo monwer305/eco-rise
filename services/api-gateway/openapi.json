@@ -1064,6 +1064,148 @@
         "title": "CommunityExport",
         "type": "object"
       },
+      "CommunityGoal": {
+        "description": "One shared target for everyone. Progress counts everyone's logs, nobody is named.",
+        "properties": {
+          "ends_on": {
+            "description": "Last UTC day (included)",
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/ImpactMetric"
+          },
+          "progress": {
+            "description": "Everyone's impact in the metric over the period; may exceed target",
+            "title": "Progress",
+            "type": "number"
+          },
+          "starts_on": {
+            "description": "First UTC day",
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "state": {
+            "description": "`reached` once progress >= target (during or after the period); `ended`: over, not reached",
+            "enum": [
+              "in_progress",
+              "reached",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target": {
+            "description": "In the metric's unit",
+            "title": "Target",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "metric",
+          "target",
+          "starts_on",
+          "ends_on",
+          "progress",
+          "state"
+        ],
+        "title": "CommunityGoal",
+        "type": "object"
+      },
+      "CommunityGoalCreate": {
+        "additionalProperties": false,
+        "description": "A goal for everyone over a period (super admin).",
+        "properties": {
+          "ends_on": {
+            "description": "UTC days, both included; a goal lasts at most 366 days and never overlaps another",
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/ImpactMetric"
+          },
+          "starts_on": {
+            "description": "UTC days, both included; a goal lasts at most 366 days and never overlaps another",
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "target": {
+            "description": "In the metric's unit, 0.001 to 1,000,000,000",
+            "maximum": 1000000000,
+            "minimum": 0.001,
+            "title": "Target",
+            "type": "number"
+          },
+          "title": {
+            "description": "1-80 characters after trimming; no control or bidi override characters",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "metric",
+          "target",
+          "starts_on",
+          "ends_on"
+        ],
+        "title": "CommunityGoalCreate",
+        "type": "object"
+      },
+      "CommunityGoalUpdate": {
+        "additionalProperties": false,
+        "description": "Only the fields sent change, and none may be null; the result is checked like a new goal.\nOnce a goal has ended only `title` may change.",
+        "properties": {
+          "ends_on": {
+            "description": "UTC days, both included; a goal lasts at most 366 days and never overlaps another",
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/ImpactMetric"
+          },
+          "starts_on": {
+            "description": "UTC days, both included; a goal lasts at most 366 days and never overlaps another",
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "target": {
+            "description": "In the metric's unit, 0.001 to 1,000,000,000",
+            "maximum": 1000000000,
+            "minimum": 0.001,
+            "title": "Target",
+            "type": "number"
+          },
+          "title": {
+            "description": "1-80 characters after trimming; no control or bidi override characters",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "CommunityGoalUpdate",
+        "type": "object"
+      },
       "CountedInExport": {
         "description": "A day on which the person was counted among those who did an activity.",
         "properties": {
@@ -1083,6 +1225,26 @@
           "activity_id"
         ],
         "title": "CountedInExport",
+        "type": "object"
+      },
+      "CurrentCommunityGoal": {
+        "properties": {
+          "goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityGoal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Today's goal, else one that ended in the last 3 days, else null"
+          }
+        },
+        "required": [
+          "goal"
+        ],
+        "title": "CurrentCommunityGoal",
         "type": "object"
       },
       "ErrorDetail": {
@@ -1282,6 +1444,17 @@
         ],
         "title": "Health",
         "type": "object"
+      },
+      "ImpactMetric": {
+        "description": "A real-world impact unit: kg CO\u2082-equivalent avoided, litres of water saved, kg of waste\ndiverted, trees planted.",
+        "enum": [
+          "co2_kg",
+          "water_l",
+          "waste_kg",
+          "trees"
+        ],
+        "title": "ImpactMetric",
+        "type": "string"
       },
       "LeaderboardEntry": {
         "description": "One place on a board. People are named only if they chose to be public.",
@@ -4632,6 +4805,353 @@
         ]
       }
     },
+    "/v1/admin/community/goals": {
+      "post": {
+        "operationId": "create_goal_v1_admin_community_goals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommunityGoalCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityGoal"
+                }
+              }
+            },
+            "description": "The new goal",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The caller's role may not do this (`forbidden`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`goal_overlap`: another goal already covers part of this period",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Set a community goal (super admin)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/community/goals/{goal_id}": {
+      "patch": {
+        "operationId": "update_goal_v1_admin_community_goals__goal_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Goal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommunityGoalUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityGoal"
+                }
+              }
+            },
+            "description": "The changed goal",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The caller's role may not do this (`forbidden`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such goal (`not_found`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`goal_overlap`: another goal covers part of the new period; `goal_ended`: the goal has ended, so only its title may change",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Change a community goal (super admin)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/leaderboard/recalculate": {
       "post": {
         "operationId": "recalculate_v1_admin_leaderboard_recalculate_post",
@@ -6705,6 +7225,56 @@
           }
         },
         "summary": "Cheer everyone who did this activity today (once a day; again is a no-op)",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/v1/community/goal": {
+      "get": {
+        "description": "One shared target for everyone over a period, in one impact metric. `progress` is everyone's impact in that metric over the period (it may exceed `target`); `state` is `reached` once progress >= target, else `ended` after `ends_on`, else `in_progress`. Kept by the gateway for about 30 seconds, so a new log shows up in `progress` a little later.",
+        "operationId": "goal_v1_community_goal_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentCommunityGoal"
+                }
+              }
+            },
+            "description": "The community goal, or `{\"goal\": null}`",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The community goal: today's, else one that ended in the last 3 days",
         "tags": [
           "community"
         ]

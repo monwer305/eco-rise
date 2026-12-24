@@ -93,7 +93,7 @@ The owner's usage is limited, so the team spends tokens where they buy safety:
 - Follow-ups go to the agent that already has the context (SendMessage), never a fresh one.
 - Checks scale to the risk (see the loop above); a re-check covers only what was fixed.
 
-**PR size budget** (owner, 2026-12-24): a PR changes at most about 400 lines, not counting
+**PR size budget** (owner, 2026-12-23): a PR changes at most about 400 lines, not counting
 generated files (`services/api-gateway/openapi.json`, `packages/api-client/src/schema.ts`, lock
 files, snapshots). A bigger feature ships as a short stack of PRs, each merged on green CI
 before the next starts (the backend endpoint, then the screen, then the polish). The owner
@@ -101,8 +101,8 @@ reads every PR; a 3,000-line PR can't be reviewed.
 
 **Review guide** at the top of every PR description (`.github/pull_request_template.md`): what
 changed and why in one paragraph; "Where to look": the 2-3 riskiest spots as `file:line` with a
-reason each, always naming auth and tokens, migrations, personal data, deletion and export, CI
-and deploy config, and new dependencies when touched; what would break if it's wrong; what's
+reason each: every one of auth and tokens, migrations, personal data, deletion and export, CI
+and deploy config, and new dependencies the PR touches, plus up to 3 other risky spots; what would break if it's wrong; what's
 generated and can be skipped.
 
 ## Ground rules for every agent

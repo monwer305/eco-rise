@@ -48,7 +48,7 @@ ask the manager (who asks `product` and the owner) instead of inventing it.
 ## Checklist before committing
 
 - `git diff --stat develop...HEAD` stays under about 400 changed lines, generated files
-  (api-client schema, lock files, snapshots) excluded; if it can't fit, stop and tell the
+  excluded (the list is in `docs/agent-workflow.md`, PR size budget); if it can't fit, stop and tell the
   manager where to split it.
 - Every state in the matrix implemented and covered by a component test.
 - Keyboard-only and screen-reader pass on web; 44 pt targets; system font scaling; reduce

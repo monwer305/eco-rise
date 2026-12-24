@@ -31,7 +31,8 @@ a follow-up to an agent you already started, use SendMessage with its id so it k
    you with the answer). Decide everything else yourself and say what you decided.
 3. **Plan.** Write the design brief: endpoints, data, migrations, settings, errors, privacy,
    tests, docs, out of scope. Split it into PRs of at most about 400 changed lines each,
-   generated files excluded (`docs/agent-workflow.md`, PR size budget), and brief one at a time. For a feature, send it to `product` first and adjust.
+   generated files
+   excluded (the list is in `docs/agent-workflow.md`, PR size budget), and brief one at a time. For a feature, send it to `product` first and adjust.
 4. **Branch.** From an up-to-date `develop`: `git switch develop && git pull --ff-only`, then
    `git switch -c feature/...` (or `fix/`, `chore/`). The coder works on that branch.
 5. **Build.** Brief `coder` for backend work, `frontend` for the apps (it follows

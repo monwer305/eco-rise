@@ -37,7 +37,7 @@ report.
 ## Checklist before committing
 
 - `git diff --stat develop...HEAD` stays under about 400 changed lines, generated files
-  excluded; if the brief can't fit, stop and tell the manager where to split it.
+  excluded (the list is in `docs/agent-workflow.md`, PR size budget); if the brief can't fit, stop and tell the manager where to split it.
 - Type hints and `from __future__ import annotations`; settings in `Settings` + `config.yml` +
   `config.ci.yml` + tests' config + compose + `infra/k8s/base`.
 - Migration next number, models match (drift test passes).

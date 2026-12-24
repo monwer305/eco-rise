@@ -1,5 +1,6 @@
 <!-- Review guide first: the owner reads every PR. Keep a PR under about 400 changed lines,
-generated files excluded (docs/agent-workflow.md, PR size budget). -->
+generated files (openapi.json, api-client schema.ts, lock files, snapshots) excluded:
+docs/agent-workflow.md, PR size budget. -->
 
 ## What and why
 
@@ -7,9 +8,9 @@ generated files excluded (docs/agent-workflow.md, PR size budget). -->
 
 ## Where to look
 
-<!-- The 2-3 riskiest spots, as file:line with a reason each. Always list these when touched:
-auth and tokens, migrations, personal data, deletion and export, CI and deploy config,
-new dependencies. -->
+<!-- As file:line with a reason each: every one of these the PR touches (auth and tokens,
+migrations, personal data, deletion and export, CI and deploy config, new dependencies),
+plus up to 3 other risky spots. -->
 
 - `path/to/file.py:123`: why it's risky
 
@@ -19,7 +20,7 @@ new dependencies. -->
 
 ## Generated / skip
 
-<!-- e.g. services/api-gateway/openapi.json, packages/api-client/src/schema.ts, lock files. -->
+<!-- e.g. services/api-gateway/openapi.json, packages/api-client/src/schema.ts, lock files, snapshots. -->
 
 ## Services touched
 

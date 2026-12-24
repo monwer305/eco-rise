@@ -27,6 +27,20 @@ export type ImpactMetric = (typeof IMPACT_METRICS)[number];
 const KG_PER_LB = 0.45359237;
 const L_PER_GAL = 3.785411784;
 
+/**
+ * The amount a metric shows: trees are whole things, so 2.7 trees show as 2 (a hair under a
+ * whole one, from adding up fractions, still counts as it); anything not finite shows as 0.
+ */
+export function shownAmount(metric: ImpactMetric, value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return metric === "trees" ? Math.floor(value + 1e-9) : value;
+}
+
+/** Whether a metric has anything to show: more than 0, and for trees at least one whole tree. */
+export function hasImpact(metric: ImpactMetric, value: number | undefined): boolean {
+  return shownAmount(metric, value ?? 0) > 0;
+}
+
 /** One metric's total, e.g. "139.8 kg CO₂ saved", "1.2 t CO₂ saved", "15 trees planted". */
 export function formatImpact(metric: ImpactMetric, value: number, units: Units = "metric"): string {
   switch (metric) {
@@ -42,15 +56,15 @@ export function formatImpact(metric: ImpactMetric, value: number, units: Units =
       if (units === "imperial") return `${formatAmount(value / KG_PER_LB)} lb of waste kept out`;
       return `${formatAmount(value)} kg of waste kept out`;
     case "trees": {
-      const rounded = Math.round(value * 10) / 10;
-      return `${formatAmount(rounded)} ${rounded === 1 ? "tree" : "trees"} planted`;
+      const whole = shownAmount("trees", value);
+      return `${formatAmount(whole)} ${whole === 1 ? "tree" : "trees"} planted`;
     }
   }
 }
 
-/** The known metrics with a positive total, in order. */
+/** The known metrics with something to show (hasImpact), in order. */
 export function impactLines(impact: Partial<Record<string, number>>, units: Units = "metric"): string[] {
-  return IMPACT_METRICS.filter((metric) => (impact[metric] ?? 0) > 0).map((metric) => formatImpact(metric, impact[metric] ?? 0, units));
+  return IMPACT_METRICS.filter((metric) => hasImpact(metric, impact[metric])).map((metric) => formatImpact(metric, impact[metric] ?? 0, units));
 }
 
 export function people(count: number): string {
@@ -106,7 +120,7 @@ export function metricDisplay(metric: ImpactMetric, total: number, units: Units 
       if (units === "imperial") return { format: amount(KG_PER_LB), unit: "lb of waste kept out" };
       return { format: amount(1), unit: "kg of waste kept out" };
     case "trees":
-      return { format: (value) => formatAmount(Math.round(value * 10) / 10), unit: Math.round(total * 10) / 10 === 1 ? "tree planted" : "trees planted" };
+      return { format: (value) => formatAmount(shownAmount("trees", value)), unit: shownAmount("trees", total) === 1 ? "tree planted" : "trees planted" };
   }
 }
 

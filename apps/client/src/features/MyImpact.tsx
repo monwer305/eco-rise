@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCatalogue, useCommunityImpact, useMyLogs, useMyStats } from "../api/queries";
-import { formatCount, formatImpact, IMPACT_METRICS, impactLines, times, type ImpactMetric, type Units } from "../format";
+import { formatCount, formatImpact, hasImpact, IMPACT_METRICS, impactLines, times, type ImpactMetric, type Units } from "../format";
 
 /** "2%", "less than 1%", or null when there's no shared number to compare with. */
 export function shareOf(mine: number, everyone: number): string | null {
@@ -17,7 +17,7 @@ export function shareOf(mine: number, everyone: number): string | null {
 
 /** "That's 2% of the 3.4 t CO₂ saved by everyone together." for the first metric both have. */
 export function shareLine(mine: Partial<Record<string, number>>, everyone: Partial<Record<string, number>>, units: Units): string | null {
-  const metric = IMPACT_METRICS.find((candidate: ImpactMetric) => (mine[candidate] ?? 0) > 0 && (everyone[candidate] ?? 0) > 0);
+  const metric = IMPACT_METRICS.find((candidate: ImpactMetric) => hasImpact(candidate, mine[candidate]) && hasImpact(candidate, everyone[candidate]));
   if (!metric) return null;
   const share = shareOf(mine[metric] ?? 0, everyone[metric] ?? 0);
   if (!share) return null;

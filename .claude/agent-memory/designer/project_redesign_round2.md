@@ -15,3 +15,5 @@ Round-2 critique (2026-12-23) of the "fresh, kind, together" build. Decisions I 
 **How to apply:** check later builds against these values; if the owner pushes back, update here. See [[visual-direction]].
 
 Round-2 build critique (2026-12-23, later): verdict merge-ready after fixes. Specced: segment = full-width track, 4 equal flex-1 segments, short labels Today/Week/Month/All time (a11y keeps long), no ScrollView; new token bandTrack (light #E3F6E9, dark #0F3520) because surfaceSunken goes near-black on the dark band. Phone band: title heading 22, label subheading 17, meadow <=140 px, caption "Each sprout is N people" only. Desktop band: no min-height; meadow 160 px, mt-6. Log tab selected = label only, no accent border. Font: switch to Figtree (OFL) only if its space >= 0.23 em, else keep Plus Jakarta Sans.
+
+Round 3 (2026-12-23): merge-ready. Manager added tokens selected/onSelected (light #1A7340 + white, dark #7EDB9F + #04250F) for AA 1.4.11; font is now Figtree (space ~0.24 em). Accepted band ~63-69% of phone height. Open NICE: desktop segment track should cap width (self-start, ~max 440 px), not span the band.

@@ -14,7 +14,7 @@
 ```bash
 make install-all                 # poetry install --with dev in every service
 make keys                        # dev JWT key pair (never committed)
-make deps-up                     # Postgres :5432, Redis :6379, RabbitMQ :5672 (UI :15672), MailHog :1025 (UI :8025)
+make deps-up                     # Postgres :5432, Redis :6379, RabbitMQ :5672 (UI :15672), MailHog :1025 (UI :8025), all on 127.0.0.1
 make migrate-all                 # Flyway: bring the three dev databases to the latest version
 pre-commit install               # optional, runs ruff/black/hygiene checks on commit
 ```
@@ -137,8 +137,9 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/repo -w 
 - `docker-compose.yml` (project `eco-rise`): the whole system. `make stack-up` builds one image
   per service from `services/Dockerfile`, runs Flyway on each database, bootstraps the super
   admin (`SUPER_ADMIN_*` in `services/auth-service/config.yml`) and starts everything. Only the
-  gateway (:8080), RabbitMQ UI (:15672) and MailHog UI (:8025) are published; override with
-  `GATEWAY_PORT`, `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT`. `make stack-down ARGS=-v` wipes it.
+  gateway (:8080, every interface), RabbitMQ UI (:15672), MailHog UI (:8025) and the picture
+  proxy (:8333) are published, the last three on 127.0.0.1 only; override with `GATEWAY_PORT`,
+  `RABBITMQ_UI_PORT`, `MAILHOG_UI_PORT`, `SEAWEEDFS_S3_PORT`. `make stack-down ARGS=-v` wipes it.
   Set `ACTIVITY_RABBITMQ_URL=` (empty) to exercise the HTTP award path instead of RabbitMQ.
 
 The two projects use separate volumes, so the stack and the host-run setup don't share data.

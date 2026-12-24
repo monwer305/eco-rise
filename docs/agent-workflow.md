@@ -96,6 +96,17 @@ The owner's usage is limited, so the team spends tokens where they buy safety:
 - Follow-ups go to the agent that already has the context (SendMessage), never a fresh one.
 - Checks scale to the risk (see the loop above); a re-check covers only what was fixed.
 
+**Speed** (owner, 2026-12-24: "we are moving too slow"). Time goes to rework and to waiting, not
+to CI (about 6 minutes):
+- A screen with visual weight gets the `designer` spec *before* `frontend` builds it; the goal
+  card was built, critiqued and largely rebuilt, which doubled its time.
+- Independent work runs in parallel in worktrees (backend, app, docs); the manager never waits
+  on one agent while another could start.
+- The shared Docker stack is the bottleneck: only one agent at a time may use it, so schedule the
+  stack users (QA, e2e) back to back and let everyone else use `make test` and unit tests.
+- Low-risk changes (docs, tests, small additive code) skip the separate reviewer: the manager
+  reads the diff and CI decides.
+
 **PR size budget** (owner, 2026-12-23): a PR changes at most about 400 lines, not counting
 generated files (`services/api-gateway/openapi.json`, `packages/api-client/src/schema.ts`, lock
 files, snapshots). A bigger feature ships as a short stack of PRs, each merged on green CI

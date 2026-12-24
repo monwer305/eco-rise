@@ -13,7 +13,7 @@ metadata:
   run every new surface value through the whole list, not just the new pairs.
 - `contrastPairs.minimum` now also allows 1.2 (a layer apart from the page, cards on the canvas).
 - Trees are whole: `shownAmount`/`hasImpact` in apps/client/src/format.ts floor trees and hide
-  totals under one tree everywhere (lists, tiles, moment, shareLine). There's no goal UI yet.
+  totals under one tree everywhere (lists, tiles, moment, shareLine). Goal amounts too (see [[community-goal-ui]]).
 
 **Why:** owner feedback on liveliness; reviewer rule that every state/surface is in contrastPairs.
 **How to apply:** new page backgrounds go through `Canvas`/tokens; new metric displays use hasImpact.

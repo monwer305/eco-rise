@@ -115,8 +115,9 @@ make seed-clean ARGS=--purge-test-data # and retire the test leftovers too
 
 `tests/blackbox/dev_seed.py` uses only the gateway's public API (as the admin from the dev config
 and as each fake person), never the database, and refuses any base URL but localhost/127.0.0.1.
-Re-running is safe: activities are matched by title (ids kept in `tests/blackbox/.dev-seed.json`,
-gitignored, so a retired one comes back), people are `seed.1@example.com` to `seed.40@example.com`
+Re-running is safe: activities are matched by the ids kept in `tests/blackbox/.dev-seed.json`
+(gitignored, so a retired one comes back; a same-title activity the seed didn't create is left
+alone with a warning), people are `seed.1@example.com` to `seed.40@example.com`
 (passwords derived from the dev admin password), and every log has a stable Idempotency-Key, so a
 second run the same day adds nothing; a run on another day logs that day. A few people are public
 with made-up names, the rest anonymous.

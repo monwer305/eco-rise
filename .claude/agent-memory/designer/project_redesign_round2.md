@@ -13,3 +13,5 @@ Round-2 critique (2026-12-23) of the "fresh, kind, together" build. Decisions I 
 
 **Why:** owner said the first build was "ugly, basic, not lively"; coordinator said round 1 was still too pale.
 **How to apply:** check later builds against these values; if the owner pushes back, update here. See [[visual-direction]].
+
+Round-2 build critique (2026-12-23, later): verdict merge-ready after fixes. Specced: segment = full-width track, 4 equal flex-1 segments, short labels Today/Week/Month/All time (a11y keeps long), no ScrollView; new token bandTrack (light #E3F6E9, dark #0F3520) because surfaceSunken goes near-black on the dark band. Phone band: title heading 22, label subheading 17, meadow <=140 px, caption "Each sprout is N people" only. Desktop band: no min-height; meadow 160 px, mt-6. Log tab selected = label only, no accent border. Font: switch to Figtree (OFL) only if its space >= 0.23 em, else keep Plus Jakarta Sans.

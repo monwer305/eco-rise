@@ -135,7 +135,7 @@
 
 **Integration Points**
 - Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
-- Saves each award in `award_outbox` in the same transaction as the submission (transactional outbox), then sends it with `event_id` = submission id right after the response and from a worker until delivered: publishes `activity.completed` to RabbitMQ (persistent, `mandatory`, publisher confirms) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Delivery is at-least-once; the leaderboard's `score_events` makes repeats no-ops. Every submission is sent, 0 points included; the event carries `activity_id` and `impact` for the shared counters.
+- Saves each award in `award_outbox` in the same transaction as the submission (transactional outbox), then sends it with `event_id` = submission id right after the response and from a worker until delivered: publishes `activity.logged` v1 (event envelope, ADR 0010; the legacy flat fields kept for one release) to RabbitMQ (persistent, `mandatory`, publisher confirms) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Delivery is at-least-once; the leaderboard's `score_events` makes repeats no-ops. Every submission is sent, 0 points included; the event carries `activity_id` and `impact` for the shared counters.
 - `formula` scoring rules are evaluated by a whitelisting AST evaluator (`app/services/safe_expression.py`), validated when the activity is saved.
 - Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
 
@@ -237,7 +237,7 @@ authorization decisions; each backend service verifies the token and role itself
   `eco_common/contracts/events/` (exported to `contracts/events/` by `make event-schemas`) and a row
   in the event catalogue ([events.md](events.md)). Today's
   `activity.completed` (flat body) moves to `activity.logged` v1 in steps; the leaderboard
-  consumer already reads both (step 1), the producer still sends the shapes described in 3.2 and 3.3.
+  consumer already reads both (step 1), the RabbitMQ producer publishes the envelope with the flat fields kept next to it (step 2); the HTTP fallback is frozen.
 - **Boundaries** ([ADR 0011](adr/0011-service-boundaries-and-split-triggers.md)): at most seven
   services by Phase 6 (auth, activity, community, gateway, notification, environment,
   assistant); new features are modules inside a service, and a service is split only when a
@@ -264,9 +264,9 @@ a person's data adds a row here in the same PR.
 | auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar_done_at`) |
 | auth | Redis rate-limit keys | hashed identifiers | none | no | expire with their window |
 | activity | `activities` | `created_by`/`updated_by`: an admin's id | public catalogue `GET /activities/` (gateway names cache) | no | kept (provenance; ADR 0007) |
-| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.completed` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
+| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
 | activity | `favourite_activities` | a person's favourites and order | none | yes | deleted |
-| activity | `award_outbox` | user id, activity, points, impact until delivered | sent as `activity.completed` | no (transient) | pending rows deleted |
+| activity | `award_outbox` | user id, activity, points, impact until delivered | sent as `activity.logged` | no (transient) | pending rows deleted |
 | activity | `activity_logs` | `actor_id` (reviewer) | none | no | unused table (known issue 2); cascades with its log |
 | leaderboard | `user_scores` | total and monthly points | `/leaderboard/*` (rank, public people named) | yes | deleted |
 | leaderboard | `score_events` | id, activity, points, impact, time per event | none | yes | id replaced by a stand-in; rows kept for idempotency |
@@ -278,7 +278,7 @@ a person's data adds a row here in the same PR.
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | gateway | in-memory activity names cache | none | none | n/a | n/a |
-| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
+| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).

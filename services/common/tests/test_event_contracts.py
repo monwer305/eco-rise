@@ -24,7 +24,7 @@ EVENT_ID = "0b9f3c1e-6a4d-4f0e-9d1a-3c2b1a0f9e8d"
 USER_ID = "7d1e2f3a-4b5c-4d6e-8f90-a1b2c3d4e5f6"
 ACTIVITY_ID = "c3a1b2d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 
-# What activity-service publishes today (message_bus.publish_activity_completed) ...
+# What activity-service published before ADR 0010 step 2 (still next to the envelope until step 3) ...
 LEGACY_RABBITMQ_BODY = {
     "event": "activity.completed",
     "event_id": EVENT_ID,

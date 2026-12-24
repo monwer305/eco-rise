@@ -26,7 +26,7 @@ make monitoring-check   # validate configs + unit-test the alert rules (also run
 
 Grafana opens on the **EcoRise overview** dashboard. Alerts are emailed to MailHog
 (http://localhost:8025), so the whole path can be tried: for example, publish a malformed event
-(`rabbitmqadmin publish exchange=eco.events routing_key=activity.completed payload=x` inside
+(`rabbitmqadmin publish exchange=eco.events routing_key=activity.logged payload=x` inside
 the RabbitMQ container) and `ScoreEventsDeadLettered` arrives by email about two minutes later.
 
 In Kubernetes the pods carry `prometheus.io/scrape|port|path` annotations, so a cluster's

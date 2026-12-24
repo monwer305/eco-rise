@@ -33,7 +33,7 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     RATE_LIMIT_REDIS_URL: str | None = None
     RABBITMQ_URL: str | None = None
     RABBITMQ_EXCHANGE: str = "eco.events"
-    RABBITMQ_ROUTING_KEY: str = "activity.completed"
+    RABBITMQ_ROUTING_KEY: str = "activity.logged"  # ADR 0010 step 2; the leaderboard binds both keys
     # Award outbox: how often the worker looks for unsent awards, how many per run, and the
     # longest wait between retries of one award (it doubles from OUTBOX_POLL_SECONDS).
     OUTBOX_WORKER_ENABLED: bool = True

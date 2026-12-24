@@ -29,7 +29,7 @@ RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: 60
 RATE_LIMIT_REDIS_URL: #"redis://redis:6379/0"  # optional; omit or null for in-process limiting
 RABBITMQ_URL: null                      # optional; enables async publishing when set
 RABBITMQ_EXCHANGE: "eco.events"
-RABBITMQ_ROUTING_KEY: "activity.completed"
+RABBITMQ_ROUTING_KEY: "activity.logged"
 REQUEST_TIMEOUT_SECONDS: 10.0
 ```
 

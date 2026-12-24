@@ -94,6 +94,7 @@ def test_leaderboard_waits_for_activity_and_the_picture_step_goes_on(db_session,
     assert list(avatar_store.objects) == ["avatars/x"]
     row = db_session.get(AccountDeletion, user_id)
     assert row.last_error == "StepFailed: activity service answered 503" and row.avatar_done_at is not None
+    assert row.attempts == 1 and row.next_attempt_at > utcnow()  # the parent row backs off
 
 
 @pytest.mark.parametrize("status", [404, 401, 403, 302])

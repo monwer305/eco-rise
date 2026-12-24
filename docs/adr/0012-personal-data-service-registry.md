@@ -64,6 +64,10 @@ and a chance to forget one of them.
   takes `done_at` from it, so an old replica during a rolling deploy, or a rollback, loses
   nothing. A later migration re-runs the backfill (`ON CONFLICT DO NOTHING`), then drops
   `activity_done_at`, `leaderboard_done_at`, `avatar_done_at`.
+  A new service with personal data may only be added to `PERSONAL_DATA_SERVICES` once every
+  auth-service replica runs the registry version (after that migration, always): an older
+  replica knows only the three columns and would finish a deletion without asking the new
+  service.
 - **Export:** the gateway loops over `PERSONAL_DATA_SERVICES`, maps `step` to its existing
   client, calls `export_path` with the caller's token, puts each answer under `export_key`.
   Still complete or nothing (503 `export_unavailable`), 401 passed through, same response

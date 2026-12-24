@@ -25,6 +25,8 @@ class PersonalDataService:
 
 
 # Dependencies come first: an entry's ``after`` steps are listed before it.
+# Add a service only once every auth-service replica runs the registry version (after ADR 0012's
+# PR D, always): an older replica knows only the old per-step columns and would skip it.
 PERSONAL_DATA_SERVICES: tuple[PersonalDataService, ...] = (
     PersonalDataService("activity", "ACTIVITY_SERVICE_URL", "/activities/my/export", "activities", deletes=True),
     # After activity: no award still in activity's outbox can reach the leaderboard afterwards.

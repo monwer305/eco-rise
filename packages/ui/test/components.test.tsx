@@ -39,6 +39,13 @@ afterEach(() => {
 });
 
 describe("Button", () => {
+  it("inline: no side padding, the touch area kept by hitSlop", async () => {
+    await render(withTheme(<Button variant="quiet" inline label="Back" onPress={jest.fn()} />));
+    const button = screen.getByRole("button", { name: "Back" });
+    expect(button).toHaveProp("hitSlop", { left: 12, right: 12 });
+    expect(String(button.props.className)).toContain("px-0");
+  });
+
   it("is a labelled button that calls onPress", async () => {
     const onPress = jest.fn();
     await render(withTheme(<Button label="Log in" onPress={onPress} />));
@@ -154,6 +161,27 @@ describe("illustrations", () => {
     expect(fieldUnit(1_000_000)).toBe(20_000);
   });
 
+  it("gives 1 for a count that isn't a positive finite number, instead of looping forever", () => {
+    expect(fieldUnit(0)).toBe(1);
+    expect(fieldUnit(-3)).toBe(1);
+    expect(fieldUnit(Number.NaN)).toBe(1);
+    expect(fieldUnit(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(fieldUnit(Number.NaN, MEADOW_MAX)).toBe(1);
+  });
+
+  it("keeps a billion people to the maximum number of sprouts or fewer", () => {
+    const unit = fieldUnit(1e9, MEADOW_MAX);
+    expect(Math.floor(1e9 / unit)).toBeLessThanOrEqual(MEADOW_MAX);
+    expect(unit).toBe(50_000_000);
+  });
+
+  it("draws an empty hill for NaN or Infinity people, without hanging", async () => {
+    await render(withTheme(<Meadow people={Number.NaN} peopleLabel="people" phrase="today" height={112} testID="meadow" />));
+    expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
+    await render(withTheme(<Meadow people={Number.POSITIVE_INFINITY} peopleLabel="people" phrase="today" height={112} testID="meadow" />));
+    expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
   it("keeps the meadow to 40 sprouts or fewer", () => {
     expect(fieldUnit(40, MEADOW_MAX)).toBe(1);
     expect(fieldUnit(41, MEADOW_MAX)).toBe(2);
@@ -176,12 +204,13 @@ describe("illustrations", () => {
   it("reads the meadow as one sentence and shows what each sprout stands for", async () => {
     await render(withTheme(<Meadow people={481} peopleLabel="481 people" phrase="so far" height={120} testID="meadow" />));
     expect(screen.getByLabelText("481 people so far, shown as a meadow. Each sprout is 20 people.")).toBeOnTheScreen();
-    expect(screen.getByText("Each sprout is 20 people · 481 people so far", { includeHiddenElements: true })).toBeOnTheScreen();
+    // The caption says only what a sprout stands for: the number is right above the meadow.
+    expect(screen.getByText("Each sprout is 20 people", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
   it("says one person per sprout for a small group", async () => {
     await render(withTheme(<Meadow people={3} peopleLabel="3 people" phrase="today" height={120} />));
-    expect(screen.getByText("Each sprout is one person · 3 people today", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
   it("renders the scene still when the system asks for less motion", async () => {
@@ -251,6 +280,26 @@ describe("Tally", () => {
 });
 
 describe("choices", () => {
+  it("SegmentedControl shows the short label and gives screen readers the full name", async () => {
+    await render(
+      withTheme(
+        <SegmentedControl
+          accessibilityLabel="Period"
+          tone="band"
+          value="week"
+          onChange={jest.fn()}
+          options={[
+            { value: "today", label: "Today", accessibilityLabel: "Today" },
+            { value: "week", label: "Week", accessibilityLabel: "This week" },
+          ]}
+        />,
+      ),
+    );
+    expect(screen.getByRole("radio", { name: "This week" })).toBeChecked();
+    expect(screen.getByText("Week")).toBeOnTheScreen();
+    expect(screen.getByText("Week")).toHaveProp("numberOfLines", 1);
+  });
+
   it("SegmentedControl is a radio group with one checked", async () => {
     const onChange = jest.fn();
     await render(

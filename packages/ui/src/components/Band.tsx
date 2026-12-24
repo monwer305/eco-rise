@@ -32,7 +32,9 @@ export function Band({ children, foot, variant = "hero", testID }: BandProps) {
   // Phones: undo the screen's padding (px-5, py-6) so the band reaches the edges and the top.
   const strip = variant === "strip";
   const shape = strip ? "" : wide ? "rounded-xl" : "-mx-5 -mt-6 rounded-b-xl";
-  const padding = strip ? "px-6 py-4" : `pb-6 ${wide ? "px-8 pt-8" : "px-5 pt-6"}`;
+  // The band is as tall as its content. Before the meadow: 24 px wide, 16 px on phones.
+  const phoneBottom = foot ? "pb-4" : "pb-6";
+  const padding = strip ? "px-6 py-4" : wide ? "px-8 pb-6 pt-8" : `px-5 pt-6 ${phoneBottom}`;
   return (
     <View testID={testID} className={`overflow-hidden ${shape}`} style={wide || strip ? undefined : { paddingTop: insets.top }}>
       <View {...decorative} className="absolute inset-0">
@@ -67,9 +69,13 @@ function random(seed: number): () => number {
   };
 }
 
-/** The hill's top edge, as a share of the meadow's height, at `x` (0 to 1 across). */
+/**
+ * The hill's top edge, as a share of the meadow's height, at `x` (0 to 1 across): it follows
+ * the drawn curve (M0 30 C 20 0, 80 0, 100 30), whose crest is near the top, so there's no
+ * empty band of sky above the hill.
+ */
 function hillTop(x: number): number {
-  return 0.22 + 0.3 * (2 * x - 1) ** 2;
+  return 0.075 + 0.225 * (2 * x - 1) ** 2;
 }
 
 export interface SproutSpot {
@@ -100,7 +106,7 @@ export interface MeadowProps {
   peopleLabel: string;
   /** "so far", "today"… */
   phrase: string;
-  /** Height in px: 120 on phones, 160 wide. */
+  /** The hill's height in px (the one-line caption adds 28): 112 on phones, 160 wide. */
   height: number;
   testID?: string;
 }
@@ -113,11 +119,12 @@ export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowPr
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const unit = fieldUnit(people, MEADOW_MAX);
-  const whole = Math.floor(people / unit);
-  const rest = people - whole * unit;
+  // A count that isn't a positive finite number draws an empty hill (never an endless one).
+  const count = Number.isFinite(people) && people > 0 ? Math.floor(people) : 0;
+  const unit = fieldUnit(count, MEADOW_MAX);
+  const whole = Math.min(Math.floor(count / unit), MEADOW_MAX);
+  const rest = count - whole * unit;
   const each = unit === 1 ? "Each sprout is one person" : `Each sprout is ${String(unit)} people`;
-  const legend = `${each} · ${peopleLabel} ${phrase}`;
   const spots = Array.from({ length: whole + (rest > 0 ? 1 : 0) }, (_, index) => ({ index, ...sproutSpot(index), seed: index === whole }));
   // Farther up the hill first, so nearer sprouts are drawn over them.
   const drawn = [...spots].sort((a, b) => a.y - b.y);
@@ -144,7 +151,7 @@ export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowPr
         }}
       >
         <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <Path d="M0 52 C 20 12, 80 12, 100 52 L 100 100 L 0 100 Z" fill={colors.meadow} />
+          <Path d="M0 30 C 20 0, 80 0, 100 30 L 100 100 L 0 100 Z" fill={colors.meadow} />
         </Svg>
         {width > 0
           ? drawn.map((spot) => {
@@ -176,10 +183,10 @@ export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowPr
             })
           : null}
       </View>
-      {/* The legend on the hill's own colour, under the sprouts. */}
+      {/* The legend on the hill's own colour, under the sprouts: the number is right above it. */}
       <View {...decorative} className="items-center bg-meadow px-4 pb-3">
         <Text variant="caption" tone="onBand" numeric className="text-center font-semibold">
-          {legend}
+          {each}
         </Text>
       </View>
     </View>

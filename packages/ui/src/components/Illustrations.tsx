@@ -101,8 +101,13 @@ export function SproutScene({ height = 140, settle = false, className, testID }:
 
 const UNIT_STEPS = [1, 2, 5] as const;
 
-/** The smallest "nice" number of people per sprout (1, 2, 5, 10, 20, 50…) that fits `max` sprouts. */
+/**
+ * The smallest "nice" number of people per sprout (1, 2, 5, 10, 20, 50…) that fits `max` sprouts.
+ * A count from the API that isn't a positive finite number gets 1 (the loop would never end on
+ * NaN or Infinity).
+ */
 export function fieldUnit(people: number, max = 60): number {
+  if (!Number.isFinite(people) || people <= 0 || !Number.isFinite(max) || max < 1) return 1;
   for (let scale = 1; ; scale *= 10) {
     for (const step of UNIT_STEPS) {
       const unit = step * scale;

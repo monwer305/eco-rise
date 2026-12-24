@@ -33,6 +33,9 @@ type ColorName =
   | "on-band"
   | "band-accent"
   | "meadow"
+  | "band-track"
+  | "selected"
+  | "on-selected"
   | "shadow";
 
 /** Class-name colour (`bg-surface`, `text-ink-muted`) to token role. */
@@ -66,6 +69,9 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "on-band": "onBand",
   "band-accent": "bandAccent",
   meadow: "meadow",
+  "band-track": "bandTrack",
+  selected: "selected",
+  "on-selected": "onSelected",
   shadow: "shadow",
 };
 

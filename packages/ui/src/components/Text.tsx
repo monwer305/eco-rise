@@ -3,7 +3,7 @@
 import { Platform, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
 export type TextVariant = "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
-export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onPrimary" | "onDanger" | "onBand" | "bandAccent";
+export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onPrimary" | "onDanger" | "onBand" | "bandAccent" | "onSelected";
 
 const variantClass: Record<TextVariant, string> = {
   display: "font-display text-display",
@@ -27,6 +27,7 @@ const toneClass: Record<TextTone, string> = {
   onPrimary: "text-on-primary",
   onBand: "text-on-band",
   bandAccent: "text-band-accent",
+  onSelected: "text-on-selected",
   onDanger: "text-on-danger",
 };
 

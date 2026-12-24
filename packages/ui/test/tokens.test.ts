@@ -27,6 +27,14 @@ describe.each(schemes)("%s theme", (scheme) => {
     }
   });
 
+  it("checks the selected segment's fill against both tracks it sits on, and its label", () => {
+    for (const background of ["surfaceSunken", "bandTrack"] as const) {
+      expect(contrastPairs.some((pair) => pair.foreground === "selected" && pair.background === background && pair.minimum >= 3)).toBe(true);
+    }
+    expect(contrastPairs.some((pair) => pair.foreground === "onSelected" && pair.background === "selected" && pair.minimum === 4.5)).toBe(true);
+    expect(contrastPairs.some((pair) => pair.foreground === "onBand" && pair.background === "bandTrack")).toBe(true);
+  });
+
   it("publishes every role as a CSS variable", () => {
     const variables = colorVariables(scheme);
     expect(Object.keys(variables)).toHaveLength(Object.keys(colors[scheme]).length);

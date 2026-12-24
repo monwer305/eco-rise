@@ -4,7 +4,7 @@
 // Tab stop per group (the checked radio), arrow keys move and select, Space selects, Home/End
 // jump to the ends.
 import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
-import { Platform, Pressable, ScrollView, View, type KeyDownEvent, type ViewProps } from "react-native";
+import { Platform, Pressable, View, type KeyDownEvent, type ViewProps } from "react-native";
 import { useReducedMotion } from "../motion";
 import { useFocusRing } from "./FocusRing";
 import { Text } from "./Text";
@@ -49,7 +49,10 @@ export function useRadioGroupKeyboard<T>(values: readonly T[], value: T | undefi
 
 export interface SegmentOption<T extends string> {
   value: T;
+  /** What's shown: short enough for a quarter of a 320 px track ("Week"). */
   label: string;
+  /** The full name for screen readers ("This week"); it must contain `label` (WCAG 2.5.3). */
+  accessibilityLabel?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -58,6 +61,8 @@ export interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   /** What the group chooses, for screen readers ("Period"). */
   accessibilityLabel: string;
+  /** `band`: on the hero band, a lighter track of its own. */
+  tone?: "default" | "band";
 }
 
 function Segment<T extends string>({
@@ -74,24 +79,24 @@ function Segment<T extends string>({
   const ring = useFocusRing();
   const reduced = useReducedMotion();
   return (
-    <View className="relative">
+    <View className="relative min-w-0 flex-1">
       <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
         accessibilityRole="radio"
         aria-checked={selected}
-        accessibilityLabel={option.label}
+        accessibilityLabel={option.accessibilityLabel ?? option.label}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch items-center justify-center rounded-full px-3 ${reduced ? "" : "web:transition-colors web:duration-150"} ${
-          selected ? "bg-primary" : "bg-transparent"
+        className={`min-h-touch items-center justify-center rounded-full px-2 ${reduced ? "" : "web:transition-colors web:duration-150"} ${
+          selected ? "bg-selected" : "bg-transparent"
         }`}
       >
-        {/* One line, sized to its words: the track scrolls sideways if a narrow screen needs it. */}
-        <Text variant="small" tone={selected ? "onPrimary" : "default"} numberOfLines={1} className="text-center font-semibold">
+        {/* Equal shares of the track, one line each: labels are short so nothing clips at 320 px. */}
+        <Text variant="small" tone={selected ? "onSelected" : "default"} numberOfLines={1} className="text-center font-semibold">
           {option.label}
         </Text>
       </Pressable>
@@ -99,20 +104,26 @@ function Segment<T extends string>({
   );
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, accessibilityLabel }: SegmentedControlProps<T>) {
+/**
+ * A full-width pill track with equal segments. The selected one is a flat `selected` fill (3:1
+ * against either track, so no border is needed) with `onSelected` text.
+ */
+export function SegmentedControl<T extends string>({ options, value, onChange, accessibilityLabel, tone = "default" }: SegmentedControlProps<T>) {
   const keyboardFor = useRadioGroupKeyboard(
     options.map((option) => option.value),
     value,
     onChange,
   );
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0" contentContainerClassName="grow-0">
-      <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel} className="flex-row rounded-full bg-surface-sunken p-1">
-        {options.map((option, index) => (
-          <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
-        ))}
-      </View>
-    </ScrollView>
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={accessibilityLabel}
+      className={`flex-row self-stretch rounded-full p-1 ${tone === "band" ? "bg-band-track" : "bg-surface-sunken"}`}
+    >
+      {options.map((option, index) => (
+        <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />
+      ))}
+    </View>
   );
 }
 
@@ -233,7 +244,7 @@ function Chip<T extends string>({
         {...keyboard}
         accessibilityRole="radio"
         aria-checked={selected}
-        accessibilityLabel={option.label}
+        accessibilityLabel={option.accessibilityLabel ?? option.label}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={() => {

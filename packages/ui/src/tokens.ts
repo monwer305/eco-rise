@@ -63,6 +63,15 @@ export interface ColorTokens {
   bandAccent: string;
   /** The meadow's hill at the foot of the band. */
   meadow: string;
+  /** The period switch's track on the band (lighter than the band, the selected fill 3:1 on it). */
+  bandTrack: string;
+  /**
+   * A selected segment's fill: 3:1 against both tracks it sits on (surfaceSunken, bandTrack),
+   * so the choice shows without a border (WCAG 1.4.11). `primary` was 2.1:1 on the track.
+   */
+  selected: string;
+  /** Text on `selected` (4.5:1). */
+  onSelected: string;
   /** Shadows (decorative): the colour, used at a low opacity. */
   shadow: string;
 }
@@ -98,6 +107,9 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onBand: "#04250F",
     bandAccent: "#04250F",
     meadow: "#A8E6BE",
+    bandTrack: "#E3F6E9",
+    selected: "#1A7340",
+    onSelected: "#FFFFFF",
     shadow: "#10241A",
   },
   dark: {
@@ -130,6 +142,9 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onBand: "#E9F5EC",
     bandAccent: "#9BE8B6",
     meadow: "#24704A",
+    bandTrack: "#0F3520",
+    selected: "#7EDB9F",
+    onSelected: "#04250F",
     shadow: "#000000",
   },
 };
@@ -190,18 +205,26 @@ export const contrastPairs: readonly {
   ),
   { foreground: "bandAccent", background: "meadow", minimum: 3 },
   { foreground: "onBand", background: "meadow", minimum: 4.5 },
+  // The period switch: labels on both tracks, and the selected segment (fill 3:1 against the
+  // track it sits on, its label 4.5:1 on the fill). A state shown by colour alone needs both.
+  ...(["text", "onBand"] as const).map((foreground) => ({ foreground, background: "bandTrack" as const, minimum: 4.5 as const })),
+  ...(["surfaceSunken", "bandTrack"] as const).map((background) => ({ foreground: "selected" as const, background, minimum: 3 as const })),
+  { foreground: "onSelected", background: "selected", minimum: 4.5 },
 ];
 
-/** Font families, by the names expo-font registers (@expo-google-fonts/plus-jakarta-sans). */
+/**
+ * Font families, by the names expo-font registers (@expo-google-fonts/figtree, SIL OFL). Figtree
+ * replaced Plus Jakarta Sans, whose space (0.17 em) ran words together; Figtree's is 0.23-0.25 em.
+ */
 export const fonts = {
-  /** The big shared numbers and the title: Plus Jakarta Sans, a friendly, open geometric sans. */
-  display: "PlusJakartaSans_800ExtraBold",
+  /** The big shared numbers and the title: Figtree, a friendly, open geometric sans. */
+  display: "Figtree_800ExtraBold",
   /** Headings. */
-  heading: "PlusJakartaSans_700Bold",
+  heading: "Figtree_700Bold",
   /** Everything else. */
-  body: "PlusJakartaSans_400Regular",
-  bodyMedium: "PlusJakartaSans_500Medium",
-  bodySemibold: "PlusJakartaSans_600SemiBold",
+  body: "Figtree_400Regular",
+  bodyMedium: "Figtree_500Medium",
+  bodySemibold: "Figtree_600SemiBold",
 } as const;
 
 /** The type scale (px): 12/13/15/17/22/28/44, each with its line height and tracking. */

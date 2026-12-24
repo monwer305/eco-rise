@@ -56,7 +56,7 @@ themes. `test/tokens.test.ts` computes all of them from the tokens (`contrastPai
 change that breaks AA fails CI. The bright `primary` is a fill only (2.5:1 against the light
 page): text and links use `accent`.
 
-- **Type:** Plus Jakarta Sans for everything (`font-display` ExtraBold for the shared numbers and
+- **Type:** Figtree for everything (`font-display` ExtraBold for the shared numbers and
   titles, `font-heading` Bold, `font-semibold` labels, `font-sans` body), scale
   12/13/15/17/22/28/44 (`text-caption` ... `text-display`), tight tracking on large sizes,
   `tabular-nums` (the `numeric` prop) for every number. Text scales with the system font size;

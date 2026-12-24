@@ -53,6 +53,7 @@ The service exposes a health endpoint at `GET /health` and the activity API unde
     - `{"type": "linear", "field": "distance_km", "multiplier": 5, "offset": 0}` — multiply a numeric attribute and optionally cap with `min_points` / `max_points`.
     - `{"type": "formula", "expression": "min(trees_planted * 20, 200)"}` — arithmetic on submission attributes and `default_points`, with `min`, `max`, `round`, `abs`, comparisons and `a if cond else b`. Anything else (attribute access, other calls, huge powers) is rejected with 422 when the activity is saved.
     - `{"type": "jsonata", "expression": "default_points + (attendees * 5)", "default": 50}` — run a [JSONata](https://jsonata.org/) expression against the submission metadata. Every metadata field is addressable directly (e.g. `attendees`) and also under `metadata`, while `default_points` exposes the activity's base score. If the expression yields `null`, the optional `default` (or the activity's base points) is used.
+  - `impact`: what one log is worth per metric (see `ENDPOINTS.md`). Trees are whole: `trees` must be a whole number fixed per log, never fractional or per attribute (422 on save).
 - Submissions must include an `attributes` object that satisfies the activity schema. Validation errors are returned with `422` responses.
 - Calculated points (never negative) are persisted per submission and forwarded to the leaderboard service with `event_id` = the submission id, so a re-send can't count twice.
 - Users may log the same activity repeatedly, limited by `RATE_LIMIT_SUBMISSION_PER_MINUTE`.

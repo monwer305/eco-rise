@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import re
 import unicodedata
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
 from eco_common.enums import ImpactMetric
 from eco_common.pagination import Page
@@ -171,12 +172,23 @@ class CheersReceivedPage(Page[CheersReceivedOut]):
     people: int = Field(description="Different people who cheered any of them over the window")
 
 
-_BIDI_CONTROLS = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
-
-
 def _plain_title(value: str) -> str:
-    if any(unicodedata.category(ch) == "Cc" or ch in _BIDI_CONTROLS for ch in value):
-        raise ValueError("can't contain control or bidi override characters")
+    # Cc: control characters. Cf: format characters, invisible ones included: bidi overrides,
+    # zero-width space/joiners, BOM, soft hyphen.
+    if any(unicodedata.category(ch) in ("Cc", "Cf") for ch in value):
+        raise ValueError("can't contain control, format or bidi override characters")
+    return value
+
+
+_PLAIN_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _plain_date(value: Any) -> Any:
+    """Only a YYYY-MM-DD string (or a date): no datetimes, timestamps or other ISO forms."""
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if not isinstance(value, str) or not _PLAIN_DATE.fullmatch(value):
+        raise ValueError("must be a date in YYYY-MM-DD form")
     return value
 
 
@@ -184,6 +196,7 @@ GoalTitle = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), AfterValidator(_plain_title)
 ]
 # Stored as numeric(16,3): anything below 0.001 would round to 0
+GoalDate = Annotated[date, BeforeValidator(_plain_date)]
 GoalTarget = Annotated[float, Field(strict=True, ge=0.001, le=1_000_000_000, allow_inf_nan=False)]
 
 
@@ -195,8 +208,8 @@ class GoalCreate(BaseModel):
     title: GoalTitle
     metric: ImpactMetric
     target: GoalTarget = Field(description="In the metric's unit")
-    starts_on: date
-    ends_on: date
+    starts_on: GoalDate
+    ends_on: GoalDate
 
 
 class GoalUpdate(BaseModel):
@@ -207,8 +220,8 @@ class GoalUpdate(BaseModel):
     title: GoalTitle | None = None
     metric: ImpactMetric | None = None
     target: GoalTarget | None = None
-    starts_on: date | None = None
-    ends_on: date | None = None
+    starts_on: GoalDate | None = None
+    ends_on: GoalDate | None = None
 
     @field_validator("*")
     @classmethod

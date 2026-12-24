@@ -17,6 +17,7 @@ vars:
   spare_day: "{{past_day()}}"
   last_day: "{{past_day()}}"
   stray_day: "{{past_day()}}"
+  invisible_day: "{{past_day()}}"  # a refused create made anyway lands far in the past
 
 setup:
   - name: admin logs in
@@ -66,6 +67,14 @@ tests:
       path: /v1/admin/community/goals
       auth: "{{admin_token}}"
       json: {title: x, metric: co2_kg, target: 1, starts_on: "{{today}}", ends_on: "{{today}}", colour: green}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: a title with a zero-width space is refused
+    request:
+      method: POST
+      path: /v1/admin/community/goals
+      auth: "{{admin_token}}"
+      json: {title: "A\u200btonne", metric: co2_kg, target: 1, starts_on: "{{invisible_day}}", ends_on: "{{invisible_day}}"}
     expect: {status: 422, body: {error.code: validation_error}}
 
   - name: a super admin sets a goal for today

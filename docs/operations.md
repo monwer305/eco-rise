@@ -45,7 +45,8 @@ no Prometheus in the minikube setup itself.
 | `ecorise_account_deletions_pending` | | Deleted accounts whose data is not deleted everywhere yet: activity, leaderboard or profile pictures (auth-service) |
 | `ecorise_account_deletions_oldest_age_seconds` | | Age of the oldest waiting deletion; 0 when empty |
 | `ecorise_account_deletions_requested_total` | | Accounts deleted by their owner |
-| `ecorise_account_deletion_attempts_total` | service (`activity`, `leaderboard`, `avatar`), result (`done`, `failed`) | Calls asking a service (or object storage) to delete a person's data |
+| `ecorise_account_deletion_attempts_total` | service (a deletion step: `activity`, `leaderboard`, `avatar`), result (`done`, `failed`) | Calls asking a service (or object storage) to delete a person's data |
+| `ecorise_account_deletion_steps_pending` | step (the registered steps, ADR 0012) | Waiting deletions with this step not done yet (auth-service) |
 | `ecorise_leaderboard_consumer_enabled` | | 1 when `RABBITMQ_URL` is set |
 | `ecorise_leaderboard_consumer_up` | | 1 while consuming from RabbitMQ |
 | `ecorise_leaderboard_dead_letter_messages` | | Messages in `leaderboard_queue.dead` (read every 30 s) |
@@ -79,10 +80,14 @@ or leaderboard-service still has their data (their logs, points or cheers), or o
 still has their profile pictures. The account itself
 is gone; this is a privacy promise (and GDPR) we're late on, not an outage. auth-service keeps
 retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
-1. Look for `Account data not deleted everywhere yet, will retry` in the auth-service logs, or
-   at the table: `SELECT user_id, requested_at, attempts, last_error, activity_done_at,
-   leaderboard_done_at, avatar_done_at FROM account_deletions ORDER BY requested_at;` (auth database).
-2. `... answered 401`: `INTERNAL_SECRET` differs between auth-service and that service.
+1. `ecorise_account_deletion_steps_pending` names the step that waits. Look for `Account
+   deletion step failed` (with `step`) and `Account data not deleted everywhere yet, will retry`
+   in the auth-service logs, or at the table: `SELECT d.user_id, d.requested_at, s.step,
+   s.attempts, s.last_error, s.last_attempt_at FROM account_deletions d JOIN
+   account_deletion_steps s USING (user_id) WHERE s.done_at IS NULL ORDER BY d.requested_at;`
+   (auth database; ADR 0012). A step that waits for another (leaderboard after activity) has 0
+   attempts.
+2. `... answered 401` or `403`: `INTERNAL_SECRET` differs between auth-service and that service.
    `ConnectError` / `not configured`: the service is down, or auth-service's
    `ACTIVITY_SERVICE_URL` / `LEADERBOARD_SERVICE_URL` is wrong or unset.
    `StorageUnavailable: avatar storage failed` / `avatar storage is not configured`: SeaweedFS/S3 is
@@ -90,8 +95,10 @@ retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
    after the person had uploaded a picture (see "Object storage" below; the error log line
    `Avatar storage failed` has the S3 error code).
 3. Once fixed, the next attempt finishes it; to retry at once, set `next_attempt_at = now()`
-   for the row. Both internal endpoints are idempotent, so retrying is always safe. Never
-   delete a row by hand unless all three `*_done_at` columns are set.
+   for the row. The internal endpoints are idempotent, so retrying is always safe. Never
+   delete a row by hand unless every step in `account_deletion_steps` has `done_at` set.
+   `answered 404`: the service has no `DELETE /internal/users/{id}` (wrong URL or an old
+   version); it is a failure, never "nothing to delete".
 
 ### LeaderboardConsumerDown (page)
 leaderboard-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`

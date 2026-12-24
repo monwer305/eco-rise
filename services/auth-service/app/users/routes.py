@@ -392,7 +392,9 @@ def delete_me(
     user_id = current_user.id
     # 409 last_super_admin; locks the super admins' rows until the commit (known issue #10).
     ensure_not_last_super_admin(db, user_id)
-    delete_account(db, current_user)
+    # After the super admins' locks (same order as every caller: no deadlock). Identical
+    # requests at once wait here; the first deletes, the others find the account gone (401).
+    delete_account(db, _lock_user(db, user_id))
     db.commit()
     log.info("Account deleted", extra={"user_id": str(user_id)})
 

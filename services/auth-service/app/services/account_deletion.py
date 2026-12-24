@@ -4,13 +4,14 @@
 the personal fields cleared, and adds a row to the ``account_deletions`` outbox, all in the
 caller's transaction. The outbox is then worked off right after the request (a background task)
 and, as a safety net, by a worker that runs every ACCOUNT_DELETION_POLL_SECONDS: it asks
-activity-service, then leaderboard-service, to delete the person's data
-(``DELETE /internal/users/{id}``, with ``X-Internal-Secret``). Activity goes first so that no
-award still waiting in its outbox can reach the leaderboard after the leaderboard has deleted
-the person. Both endpoints are idempotent, so asking twice is harmless. Independently of those
-two, it deletes the person's profile pictures from object storage (everything under
-``avatars/<user_id>/``, ADR 0009), so a storage outage neither blocks nor loses that part. A row
-is deleted once all three are done; a failure is retried with a growing delay. Rows are claimed one at a
+every service in ``eco_common.personal_data`` that ``deletes`` to delete the person's data
+(``DELETE /internal/users/{id}``, with ``X-Internal-Secret``), and deletes their profile pictures
+from object storage (everything under ``avatars/<user_id>/``, ADR 0009). Each step has a row in
+``account_deletion_steps`` (ADR 0012); a step runs once the steps in its ``after`` are done
+(leaderboard after activity, so no award still in activity's outbox can reach the leaderboard
+afterwards), and independent steps go on when another fails. The endpoints are idempotent, so
+asking twice is harmless. A row is deleted once every registered step is done; a failure is
+retried with a growing delay. Rows are claimed one at a
 time with SKIP LOCKED and committed one at a time, so several replicas can run the worker, a
 row is locked only while its own calls run, and one row's failure never undoes another's progress.
 """
@@ -26,11 +27,12 @@ from prometheus_client import Counter, Gauge
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from eco_common.personal_data import AUTH_LOCAL_STEPS, deleting_services
 from eco_common.request_id import request_id_headers
 from app.config_utils import ConfigMapper
 from app.db import get_db
 from app.logging_config import get_logger
-from app.models import AccountDeletion, AuditEvent, User, utcnow
+from app.models import AccountDeletion, AccountDeletionStep, AuditEvent, User, utcnow
 from app.services import avatar_storage
 
 log = get_logger(__name__)
@@ -49,8 +51,24 @@ REQUESTED = Counter("ecorise_account_deletions_requested_total", "Accounts delet
 ATTEMPTS = Counter(
     "ecorise_account_deletion_attempts_total",
     "Calls to other services to delete a person's data, by service and result.",
-    ["service", "result"],  # service: activity, leaderboard, avatar; result: done, failed
+    ["service", "result"],  # service: a deletion step (activity, leaderboard, avatar); result: done, failed
 )
+STEPS_PENDING = Gauge(
+    "ecorise_account_deletion_steps_pending",
+    "Account deletions with this step not done yet.",
+    ["step"],  # the registered steps only (bounded)
+)
+
+# Every registered step, local ones first (they depend on nothing); only these count for completion.
+STEPS: tuple[str, ...] = AUTH_LOCAL_STEPS + tuple(service.step for service in deleting_services())
+_AFTER: dict[str, tuple[str, ...]] = {service.step: service.after for service in deleting_services()}
+# The per-step columns of account_deletions, written too until a later migration drops them.
+LEGACY_COLUMNS: dict[str, str] = {
+    "activity": "activity_done_at",
+    "leaderboard": "leaderboard_done_at",
+    "avatar": "avatar_done_at",
+}
+MAX_ERROR_LENGTH = 500
 
 # The longest growth of the retry delay: 2**30 polls is far past any cap, and never overflows.
 MAX_BACKOFF_EXPONENT = 30
@@ -92,7 +110,11 @@ def delete_account(db: Session, user: User) -> None:
     # No picture and no storage configured: nothing can be in storage for them.
     nothing_stored = user.avatar_url is None and avatar_storage.get_avatar_storage() is None
     db.delete(user)
-    db.add(AccountDeletion(user_id=user_id, avatar_done_at=utcnow() if nothing_stored else None))
+    deletion = AccountDeletion(user_id=user_id)
+    deletion.steps = [AccountDeletionStep(user_id=user_id, step=step, attempts=0) for step in STEPS]
+    if nothing_stored:
+        _mark_done(deletion, _step_row(deletion, "avatar"), utcnow())
+    db.add(deletion)
     REQUESTED.inc()
 
 
@@ -105,61 +127,111 @@ def _retry_delay(attempts: int) -> float:
     )
 
 
-def _ask(client: httpx.Client, service: str, base_url: str | None, user_id: UUID) -> None:
-    """Ask one service to delete the person's data; raises unless it answered 2xx."""
+class StepFailed(RuntimeError):
+    """A step that didn't succeed; its message never holds a response body or a URL."""
+
+
+def _ask(client: httpx.Client, step: str, base_url: str | None, user_id: UUID) -> None:
+    """Ask one service to delete the person's data; raises unless it answered 2xx.
+
+    404 (no such endpoint) and 401/403 (refused secret) are failures, never "nothing to delete".
+    """
     if not base_url:
-        raise RuntimeError(f"{service} service URL is not configured")
+        raise StepFailed(f"{step} service URL is not configured")
     settings = ConfigMapper.get()
     response = client.delete(
         base_url.rstrip("/") + INTERNAL_USERS_PATH.format(user_id=user_id),
         headers={"X-Internal-Secret": settings.INTERNAL_SECRET, **request_id_headers()},
     )
     if not response.is_success:
-        raise RuntimeError(f"{service} service answered {response.status_code}")
+        raise StepFailed(f"{step} service answered {response.status_code}")
 
 
 def _delete_avatar(user_id: UUID) -> None:
     """Delete every picture of the person (the prefix, so leftovers of failed replacements too)."""
     storage = avatar_storage.get_avatar_storage()
     if storage is None:
-        raise RuntimeError("avatar storage is not configured")
+        raise StepFailed("avatar storage is not configured")
     storage.delete_prefix(avatar_storage.user_prefix(user_id))
 
 
-def _work_on(client: httpx.Client, deletion: AccountDeletion) -> bool:
-    """Take one deletion as far as it goes; True once every step is done.
+def _error_text(step: str, exc: Exception) -> str:
+    """``<Type>: <what failed>``, from our own fixed messages only (no body, URL or secret)."""
+    if isinstance(exc, (StepFailed, avatar_storage.StorageUnavailable)):
+        detail = str(exc)
+    elif isinstance(exc, httpx.HTTPError):
+        detail = f"{step} service did not answer"
+    else:
+        detail = f"{step} step failed"
+    return f"{type(exc).__name__}: {detail}"[:MAX_ERROR_LENGTH]
 
-    The picture step runs on its own (it has no order with the others); activity and
-    leaderboard run in that order and stop at the first failure. Raises the first failure.
+
+def _step_row(deletion: AccountDeletion, step: str) -> AccountDeletionStep:
+    return next(row for row in deletion.steps if row.step == step)
+
+
+def _mark_done(deletion: AccountDeletion, row: AccountDeletionStep, now) -> None:
+    row.done_at = now
+    row.last_error = None
+    if row.step in LEGACY_COLUMNS:
+        setattr(deletion, LEGACY_COLUMNS[row.step], now)
+
+
+def _reconcile(deletion: AccountDeletion) -> None:
+    """Give the row every registered step, and agree with the per-step columns both ways.
+
+    A step added to the registry later reaches deletions still pending; a row written by an
+    older replica (columns only) keeps the steps it had done.
     """
-    settings = ConfigMapper.get()
-    avatar_error: Exception | None = None
-    if deletion.avatar_done_at is None:
-        try:
-            _delete_avatar(deletion.user_id)
-        except Exception as exc:  # pylint: disable=broad-except
-            ATTEMPTS.labels("avatar", "failed").inc()
-            avatar_error = exc
-        else:
-            ATTEMPTS.labels("avatar", "done").inc()
-            deletion.avatar_done_at = utcnow()
-    steps = (
-        ("activity", settings.ACTIVITY_SERVICE_URL, "activity_done_at"),
-        ("leaderboard", settings.LEADERBOARD_SERVICE_URL, "leaderboard_done_at"),
-    )
-    for service, base_url, done_column in steps:
-        if getattr(deletion, done_column) is not None:
+    have = {row.step: row for row in deletion.steps}
+    for step in STEPS:
+        if step not in have:
+            have[step] = AccountDeletionStep(user_id=deletion.user_id, step=step, attempts=0)
+            deletion.steps.append(have[step])
+        column = LEGACY_COLUMNS.get(step)
+        if column is None:
             continue
+        row, legacy = have[step], getattr(deletion, column)
+        if row.done_at is None and legacy is not None:
+            row.done_at = legacy
+        elif row.done_at is not None and legacy is None:
+            setattr(deletion, column, row.done_at)
+
+
+def _run_step(client: httpx.Client, deletion: AccountDeletion, step: str) -> None:
+    if step == "avatar":
+        _delete_avatar(deletion.user_id)
+        return
+    base_url = getattr(ConfigMapper.get(), next(s.url_setting for s in deleting_services() if s.step == step), None)
+    _ask(client, step, base_url, deletion.user_id)
+
+
+def _work_on(client: httpx.Client, deletion: AccountDeletion, now) -> str | None:
+    """Take one deletion as far as it goes. Returns None once every registered step is done,
+    else the first failure's error text (a step waiting for another counts as not done)."""
+    _reconcile(deletion)
+    done = {row.step for row in deletion.steps if row.done_at is not None}
+    first_error: str | None = None
+    for step in STEPS:
+        if step in done or not set(_AFTER.get(step, ())) <= done:
+            continue
+        row = _step_row(deletion, step)
+        row.attempts += 1
+        row.last_attempt_at = now
         try:
-            _ask(client, service, base_url, deletion.user_id)
-        except Exception:
-            ATTEMPTS.labels(service, "failed").inc()
-            raise
-        ATTEMPTS.labels(service, "done").inc()
-        setattr(deletion, done_column, utcnow())
-    if avatar_error is not None:
-        raise avatar_error
-    return True
+            _run_step(client, deletion, step)
+        except Exception as exc:  # pylint: disable=broad-except
+            ATTEMPTS.labels(step, "failed").inc()
+            row.last_error = _error_text(step, exc)
+            first_error = first_error or row.last_error
+            log.warning("Account deletion step failed", extra={"user_id": str(deletion.user_id), "step": step})
+        else:
+            ATTEMPTS.labels(step, "done").inc()
+            _mark_done(deletion, row, now)
+            done.add(step)
+    if set(STEPS) <= done:
+        return None
+    return first_error or "StepFailed: waiting for an earlier step"
 
 
 def _claim(db: Session, now, user_id: UUID | None, skip: set[UUID]) -> AccountDeletion | None:
@@ -178,11 +250,11 @@ def _claim(db: Session, now, user_id: UUID | None, skip: set[UUID]) -> AccountDe
     return db.scalars(query).first()
 
 
-def _record_failure(deletion: AccountDeletion, exc: Exception, now) -> None:
+def _record_failure(deletion: AccountDeletion, error: str, now) -> None:
     deletion.attempts += 1
     delay = _retry_delay(deletion.attempts)
     deletion.next_attempt_at = now + timedelta(seconds=delay)
-    deletion.last_error = f"{type(exc).__name__}: {exc}"[:500]
+    deletion.last_error = error[:MAX_ERROR_LENGTH]
     log.warning(
         "Account data not deleted everywhere yet, will retry",
         extra={
@@ -212,12 +284,11 @@ def process_due_deletions(
             break
         seen.add(deletion.user_id)
         try:
-            try:
-                _work_on(client, deletion)
-            except Exception as exc:  # pylint: disable=broad-except
-                _record_failure(deletion, exc, now)
+            error = _work_on(client, deletion, now)
+            if error is not None:
+                _record_failure(deletion, error, now)
             else:
-                db.delete(deletion)
+                db.delete(deletion)  # its steps cascade in the database
                 finished += 1
                 log.info("Account data deleted everywhere", extra={"user_id": str(deletion.user_id)})
             db.commit()
@@ -238,6 +309,16 @@ def refresh_metrics(db: Session) -> None:
     ).one()
     PENDING.set(count)
     OLDEST_AGE.set((utcnow() - oldest).total_seconds() if oldest else 0)
+    for step in STEPS:
+        done = (
+            select(AccountDeletionStep.user_id)
+            .where(AccountDeletionStep.user_id == AccountDeletion.user_id)
+            .where(AccountDeletionStep.step == step)
+            .where(AccountDeletionStep.done_at.is_not(None))
+        )
+        # A row with no step row yet (written by an older replica) counts as pending too.
+        pending = db.scalar(select(func.count()).select_from(AccountDeletion).where(~done.exists()))  # pylint: disable=not-callable
+        STEPS_PENDING.labels(step).set(pending or 0)
 
 
 def process_deletion_now(user_id: UUID) -> None:

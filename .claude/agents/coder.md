@@ -39,6 +39,9 @@ report.
 - Free-text fields people or admins type (titles, names): trim, cap the length, and reject
   Unicode categories Cc and Cf (controls, bidi overrides, zero-width); date fields accept only a
   strict `YYYY-MM-DD`. QA got a zero-width space and a datetime into goal fields.
+- An endpoint that inserts a row keyed by the caller's id (or another natural key) must survive
+  several identical concurrent requests: idempotent or 409, never a 500. Test it with parallel
+  requests: QA found four concurrent account deletions gave three 502s (UniqueViolation).
 - `git diff --stat develop...HEAD` stays under about 400 changed lines, generated files
   excluded (the list is in `docs/agent-workflow.md`, PR size budget); if the brief can't fit, stop and tell the manager where to split it.
 - Type hints and `from __future__ import annotations`; settings in `Settings` + `config.yml` +

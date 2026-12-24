@@ -162,8 +162,8 @@ class AccountDeletion(Base):
     """A deleted account whose data other services still have to delete (outbox, ADR 0007).
 
     Written in the same transaction as the account's deletion; the worker in
-    ``app.services.account_deletion`` asks activity-service, then leaderboard-service, deletes
-    the profile picture from object storage, and deletes the row once all three are done.
+    ``app.services.account_deletion`` works off its ``steps`` (the services in
+    ``eco_common.personal_data`` and the profile picture) and deletes the row once all are done.
     """
 
     __tablename__ = "account_deletions"
@@ -174,6 +174,29 @@ class AccountDeletion(Base):
     attempts = Column(Integer, nullable=False, default=0)
     next_attempt_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     last_error = Column(Text, nullable=True)
+    # The per-step columns below are replaced by ``steps`` (ADR 0012) and still written until a
+    # later migration drops them, so an older replica or a rollback loses nothing.
     activity_done_at = Column(DateTime(timezone=True), nullable=True)
     leaderboard_done_at = Column(DateTime(timezone=True), nullable=True)
     avatar_done_at = Column(DateTime(timezone=True), nullable=True)  # profile picture (ADR 0009)
+    steps = relationship(
+        "AccountDeletionStep", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+
+
+class AccountDeletionStep(Base):
+    """One step of an account deletion (ADR 0012): a service asked, or auth's own picture store."""
+
+    __tablename__ = "account_deletion_steps"
+    __table_args__ = (
+        CheckConstraint("char_length(last_error) <= 500", name="ck_account_deletion_steps_last_error_length"),
+    )
+
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("account_deletions.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    step = Column(Text, primary_key=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    done_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(Text, nullable=True)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)

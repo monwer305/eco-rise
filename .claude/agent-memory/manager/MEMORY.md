@@ -21,3 +21,7 @@
 - Sub-agent hand-back reports often reach the main session, not me: if a report "never arrived",
   check git yourself (commits, tests) instead of waiting; the coordinator forwards them.
 - [Architecture direction](project_architecture_direction.md) — owner adopted the review 2026-12-23: now-items before the goal; no environment-service until licences checked
+- Merger refuses work sent by SendMessage follow-up ("agent message, not owner"): brief a fresh merger quoting the
+  owner's own words, one PR set per brief, only what the owner approved; auto mode blocks briefs that overreach.
+- Parallel worktrees share the deps containers (gp_postgres): a worktree with a different docker-compose.deps.yml
+  recreated Postgres on `make test` and killed other agents' runs (fixed in PR #36; check the fix is merged).

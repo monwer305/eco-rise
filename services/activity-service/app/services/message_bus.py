@@ -67,6 +67,7 @@ def build_activity_logged(
     points: int,
     occurred_at: dt.datetime,
     impact: dict[str, float] | None = None,
+    correlation_id: str | None = None,
 ) -> Dict[str, Any]:
     """The `activity.logged` v1 body (ADR 0010, step 2), with the legacy flat fields kept.
 
@@ -74,6 +75,7 @@ def build_activity_logged(
     `activity.completed` fields stay at the top level, exactly as before, so a consumer still on
     the flat parser reads the same values; they go in step 3. Raises ValueError when the award
     doesn't fit the contract (the message names the field paths and rules, never the values).
+    correlation_id is the request id of the submission, kept by the outbox (None outside a request).
     """
     try:
         event = ActivityLoggedV1Event.model_validate(
@@ -83,9 +85,7 @@ def build_activity_logged(
                 "schema_version": 1,
                 "occurred_at": occurred_at,
                 "producer": PRODUCER,
-                # The outbox sends after the request (or from the worker) and keeps no request
-                # id, so there is none to pass on yet.
-                "correlation_id": None,
+                "correlation_id": correlation_id,
                 "data": {
                     "user_id": user_id,
                     "activity_id": activity_id,
@@ -122,6 +122,7 @@ async def publish_activity_logged(
     points: int,
     occurred_at: dt.datetime,
     impact: dict[str, float] | None = None,
+    correlation_id: str | None = None,
 ) -> None:
     """Publish one award as `activity.logged` v1; raises unless the broker confirms it reached a queue.
 
@@ -139,6 +140,7 @@ async def publish_activity_logged(
         points=points,
         occurred_at=occurred_at,
         impact=impact,
+        correlation_id=correlation_id,
     )
     await _ensure_connection()
     if not _exchange:

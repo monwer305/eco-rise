@@ -232,7 +232,8 @@ authorization decisions; each backend service verifies the token and role itself
   Calls made outside a request carry none: the auth deletion calls carry it only when run
   from the deletion request's background task, not from the polling worker, and the award
   outbox worker's retries carry none. An unhandled error keeps the id in its `Unhandled error`
-  log and on the 500. Events don't carry it yet: `correlation_id` is still null.
+  log and on the 500. `activity.logged` events carry the submission's id as `correlation_id`:
+  the award outbox stores it with the award, so worker retries send it too (null outside a request).
 - `X-Forwarded-For`: the caller's address as resolved by the gateway (one value, never a
   client-supplied header). Backend services trust it via uvicorn's `FORWARDED_ALLOW_IPS`
   (`*` in the Docker stack, where they aren't published), so rate limits and the audit log see

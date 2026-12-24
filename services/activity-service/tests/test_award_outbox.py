@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import timedelta
 
 import pytest
+from eco_common.contracts.events import ActivityLoggedV1Event
+from eco_common.request_id import current_request_id
 from fastapi import HTTPException
 from httpx import AsyncClient
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session as get_session_dep
@@ -290,3 +294,122 @@ async def test_outbox_metrics_show_the_backlog_until_it_is_delivered(
         await award_outbox.refresh_outbox_metrics(session)
     assert award_outbox.PENDING._value.get() == 0
     assert award_outbox.OLDEST_AGE._value.get() == 0
+
+
+class DownThenUpExchange:
+    """A RabbitMQ exchange that refuses while `down` is True and records what it accepts."""
+
+    def __init__(self) -> None:
+        self.down = True
+        self.bodies: list[dict] = []
+
+    async def publish(self, message, **kwargs) -> None:
+        if self.down:
+            raise ConnectionError("broker unavailable")
+        self.bodies.append(json.loads(message.body))
+
+
+@pytest.fixture()
+def rabbit(monkeypatch) -> DownThenUpExchange:
+    fake = DownThenUpExchange()
+
+    async def ready() -> None:
+        return None
+
+    monkeypatch.setattr(ConfigMapper.get(), "RABBITMQ_URL", "amqp://guest:guest@rabbitmq:5672/")
+    monkeypatch.setattr(message_bus, "_ensure_connection", ready)
+    monkeypatch.setattr(message_bus, "_exchange", fake)
+    return fake
+
+
+async def _deliver_due(session_factory) -> int:
+    async with session_factory() as session:
+        await session.execute(update(AwardOutbox).values(next_attempt_at=utcnow() - timedelta(seconds=1)))
+        await session.commit()
+    async with session_factory() as session:
+        delivered = await award_outbox.deliver_pending(session)
+        await session.commit()
+    return delivered
+
+
+@pytest.mark.asyncio
+async def test_award_keeps_the_request_id_and_the_worker_sends_it_as_correlation_id(
+    client, db_session, session_factory, rabbit
+):
+    activity = await _activity(db_session)
+    app = _get_app(client)
+    user = make_regular_user()
+
+    async def override_user() -> AuthenticatedUser:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+    try:
+        response = await client.post(
+            "/activities/log", json={"activity_id": str(activity.id)}, headers={"X-Request-ID": "req-42.abc"}
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    # The broker was down during the request: the award waits, with the request's id.
+    assert response.status_code == 201, response.text
+    assert response.headers["X-Request-ID"] == "req-42.abc"
+    [pending] = await _outbox(session_factory)
+    assert pending.correlation_id == "req-42.abc"
+
+    # The worker sends it later, outside any request: the stored id is the correlation_id.
+    rabbit.down = False
+    assert current_request_id() is None
+    assert await _deliver_due(session_factory) == 1
+    [body] = rabbit.bodies
+    ActivityLoggedV1Event.model_validate(body)
+    assert body["correlation_id"] == "req-42.abc"
+    assert body["event_id"] == response.json()["id"]
+    assert "correlation_id" not in body["data"]
+
+
+@pytest.mark.asyncio
+async def test_award_written_outside_a_request_publishes_a_null_correlation_id(
+    db_session, session_factory, rabbit
+):
+    activity = await _activity(db_session)
+    submission = UserActivity(
+        user_id=uuid.UUID(make_regular_user().id), activity_id=activity.id, earned_points=5
+    )
+    db_session.add(submission)
+    await db_session.flush()
+    award_outbox.enqueue_award(db_session, submission)
+    await db_session.commit()
+
+    [pending] = await _outbox(session_factory)
+    assert pending.correlation_id is None
+    rabbit.down = False
+    assert await _deliver_due(session_factory) == 1
+    [body] = rabbit.bodies
+    ActivityLoggedV1Event.model_validate(body)
+    assert body["correlation_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_outbox_refuses_a_correlation_id_over_128_characters(db_session, session_factory):
+    activity = await _activity(db_session)
+    submission = UserActivity(
+        user_id=uuid.UUID(make_regular_user().id), activity_id=activity.id, earned_points=5
+    )
+    db_session.add(submission)
+    await db_session.commit()
+
+    async with session_factory() as session:
+        session.add(
+            AwardOutbox(
+                submission_id=submission.id,
+                user_id=submission.user_id,
+                activity_id=activity.id,
+                points=5,
+                occurred_at=utcnow(),
+                correlation_id="a" * 129,
+            )
+        )
+        with pytest.raises(IntegrityError, match="ck_award_outbox_correlation_id_length"):
+            await session.commit()

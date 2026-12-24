@@ -23,6 +23,8 @@ Activity catalogue, user submissions and scoring. Read the root `CLAUDE.md` firs
   `event_id` = the submission id, which the leaderboard uses to ignore duplicates. RabbitMQ
   messages are `activity.logged` v1 envelopes built from the eco_common contract models
   (`docs/events.md`), with the legacy flat fields kept until ADR 0010 step 3; the HTTP body is frozen.
+  `enqueue_award()` stores `current_request_id()` in `award_outbox.correlation_id` (null outside a
+  request); it becomes the envelope's `correlation_id`, since the worker sends outside the request.
 - Async SQLAlchemy. Models in `app/models/`, schemas in `app/schemas/`, session helpers in `app/db/`.
 - Rate limiting for submissions: `app/utils/rate_limit.py`. Always go through
   `get_submission_rate_limiter()`; importing the module attribute keeps the startup default.

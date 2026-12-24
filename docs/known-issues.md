@@ -235,7 +235,8 @@ alert and a runbook step in `docs/operations.md`.
 - **Backend services didn't log `X-Request-ID`** (was tech debt): auth, activity and
   leaderboard keep the gateway's id (same rule, else a new one), return it in the response,
   log it on every record (`request_id`, null outside a request) and forward it on their calls
-  to other services (`eco_common.request_id`). Events don't carry it yet (`correlation_id`).
+  to other services (`eco_common.request_id`). `activity.logged` events carry it as
+  `correlation_id` (kept in the award outbox).
   Still without the id: uvicorn's own `Exception in ASGI application` traceback after an
   unhandled error (Starlette re-raises it outside every middleware; the service's `Unhandled
   error` record just before it has the id).

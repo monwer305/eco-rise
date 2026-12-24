@@ -57,7 +57,10 @@ producer, then dropping the flat fields and the old binding).
 ```
 
 Its `user_id`, `activity_id`, `points` and `impact` are exactly `activity.logged` v1's `data`, so
-`ActivityLoggedV1.model_validate(flat_body)` reads it. A flat body is not a valid envelope (no
+`ActivityLoggedV1.model_validate(flat_body)` reads what today's producer sends. Older flat bodies
+may lack `activity_id` (before ADR 0005) or carry impact the strict model rejects, so until the
+flat body is retired a consumer keeps its lenient legacy parser for flat bodies
+(leaderboard-service's `parse_message`: `activity_id` optional, `clean_impact`). A flat body is not a valid envelope (no
 `event_type`, `schema_version`, `producer`), which is how a consumer tells them apart. Messages
 without `event_id` get a UUIDv5 of the body in leaderboard-service until the flat body is retired.
 The HTTP fallback (`POST /internal/leaderboard/update`, `occurred_at` and `source` instead of

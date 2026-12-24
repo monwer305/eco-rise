@@ -24,7 +24,9 @@ class ActivityLoggedV1(BaseModel):
     """The `data` of `activity.logged` v1.
 
     It is also the subset of the legacy flat `activity.completed` body every consumer reads, so
-    that body validates as this model (its other fields are ignored).
+    that body validates as this model (its other fields are ignored). That holds for bodies from
+    the current producer only: older ones may lack `activity_id`, so during the migration a
+    consumer keeps its own lenient legacy parser (leaderboard's `parse_message`) for flat bodies.
     """
 
     model_config = ConfigDict(extra="ignore", frozen=True)

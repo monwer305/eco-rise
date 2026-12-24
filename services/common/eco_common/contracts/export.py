@@ -47,6 +47,8 @@ EXAMPLES: dict[tuple[str, int], BaseModel] = {
 
 
 def _dump(document: Any) -> str:
+    # Keys keep the models' field order on purpose (readable diffs and examples). If a Pydantic
+    # upgrade reorders them, the staleness test fails once: run `make event-schemas`.
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -67,7 +69,7 @@ def _generated(out: Path) -> list[Path]:
 def stale_files(out: Path) -> list[str]:
     """Names of files that are missing, different, or no longer generated."""
     expected = render()
-    stale = [n for n, text in expected.items() if not (out / n).is_file() or (out / n).read_text() != text]
+    stale = [n for n, text in expected.items() if not (out / n).is_file() or (out / n).read_text(newline="\n") != text]
     stale += [p.name for p in _generated(out) if p.name not in expected]
     return stale
 
@@ -80,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     for old in _generated(args.out):  # drops files of events no longer generated
         old.unlink()
     for name, text in render().items():
-        (args.out / name).write_text(text)
+        (args.out / name).write_text(text, newline="\n")  # LF on Windows too
     return 0
 
 

@@ -1,7 +1,7 @@
 {
   "$defs": {
     "ActivityLoggedV1": {
-      "description": "The `data` of `activity.logged` v1.\n\nIt is also the subset of the legacy flat `activity.completed` body every consumer reads, so\nthat body validates as this model (its other fields are ignored).",
+      "description": "The `data` of `activity.logged` v1.\n\nIt is also the subset of the legacy flat `activity.completed` body every consumer reads, so\nthat body validates as this model (its other fields are ignored). That holds for bodies from\nthe current producer only: older ones may lack `activity_id`, so during the migration a\nconsumer keeps its own lenient legacy parser (leaderboard's `parse_message`) for flat bodies.",
       "properties": {
         "user_id": {
           "description": "Who logged it (personal data)",

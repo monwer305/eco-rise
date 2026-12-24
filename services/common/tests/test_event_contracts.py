@@ -154,6 +154,12 @@ def test_legacy_flat_body_parses_as_the_v1_payload(body: dict[str, Any]) -> None
         EventEnvelope.model_validate(body)
 
 
+def test_pre_adr_0005_flat_body_is_not_v1_so_consumers_keep_their_legacy_parser() -> None:
+    old = {k: v for k, v in LEGACY_RABBITMQ_BODY.items() if k not in ("activity_id", "impact")}
+    with pytest.raises(ValidationError):
+        ActivityLoggedV1.model_validate(old)
+
+
 def test_step_two_body_with_flat_fields_alongside_is_a_valid_envelope() -> None:
     # Migration step 2: the producer keeps the old flat fields at the top level for one release.
     body = _example() | {k: v for k, v in LEGACY_RABBITMQ_BODY.items() if k != "event_id"}

@@ -224,6 +224,20 @@ authorization decisions; each backend service verifies the token and role itself
   real users. The gateway itself only trusts its own proxy (`FORWARDED_ALLOW_IPS`, default
   `127.0.0.1`).
 
+### 3.5 Events and service boundaries
+- **Events** ([ADR 0010](adr/0010-versioned-event-envelope.md)): every event is one versioned
+  envelope (`event_id`, `event_type`, `schema_version`, `occurred_at`, `producer`,
+  `correlation_id`, `data`) on the `eco.events` exchange, with its schema in
+  `eco_common/contracts/events/` and a row in the event catalogue (`docs/events.md`). Today's
+  `activity.completed` (flat body) moves to `activity.logged` v1 in steps; until then the shapes
+  described in 3.2 and 3.3 apply.
+- **Boundaries** ([ADR 0011](adr/0011-service-boundaries-and-split-triggers.md)): at most seven
+  services by Phase 6 (auth, activity, community, gateway, notification, environment,
+  assistant); new features are modules inside a service, and a service is split only when a
+  trigger listed in the ADR happens. The gateway composes reads and never coordinates writes
+  (the six rules in the ADR). No environment-service before the data sources' licences are
+  checked.
+
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).
 - **Database**: Thread-safe sync/async session pools with connection reuse, disposal helpers.

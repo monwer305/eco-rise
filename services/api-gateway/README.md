@@ -109,7 +109,9 @@ in memory only, answering each `limit` with the first items of it (what the serv
 returns for that `limit`); `total` is the number of items, `offset` 0. Only one request fetches
 at a time; with an expired copy the others answer with it meanwhile. Errors map as usual
 (5xx and an unknown shape 502, unreachable 503, timeout 504, 4xx pass through) and are never
-kept. Each item gets `title` and `category` per request from the activity names below (null
+kept as an answer; for 2 s after one, requests get the expired copy if any, else the same error,
+so an outage costs one upstream call per 2 s. Each group is rebuilt from `activity_id`, `people`
+and `window` only (each checked): a field leaderboard adds later doesn't reach `/v1`. Each item gets `title` and `category` per request from the activity names below (null
 when not listed); items are never dropped or reordered because of them.
 
 **Activity names in the community feed.** leaderboard-service counts activities by id only;

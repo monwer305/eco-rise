@@ -11,6 +11,7 @@ import respx
 from httpx import Response
 
 from app.config_utils import ConfigMapper
+from app.services import community_recent
 from tests.conftest import ACTIVITY, LEADERBOARD
 from tests.test_openapi_schemas import _assert_valid, _response_schema
 
@@ -139,10 +140,15 @@ async def test_bad_limit_is_a_422_without_a_call(client, limit):
         (Response(429, json={"error": {"code": "rate_limited", "message": "..."}}), 429, "rate_limited"),
         (Response(200, json={"items": "nope"}), 502, "bad_gateway"),
         (Response(200, json={"items": [{"people": 3}]}), 502, "bad_gateway"),
+        (Response(200, json={"items": [{"activity_id": BIKE, "people": "3", "window": "earlier"}]}), 502, "bad_gateway"),
+        (Response(200, json={"items": [{"activity_id": BIKE, "people": True, "window": "earlier"}]}), 502, "bad_gateway"),
+        (Response(200, json={"items": [{"activity_id": BIKE, "people": 3, "window": "now"}]}), 502, "bad_gateway"),
+        (Response(200, json={"items": [{"activity_id": "x", "people": 3, "window": "earlier"}]}), 502, "bad_gateway"),
         (Response(200, text="not json"), 502, "bad_gateway"),
     ],
 )
-async def test_recent_errors_are_mapped_and_not_cached(client, upstream, status, code):
+async def test_recent_errors_are_mapped_and_not_cached(client, monkeypatch, upstream, status, code):
+    monkeypatch.setattr(community_recent, "FAILURE_HOLD_SECONDS", 0.0)
     route = respx.get(RECENT_URL)
     route.mock(side_effect=upstream) if isinstance(upstream, Exception) else route.mock(return_value=upstream)
     respx.get(CATALOGUE).mock(return_value=_catalogue())
@@ -154,3 +160,53 @@ async def test_recent_errors_are_mapped_and_not_cached(client, upstream, status,
     assert "localhost" not in response.text
     route.mock(return_value=_page(_groups(1)))
     assert (await client.get("/v1/community/recent")).json()["items"][0]["title"] == "Bike to work"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_only_named_fields_are_passed_on(client):
+    leaked = {"activity_id": BIKE, "people": 3, "window": "last_hour", "user_id": str(uuid.uuid4()), "points": 5}
+    respx.get(RECENT_URL).mock(return_value=_page([leaked]))
+    respx.get(CATALOGUE).mock(return_value=_catalogue())
+
+    item = (await client.get("/v1/community/recent")).json()["items"][0]
+
+    assert item == {"activity_id": BIKE, "people": 3, "window": "last_hour", "title": "Bike to work", "category": "ENERGY"}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_a_failure_is_held_briefly_so_queued_requests_dont_each_call(client, monkeypatch):
+    async def slow_failure(_request: httpx.Request) -> Response:
+        await asyncio.sleep(0.05)
+        return Response(500)
+
+    upstream = respx.get(RECENT_URL).mock(side_effect=slow_failure)
+    respx.get(CATALOGUE).mock(return_value=_catalogue())
+
+    responses = await asyncio.gather(*(client.get("/v1/community/recent") for _ in range(8)))
+
+    assert [r.status_code for r in responses] == [502] * 8
+    assert {r.json()["error"]["code"] for r in responses} == {"bad_gateway"}
+    assert upstream.call_count == 1
+    monkeypatch.setattr(community_recent, "FAILURE_HOLD_SECONDS", 0.0)  # the hold is over
+    upstream.mock(return_value=_page(_groups(1)))
+    assert (await client.get("/v1/community/recent")).status_code == 200
+    assert upstream.call_count == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_after_a_failure_the_expired_copy_is_served(client, monkeypatch):
+    monkeypatch.setattr(ConfigMapper.get(), "COMMUNITY_RECENT_TTL_SECONDS", 0.0)  # always expired
+    upstream = respx.get(RECENT_URL).mock(return_value=_page(_groups(1)))
+    respx.get(CATALOGUE).mock(return_value=_catalogue())
+    assert (await client.get("/v1/community/recent")).status_code == 200
+
+    upstream.mock(return_value=Response(500))
+    assert (await client.get("/v1/community/recent")).status_code == 502  # the refetch's own error
+    held = await client.get("/v1/community/recent")  # within the hold: the expired copy, no call
+
+    assert held.status_code == 200
+    assert held.json()["items"][0]["activity_id"] == BIKE
+    assert upstream.call_count == 2

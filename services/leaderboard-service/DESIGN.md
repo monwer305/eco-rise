@@ -37,7 +37,7 @@ The Leaderboard Service aggregates point totals, ranks users, and exposes read-o
 | `RABBITMQ_URL` | Connection URL; if unset, MQ mode is disabled | `amqp://guest:guest@rabbitmq:5672/` |
 | `RABBITMQ_EXCHANGE` | Topic exchange name | `eco.events` |
 | `RABBITMQ_QUEUE` | Queue name | `leaderboard_queue` |
-| `RABBITMQ_ROUTING_KEY` | Routing key to bind | `activity.completed` |
+| `RABBITMQ_ROUTING_KEY` | Legacy routing key to bind (`activity.logged` is always bound too, ADR 0010) | `activity.completed` |
 
 ---
 

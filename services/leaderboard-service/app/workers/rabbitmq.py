@@ -1,8 +1,11 @@
-"""RabbitMQ consumer for ``activity.completed`` events.
+"""RabbitMQ consumer for activity events: the v1 envelope (``activity.logged``) and the
+legacy flat body (``activity.completed``), during ADR 0010's migration (step 1).
 
 Delivery guarantees:
 - Each event carries an ``event_id``; applying it twice is a no-op (score_events PK), so
   at-least-once delivery from RabbitMQ is safe.
+- Both forms map to the same score update with the same ``event_id`` (the submission id), so a
+  log sent in both forms counts once. Unknown event types or versions are dead-lettered.
 - Malformed messages go straight to the dead-letter queue (``<queue>.dead``).
 - Processing errors (e.g. database down) are retried once by requeueing; a second failure
   dead-letters the message instead of looping forever. Before, errors were caught and the
@@ -24,6 +27,9 @@ from typing import Any, Dict
 import aio_pika
 from aio_pika import ExchangeType
 from prometheus_client import Counter, Gauge
+from pydantic import ValidationError
+
+from eco_common.contracts.events import ACTIVITY_LOGGED, ActivityLoggedV1Event
 
 from app.config_utils import ConfigMapper
 from app.logging_config import get_logger
@@ -79,13 +85,48 @@ class ScoreEventMessage:
     impact: dict[str, float] | None = None
 
 
+# Envelope fields a flat body never has: their presence makes a message an envelope.
+_ENVELOPE_MARKERS = ("event_type", "schema_version")
+
+
+def _describe(exc: ValidationError) -> str:
+    """Paths and rules only: pydantic's own message quotes the input (user ids, impact)."""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in error['loc']) or '<body>'}: {error['type']}"
+        for error in exc.errors(include_input=False, include_url=False)
+    )
+
+
+def _parse_envelope(payload: Dict[str, Any]) -> ScoreEventMessage:
+    event_type = payload.get("event_type")
+    version = payload.get("schema_version")
+    if event_type != ACTIVITY_LOGGED or version != 1 or isinstance(version, bool):
+        # Not something this consumer understands: dead-letter it, never retry (ADR 0010).
+        raise InvalidMessage("Unsupported event type or schema_version")
+    try:
+        event = ActivityLoggedV1Event.model_validate(payload)
+        impact = clean_impact(event.data.impact)
+    except ValidationError as exc:
+        raise InvalidMessage(f"Invalid {ACTIVITY_LOGGED} v1 event: {_describe(exc)}") from exc
+    except InvalidImpact as exc:
+        raise InvalidMessage(f"Invalid {ACTIVITY_LOGGED} v1 event: {exc}") from exc
+    data = event.data
+    return ScoreEventMessage(
+        event.event_id, data.user_id, data.points, event.occurred_at, data.activity_id, impact
+    )
+
+
 def parse_message(body: bytes, message_id: str | None = None) -> ScoreEventMessage:
+    """Parse a v1 envelope or a legacy flat body into one score update. Raises InvalidMessage."""
     try:
         payload: Dict[str, Any] = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise InvalidMessage(f"Body is not JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise InvalidMessage("Body must be a JSON object")
+    if any(marker in payload for marker in _ENVELOPE_MARKERS):
+        # Checked first: in ADR 0010's step 2 an envelope also carries the flat fields.
+        return _parse_envelope(payload)
 
     try:
         user_id = uuid.UUID(str(payload["user_id"]))
@@ -158,31 +199,50 @@ async def _watch_dead_letters(channel: aio_pika.abc.AbstractChannel, queue_name:
         await asyncio.sleep(DEAD_LETTER_CHECK_SECONDS)
 
 
+def routing_keys(settings) -> list[str]:
+    """The legacy key (setting) and ``activity.logged``, bound side by side.
+
+    The legacy key stays bound until every producer has switched and the queue has drained;
+    removing it is ADR 0010 step 3's explicit unbind (declaring never removes a binding).
+    """
+    return list(dict.fromkeys([settings.RABBITMQ_ROUTING_KEY, ACTIVITY_LOGGED]))
+
+
+async def declare_topology(channel: aio_pika.abc.AbstractChannel, settings) -> tuple[Any, Any]:
+    """Declare the exchanges and queues and bind the queue; returns (queue, dead_letter_queue).
+
+    The queue arguments must never change (known issue #6): adding a binding is a separate
+    queue.bind, it doesn't redeclare the queue. Declaring never removes a binding either.
+    """
+    exchange = await channel.declare_exchange(
+        settings.RABBITMQ_EXCHANGE,
+        ExchangeType.TOPIC,
+        durable=True,
+    )
+    dead_letter_exchange = await channel.declare_exchange(
+        f"{settings.RABBITMQ_EXCHANGE}.dlx",
+        ExchangeType.FANOUT,
+        durable=True,
+    )
+    dead_letter_queue = await channel.declare_queue(f"{settings.RABBITMQ_QUEUE}.dead", durable=True)
+    await dead_letter_queue.bind(dead_letter_exchange)
+
+    queue = await channel.declare_queue(
+        settings.RABBITMQ_QUEUE,
+        durable=True,
+        arguments={"x-dead-letter-exchange": dead_letter_exchange.name},
+    )
+    for routing_key in routing_keys(settings):
+        await queue.bind(exchange, routing_key=routing_key)
+    return queue, dead_letter_queue
+
+
 async def _consume(settings) -> None:
     connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
     try:
         channel = await connection.channel()
         await channel.set_qos(prefetch_count=10)
-
-        exchange = await channel.declare_exchange(
-            settings.RABBITMQ_EXCHANGE,
-            ExchangeType.TOPIC,
-            durable=True,
-        )
-        dead_letter_exchange = await channel.declare_exchange(
-            f"{settings.RABBITMQ_EXCHANGE}.dlx",
-            ExchangeType.FANOUT,
-            durable=True,
-        )
-        dead_letter_queue = await channel.declare_queue(f"{settings.RABBITMQ_QUEUE}.dead", durable=True)
-        await dead_letter_queue.bind(dead_letter_exchange)
-
-        queue = await channel.declare_queue(
-            settings.RABBITMQ_QUEUE,
-            durable=True,
-            arguments={"x-dead-letter-exchange": dead_letter_exchange.name},
-        )
-        await queue.bind(exchange, routing_key=settings.RABBITMQ_ROUTING_KEY)
+        queue, dead_letter_queue = await declare_topology(channel, settings)
 
         log.info(
             "RabbitMQ consumer started",
@@ -190,7 +250,7 @@ async def _consume(settings) -> None:
                 "exchange": settings.RABBITMQ_EXCHANGE,
                 "queue": settings.RABBITMQ_QUEUE,
                 "dead_letter_queue": dead_letter_queue.name,
-                "routing_key": settings.RABBITMQ_ROUTING_KEY,
+                "routing_keys": routing_keys(settings),
             },
         )
 

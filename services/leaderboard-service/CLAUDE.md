@@ -13,7 +13,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Community goal: `app/services/goals.py` (`/community/goal`, `/admin/community/goals`); progress
   comes from `community.metric_total()` on read, never stored; periods never overlap (EXCLUDE).
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
-- RabbitMQ consumer for `activity.completed`: `app/workers/rabbitmq.py`, started at app startup
+- RabbitMQ consumer for `activity.logged` v1 and the legacy flat `activity.completed`
+  (ADR 0010 step 1; queue bound to both keys, arguments unchanged: known issue #6): `app/workers/rabbitmq.py`, started at app startup
   when `RABBITMQ_URL` is set. `_run_consumer()` retries every failure (the first connection
   included) with a growing delay; `/health` reports its state (`consumer`), without failing.
 - Async SQLAlchemy; models in `app/models.py`, schemas in `app/schemas.py`. Migrations: `db/migrations/` (Flyway).

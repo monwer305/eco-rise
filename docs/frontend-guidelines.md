@@ -292,3 +292,6 @@ Besides the agent's own checklist, check these; each comes from something that s
 - **Pure helpers that loop or divide on a number from the API guard NaN, Infinity and <= 0**,
   and have tests for them (0, a negative, NaN, Infinity, a huge value). `fieldUnit` hung the
   render on NaN.
+- **Every overlay, sheet or dialog has an e2e step that opens it by keyboard and runs axe, and
+  focus moves into it on open and back on close.** The Sheet's scrim took focus with a
+  prohibited `aria-label`, and the axe pass never opened it.

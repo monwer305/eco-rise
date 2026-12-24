@@ -24,9 +24,13 @@ export function apiError(status: number, code: string, message: string, extra: R
 
 export type Handler = (request: Request) => Response | Promise<Response>;
 
-/** A fake gateway: routes like "POST /v1/auth/login" to a handler or a 200 JSON body. No community goal unless a test sets one. */
+/** A fake gateway: routes like "POST /v1/auth/login" to a handler or a 200 JSON body. No community goal or recent groups unless a test sets them. */
 export function mockGateway(given: Record<string, Handler | object>) {
-  const routes: Record<string, Handler | object> = { "GET /v1/community/goal": { goal: null }, ...given };
+  const routes: Record<string, Handler | object> = {
+    "GET /v1/community/goal": { goal: null },
+    "GET /v1/community/recent": { items: [], total: 0, limit: 5, offset: 0 },
+    ...given,
+  };
   const calls: Request[] = [];
   const fetch = jest.fn(async (request: Request) => {
     calls.push(request.clone());

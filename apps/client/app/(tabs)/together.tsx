@@ -10,6 +10,7 @@ import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivitiesPanel } from "../../src/features/ActivitiesPanel";
 import { GoalCard } from "../../src/features/CommunityGoal";
 import { BandMeadow, BandNumbers, ImpactPanel } from "../../src/features/ImpactPanel";
+import { LatelyTogether } from "../../src/features/LatelyTogether";
 import { PERIOD_LABEL, PERIOD_SHORT, type Period } from "../../src/format";
 
 const PERIODS: Period[] = ["today", "week", "month", "all"];
@@ -70,6 +71,10 @@ export default function Together() {
         <View className={wide ? "min-w-0 flex-1 gap-6" : "gap-6"}>
           <PanelBoundary what="the community goal">
             <GoalCard units={units} />
+          </PanelBoundary>
+          {/* Then the people doing it now: always today, whatever the period. */}
+          <PanelBoundary what="what people are doing lately">
+            <LatelyTogether wide={wide} />
           </PanelBoundary>
           <PanelBoundary what="what it adds up to">
             <ImpactPanel period={period} units={units} />

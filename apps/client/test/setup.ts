@@ -1,4 +1,5 @@
 // Native modules and navigation the tests touch, replaced by mocks.
+import type * as ReactTypes from "react";
 import { AccessibilityInfo } from "react-native";
 
 jest.mock("@react-native-community/netinfo", () => jest.requireActual<object>("@react-native-community/netinfo/jest/netinfo-mock.js"));
@@ -8,6 +9,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(() => ({})),
   useNavigation: jest.fn(() => ({ dispatch: jest.fn() })),
   usePreventRemove: jest.fn(),
+  // Runs on mount, like the first focus of a screen.
+  useFocusEffect: (effect: () => void) => {
+    jest.requireActual<typeof ReactTypes>("react").useEffect(effect, [effect]);
+  },
 }));
 
 jest.mock("expo-haptics", () => ({

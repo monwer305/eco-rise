@@ -30,6 +30,7 @@ export const queryKeys = {
   activities: (period: Period) => ["community", "activities", period] as const,
   // Under "community": a new log invalidates it with the shared numbers.
   goal: ["community", "goal"] as const,
+  recent: ["community", "recent"] as const,
   activity: (id: string) => ["activity", id] as const,
   me: ["me"] as const,
 };
@@ -53,6 +54,16 @@ export function useCommunityGoal() {
   return useQuery({
     queryKey: queryKeys.goal,
     queryFn: async () => (await unwrap(api.GET("/v1/community/goal"))).goal,
+    staleTime: 30 * 1000,
+  });
+}
+
+/** Groups who did one activity lately (a count, never who). The gateway keeps it for 30 s. */
+export function useCommunityRecent() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.recent,
+    queryFn: () => unwrap(api.GET("/v1/community/recent", { params: { query: { limit: 5 } } })),
     staleTime: 30 * 1000,
   });
 }

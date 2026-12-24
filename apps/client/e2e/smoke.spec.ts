@@ -200,8 +200,8 @@ async function bandLeavesRoom(page: Page) {
   const viewport = page.viewportSize();
   const bar = await page.getByTestId("tab-together").boundingBox();
   const band = await page.getByTestId("together-band").boundingBox();
-  // A community goal (the goal e2e may have one up) is the first card, else the metric tiles.
-  const goal = page.locator('[data-testid="goal-in-progress"], [data-testid="goal-reached"], [data-testid="goal-ended"]').first();
+  // A community goal (the goal e2e may have one up) is the first card, else "Lately, together".
+  const goal = page.locator('[data-testid="goal-in-progress"], [data-testid="goal-reached"], [data-testid="goal-ended"], [data-testid="recent"]').first();
   const tiles = await ((await goal.count()) > 0 ? goal : page.getByTestId("impact-tiles")).boundingBox();
   expect(viewport && bar && band, "phone viewport, tab bar and band").toBeTruthy();
   if (!viewport || !bar || !band) return;
@@ -360,6 +360,10 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
     await expect(page.getByTestId("meadow")).toHaveAccessibleName(new RegExp(`^${escapeRegExp(label)} took part so far, shown as a meadow`));
     if (test.info().project.name === "phone") await bandLeavesRoom(page);
   }
+  // "Lately, together": a fresh stack has no group of 3 yet (empty); a used one may have rows.
+  const recent = page.getByTestId("together").getByTestId("recent");
+  await expect(recent.getByRole("heading", { name: "Lately, together", exact: true })).toBeVisible();
+  await expect(recent.getByTestId("recent-empty").or(recent.getByTestId("recent-row").first())).toBeVisible();
   await check(page, "together");
   if (!empty) await sheetByKeyboard(page);
 

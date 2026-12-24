@@ -8,7 +8,7 @@ import { useTheme } from "../theme";
 import { tintRoles, type Tint } from "../tokens";
 import { decorative } from "./SoftField";
 
-export type IconName = "transport" | "water" | "energy" | "nature" | "waste" | "food" | "sprout" | "air" | "people";
+export type IconName = "transport" | "water" | "energy" | "nature" | "waste" | "food" | "sprout" | "air" | "people" | "chevron";
 
 const strokes: Record<IconName, readonly string[]> = {
   // A bicycle.
@@ -27,6 +27,8 @@ const strokes: Record<IconName, readonly string[]> = {
   sprout: ["M12 21v-8.5", "M12 12.5C12 8.6 9.2 6 5 6c0 4 2.8 6.5 7 6.5Z", "M12 10.5c0-3.5 2.4-6 6.5-6 0 3.6-2.5 6-6.5 6Z"],
   // Air (CO₂): a cloud with a breeze.
   air: ["M7 17.5h9.5a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 6.5 9.6 4 4 0 0 0 7 17.5Z", "M4 21h9"],
+  // A chevron pointing on: the row opens something.
+  chevron: ["M9.5 6l6 6-6 6"],
   // People.
   people: ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", "M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5", "M16 4.3a3.5 3.5 0 0 1 0 6.4", "M18 14.8c1.9.7 3.1 2.5 3.5 5.2"],
 };

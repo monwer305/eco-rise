@@ -321,3 +321,6 @@ Besides the agent's own checklist, check these; each comes from something that s
   colour at once.** CI caught white text on a still-fading segment track (the fill took 150 ms,
   the label switched instantly). The e2e's `check` waits for finite animations to finish; a
   control whose text and background change together swaps both in the same frame.
+- **An e2e that creates public data (a community goal, an activity) refuses to run against a
+  non-local stack, cleans up in `finally`, and says in its header what's left if the run is
+  killed** (and how to clear it). A goal for "today" is seen by everyone using that stack.

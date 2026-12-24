@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.api.deps import require_bearer
@@ -20,13 +20,16 @@ from app.api.schemas.community import (
     ActivityTogetherPage,
     CommunityActivity,
     CurrentCommunityGoal,
+    RecentGroupPage,
     Together,
 )
 from app.api.schemas.params import PAGE, PERIOD
 from app.services.leaderboard import LeaderboardClient
 from app.services.activity_names import ActivityNames
+from app.services import community_recent
 from app.services.community_goal import GoalCache
-from app.services.registry import get_activity_names, get_goal_cache, get_leaderboard_client
+from app.services.community_recent import RecentCache
+from app.services.registry import get_activity_names, get_goal_cache, get_leaderboard_client, get_recent_cache
 
 router = APIRouter(prefix="/community", tags=["community"])
 
@@ -80,6 +83,32 @@ async def impact(request: Request, svc: LeaderboardClient = Depends(get_leaderbo
 )
 async def goal(goals: GoalCache = Depends(get_goal_cache)) -> Response:
     return JSONResponse(await goals.get())
+
+
+@router.get(
+    "/recent",
+    responses=responses(200, RecentGroupPage, "Recent groups; `items` may be empty", VALIDATION),
+    summary="Recent activity: how many people did each activity lately (groups only, never who)",
+    description=(
+        "Per activity and window, the number of different people: `last_hour` (10 to 70 minutes ago) "
+        "first, then `earlier` (up to 24 hours ago). Only groups of a few people or more, and nothing "
+        "from the last 10 minutes. Each item has the activity's `title` and `category` (null when it's "
+        "no longer listed). The same for everyone (no token needed; one sent is ignored); kept by the "
+        "gateway for about 30 seconds."
+    ),
+)
+async def recent(
+    limit: int = Query(
+        community_recent.DEFAULT_LIMIT, ge=1, le=community_recent.MAX_LIMIT, description="Groups to return"
+    ),
+    cache: RecentCache = Depends(get_recent_cache),
+    names: ActivityNames = Depends(get_activity_names),
+) -> Response:
+    items = await cache.get(limit)
+    found = await names.lookup({str(item["activity_id"]) for item in items})
+    for item in items:
+        names.add_names(item, found)
+    return JSONResponse({"items": items, "total": len(items), "limit": limit, "offset": 0})
 
 
 @router.get(

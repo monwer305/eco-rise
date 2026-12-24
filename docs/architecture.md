@@ -212,6 +212,9 @@ authorization decisions; each backend service verifies the token and role itself
   `goal_contribution` is the log's own impact in the goal's metric, from that copy (or one fetch
   bounded at 1 s, else null): display only, never added to the goal's progress, which
   leaderboard-service computes from its counters.
+- `GET /community/recent` keeps leaderboard-service's longest list (20 groups) for about 30 s and
+  answers each `limit` with its first items, adding `title` and `category` from the same
+  activity names (never dropping or reordering a group for them).
 - Errors: downstream 4xx pass through; 5xx → 502, unreachable → 503, timeout → 504, with no
   internal URLs in the response.
 - One pooled HTTP client per downstream service; `GET /health` (liveness) and

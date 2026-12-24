@@ -541,6 +541,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/community/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent activity: how many people did each activity lately (groups only, never who)
+         * @description Per activity and window, the number of different people: `last_hour` (10 to 70 minutes ago) first, then `earlier` (up to 24 hours ago). Only groups of a few people or more, and nothing from the last 10 minutes. Each item has the activity's `title` and `category` (null when it's no longer listed). The same for everyone (no token needed; one sent is ignored); kept by the gateway for about 30 seconds.
+         */
+        get: operations["recent_v1_community_recent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/leaderboard/global": {
         parameters: {
             query?: never;
@@ -1955,6 +1975,53 @@ export interface components {
              * @description `rebuild started`
              */
             status: string;
+        };
+        /**
+         * RecentGroup
+         * @description Some people did one activity lately: a count, never who or exactly when.
+         */
+        RecentGroup: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /**
+             * Category
+             * @description Its category; null when it's no longer listed
+             */
+            category: string | null;
+            /**
+             * People
+             * @description Different people (at least 3 by default; smaller groups aren't shown)
+             */
+            people: number;
+            /**
+             * Title
+             * @description The activity's title; null when it's no longer listed
+             */
+            title: string | null;
+            /**
+             * Window
+             * @description last_hour: 10 to 70 minutes ago; earlier: 70 minutes to 24 hours ago
+             * @enum {string}
+             */
+            window: "last_hour" | "earlier";
+        };
+        /**
+         * RecentGroupPage
+         * @description Groups who did the same activity lately: `last_hour` first, then `earlier`. `total` is the
+         *     number of items returned and `offset` is always 0.
+         */
+        RecentGroupPage: {
+            /** Items */
+            items: components["schemas"]["RecentGroup"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /**
          * RefreshRequest
@@ -4561,6 +4628,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Together"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recent_v1_community_recent_get: {
+        parameters: {
+            query?: {
+                /** @description Groups to return */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent groups; `items` may be empty */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentGroupPage"];
                 };
             };
             /** @description The request is invalid (`validation_error`, with `fields`) */

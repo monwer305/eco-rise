@@ -252,6 +252,20 @@ tests:
         request: {method: GET, path: /v1/leaderboard/global, query: {offset: "10000001"}}
         expect: {status: 422, body: {error.code: validation_error}}
 
+  # This run's logs are under 10 minutes old, so they never show here; a fresh stack has no groups.
+  - name: recent activity is groups only, maybe none
+    request: {method: GET, path: /v1/community/recent}
+    expect:
+      status: 200
+      body: {items: {type: list, max_len: 10}, total: {type: int, gte: 0, lte: 10}, limit: 10, offset: 0}
+    verify:
+      - name: a smaller limit, and a token is ignored (the same answer for everyone)
+        request: {method: GET, path: /v1/community/recent, auth: "not-a-real-token", query: {limit: 1}}
+        expect: {status: 200, body: {items: {type: list, max_len: 1}, limit: 1, offset: 0}}
+      - name: a limit over 20 is a 422
+        request: {method: GET, path: /v1/community/recent, query: {limit: 21}}
+        expect: {status: 422, body: {error.code: validation_error}}
+
   - name: everyone together this week
     request: {method: GET, path: /v1/community/impact, query: {period: week}}
     expect:

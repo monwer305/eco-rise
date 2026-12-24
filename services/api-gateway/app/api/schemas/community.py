@@ -88,6 +88,23 @@ class ActivityTogetherPage(Page[CommunityActivity]):
     """Per activity, most people first."""
 
 
+class RecentGroup(BaseModel):
+    """Some people did one activity lately: a count, never who or exactly when."""
+
+    activity_id: UUID
+    title: str | None = Field(description="The activity's title; null when it's no longer listed")
+    category: str | None = Field(description="Its category; null when it's no longer listed")
+    people: int = Field(description="Different people (at least 3 by default; smaller groups aren't shown)")
+    window: Literal["last_hour", "earlier"] = Field(
+        description="last_hour: 10 to 70 minutes ago; earlier: 70 minutes to 24 hours ago"
+    )
+
+
+class RecentGroupPage(Page[RecentGroup]):
+    """Groups who did the same activity lately: `last_hour` first, then `earlier`. `total` is the
+    number of items returned and `offset` is always 0."""
+
+
 _GOAL_TITLE = "1-80 characters after trimming; no control or bidi override characters"
 _GOAL_TARGET = "In the metric's unit, 0.001 to 1,000,000,000"
 _GOAL_DAYS = "UTC days, both included; a goal lasts at most 366 days and never overlaps another"

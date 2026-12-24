@@ -2355,6 +2355,95 @@
         "title": "RecalculateResult",
         "type": "object"
       },
+      "RecentGroup": {
+        "description": "Some people did one activity lately: a count, never who or exactly when.",
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its category; null when it's no longer listed",
+            "title": "Category"
+          },
+          "people": {
+            "description": "Different people (at least 3 by default; smaller groups aren't shown)",
+            "title": "People",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The activity's title; null when it's no longer listed",
+            "title": "Title"
+          },
+          "window": {
+            "description": "last_hour: 10 to 70 minutes ago; earlier: 70 minutes to 24 hours ago",
+            "enum": [
+              "last_hour",
+              "earlier"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity_id",
+          "title",
+          "category",
+          "people",
+          "window"
+        ],
+        "title": "RecentGroup",
+        "type": "object"
+      },
+      "RecentGroupPage": {
+        "description": "Groups who did the same activity lately: `last_hour` first, then `earlier`. `total` is the\nnumber of items returned and `offset` is always 0.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecentGroup"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "RecentGroupPage",
+        "type": "object"
+      },
       "RefreshRequest": {
         "description": "The refresh token to exchange. Web apps (`X-Session-Mode: cookie`) send `{}` or no body.",
         "properties": {
@@ -7397,6 +7486,91 @@
           }
         },
         "summary": "Everyone together: people, logs and impact (period=today|week|month|all)",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/v1/community/recent": {
+      "get": {
+        "description": "Per activity and window, the number of different people: `last_hour` (10 to 70 minutes ago) first, then `earlier` (up to 24 hours ago). Only groups of a few people or more, and nothing from the last 10 minutes. Each item has the activity's `title` and `category` (null when it's no longer listed). The same for everyone (no token needed; one sent is ignored); kept by the gateway for about 30 seconds.",
+        "operationId": "recent_v1_community_recent_get",
+        "parameters": [
+          {
+            "description": "Groups to return",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "Groups to return",
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentGroupPage"
+                }
+              }
+            },
+            "description": "Recent groups; `items` may be empty",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Recent activity: how many people did each activity lately (groups only, never who)",
         "tags": [
           "community"
         ]

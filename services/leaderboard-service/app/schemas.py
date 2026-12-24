@@ -180,7 +180,7 @@ def _plain_title(value: str) -> str:
     return value
 
 
-_PLAIN_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_PLAIN_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def _plain_date(value: Any) -> Any:

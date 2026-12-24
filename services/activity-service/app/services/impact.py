@@ -15,6 +15,7 @@ whole numbers), never fractional and never per unit of an attribute.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -28,6 +29,14 @@ MAX_IMPACT_PER_LOG = 10_000.0
 
 def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _as_float(value: int | float) -> float:
+    """float() that can't overflow: a JSON int too big for a float counts as infinite (then capped)."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
 
 
 def _invalid(message: str) -> HTTPException:
@@ -45,7 +54,7 @@ def validate_impact(spec: dict[str, Any] | None) -> None:
             raise _invalid("Impact 'trees' must be a whole number per log, not counted per attribute")
         if _is_number(rule):
             amount = rule
-            if metric == ImpactMetric.TREES and not float(rule).is_integer():
+            if metric == ImpactMetric.TREES and isinstance(rule, float) and not rule.is_integer():
                 raise _invalid("Impact 'trees' must be a whole number per log")
         elif isinstance(rule, dict):
             per, amount = rule.get("per"), rule.get("amount")
@@ -59,6 +68,8 @@ def validate_impact(spec: dict[str, Any] | None) -> None:
             raise _invalid(f"Impact '{metric}' must be a number or {{'per': ..., 'amount': ...}}")
         if amount < 0:
             raise _invalid(f"Impact '{metric}' can't be negative")
+        if amount > MAX_IMPACT_PER_LOG:
+            raise _invalid(f"Impact '{metric}' can be at most {MAX_IMPACT_PER_LOG:g}")
 
 
 def compute_impact(spec: dict[str, Any] | None, attributes: dict[str, Any] | None) -> dict[str, float]:
@@ -71,10 +82,10 @@ def compute_impact(spec: dict[str, Any] | None, attributes: dict[str, Any] | Non
         if metric not in IMPACT_METRICS:
             continue
         if _is_number(rule):
-            value = float(rule)
+            value = _as_float(rule)
         else:
             units = attributes.get(rule.get("per"))
-            value = float(units) * float(rule.get("amount", 0)) if _is_number(units) else 0.0
+            value = _as_float(units) * _as_float(rule.get("amount", 0)) if _is_number(units) else 0.0
         value = round(min(max(value, 0.0), MAX_IMPACT_PER_LOG), 3)
         if value > 0:
             impact[metric] = value

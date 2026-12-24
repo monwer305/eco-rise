@@ -93,6 +93,16 @@ class ActivityTogetherOut(TogetherOut):
     )
 
 
+class RecentGroupOut(BaseModel):
+    """Some people did one activity lately: a count, never who or exactly when."""
+
+    activity_id: UUID
+    people: int = Field(description="Different people (at least COMMUNITY_RECENT_MIN_PEOPLE, default 3)")
+    window: Literal["last_hour", "earlier"] = Field(
+        description="last_hour: 10 to 70 minutes ago; earlier: 70 minutes to 24 hours ago"
+    )
+
+
 class ScoreExport(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -15,6 +15,7 @@ import type { Ref } from "react";
 import { Platform, View } from "react-native";
 import type { FocusTarget } from "../components/focus";
 import type { QueuedReason } from "../offline/logQueue";
+import { useAddsToGoal } from "./GoalContribution";
 import { formatCount, impactLines, times, type Units } from "../format";
 
 type Logged = Schemas["LoggedSubmission"];
@@ -88,6 +89,7 @@ export function TogetherMoment({
   headingRef?: Ref<FocusTarget>;
 }) {
   const words = momentWords(logged, title, units);
+  const toGoal = useAddsToGoal(logged.goal_contribution);
   return (
     <Card testID="together-moment" padded={false}>
       <Band variant="strip">
@@ -116,7 +118,7 @@ export function TogetherMoment({
         ) : null}
         {words.yours.length > 0 ? (
           <Text variant="small" tone="muted" numeric className="text-center">
-            {words.yoursLabel} {words.yours.join(" · ")}
+            {`${words.yoursLabel} ${words.yours.join(" · ")}${toGoal ? ", added to our goal" : ""}`}
           </Text>
         ) : null}
       </View>

@@ -208,6 +208,13 @@ describe("illustrations", () => {
     expect(screen.getByText("Each sprout is 20 people", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
+  it("formats the people per sprout like the count, and reads them out in full", async () => {
+    const compact = (value: number) => new Intl.NumberFormat("en", { notation: "compact" }).format(value);
+    await render(withTheme(<Meadow people={1e9} peopleLabel="1B people" phrase="so far" height={112} formatCount={compact} />));
+    expect(screen.getByText("Each sprout is 50M people", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByLabelText("1B people so far, shown as a meadow. Each sprout is 50,000,000 people.")).toBeOnTheScreen();
+  });
+
   it("says one person per sprout for a small group", async () => {
     await render(withTheme(<Meadow people={3} peopleLabel="3 people" phrase="today" height={120} />));
     expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
@@ -252,6 +259,20 @@ describe("Sheet", () => {
     expect(screen.getByText("We divide by 0.17.")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("has one Close control: the scrim has no label and can't take focus", async () => {
+    await render(
+      withTheme(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <Sheet visible title="How we work this out" onClose={jest.fn()} testID="sheet">
+            <Text>We divide by 0.17.</Text>
+          </Sheet>
+        </SafeAreaProvider>,
+      ),
+    );
+    expect(screen.getAllByLabelText("Close", { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.getByTestId("sheet-heading")).toBeOnTheScreen();
   });
 });
 

@@ -108,6 +108,8 @@ export interface MeadowProps {
   phrase: string;
   /** The hill's height in px (the one-line caption adds 28): 112 on phones, 160 wide. */
   height: number;
+  /** Formats the people per sprout like the count above it ("50M"); default: grouped digits. */
+  formatCount?: (value: number) => string;
   testID?: string;
 }
 
@@ -115,7 +117,9 @@ export interface MeadowProps {
  * The collective picture: a hill with one sprout per `unit` people and a small seed for the
  * rest. It only grows, has no empty or "to go" part, and is read as one sentence.
  */
-export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowProps) {
+const grouped = (value: number) => new Intl.NumberFormat("en").format(value);
+
+export function Meadow({ people, peopleLabel, phrase, height, formatCount = grouped, testID }: MeadowProps) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
@@ -124,7 +128,9 @@ export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowPr
   const unit = fieldUnit(count, MEADOW_MAX);
   const whole = Math.min(Math.floor(count / unit), MEADOW_MAX);
   const rest = count - whole * unit;
-  const each = unit === 1 ? "Each sprout is one person" : `Each sprout is ${String(unit)} people`;
+  const each = unit === 1 ? "Each sprout is one person" : `Each sprout is ${formatCount(unit)} people`;
+  // Read out in full digits: "50M" can be read as "50 metres".
+  const spoken = unit === 1 ? each : `Each sprout is ${grouped(unit)} people`;
   const spots = Array.from({ length: whole + (rest > 0 ? 1 : 0) }, (_, index) => ({ index, ...sproutSpot(index), seed: index === whole }));
   // Farther up the hill first, so nearer sprouts are drawn over them.
   const drawn = [...spots].sort((a, b) => a.y - b.y);
@@ -142,7 +148,7 @@ export function Meadow({ people, peopleLabel, phrase, height, testID }: MeadowPr
     };
   }, [growth, reduced]);
   return (
-    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={`${peopleLabel} ${phrase}, shown as a meadow. ${each}.`} className="w-full">
+    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={`${peopleLabel} ${phrase}, shown as a meadow. ${spoken}.`} className="w-full">
       <View
         {...decorative}
         style={{ height }}

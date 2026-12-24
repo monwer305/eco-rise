@@ -1,5 +1,6 @@
 // Text in the type scale. The variant sets size and face; the tone sets the colour (so two
 // colour classes never fight). Headings are announced as headings.
+import type { ComponentRef, Ref } from "react";
 import { Platform, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
 export type TextVariant = "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
@@ -44,6 +45,8 @@ const headings: ReadonlySet<TextVariant> = new Set(["display", "title", "heading
 const maxScale: Partial<Record<TextVariant, number>> = { display: 1.6, title: 1.8, heading: 2 };
 
 export interface TextProps extends RNTextProps {
+  /** React 19 passes `ref` as a prop; it reaches the native text (e.g. to move focus to a heading). */
+  ref?: Ref<ComponentRef<typeof RNText>>;
   variant?: TextVariant;
   tone?: TextTone;
   /** Tabular figures: for every metric and counter, so digits don't jump as they change. */

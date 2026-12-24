@@ -193,6 +193,24 @@ async function bandLeavesRoom(page: Page) {
 }
 
 /**
+ * "How we work this out", opened by keyboard: focus moves to the sheet's heading (not the scrim),
+ * axe passes with it open, and Escape gives focus back to the button that opened it.
+ */
+async function sheetByKeyboard(page: Page) {
+  const trigger = page.getByTestId("together").getByRole("button", { name: "How we work this out", exact: true });
+  if (!(await trigger.isVisible())) return; // no CO₂ yet, so no comparison to explain
+  await trigger.focus();
+  await page.keyboard.press("Space");
+  const sheet = page.getByRole("dialog", { name: "How we work this out" });
+  await expect(sheet).toBeVisible();
+  await expect(page.getByTestId("comparison-sheet-heading")).toBeFocused();
+  await check(page, "comparison-sheet");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
+}
+
+/**
  * "Today" is a UTC day: a test that logs and then looks at today must not straddle midnight.
  * Close to it, wait until just after (the test gets the time on top of its own).
  */
@@ -297,6 +315,7 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
     if (test.info().project.name === "phone") await bandLeavesRoom(page);
   }
   await check(page, "together");
+  if (people > 0) await sheetByKeyboard(page);
 
   // The session survives a reload: the refresh cookie brings it back.
   await page.reload();

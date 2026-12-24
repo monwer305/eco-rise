@@ -11,7 +11,9 @@ export function ActivityRow({ activity, onPress, testID }: { activity: Activity;
   const { colors } = useTheme();
   const category = categoryLabel(activity.category);
   return (
-    <View className={`rounded-lg ${ring.ringClass}`}>
+    // -mx-3 undoes the ring (4 px) and the row's own padding (8 px): the tile lines up with the
+    // card's heading, while the pressed background still reaches past it.
+    <View className={`-mx-3 rounded-lg ${ring.ringClass}`}>
       <Pressable
         testID={testID}
         accessibilityRole="button"
@@ -34,7 +36,7 @@ export function ActivityRow({ activity, onPress, testID }: { activity: Activity;
             </Text>
           ) : null}
         </View>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden className="self-center">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden className="-ml-1 self-center">
           <Ionicons name="chevron-forward" size={sizes.icon - 4} color={colors.textMuted} />
         </View>
       </Pressable>

@@ -292,6 +292,8 @@ export const sizes = {
   wide: 900,
   /** The side navigation's width on wide screens. */
   sideNav: 256,
+  /** The widest a segmented switch gets on wide screens (phones: the full width). */
+  switch: 440,
   /** The narrowest a metric tile gets before tiles wrap to the next row. */
   tile: 150,
   /** Icons next to a label (tab bar). */

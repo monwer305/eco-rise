@@ -4,8 +4,9 @@
 // Tab stop per group (the checked radio), arrow keys move and select, Space selects, Home/End
 // jump to the ends.
 import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
-import { Platform, Pressable, View, type KeyDownEvent, type ViewProps } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View, type KeyDownEvent, type ViewProps } from "react-native";
 import { useReducedMotion } from "../motion";
+import { sizes } from "../tokens";
 import { useFocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -114,11 +115,13 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
     value,
     onChange,
   );
+  // Phones: the full width. Wide screens: up to sizes.switch, from the start of the line.
+  const wide = useWindowDimensions().width >= sizes.wide;
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      className={`flex-row self-stretch rounded-full p-1 ${tone === "band" ? "bg-band-track" : "bg-surface-sunken"}`}
+      className={`w-full flex-row rounded-full p-1 ${wide ? "max-w-switch self-start" : "self-stretch"} ${tone === "band" ? "bg-band-track" : "bg-surface-sunken"}`}
     >
       {options.map((option, index) => (
         <Segment key={option.value} option={option} selected={option.value === value} onChange={onChange} keyboard={keyboardFor(index)} />

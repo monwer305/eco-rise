@@ -29,6 +29,11 @@ const METRIC_LOOK: Record<ImpactMetric, { icon: IconName; tint: Tint; name: stri
   trees: { icon: "nature", tint: "leaf", name: "Trees" },
 };
 
+/** A phrase that never breaks inside: its spaces become non-breaking ones. */
+function together(phrase: string): string {
+  return phrase.replace(/ /g, "\u00A0");
+}
+
 /** In the band: how many people took part over the period (or a warm "be the first"). */
 export function BandNumbers({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
@@ -77,9 +82,10 @@ export function BandNumbers({ period }: { period: Period }) {
         <Text variant="subheading" tone="onBand" className="font-semibold">
           {data.people === 1 ? "person" : "people"} took part {phrase}
         </Text>
+        {/* Each fact keeps its words together (non-breaking spaces): the line wraps only at the dot. */}
         <Text variant="small" tone="onBand" numeric>
-          {formatCount(data.logs)} good {data.logs === 1 ? "thing" : "things"} done together
-          {data.cheers > 0 ? ` · ${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given` : ""}
+          {together(`${formatCount(data.logs)} good ${data.logs === 1 ? "thing" : "things"} done together`)}
+          {data.cheers > 0 ? ` · ${together(`${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given`)}` : ""}
         </Text>
       </View>
     </View>
@@ -93,7 +99,7 @@ export function BandMeadow({ period }: { period: Period }) {
   const count = impact.data?.people ?? 0;
   if (count === 0) return null;
   // The hill's height: 160 wide; 112 on phones, so with its caption the meadow is 140 at most.
-  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} height={wide ? 160 : 112} />;
+  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} formatCount={formatCount} height={wide ? 160 : 112} />;
 }
 
 /** Under the band: a tile per metric and the one comparison. */

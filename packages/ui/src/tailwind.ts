@@ -113,7 +113,7 @@ export const ecoRisePreset = {
     extend: {
       minHeight: { touch: px(sizes.touch) },
       minWidth: { touch: px(sizes.touch) },
-      maxWidth: { content: px(sizes.content), page: px(sizes.page) },
+      maxWidth: { content: px(sizes.content), page: px(sizes.page), switch: px(sizes.switch) },
       borderWidth: { hairline: "1px" },
     },
   },

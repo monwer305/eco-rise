@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from typing import Callable, TypeVar
 
+from eco_common.personal_data import PersonalDataService
+
+from app.config_utils import ConfigMapper
 from app.services.activity import ActivityClient
 from app.services.activity_names import ActivityNames
 from app.services.auth import AuthClient
@@ -21,6 +24,7 @@ _clients: dict[type[ServiceClient], ServiceClient] = {}
 _activity_names: ActivityNames | None = None
 _goal_cache: GoalCache | None = None
 _recent_cache: RecentCache | None = None
+_step_clients: dict[str, ServiceClient] = {}
 
 
 def _get(cls: type[C], factory: Callable[[], C]) -> C:
@@ -66,12 +70,30 @@ def get_recent_cache() -> RecentCache:
     return _recent_cache
 
 
+def personal_data_client(service: PersonalDataService) -> ServiceClient:
+    """The client for a personal-data registry entry (ADR 0012): the pooled client of a service
+    the gateway already talks to, else a plain one on the entry's ``url_setting``."""
+    known: dict[str, Callable[[], ServiceClient]] = {
+        "auth": get_auth_client,
+        "activity": get_activity_client,
+        "leaderboard": get_leaderboard_client,
+    }
+    if service.step in known:
+        return known[service.step]()
+    client = _step_clients.get(service.step)
+    if client is None:
+        url = getattr(ConfigMapper.get(), service.url_setting)
+        client = _step_clients[service.step] = ServiceClient(url, name=service.step)
+    return client
+
+
 async def close_clients() -> None:
     """Close every client that was created (lifespan shutdown, and between tests); the names,
     goal and recent caches go with them."""
     global _activity_names, _goal_cache, _recent_cache  # pylint: disable=global-statement
     _activity_names = _goal_cache = _recent_cache = None
-    clients = list(_clients.values())
+    clients = [*_clients.values(), *_step_clients.values()]
     _clients.clear()
+    _step_clients.clear()
     for client in clients:
         await client.aclose()

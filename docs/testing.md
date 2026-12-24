@@ -72,7 +72,10 @@ The `smoke`/`readonly` tags are safe against production.
 
 **What runs.** A first job (`changes`) diffs the PR's merge commit against the base branch
 and turns each job on only if its area changed; pushes to `develop`/`main` always run
-everything. Docs and agent files (`docs/**`, any `*.md`, `.claude/**`) run nothing.
+everything. Agent files (`.claude/**`) and docs (`docs/**`, `*.md`) run nothing, except a
+markdown file under `.github/`, `services/` or `packages/`, which runs that area. The rules are
+in `.github/scripts/ci_changes.sh` (self-test: `.github/scripts/test_ci_changes.sh`, also run
+by the job); renames count both paths.
 
 | Changed | Runs |
 |---|---|
@@ -83,8 +86,8 @@ everything. Docs and agent files (`docs/**`, any `*.md`, `.claude/**`) run nothi
 | `.nvmrc`, `.node-version`, `package.json`, `pnpm-workspace.yaml` | TS client and app |
 | `monitoring/**` | monitoring |
 | `tests/blackbox/**`, other `services/**` (nginx, `Dockerfile.migrations`) | black-box |
-| `contracts/**` | eco_common (it tests the event contracts) |
-| `services/common/**`, `.github/**`, `Makefile`, `docker-compose*.yml`, `services/Dockerfile`, `pnpm-lock.yaml`, any `pyproject.toml`/`poetry.lock`, `.python-version`, `infra/local/**` | everything |
+| `contracts/**` | eco_common (it tests the event contracts), activity and leaderboard (they consume events) |
+| `services/common/**`, `.github/**`, `Makefile`, `docker-compose*.yml`, `services/Dockerfile`, `pnpm-lock.yaml`, any `pyproject.toml`/`poetry.lock` (at any depth), `.python-version`, `infra/local/**` | everything |
 
 Anything else (`infra/k8s/**`, editor files) runs nothing. A last job, **`ci-ok`**, needs every
 other job: it fails if any failed or was cancelled and passes when they succeeded or were

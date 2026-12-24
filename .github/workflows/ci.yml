@@ -20,8 +20,8 @@ permissions:
 jobs:
   changes:
     # Decides which areas a pull request touches, so a docs-only PR doesn't run the whole
-    # pipeline. A plain `git diff` of the PR's merge commit against its first parent (the base
-    # branch tip), so there is no third-party action and no extra token permission. Pushes (to
+    # pipeline. .github/scripts/ci_changes.sh: `git diff --no-renames -z` of the PR's merge
+    # commit against its first parent (the base tip); no third-party action. Pushes (to
     # develop and main) always run everything, as a safety net. Branch protection requires only
     # `ci-ok` (below): a skipped job doesn't block a merge, a failed or cancelled one does.
     name: Changed areas
@@ -39,65 +39,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      - name: Self-test of the classifier (renames, odd paths, docs-only...)
+        run: .github/scripts/test_ci_changes.sh
       - id: filter
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          declare -A hit=()
-          all=false
-          if [ "$EVENT" != "pull_request" ]; then
-            all=true
-          elif ! files=$(git diff --name-only HEAD^1 HEAD); then
-            echo "::warning::could not diff the PR against its base: running everything"
-            all=true
-          fi
-          node_root='.nvmrc|.node-version|package.json|pnpm-workspace.yaml'
-          while IFS= read -r f; do
-            [ -n "$f" ] || continue
-            case "$f" in
-              # Docs and agent files: run nothing.
-              docs/*|*.md|.claude/*) continue ;;
-              # Shared by everything: run everything.
-              services/common/*|.github/*|Makefile|docker-compose*.yml|services/Dockerfile \
-                |pnpm-lock.yaml|*pyproject.toml|*poetry.lock|.python-version|infra/local/*)
-                all=true ;;
-            esac
-            for svc in auth-service activity-service leaderboard-service api-gateway; do
-              case "$f" in services/"$svc"/*) hit[$svc]=1 ;; esac
-              case "$f" in services/"$svc"/db/*) hit[db-$svc]=1 ;; esac
-            done
-            # The app talks to the gateway through the client: its e2e runs for those too.
-            case "$f" in services/api-gateway/*|packages/api-client/*) hit[api]=1; hit[app]=1 ;; esac
-            case "$f" in apps/*|packages/*) hit[app]=1 ;; esac
-            if [[ "$f" =~ ^($node_root)$ ]]; then hit[api]=1; hit[app]=1; fi
-            case "$f" in monitoring/*) hit[monitoring]=1 ;; esac
-            case "$f" in services/*|tests/blackbox/*) hit[blackbox]=1 ;; esac
-            case "$f" in contracts/*) hit[contracts]=1 ;; esac
-          done <<< "${files:-}"
-
-          on() { [ "$all" = true ] || [ -n "${hit[$1]:-}" ]; }
-          # Test database per service (TEST_DATABASE_URL; Flyway's own settings are in
-          # services/<svc>/db/flyway.toml). The gateway has none.
-          declare -A db=(
-            [auth-service]='"db":"auth_service_test","db_user":"auth_user1","db_password":"Auth123"'
-            [activity-service]='"db":"activity_service_test","db_user":"activity_user","db_password":"activity_pass"'
-            [leaderboard-service]='"db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"'
-            [api-gateway]='"db":""'
-          )
-          services=() migrations=()
-          for svc in auth-service activity-service leaderboard-service api-gateway; do
-            if on "$svc"; then services+=("{\"service\":\"$svc\",${db[$svc]}}"); fi
-            if [ "$svc" != api-gateway ] && on "db-$svc"; then migrations+=("\"$svc\""); fi
-          done
-          join() { local IFS=,; echo "[$*]"; }
-          {
-            echo "all=$all"
-            echo "services=$(join "${services[@]}")"
-            echo "migrations=$(join "${migrations[@]}")"
-            for area in api app monitoring blackbox contracts; do
-              if on "$area"; then echo "$area=true"; else echo "$area=false"; fi
-            done
-          } | tee -a "$GITHUB_OUTPUT"
+          .github/scripts/ci_changes.sh > changes.txt
+          cat changes.txt >> "$GITHUB_OUTPUT"
+          cat changes.txt
 
   lint-and-test:
     name: ${{ matrix.service }}

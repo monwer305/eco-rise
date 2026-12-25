@@ -341,7 +341,12 @@ export function useLogActivity() {
         try {
           const logged = await unwrap(
             api.POST("/v1/activities/log", {
-              body: { activity_id: activity.id, attributes: Object.keys(attributes).length > 0 ? attributes : null, notes },
+              body: {
+                activity_id: activity.id,
+                attributes: Object.keys(attributes).length > 0 ? attributes : null,
+                notes,
+                done_seconds_ago: 0,
+              },
               params: { header: { "Idempotency-Key": idempotencyKey } },
             }),
           );

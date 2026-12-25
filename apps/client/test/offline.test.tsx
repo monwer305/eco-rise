@@ -151,10 +151,74 @@ describe("logging offline on a phone", () => {
     expect(await screen.findByText("The log you made offline is counted now.")).toBeOnTheScreen();
     const [request] = gateway.callsTo("POST /v1/activities/log");
     expect(request?.headers.get("Idempotency-Key")).toBe(item?.key);
-    expect(await request?.json()).toEqual({ activity_id: bike.id, attributes: { distance_km: 7 }, notes: "To the market" });
+    // The exact age has its own tests below; queuedAt itself isn't sent.
+    expect(await request?.json()).toEqual({
+      activity_id: bike.id,
+      attributes: { distance_km: 7 },
+      notes: "To the market",
+      done_seconds_ago: expect.any(Number) as number,
+    });
     expect(mockStorage.text).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "OK" }));
     expect(screen.queryByTestId("waiting-to-send")).toBeNull();
+  });
+
+  describe("how long ago it was done", () => {
+    const savedAtMs = Date.parse("2026-12-20T10:00:00.000Z");
+
+    /** Only the date is fake: timers keep running. */
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: savedAtMs,
+        doNotFake: [
+          "hrtime", "nextTick", "performance", "queueMicrotask", "requestAnimationFrame", "cancelAnimationFrame",
+          "requestIdleCallback", "cancelIdleCallback", "setImmediate", "clearImmediate", "setInterval", "clearInterval",
+          "setTimeout", "clearTimeout",
+        ],
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("is the age at each send: larger on the second attempt, with the same key", async () => {
+      let down = true;
+      const { gateway, session } = await signedIn({
+        "POST /v1/activities/log": () => (down ? apiError(503, "service_unavailable", "down") : json(201, logged)),
+      });
+      await renderWithApp(<App />, session);
+      await logOffline();
+      expect(logQueue.getSnapshot().items[0]?.queuedAt).toBe("2026-12-20T10:00:00.000Z");
+      jest.setSystemTime(savedAtMs + 90_900);
+      await goOnline();
+      expect(await screen.findByText(/We'll try again when your connection changes/)).toBeOnTheScreen();
+      down = false;
+      jest.setSystemTime(savedAtMs + 3_600_000);
+      await fireEvent.press(screen.getByRole("button", { name: "Send now" }));
+      expect(await screen.findByText("The log you made offline is counted now.")).toBeOnTheScreen();
+
+      const requests = gateway.callsTo("POST /v1/activities/log");
+      const content = { activity_id: bike.id, attributes: { distance_km: 7 }, notes: "To the market" };
+      expect(await Promise.all(requests.map((request) => request.json()))).toEqual([
+        { ...content, done_seconds_ago: 90 },
+        { ...content, done_seconds_ago: 3600 },
+      ]);
+      const [first, second] = requests.map((request) => request.headers.get("Idempotency-Key"));
+      expect(first).toBeTruthy();
+      expect(second).toBe(first);
+    });
+
+    it("is left out when the phone's clock was moved back, and the log is still sent", async () => {
+      const { gateway, session } = await signedIn({ "POST /v1/activities/log": json(201, logged) });
+      await renderWithApp(<App />, session);
+      await logOffline();
+      jest.setSystemTime(savedAtMs - 60_000);
+      await goOnline();
+      expect(await screen.findByText("The log you made offline is counted now.")).toBeOnTheScreen();
+      const body: unknown = await gateway.callsTo("POST /v1/activities/log")[0]?.json();
+      expect(body).toStrictEqual({ activity_id: bike.id, attributes: { distance_km: 7 }, notes: "To the market" });
+    });
   });
 
   it("a log that can't reach EcoRise while online is saved too", async () => {

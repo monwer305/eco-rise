@@ -1,6 +1,6 @@
 import { blend, contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { bandLeaves, colorVariables, colors, contrastPairs, hexToRgbChannels, spacing, typeScale, type ColorScheme } from "../src/tokens";
+import { bandLeaves, colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, shadows, spacing, typeScale, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -27,13 +27,16 @@ describe.each(schemes)("%s theme", (scheme) => {
     }
   });
 
-  it("checks the page canvas at both ends: text, muted text, links, and cards apart from it", () => {
+  it("checks the page canvas at both ends: text, muted text and links", () => {
     for (const background of ["canvasFrom", "canvasTo"] as const) {
       for (const foreground of ["text", "textMuted", "accent"] as const) {
         expect(contrastPairs.some((pair) => pair.foreground === foreground && pair.background === background && pair.minimum === 4.5)).toBe(true);
       }
-      expect(contrastPairs.some((pair) => pair.foreground === "surfaceElevated" && pair.background === background && pair.minimum >= 1.2)).toBe(true);
     }
+  });
+
+  it.each(layerPairs[scheme].map((pair) => [pair.layer, pair.background] as const))("%s reads apart from %s (1.2:1)", (layer, background) => {
+    expect(contrastRatio(colors[scheme][layer], colors[scheme][background])).toBeGreaterThanOrEqual(1.2);
   });
 
   it("checks the selected segment's fill against both tracks it sits on, and its label", () => {
@@ -66,6 +69,26 @@ describe.each(schemes)("%s theme", (scheme) => {
     const variables = colorVariables(scheme);
     expect(Object.keys(variables)).toHaveLength(Object.keys(colors[scheme]).length);
     expect(variables["--color-surface-elevated"]).toBe(hexToRgbChannels(colors[scheme].surfaceElevated));
+  });
+});
+
+describe("cards apart from the page", () => {
+  it("dark: by their fill", () => {
+    expect(layerPairs.dark).toEqual([
+      { layer: "surfaceElevated", background: "canvasFrom" },
+      { layer: "surfaceElevated", background: "canvasTo" },
+    ]);
+  });
+
+  it("light: by a hairline that shows on both the page and the card, and a shadow", () => {
+    expect(layerPairs.light).toEqual([
+      { layer: "borderSubtle", background: "canvasFrom" },
+      { layer: "borderSubtle", background: "canvasTo" },
+      { layer: "borderSubtle", background: "surfaceElevated" },
+    ]);
+    const opacities = [...shadows.light.card.matchAll(/rgba\(19, 42, 11, ([\d.]+)\)/g)].map((match) => Number(match[1]));
+    expect(opacities).toHaveLength(2);
+    for (const opacity of opacities) expect(opacity).toBeGreaterThanOrEqual(0.05);
   });
 });
 

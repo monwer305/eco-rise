@@ -5,6 +5,7 @@ import {
   Avatar,
   Band,
   Button,
+  Card,
   Checkbox,
   ChoiceCard,
   ChoiceGroup,
@@ -27,6 +28,7 @@ import {
   TextField,
   ThemeProvider,
   bandLeaves,
+  shadows,
 } from "../src";
 
 function withTheme(children: React.ReactNode) {
@@ -422,6 +424,13 @@ describe("choices", () => {
     expect(screen.getByRole("radio", { name: "Energy" })).toHaveProp("tabIndex", -1);
     await fireEvent.press(screen.getByRole("radio", { name: "Cleanup" }));
     expect(onChange).toHaveBeenCalledWith("cleanup");
+  });
+
+  it("a card has the subtle border and the card shadow, which set it apart from the page", async () => {
+    await render(withTheme(<Card testID="card" />));
+    const card = screen.getByTestId("card");
+    expect(String(card.props.className).split(" ")).toEqual(expect.arrayContaining(["border", "border-border-subtle", "bg-surface-elevated"]));
+    expect(card).toHaveStyle({ boxShadow: shadows.light.card });
   });
 
   it("ChoiceCard is a radio with its description", async () => {

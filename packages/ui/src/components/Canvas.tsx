@@ -1,4 +1,4 @@
-// The page canvas: a fixed vertical gradient (flat lime wash today: both stops equal), drawn as a
+// The page canvas: a fixed vertical gradient (flat today: both stops equal), drawn as a
 // full-screen layer behind a screen's scroll view, so it stays put while the content scrolls
 // (web and native alike). Decorative: hidden from assistive tech and touches. Text on it is
 // checked at both ends (contrastPairs: canvasFrom, canvasTo).

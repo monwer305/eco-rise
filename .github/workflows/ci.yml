@@ -81,6 +81,11 @@ jobs:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f infra/local/postgres-init.sql
 
+      - name: Pull Flyway (retried)
+        if: matrix.db != ''
+        working-directory: .
+        run: .github/scripts/pull_image.sh "$FLYWAY_IMAGE"
+
       - name: Build test schema with Flyway
         if: matrix.db != ''
         working-directory: .
@@ -170,6 +175,8 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f infra/local/postgres-init.sql
+      - name: Pull Flyway (retried)
+        run: .github/scripts/pull_image.sh "$FLYWAY_IMAGE"
       - name: migrate, validate, migrate again (dev environment of db/flyway.toml)
         run: |
           flyway() {
@@ -219,6 +226,7 @@ jobs:
           fi
           cp "$spec" /tmp/specs/head.json
           # No --fail-on: the filter decides. A crash of oasdiff still fails the step (set -e).
+          .github/scripts/pull_image.sh "$OASDIFF_IMAGE"
           docker run --rm -v /tmp/specs:/specs:ro "$OASDIFF_IMAGE" \
             breaking /specs/base.json /specs/head.json --format json > /tmp/specs/oasdiff.json
           python3 .github/scripts/contract_filter.py \

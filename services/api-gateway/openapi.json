@@ -855,6 +855,72 @@
         "title": "CheersReceivedPage",
         "type": "object"
       },
+      "Circle": {
+        "description": "A circle as one of its members sees it.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invite_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the invite ends; null without a live one, and always for non-owners",
+            "title": "Invite Expires At"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "my_member_id": {
+            "description": "The caller's member reference in this circle, new for every membership",
+            "format": "uuid",
+            "title": "My Member Id",
+            "type": "string"
+          },
+          "my_role": {
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "My Role",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "time_zone",
+          "created_at",
+          "member_count",
+          "my_role",
+          "my_member_id",
+          "invite_expires_at"
+        ],
+        "title": "Circle",
+        "type": "object"
+      },
       "CircleBlockExport": {
         "description": "The person blocked someone: only when, as who it was is the other person's data.",
         "properties": {
@@ -868,6 +934,37 @@
           "created_at"
         ],
         "title": "CircleBlockExport",
+        "type": "object"
+      },
+      "CircleCreate": {
+        "additionalProperties": false,
+        "description": "A new circle; the caller becomes its owner.",
+        "properties": {
+          "consent_version": {
+            "description": "The version of the consent text the person agreed to",
+            "title": "Consent Version",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Trimmed; something visible, no control or format characters except emoji joiners",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "IANA name, like `Europe/Berlin`; never changes",
+            "maxLength": 64,
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "time_zone",
+          "consent_version"
+        ],
+        "title": "CircleCreate",
         "type": "object"
       },
       "CircleExport": {
@@ -908,6 +1005,135 @@
         "title": "CircleExport",
         "type": "object"
       },
+      "CircleLeave": {
+        "additionalProperties": false,
+        "description": "Only an owner with other members needs it.",
+        "properties": {
+          "successor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The member reference of who takes over",
+            "title": "Successor Id"
+          }
+        },
+        "title": "CircleLeave",
+        "type": "object"
+      },
+      "CircleMember": {
+        "description": "A member as the others see them.",
+        "properties": {
+          "id": {
+            "description": "The member reference, new for every membership",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_me": {
+            "title": "Is Me",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it can't be shown: say \"A member\"",
+            "title": "Name"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "is_me"
+        ],
+        "title": "CircleMember",
+        "type": "object"
+      },
+      "CircleMemberPage": {
+        "description": "Who is in the circle, longest-standing first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CircleMember"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CircleMemberPage",
+        "type": "object"
+      },
+      "CirclePage": {
+        "description": "The caller's circles, in the order they joined.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Circle"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CirclePage",
+        "type": "object"
+      },
       "CircleRemovalExport": {
         "description": "The person was removed from a circle.",
         "properties": {
@@ -927,6 +1153,23 @@
           "removed_at"
         ],
         "title": "CircleRemovalExport",
+        "type": "object"
+      },
+      "CircleRename": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Trimmed; something visible, no control or format characters except emoji joiners",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CircleRename",
         "type": "object"
       },
       "CircleReportExport": {
@@ -7162,6 +7405,1118 @@
         "summary": "Send the confirmation link again (`{email}`; same answer whether or not it exists)",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/circles": {
+      "get": {
+        "operationId": "my_circles_v1_circles_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "description": "Items per page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CirclePage"
+                }
+              }
+            },
+            "description": "The caller's circles",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: circles are switched off",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "My circles (limit, offset)",
+        "tags": [
+          "circles"
+        ]
+      },
+      "post": {
+        "operationId": "create_circle_v1_circles_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CircleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Circle"
+                }
+              }
+            },
+            "description": "The new circle",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: circles are switched off",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3) or `too_many_circles` (10)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`names_unavailable`: names can't be looked up just now; try again later",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start a circle, as its owner",
+        "tags": [
+          "circles"
+        ]
+      }
+    },
+    "/v1/circles/{circle_id}": {
+      "delete": {
+        "operationId": "close_circle_v1_circles__circle_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Circle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Closed",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`owner_only`: the caller is a member, but not the owner",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: no such circle, or the caller isn't in it (or circles are switched off)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Close a circle for everyone (its owner)",
+        "tags": [
+          "circles"
+        ]
+      },
+      "get": {
+        "operationId": "one_circle_v1_circles__circle_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Circle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Circle"
+                }
+              }
+            },
+            "description": "The circle",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: no such circle, or the caller isn't in it (or circles are switched off)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "One of my circles",
+        "tags": [
+          "circles"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_circle_v1_circles__circle_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Circle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CircleRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Circle"
+                }
+              }
+            },
+            "description": "The renamed circle",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`owner_only`: the caller is a member, but not the owner",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: no such circle, or the caller isn't in it (or circles are switched off)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Rename a circle (its owner)",
+        "tags": [
+          "circles"
+        ]
+      }
+    },
+    "/v1/circles/{circle_id}/leave": {
+      "post": {
+        "description": "An owner sends `successor_id`; an owner who is alone closes the circle by leaving.",
+        "operationId": "leave_circle_v1_circles__circle_id__leave_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Circle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CircleLeave"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "204": {
+            "description": "Left",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`, or `successor_not_found`: that person isn't in this circle any more",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`successor_required`: an owner with other members names who takes over",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Leave a circle",
+        "tags": [
+          "circles"
+        ]
+      }
+    },
+    "/v1/circles/{circle_id}/members": {
+      "get": {
+        "operationId": "circle_members_v1_circles__circle_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "circle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Circle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "description": "Items per page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Items to skip (at most 10,000,000; more is a 422)",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CircleMemberPage"
+                }
+              }
+            },
+            "description": "The members",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`not_found`: no such circle, or the caller isn't in it (or circles are switched off)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request is invalid (`validation_error`, with `fields`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Who is in the circle (limit, offset)",
+        "tags": [
+          "circles"
         ]
       }
     },

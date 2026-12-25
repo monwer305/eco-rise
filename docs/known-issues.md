@@ -235,14 +235,11 @@ any size into memory before refusing it. In auth-service, 7.8 MB of ids to `/int
 peaked at about 40 MB before its 422 (that route needs the internal secret first). Fix: a shared
 body-size limit in `eco_common`. Found in the security review of the names lookup.
 
-### 52. Sentry traces skip the scrubbing; events still carry ids
+### 52. Sentry events and traces still carry some ids
 
-`_scrub` (`eco_common.observability`) is only the `before_send` hook, which Sentry doesn't call for
-traces: with `SENTRY_DSN` set and `SENTRY_TRACES_SAMPLE_RATE` above 0 (default 0), they carry the
-request's `X-Internal-Secret`, JSON body and query string. Error events still hold log `extra`
-(`user_id`), the request path, exception messages, and outgoing calls' query strings (the
-`/internal/users/profiles` ids) as breadcrumbs. Fix, before turning Sentry on:
-`before_send_transaction=_scrub`, and drop `extra` and breadcrumb data and messages, with tests.
+With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's raw path with any
+ids in it (traces too) and exception messages. Fix, before turning Sentry on: drop or allow-list
+`extra` and breadcrumb data, and send the route template instead of the URL, with tests.
 
 ## Tech debt
 
@@ -431,4 +428,6 @@ On `fix/sentry-no-local-variables`:
   held the local variables of every stack frame, for unhandled errors and for handled 5xx answers
   (a deliberate 503) alike. That could have sent `INTERNAL_SECRET` (request headers, the settings
   object), the database password (`DATABASE_URL`), ids, names and emails. Now
-  `include_local_variables=False`. No checked-in config has ever set `SENTRY_DSN`.
+  `include_local_variables=False`. Traces (off by default) skipped the scrubbing and held the
+  request's headers, body and query string; they are scrubbed too, and the query strings of
+  outgoing calls (user ids) are dropped from both. No checked-in config has ever set `SENTRY_DSN`.

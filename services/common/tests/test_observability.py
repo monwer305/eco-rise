@@ -5,6 +5,7 @@ import logging
 import uuid
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -94,23 +95,26 @@ def sentry_events(monkeypatch):
 
     class KeepEvents(Transport):
         def capture_envelope(self, envelope):
-            events.extend(json.loads(i.payload.get_bytes()) for i in envelope.items if i.type == "event")
+            events.extend(json.loads(i.payload.get_bytes()) for i in envelope.items)
 
     real_init = sentry_sdk.init
     monkeypatch.setattr(sentry_sdk, "init", lambda **kwargs: real_init(transport=KeepEvents, **kwargs))
-    init_error_tracking("svc", SimpleNamespace(SENTRY_DSN="https://key@example.invalid/1"))
+    init_error_tracking("svc", SimpleNamespace(SENTRY_DSN="https://key@example.invalid/1", SENTRY_TRACES_SAMPLE_RATE=1.0))
     yield events
     sentry_sdk.get_client().close()
     sentry_sdk.get_global_scope().set_client(None)
 
 
 @pytest.mark.parametrize(("path", "status"), [("/crash", 500), ("/handled", 503)])
-def test_events_never_carry_local_variables(sentry_events, path, status):
+def test_events_and_traces_never_carry_secrets(sentry_events, caplog, path, status):
+    caplog.set_level(logging.INFO)  # so httpx logs its full URLs
     app = FastAPI()
 
     def call_downstream(payload: dict):
         headers = {"X-Internal-Secret": payload["secret"]}
         logging.getLogger("downstream").info("Calling downstream")  # becomes a breadcrumb
+        with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200))) as http:
+            http.get("http://auth/internal/users/profiles", params={"ids": payload["secret"]})
         raise ConnectionError(f"no answer to {len(headers)} header(s)")
 
     @app.post("/crash")
@@ -128,10 +132,15 @@ def test_events_never_carry_local_variables(sentry_events, path, status):
     client = TestClient(app, raise_server_exceptions=False)
     response = client.post(f"{path}?q={secret}", json={"secret": secret}, headers={"X-Internal-Secret": secret})
     assert response.status_code == status
-    assert sentry_events, "a handled 5xx is captured too"
-    frames = [f for e in sentry_events for x in e["exception"]["values"] for f in x["stacktrace"]["frames"]]
+    errors = [e for e in sentry_events if "exception" in e]
+    traces = [e for e in sentry_events if e.get("type") == "transaction"]
+    assert errors, "a handled 5xx is captured too"
+    assert [s for t in traces for s in t["spans"] if s["op"] == "http.client"]
+    crumbs = [c for e in errors for c in e["breadcrumbs"]["values"]]
+    assert {"downstream", "httplib"} <= {c["category"] for c in crumbs}  # kept, without the query
+    frames = [f for e in errors for x in e["exception"]["values"] for f in x["stacktrace"]["frames"]]
     assert frames and not [f for f in frames if "vars" in f]
-    assert secret not in json.dumps(sentry_events)  # request, breadcrumbs, extra and messages too
+    assert secret not in json.dumps(sentry_events)  # request, breadcrumbs, spans, extra, messages
 
 
 @pytest.fixture(autouse=True)

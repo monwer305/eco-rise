@@ -51,6 +51,7 @@ no Prometheus in the minikube setup itself.
 | `ecorise_leaderboard_consumer_up` | | 1 while consuming from RabbitMQ |
 | `ecorise_leaderboard_dead_letter_messages` | | Messages in `leaderboard_queue.dead` (read every 30 s) |
 | `ecorise_leaderboard_events_total` | outcome (`applied`, `duplicate`, `retried`, `dead_lettered`, `invalid`) | Score events received |
+| `ecorise_circle_reports_open` | | Reports about circles nobody has handled (community-service, whatever `CIRCLES_ENABLED` says): counted in the database at each scrape, so the same on every replica (use `max`); `NaN` when it can't be read |
 
 New metrics: name them `ecorise_<what>_<unit>`, never put ids, emails or other per-user values
 in labels (each value is a new time series), and add a panel or an alert only if someone would
@@ -103,6 +104,17 @@ retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
 ### LeaderboardConsumerDown (page)
 community-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`
 shows `"consumer": "reconnecting"`. It retries by itself; events wait in the queue. Check RabbitMQ.
+
+### CircleReportsOpen (warning)
+Someone reported a circle or one of its members, and nobody has handled it. A person is waiting for
+us to look; the alert stays until every report is handled. Switching `CIRCLES_ENABLED` off closes
+people's own routes, but neither this alert nor the operator routes below.
+1. As a `super_admin`: `GET /admin/circles/reports` on community-service (not in the gateway yet).
+   Open ones come first. `target_ref` is the membership, or the circle itself when it equals
+   `circle_id`; `reported_user_id` is empty when it's about the circle or the account is gone.
+2. Decide. To close the circle for everyone: `DELETE /admin/circles/{circle_id}`.
+3. `POST /admin/circles/reports/{id}/handled`. This clears who reported and who was reported for
+   good, so note what you need first, outside the logs and tickets that others can read.
 
 ### ServiceDown (page)
 Prometheus can't scrape a service for 2 minutes: it's down or restarting in a loop.

@@ -132,7 +132,7 @@ def test_off_every_route_is_unknown_but_export_and_deletion_work(
     client = TestClient(create_app())
     _login(client, ME)
     spec = client.get("/openapi.json").json()
-    assert not any("circles" in path for path in spec["paths"])
+    assert not any(path.startswith(("/circles", "/blocks")) for path in spec["paths"])
     assert not {"CircleCreate", "CircleOut", "Page_CircleOut_"} & set(spec["components"]["schemas"])
     circle_id = asyncio.run(make_circle(session_factory, [(ME, 0)]))
     unknown = client.get("/no-such-route")

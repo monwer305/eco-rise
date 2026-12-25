@@ -175,6 +175,8 @@
 | POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's score and cheers; unlink their score events, counted days and snapshot entries; take them out of their circles; tombstone the id so later events are ignored | Internal secret |
+| GET, POST | `/admin/circles/reports[/{id}/handled]` | Reports about circles, open ones first; mark one handled (clears both person ids). This and the next also work with `CIRCLES_ENABLED` off | `super_admin` |
+| DELETE | `/admin/circles/{id}` | Close any circle | `super_admin` |
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
 
 **Persistence**
@@ -326,7 +328,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `circle_members` | which circles a person is in, role, join date, consent | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
 | leaderboard | `circle_removals` | who was removed from a circle, their name then, when | the circle's owner: name then and date | yes (`circle_removals`: the circle's name then and the date) | deleted; names also cleared when the owner changes |
 | leaderboard | `user_blocks` | who blocked whom, the blocked person's name then, when | the blocker: name then and date | yes (`circle_blocks`: the date only) | deleted in both directions |
-| leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | none in the app | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays |
+| leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | `/admin/circles/reports` (`super_admin`) | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays. Both ids are also cleared once it is handled |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |

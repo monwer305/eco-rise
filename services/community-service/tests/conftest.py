@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import uuid
 from pathlib import Path
 
 import httpx
@@ -15,6 +16,7 @@ from sqlalchemy.pool import NullPool
 from eco_common.testing import get_test_database_url, truncate_all
 
 TEST_INTERNAL_SECRET = "test-secret"
+ADMIN = uuid.uuid4()  # a super_admin, for circles_as
 TEST_CONFIG_PATH = Path(__file__).resolve().parent / "test_config.yml"
 os.environ["CONFIG_FILE"] = str(TEST_CONFIG_PATH)
 os.environ["INTERNAL_SECRET"] = TEST_INTERNAL_SECRET
@@ -118,14 +120,15 @@ async def circles_as(client, auth_names):
     from app.core.security import get_token_payload
 
     def caller(request: Request) -> dict:
-        return {"sub": request.headers["X-Test-User"], "roles": ["user"], "type": "access"}
+        user = request.headers["X-Test-User"]
+        return {"sub": user, "roles": ["super_admin" if user == str(ADMIN) else "user"], "type": "access"}
 
     client.app.dependency_overrides[get_token_payload] = caller
     limits.reset()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test") as http:
 
         async def call(user_id, method: str, path: str, json=None) -> httpx.Response:
-            url = path if path.startswith("/blocks") else f"/circles{path}"
+            url = path if path.startswith(("/blocks", "/admin")) else f"/circles{path}"
             return await http.request(method, url, json=json, headers={"X-Test-User": str(user_id)})
 
         yield call

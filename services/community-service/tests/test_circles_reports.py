@@ -114,8 +114,11 @@ async def test_twenty_open_reports_are_the_most(circles_as, session_factory) -> 
     async with session_factory() as session:
         session.add_all([*(_open_report(n, ME) for n in range(1, 20)), _open_report(20, OWNER)])
         await session.commit()
-    answers = await asyncio.gather(*(report(circles_as, circle_id, ME) for circle_id in circles))
-    assert sorted(a.status_code for a in answers) == [204, 409]
+    async with circle_locked(session_factory, circles[0], report(circles_as, circles[0], ME)) as (_, (ahead,)):
+        behind = asyncio.ensure_future(report(circles_as, circles[1], ME))
+        await until_waiting(session_factory, 2)  # its own circle is free: it's stuck on the person's lock
+    answers = [await ahead, await behind]
+    assert [a.status_code for a in answers] == [204, 409]
     for circle_id, first in zip(circles, answers):  # the one already open is still a no-op, the other refused
         again = await report(circles_as, circle_id, ME)
         assert (again.status_code, again.content) == (first.status_code, first.content)

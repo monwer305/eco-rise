@@ -53,6 +53,20 @@ groups:
             It is retried; see last_error in auth-service's account_deletions table and the
             "Account data not deleted everywhere yet" warnings in its logs (docs/operations.md).
 
+  - name: ecorise-safety
+    rules:
+      - alert: CircleReportsOpen
+        # Every replica counts the same rows, so max, not sum.
+        expr: max(ecorise_circle_reports_open) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} report(s) about circles wait for someone to look at them"
+          description: >-
+            A member reported a circle or someone in it. List them with
+            GET /admin/circles/reports, act, and mark each one handled
+            (docs/operations.md, CircleReportsOpen).
+
   - name: ecorise-services
     rules:
       - alert: ServiceDown

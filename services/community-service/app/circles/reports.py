@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.models import Circle, CircleReport, ReportReason
+from app.models import utcnow
 
 
 MAX_OPEN = 20  # per reporter, so nobody floods the operators by making circles and reporting them
@@ -44,3 +46,24 @@ async def report(
     )
     session.add(row)
     await session.flush()
+
+
+async def count_open(session: AsyncSession) -> int:
+    query = select(func.count()).select_from(CircleReport)  # pylint: disable=not-callable
+    return await session.scalar(query.where(CircleReport.handled_at.is_(None))) or 0
+
+
+async def list_reports(session: AsyncSession, limit: int, offset: int) -> tuple[Sequence[CircleReport], int]:
+    """Open ones first, the oldest first; then handled ones, the latest first."""
+    total = await session.scalar(select(func.count()).select_from(CircleReport))  # pylint: disable=not-callable
+    order = (CircleReport.handled_at.desc().nulls_first(), CircleReport.created_at, CircleReport.id)
+    rows = await session.scalars(select(CircleReport).order_by(*order).limit(limit).offset(offset))
+    return rows.all(), total or 0
+
+
+async def mark_handled(session: AsyncSession, report_id: uuid.UUID) -> bool:
+    """Close it and forget both people; again changes nothing. False if there's no such report."""
+    now_handled = update(CircleReport).where(CircleReport.id == report_id).values(
+        handled_at=func.coalesce(CircleReport.handled_at, utcnow()), reporter_user_id=None, reported_user_id=None
+    )
+    return (await session.execute(now_handled)).rowcount > 0

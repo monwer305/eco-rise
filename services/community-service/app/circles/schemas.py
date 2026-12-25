@@ -107,6 +107,22 @@ class ReportRequest(BaseModel):
     member_id: UUID | None = Field(default=None, description="The member it's about; without one, the circle")
 
 
+class ReportOut(BaseModel):
+    """For operators only: the one circles answer that has user ids."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    circle_id: UUID
+    circle_name: str
+    target_ref: UUID = Field(description="The membership it's about, or the circle's own id")
+    reason: str
+    reporter_user_id: UUID | None = Field(description="Null once handled, or if they deleted their account")
+    reported_user_id: UUID | None = Field(description="The same; always null for a report about the circle")
+    created_at: datetime
+    handled_at: datetime | None
+
+
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

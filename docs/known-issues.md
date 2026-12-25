@@ -237,14 +237,6 @@ gives which activity it was and its impact. They can create the second circle th
 exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
 consent text is enough. Found in the security review of counting.
 
-### 55. The app's Log button is smaller than the design says
-
-The raised Log button in the tab bar should be a 56 px circle, but uses `h-14 w-14`, which isn't a step
-of our spacing scale (`packages/ui/src/tokens.ts`), so Tailwind drops both classes and the button shrinks
-to its icon (about 38 px; `apps/client/src/components/AppTabBar.tsx`). The whole tab is still a large
-enough touch target. The screenshots the owner approved show the small button too, so the owner decides.
-The fix is ready on the branch `fix/log-button-size` (not merged).
-
 ### 58. Clearing the display name in the app does nothing
 
 The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `NameSection`), which
@@ -263,6 +255,9 @@ Fix: send `""`, or let an explicit null clear it.
 
 ## Fixed
 
+- **The app's Log button was smaller than designed** (was #55): it used `h-14 w-14`, which isn't a
+  step of our spacing scale, so Tailwind dropped both classes and the button shrank to its icon
+  (about 38 px). It's a 56 px circle now, from a size token (`sizes.tabAction`), as the owner chose.
 - **Starting a circle twice after a lost answer made two circles** (was #56): the app sends one
   `Idempotency-Key` until it knows that the circle started (`apps/client/src/features/startKey.ts`). Accepted: the key is
   in memory only, so after an app restart or page reload a retry can still start a second circle.

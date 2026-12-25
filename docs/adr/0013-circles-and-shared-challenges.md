@@ -71,9 +71,13 @@ the accumulated total gives A exactly what B did; so does turning consent off an
   is null (a counting pair that gains a third member keeps its start); it is cleared when neither
   holds. Any change in the number of members resets both `show_pair_totals`.
 - **When counting stops, today's rows are deleted** in the same transaction (they were never shown).
-  With the midnight start, adding or removing someone can't cut a window shorter than a whole day.
+  With the midnight start, stopping and starting can't cut a window shorter than a whole day. In a
+  circle that stays at three or more, counting goes on: someone who leaves or is removed at noon
+  leaves their morning's logs in that day's total.
 - **Shown totals move once a day**, at the circle's midnight: reads sum only rows with `added_on`
-  before the circle's today. A live total could be polled to see *when* someone was active.
+  before the circle's today. A live total could be polled to see *when* someone was active. A day
+  settles for 5 minutes first, as a log gets its day just before it is committed and servers' clocks
+  differ: until 00:05 yesterday isn't shown, and goes too when counting stops.
 - **Weekly totals are a number of logs only.** A day's change in kg of CO₂ or trees would tell which
   activity it was; impact is shown only on the challenge, whose activity is known.
 - **A member sees only rows with `added_on` after the day they joined.** So someone who joined during
@@ -85,6 +89,9 @@ the accumulated total gives A exactly what B did; so does turning consent off an
 What this does **not** protect against, and the consent text must say: in a circle of **any** size,
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes
 can be noted down. An account whose deletion is in progress counts as a member until it's done.
+**Two circles with nearly the same people:** someone in both can subtract one total from the other and
+get the daily number of logs of a person who is only in one. It takes no extra accounts, and that
+person may not know the other circle exists. The consent text must say this too (known issue 54).
 
 ### Joining, leaving and limits under concurrency
 - Lock order: the person's advisory lock (`lock_user`, tombstone checked), then circle rows by id.

@@ -199,9 +199,24 @@ the `seaweedfs-data` PVC, containers `seaweedfs` and `s3-proxy`), any S3 in othe
 ## Error tracking (Sentry)
 
 Set `SENTRY_DSN` (and optionally `SENTRY_TRACES_SAMPLE_RATE`) on a service to send unhandled
-errors to Sentry, tagged with the service and `ENVIRONMENT`. Personal data is not sent:
-`send_default_pii` is off and request headers, cookies, bodies and query strings are stripped
-before sending. The DSN comes from the environment (Kubernetes secret), never from a committed file.
+errors to Sentry, tagged with the service and `ENVIRONMENT`. The DSN comes from the environment
+(Kubernetes secret), never from a committed file.
+
+Events and traces carry no personal data and no ids of people or objects. `_scrub` builds each one
+again from an allow-list, so anything it doesn't know is left out, and an event it can't scrub is dropped:
+
+| Sent | Never sent |
+| --- | --- |
+| Exception types, stack traces (code lines, no variables) | Exception messages, also of chained exceptions |
+| The log message's template (`Circle %s failed`; anything like an id in it becomes `*`) | Log parameters, the formatted text, `extra` |
+| Route template and method (`/circles/{circle_id}`, or `unmatched`) | The path, query string, headers, cookies, body, IP |
+| Outgoing calls: method, host, status | Their path and query |
+| Database and Redis calls: the verb (`SELECT`, `GET`) and timing | The statement, key and parameters |
+| The `service` tag, environment, runtime and package versions | Other tags and contexts, `user`, the text of breadcrumbs |
+
+To find the request behind an event, look in the service's logs around its time: they have the message,
+the ids and the `request_id`. Write log messages as literals with `extra`, never as f-strings; a test in
+`services/common` checks it.
 
 ## Where alerts go
 

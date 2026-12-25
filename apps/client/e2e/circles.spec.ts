@@ -213,7 +213,7 @@ test("the owner's invite, by keyboard: a code to copy, gone once the sheet close
     [`DELETE ${invite}`]: { status: 204 },
   });
   await page.goto(`/circles/${mine.id}`);
-  const opener = page.getByRole("button", { name: "Invite people" });
+  const opener = page.getByRole("button", { name: "Invite", exact: true });
   await opener.focus();
   await check(page, "circle-owner");
   await page.keyboard.press("Enter");

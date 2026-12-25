@@ -147,6 +147,7 @@ describe("one circle", () => {
     expect(await screen.findByRole("header", { name: "The Okafor family" })).toBeOnTheScreen();
     expect(screen.getByText("6 people")).toBeOnTheScreen();
     expect(screen.getByLabelText("987 logs this week so far")).toBeOnTheScreen();
+    expect(screen.getByText("987 logs")).toBeOnTheScreen();
   });
 
   it.each([

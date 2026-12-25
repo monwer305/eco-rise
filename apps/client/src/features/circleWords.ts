@@ -77,3 +77,11 @@ export function heroWords(circle: CircleDetail): HeroWords | null {
   if (week.logs === 0) return { count: null, lead: `No logs yet this week${from}` };
   return { count: week.logs, lead: `${nounFor(week.logs, LOGS)} this week${from || " so far"}` };
 }
+
+/** The weeks I can see, this one first: "This week so far", "Last week". */
+export function weekRows({ numbers }: CircleDetail): { label: string; logs: string }[] {
+  const { this_week: now, last_week: last } = numbers;
+  const row = (name: string, week: typeof now, whole: string) =>
+    week ? [{ label: week.counted_from ? `${name}, from ${weekday(week.counted_from)}` : whole, logs: `${exact(week.logs)} ${nounFor(week.logs, LOGS)}` }] : [];
+  return [...row("This week", now, "This week so far"), ...row("Last week", last, "Last week")];
+}

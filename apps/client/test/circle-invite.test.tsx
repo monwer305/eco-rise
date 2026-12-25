@@ -39,7 +39,7 @@ afterEach(() => {
 
 it("isn't offered to someone who doesn't own the circle", async () => {
   await open({ ...circle, my_role: "member" });
-  expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
 });
 
 it("makes a code once, shares it without a link, and forgets it when the sheet closes", async () => {
@@ -52,7 +52,7 @@ it("makes a code once, shares it without a link, and forgets it when the sheet c
     });
   const { gateway, queryClient } = await open({ ...circle, member_count: 1 }, { [MAKE]: slow });
   expect(screen.getByText("Good things are better together. Invite someone.")).toBeOnTheScreen();
-  await press("Invite people");
+  await press("Invite");
   await press("Make a code");
   await press("Make a code");
   await waitFor(() => {
@@ -70,14 +70,14 @@ it("makes a code once, shares it without a link, and forgets it when the sheet c
   gateway.routes[ONE] = live;
   await press("Close");
   expect(screen.queryByText(SHOWN)).toBeNull();
-  await press("Invite people");
+  await press("Invite");
   expect(screen.queryByText(SHOWN)).toBeNull();
   expect(cached(queryClient)).not.toContain(CODE);
 });
 
 it("warns before replacing a code, and keeps it if that's not wanted", async () => {
   const { gateway } = await open(live);
-  await press("Invite people");
+  await press("Invite");
   expect(screen.getByText(/^The code you made works until/)).toBeOnTheScreen();
   await press("Make a new code");
   expect(screen.getByText(/The one you have stops working/)).toBeOnTheScreen();
@@ -90,7 +90,7 @@ it("warns before replacing a code, and keeps it if that's not wanted", async () 
 
 it("turns invites off after asking", async () => {
   await open(live);
-  await press("Invite people");
+  await press("Invite");
   await press("Turn off invites");
   await press("Turn off invites");
   expect(await screen.findByText(/^Invites are off\./)).toBeOnTheScreen();
@@ -99,7 +99,7 @@ it("turns invites off after asking", async () => {
 
 it("says so when it can't tell whether the old code still works", async () => {
   const { gateway } = await open(live, { [MAKE]: () => Promise.reject(new TypeError("no network")) });
-  await press("Invite people");
+  await press("Invite");
   await press("Make a new code");
   await press("Make a new code");
   expect(await screen.findByText(/^We can't reach EcoRise.* The code you had may have stopped working\.$/)).toBeOnTheScreen();
@@ -110,11 +110,11 @@ it("says so when it can't tell whether the old code still works", async () => {
 
 it("goes when I no longer own the circle", async () => {
   const { gateway } = await open(circle, { [MAKE]: () => apiError(403, "owner_only", "Only the circle's owner can do this") });
-  await press("Invite people");
+  await press("Invite");
   gateway.routes[ONE] = { ...circle, my_role: "member" };
   await press("Make a code");
   await waitFor(() => {
     expect(screen.queryByTestId("invite-sheet")).toBeNull();
   });
-  expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
 });

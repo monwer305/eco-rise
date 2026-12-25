@@ -11,7 +11,7 @@ const members = [member("m1", "Ada", { is_me: true }), member("m2", "Grace Okafo
 test("people, by keyboard: names, and a report", async ({ page }) => {
   await serveApi(page, { "GET /v1/circles": ok(pageOf([mine])), [`GET ${base}`]: ok(mine), [`GET ${base}/members`]: ok(pageOf(members)), [`POST ${base}/reports`]: { status: 204 } });
   await page.goto(`/circles/${mine.id}`);
-  await page.getByRole("button", { name: "See who's here" }).press("Enter");
+  await page.getByRole("button", { name: "5 people" }).press("Enter");
   await expect(page).toHaveURL(`/circles/${mine.id}/people`);
   await expect(page.getByTestId("tab-circles")).toHaveAttribute("aria-selected", "true");
   const tom = page.getByRole("button", { name: "Tom" });

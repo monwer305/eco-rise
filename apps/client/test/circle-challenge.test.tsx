@@ -93,6 +93,6 @@ it("doesn't offer to cancel one that is over", async () => {
 
 it("offers a first one to the owner only", async () => {
   await show(circle("member", null));
-  await screen.findByRole("button", { name: "See who's here" });
+  await screen.findByRole("button", { name: "3 people" });
   expect(screen.queryByRole("button", { name: "New challenge" })).toBeNull();
 });

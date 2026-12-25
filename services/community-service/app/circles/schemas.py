@@ -64,6 +64,28 @@ class CircleOut(BaseModel):
     member_count: int
     my_role: str
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
+    invite_expires_at: datetime | None = Field(description="The active invite's end; always null for non-owners")
+
+
+class InviteOut(BaseModel):
+    code: str = Field(description="Shown this once: only its hash is kept")
+    expires_at: datetime
+
+
+class InvitePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(description="Any case, with or without spaces and hyphens")
+
+
+class InvitePreview(BaseModel):
+    """What someone sees before they agree to join."""
+
+    name: str
+    member_count: int
+    owner_name: str | None = Field(description="Null if the owner has no name now")
+    consent_version: int = Field(description="The version to agree to when joining")
+    already_member: bool
 
 
 class CircleExport(BaseModel):

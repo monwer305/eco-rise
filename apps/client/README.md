@@ -241,5 +241,6 @@ afterwards, so it passes on an empty catalogue and a full one. `E2E_SCREENSHOTS=
 320 px phone (light) and a desktop (dark).
 
 Not here yet (see `docs/roadmap.md`): the community goal on Together, a password change in Me,
-opening the app offline (known issue #39), Google and Apple sign-in, EAS builds and store
-releases. Notification choices are saved, but nothing is sent until push arrives (Phase 4).
+opening the app offline (known issue #39), Google and Apple sign-in, store releases (set up, but
+waiting for the owner's accounts: [Releasing](../../docs/development.md#releasing)).
+Notification choices are saved, but nothing is sent until push arrives (Phase 4).

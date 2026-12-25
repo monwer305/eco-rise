@@ -68,7 +68,9 @@ One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Mono
 - [x] Offline queue on mobile (safe with idempotency keys; opening the app offline is
       known issue #39)
 - [ ] Releases: TestFlight / Play internal testing via EAS Build; web deployed from CI;
-      black-box suites as a release gate
+      black-box suites as a release gate. Ready: EAS profiles, the gate and a release web build
+      ([Releasing](development.md#releasing)). Waiting for the owner: Expo, Apple Developer and
+      Google Play accounts, a domain and web hosting (then deploying from CI)
 - [ ] Sign in with Google and Apple in the apps (needs owner credentials)
 
 ## Phase 4: Belonging

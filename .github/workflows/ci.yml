@@ -303,6 +303,17 @@ jobs:
       - run: pnpm --filter @ecorise/ui --filter @ecorise/client test
       - name: Export the native bundles (iOS, Android)
         run: pnpm --filter @ecorise/client build:native
+      - name: A release web export works (https gateway, nothing local in the bundle)
+        env:
+          ECORISE_LOCAL_API: ""
+          EXPO_PUBLIC_API_URL: https://api.example.invalid
+        run: |
+          [ "$(jq -r '.build.base.node | split(".")[0]' apps/client/eas.json)" = "$(cat .nvmrc)" ] \
+            || { echo "::error::build.base.node in apps/client/eas.json isn't .nvmrc's version"; exit 1; }
+          # Shares Metro's cache with the local builds: the URL isn't cached (tried in both orders).
+          # If that changes, the check below or the e2e test (its app would call this URL) fails.
+          pnpm --filter @ecorise/client exec expo export --platform web --output-dir "$RUNNER_TEMP/release-web"
+          .github/scripts/check_web_bundle.sh "$RUNNER_TEMP/release-web" "$EXPO_PUBLIC_API_URL"
       - name: Install the Playwright browser
         run: pnpm --filter @ecorise/client exec playwright install --with-deps chromium
       - name: Start the stack (builds the images, runs migrations, waits until healthy)

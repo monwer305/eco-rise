@@ -157,6 +157,64 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/repo -w 
   PATH=/tmp/home/bin:$PATH pnpm install --frozen-lockfile && PATH=/tmp/home/bin:$PATH pnpm test'
 ```
 
+## Releasing
+
+Nothing is released automatically, and nothing here has been released yet: it needs the owner's
+accounts (below). Release from `develop` or `main`, always a commit the gate accepts.
+
+**Automated**
+
+- CI's `app` job builds a release web export on every change to the app (https gateway, no local
+  URL in the bundle), so a release build can't break unnoticed.
+- GitHub Actions > **Release** > Run workflow (`.github/workflows/release.yml`, by hand only):
+  - *The gate* (`.github/scripts/release_gate.py`) refuses unless CI's run for the **push** of
+    exactly this commit succeeded and its black-box job really ran and succeeded. PR runs don't
+    count: they skip suites their files don't touch. Refused because CI is still running or
+    failed: wait or fix it, then start the workflow again.
+  - *The web build*, kept as the artifact `ecorise-web-<commit>` for 7 days. It deploys nothing.
+
+**What the owner needs**
+
+| For | Account or setting |
+| --- | --- |
+| Web | A domain with https for the gateway and the app, and a static host. The repository variable `EXPO_PUBLIC_API_URL` (the gateway's https URL without `/v1`; public, not a secret) |
+| Any mobile build | An [Expo](https://expo.dev) account |
+| iOS (also internal builds) | The paid Apple Developer Program |
+| Google Play | A Google Play Developer account, the app created in Play Console, and a Google service account key uploaded to Expo |
+
+**Web:** set the variable, run the workflow, download the artifact and put it on the host. Unknown
+paths must serve `index.html`; send the headers in `frontend-guidelines.md` section 8; add the
+app's origin to the gateway's `GATEWAY_CORS_ALLOW_ORIGINS`, and keep app and gateway on the same
+site for the session cookie ([ADR 0008](adr/0008-web-session-cookie.md)).
+
+**Mobile**, from `apps/client` (`npm install --global eas-cli`), after the Release workflow's gate
+passed for the checked-out commit; EAS itself doesn't check the gate:
+
+```bash
+eas login
+eas init                    # once: writes the project id into app.json; commit it
+# once per environment (preview, production); not a secret, it ends up in the app
+eas env:set --name EXPO_PUBLIC_API_URL --value https://<gateway> --environment preview --visibility plaintext
+eas device:create           # iOS internal builds only: register each test device
+eas build --platform all --profile preview      # to try: an apk, and iOS for registered devices
+eas build --platform all --profile production   # for the stores
+eas submit --platform ios --profile production      # TestFlight
+eas submit --platform android --profile production  # Play's internal testing track
+```
+
+The first build of each platform asks to create the signing credentials; let EAS keep them. Never
+commit keys, certificates or `credentials.json`.
+
+`apps/client/eas.json`:
+
+- `appVersionSource: remote`: EAS counts the build numbers, and `production` increments them.
+  Stores refuse a repeated number, and counting in the repo would need a commit per build. The
+  version people see is still `version` in `app.json`: raise it by hand for each release.
+- `node` is an exact version because EAS accepts no other; CI checks its major against `.nvmrc`.
+  `corepack` provides the pnpm in `package.json`. `requireCommit` refuses uncommitted changes.
+- Without `EXPO_PUBLIC_API_URL` in the EAS environment the build fails (`api-url.js`).
+- There's no `development` profile: it needs `expo-dev-client`, which isn't installed.
+
 ## Docker Compose
 
 - `docker-compose.deps.yml` (project `eco-rise-deps`): infrastructure for running services on

@@ -42,7 +42,7 @@ def test_every_column_with_a_persons_id_is_declared(session_factory) -> None:
 def test_deletion_leaves_no_declared_row_linked_to_the_person(client: TestClient, session_factory) -> None:
     me, other = _setup(client)  # score, score events, counted days, a cheer
     circle_id = asyncio.run(make_circle(session_factory, [(me, 0), (other, 1)]))
-    _add(session_factory, CircleRemoval(circle_id=circle_id, user_id=me))
+    _add(session_factory, CircleRemoval(circle_id=circle_id, circle_name="x", user_id=me))
     _add(session_factory, UserBlock(blocker_user_id=me, blocked_user_id=other))
     _add(session_factory, UserBlock(blocker_user_id=other, blocked_user_id=me))
     client.app.dependency_overrides[require_super_admin] = lambda: {"sub": str(uuid.uuid4())}

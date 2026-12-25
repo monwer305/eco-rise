@@ -16,7 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.membership import member_count_changed
-from app.circles.models import CircleMember, CircleRemoval, UserBlock
+from app.circles.models import Circle, CircleMember, CircleRemoval, UserBlock
 from app.models import utcnow
 
 
@@ -40,7 +40,8 @@ async def remove_member(session: AsyncSession, circle_id: uuid.UUID, user_id: uu
     await session.execute(
         delete(CircleMember).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
     )
-    values = {"name_then": name, "removed_at": utcnow()}
+    circle_name = select(Circle.name).where(Circle.id == circle_id).scalar_subquery()
+    values = {"circle_name": circle_name, "name_then": name, "removed_at": utcnow()}
     row = pg_insert(CircleRemoval).values(id=uuid.uuid4(), circle_id=circle_id, user_id=user_id, **values)
     await session.execute(row.on_conflict_do_update(index_elements=["circle_id", "user_id"], set_=values))
     await member_count_changed(session, circle_id)

@@ -73,6 +73,7 @@ class CircleRemoval(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     circle_id = Column(UUID(as_uuid=True), nullable=False)
+    circle_name = Column(String(NAME_LENGTH), nullable=False)  # as it was then
     user_id = Column(UUID(as_uuid=True), nullable=False)
     name_then = Column(String(255), nullable=True)  # as the owner saw it; cleared for a new owner
     removed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

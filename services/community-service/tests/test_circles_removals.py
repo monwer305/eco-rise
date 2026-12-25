@@ -13,7 +13,7 @@ from app.circles import names
 from app.circles.models import CircleMember, CircleRemoval
 from app.services.user_data import export_user_data
 from tests.test_circles_invites import CODE_ROUTES, ME, MEMBER, OWNER, new_code, outcome
-from tests.test_circles_join import circle_locked
+from tests.test_circles_join import circle_locked, until_waiting
 from tests.test_circles_membership import delete_person, make_circle, member_ref, members, rows_of
 
 pytestmark = pytest.mark.usefixtures("circles_on")
@@ -39,9 +39,11 @@ async def test_removed_until_the_owner_lifts_it(circles_as, session_factory) -> 
         refused = await circles_as(ME, "POST", path, {"code": code, **more})
         wrong = await circles_as(ME, "POST", path, {"code": "0" * 16, **more})
         assert outcome(refused) == (404, "invite_not_found") and refused.content == wrong.content
+    # Their export has the circle's name as they knew it, and not whether the owner saw theirs.
+    assert (await circles_as(OWNER, "PATCH", f"/{circle_id}", {"name": "Renamed"})).status_code == 200
     async with session_factory() as session:
-        exported = await export_user_data(session, ME)
-    assert [(r["circle_name"], r["name_then"]) for r in exported["circle_removals"]] == [("Family", "Zoe")]
+        (exported,) = (await export_user_data(session, ME))["circle_removals"]
+    assert (set(exported), exported["circle_name"]) == ({"circle_name", "removed_at"}, "Family")
 
     other = await make_circle(session_factory, [(OWNER, 0)])  # the removal's id only works in its own circle
     lift = f"/removals/{removal['id']}"
@@ -93,7 +95,7 @@ async def test_removed_while_joining_waits(circles_as, session_factory) -> None:
     code = await new_code(circles_as, circle_id)
     joining = circles_as(ME, "POST", "/join", {"code": code, "consent_version": 1})
     async with circle_locked(session_factory, circle_id, joining) as (session, (joined,)):
-        session.add(CircleRemoval(circle_id=circle_id, user_id=ME))
+        session.add(CircleRemoval(circle_id=circle_id, circle_name="x", user_id=ME))
         await session.flush()
     assert outcome(await joined) == (404, "invite_not_found")
 
@@ -107,8 +109,7 @@ async def test_removing_someone_whose_account_is_being_deleted(circles_as, sessi
              "deletion": delete_person(session_factory, ME)}
     async with circle_locked(session_factory, circle_id, calls.pop(first)) as (_, (ahead,)):
         behind = asyncio.ensure_future(next(iter(calls.values())))
-        await asyncio.wait([behind], timeout=0.5)
-        assert not behind.done()
+        await until_waiting(session_factory, 2)
     removed, deleted = (await ahead, await behind) if first == "removal" else (await behind, await ahead)
     if first == "removal":
         assert (removed.status_code, deleted) == (204, 0)

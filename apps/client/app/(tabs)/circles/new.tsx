@@ -49,7 +49,7 @@ export default function StartCircle() {
           />
           <Button
             block
-            variant="secondary"
+            variant="quiet"
             label="Open the circle"
             onPress={() => {
               open(started);

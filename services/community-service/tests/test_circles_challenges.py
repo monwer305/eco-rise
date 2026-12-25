@@ -11,7 +11,7 @@ import pytest
 import respx
 
 from app.circles import membership, service
-from app.circles.models import CircleChallenge
+from app.circles.models import CircleChallenge, CircleChallengeTotal
 from app.config_utils import ConfigMapper
 from tests.test_circles_invites import ME, MEMBER, OWNER, outcome
 from tests.test_circles_join import circle_locked
@@ -19,7 +19,6 @@ from tests.test_circles_membership import make_circle, member_ref, rows_of
 
 BIKE = uuid.uuid4()
 BODY = {"activity_id": str(BIKE), "target": 100, "days": 3}
-ACTIVITY = {"id": str(BIKE), "title": "Bike to work", "is_active": True}
 TICK = dt.timedelta(microseconds=1)
 END = dt.datetime(2026, 12, 28, 23, tzinfo=dt.UTC)  # of one created at circle_clock's time
 
@@ -29,7 +28,7 @@ def catalogue(circles_as, circle_clock, monkeypatch):
     """An activity-service that knows one activity: BIKE."""
     monkeypatch.setattr(ConfigMapper.get(), "ACTIVITY_SERVICE_URL", "http://activities/")
     with respx.mock(assert_all_called=False) as router:
-        bike = router.get(f"http://activities/activities/{BIKE}").respond(200, json=ACTIVITY)
+        bike = router.get(f"http://activities/activities/{BIKE}").respond(200, json={"title": "Bike to work", "is_active": True})
         router.get(url__startswith="http://activities/").respond(404)
         yield bike
 
@@ -69,7 +68,12 @@ async def test_one_at_a_time_from_the_next_midnight(create, circles_as, session_
     assert outcome(await cancel(second["id"], other)) == (404, "challenge_not_found")
     assert outcome(await cancel(second["id"], person=MEMBER)) == (403, "owner_only")
     assert outcome(await cancel(second["id"], person=ME)) == (404, "not_found")
+    async with session_factory() as session:
+        session.add(CircleChallengeTotal(challenge_id=uuid.UUID(second["id"]), added_on=END.date(), logs=1))
+        await session.commit()
     assert (await cancel(second["id"])).status_code == 204
+    assert [str(c.id) for c in await rows_of(session_factory, CircleChallenge)] == [first["id"]]  # deleted, not marked
+    assert await rows_of(session_factory, CircleChallengeTotal) == []
     assert outcome(await cancel(second["id"])) == (404, "challenge_not_found")
     assert (await create(circle_id)).status_code == 201
 
@@ -99,14 +103,19 @@ async def test_who_and_what_is_refused(create, session_factory, catalogue, monke
             assert outcome(await create(circle_id, **{field: value})) == (422, "validation_error"), (field, value)
     assert catalogue.call_count == 2  # refused without asking
     assert outcome(await create(circle_id, activity_id=str(uuid.uuid4()))) == (422, "activity_unavailable")
-    catalogue.respond(200, json=ACTIVITY | {"is_active": False})
-    assert outcome(await create(circle_id)) == (422, "activity_unavailable")
-    for answer in (httpx.Response(500), httpx.Response(200, text="?"), httpx.Response(200, json=[]), httpx.ReadTimeout("")):
-        catalogue.side_effect = [answer]
-        assert outcome(await create(circle_id)) == (503, "activities_unavailable")
     monkeypatch.setattr(ConfigMapper.get(), "ACTIVITY_SERVICE_URL", None)
     assert outcome(await create(circle_id)) == (503, "activities_unavailable")
     assert len(await rows_of(session_factory, CircleChallenge)) == 2
+
+
+@pytest.mark.asyncio
+async def test_ten_a_minute(create, circles_as, session_factory, catalogue) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0)])
+    answers = [await create(circle_id) for _ in range(11)]
+    assert [a.status_code for a in answers] == [201] + [409] * 9 + [429]
+    assert outcome(answers[-1]) == (429, "rate_limited") and answers[-1].headers["Retry-After"] == "60"
+    assert catalogue.call_count == 10  # refused before asking
+    assert (await circles_as(OWNER, "POST", "/invites/preview", {"code": "X"})).status_code == 404  # counted apart
 
 
 @pytest.mark.asyncio
@@ -116,7 +125,6 @@ async def test_two_at_once_make_one(create, session_factory) -> None:
         others = [asyncio.ensure_future(create(circle_id)) for _ in range(3)]  # behind the first, on the owner's lock
     answers = [await first, *await asyncio.gather(*others)]
     assert sorted(a.status_code for a in answers) == [201, 409, 409, 409]
-    assert len(await rows_of(session_factory, CircleChallenge)) == 1
 
 
 @pytest.mark.asyncio

@@ -36,8 +36,8 @@ _challenges = TypeAdapter(list[_Challenge])
 
 
 def latest_two() -> ScalarSelect:
-    """A column for a query on ``Circle``: its last two challenges that weren't cancelled, with
-    their days, as one JSON value: so they come in the same statement, and row, as the rest."""
+    """A column for a query on ``Circle``: its last two challenges with their days, as one JSON
+    value: so they come in the same statement, and row, as the rest."""
     totals = CircleChallengeTotal.__table__
     days = (
         select(func.jsonb_agg(totals.table_valued()))
@@ -45,11 +45,8 @@ def latest_two() -> ScalarSelect:
         .correlate(CircleChallenge).scalar_subquery()
     )
     latest = (
-        select(
-            CircleChallenge.id, CircleChallenge.activity_id, CircleChallenge.activity_title, CircleChallenge.target,
-            CircleChallenge.starts_at, CircleChallenge.ends_at, days.label("days"),
-        )
-        .where(CircleChallenge.circle_id == Circle.id, CircleChallenge.cancelled_at.is_(None))
+        select(*CircleChallenge.__table__.columns, days.label("days"))
+        .where(CircleChallenge.circle_id == Circle.id)
         .order_by(CircleChallenge.starts_at.desc())
         .limit(2)
         .correlate(Circle).subquery("latest")

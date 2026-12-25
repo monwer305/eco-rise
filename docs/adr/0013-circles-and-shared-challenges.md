@@ -30,7 +30,7 @@ activity-service the catalogue and the time an activity was done.
 | `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
 | `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`, `lifted_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
-| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at`, `cancelled_at` |
+| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at` |
 | `circle_week_totals` | PK (`circle_id`, `week_start`, `added_on`); `logs` only |
 | `circle_challenge_totals` | PK (`challenge_id`, `added_on`); `logs` and one column per impact metric |
 | `circle_reports` | `id`, `circle_id` (no FK), `circle_name`, `target_ref` (the membership's or circle's id), `reporter_user_id`, `reported_user_id`, `reason` (enum), `created_at`, `handled_at` |
@@ -83,7 +83,9 @@ the accumulated total gives A exactly what B did; so does turning consent off an
 - **A member sees only rows with `added_on` after the day they joined.** So someone who joined during
   a challenge sees a partial total, marked with its first day. They get `reached: null` until the
   challenge is final (end + 48 h, at the next midnight): "reached" turning true on a given day would
-  give them the total from before they joined; afterwards it only gives a lower bound.
+  give them the total from before they joined; afterwards it says only whether that
+  total was at least the target minus what they saw (`false`: less). One bit per challenge, with a
+  target fixed beforehand: accepted.
 - When hidden, the API returns a reason and no totals, for past weeks and the challenge too.
 - **What it returns:** `GET /circles/{id}` (not the list) has `numbers`: `state`, `first_shown_on`,
   `updated_on` and only two weeks, `this_week` and `last_week`, each `{starts_on, ends_on,
@@ -100,7 +102,8 @@ What this does **not** protect against, and the consent text must say: in a circ
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes
 can be noted down. An account whose deletion is in progress counts as a member until it's done.
 **Two circles with nearly the same people:** someone in both can subtract one total from the other and
-get the daily number of logs of a person who is only in one. They can even
+get the daily number of logs of a person who is only in one. With a challenge for the same activity
+in both, they also get which activity it was, and its impact. They can even
 create the second circle themselves, on purpose. It takes no extra accounts, and that person may not
 know the other circle exists. The consent text must say this too (known issue 54).
 
@@ -171,17 +174,17 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
 - Created by the owner: catalogue activity, target (1 to 100,000 logs), length. It starts at the
   circle's next midnight, so days are whole. One unfinished challenge per circle, checked under the
   circle lock.
-- "Unfinished" means not cancelled and before its end. So the next one can be created while late logs
+- "Unfinished" means before its end. So the next one can be created while late logs
   still count in the last: their days never overlap. Only an unfinished one can be cancelled.
 - The week and the challenge each apply rule 3 on their own: a log can arrive too late for its week and
   still count in a challenge that goes on.
-- `GET /circles/{id}` returns the last two that weren't cancelled: `challenge` and
-  `previous_challenge`, each with a `state`: `upcoming`, `running`, `closing` (late logs still count)
-  and `finished`, from the midnight (and its 5 minutes) after end + 48 h. That is usually three days after
-  the end: a log arriving in the last second is counted on the day that then begins.
+- `GET /circles/{id}` returns the last two: `challenge` and `previous_challenge`, each with a `state`: `upcoming`, `running`, `closing` (late logs still count)
+  and `finished`, from the midnight (and its 5 minutes) after end + 48 h: three days after the end.
 - As for a week, someone who joined on its last day or later sees no numbers of it, nor `reached`.
 - A log that reached our API in time but is processed after `finished` (a long RabbitMQ outage) still
   counts, so `reached` can still turn true, telling a joiner roughly the whole total. A known limit.
+- Cancelling deletes the challenge and its totals: nobody would see them again, and marked rows could
+  pile up without end. Creating is limited to 10 a minute per person, like joining, counted apart.
 - At creation, before taking locks, the community service asks activity-service for the activity:
   retired or unknown is a 422, no answer a 503. This is the only call to activity-service.
 - **Retired mid-challenge:** activity-service refuses new logs of it, including queued ones. The

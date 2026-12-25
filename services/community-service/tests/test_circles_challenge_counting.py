@@ -29,9 +29,9 @@ LATE = dt.timedelta(hours=48)
 
 @pytest.fixture
 def challenge(session_factory):
-    async def add(circle_id, *, starts_at=START, ends_at=END, cancelled_at=None) -> uuid.UUID:
+    async def add(circle_id, *, starts_at=START, ends_at=END) -> uuid.UUID:
         row = CircleChallenge(id=uuid.uuid4(), circle_id=circle_id, activity_id=BIKE, activity_title="Bike", target=5,
-                              starts_at=starts_at, ends_at=ends_at, cancelled_at=cancelled_at)
+                              starts_at=starts_at, ends_at=ends_at)
         async with session_factory() as session:
             session.add(row)
             await session.commit()
@@ -79,13 +79,12 @@ async def test_the_rules_for_people_and_circles_are_the_weeks(session_factory, c
     running = await challenge(counts, **long_ago)
     await challenge(await circle(counts=False), **long_ago)
     await challenge(counts, starts_at=NOW, ends_at=NOW + dt.timedelta(days=3))
-    await challenge(await circle(), cancelled_at=NOW, **long_ago)
     assert await _deliver(biked(ME, JOINED - TICK)) == "ack"
     assert await counted(session_factory) == {} == await totals(session_factory)
     assert await _deliver(biked(ME, JOINED, LAST_CALL)) == "ack"  # too late for its week, but not for this
     assert await counted(session_factory) == {(running, NOW.date()): 1} and await totals(session_factory) == {}
     assert await _deliver(biked(ME, NOW - TICK)) == "ack"
-    assert len(await totals(session_factory)) == 2 and list((await counted(session_factory)).values()) == [2]
+    assert len(await totals(session_factory)) == 1 and list((await counted(session_factory)).values()) == [2]
 
 
 @pytest.mark.asyncio
@@ -151,8 +150,8 @@ async def test_a_log_and_a_change_at_the_same_moment(session_factory, circle, ch
         await until_waiting(session_factory, 1)
         await session.commit()
     await asyncio.wait_for(waiting, 10)
-    # What was shown stays; today's goes when counting stops, whichever came first.
-    assert list((await counted(session_factory)).values()) == ([7, 1] if (what, first) == ("cancel", "log") else [7])
+    # Whichever came first: stopping takes today's and keeps what was shown, cancelling takes it all.
+    assert list((await counted(session_factory)).values()) == ([7] if what == "stop" else [])
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,6 @@
 -- Phase 4, circles (ADR 0013): a goal the circle works on together, a number of logs of one
 -- activity between two of its local midnights, and how far it got. No row says who made a
--- challenge or whose log it was. activity_id has no foreign key: activity-service owns the catalogue.
+-- challenge or whose log it was. Cancelling deletes the row. activity_id has no foreign key: activity-service owns the catalogue.
 CREATE TABLE circle_challenges (
     id             uuid         NOT NULL,
     circle_id      uuid         NOT NULL,
@@ -9,7 +9,6 @@ CREATE TABLE circle_challenges (
     target         integer      NOT NULL,
     starts_at      timestamptz  NOT NULL,
     ends_at        timestamptz  NOT NULL,
-    cancelled_at   timestamptz,
     created_at     timestamptz  NOT NULL DEFAULT now(),
     CONSTRAINT circle_challenges_pkey PRIMARY KEY (id),
     CONSTRAINT fk_circle_challenges_circle_id

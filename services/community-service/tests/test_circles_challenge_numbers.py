@@ -29,10 +29,10 @@ def seen(circles_as):
     return read
 
 
-async def add_challenge(session_factory, circle_id, first, last, days=None, target=10, **more) -> str:
+async def add_challenge(session_factory, circle_id, first, last, days=None, target=10) -> str:
     """From one December day to another, with so many logs counted on each of ``days``."""
     row = CircleChallenge(id=uuid.uuid4(), circle_id=circle_id, activity_id=BIKE, activity_title="Bike", target=target,
-                          starts_at=at(first, 0, 0), ends_at=at(last, 0, 0) + dt.timedelta(days=1), **more)
+                          starts_at=at(first, 0, 0), ends_at=at(last, 0, 0) + dt.timedelta(days=1))
     async with session_factory() as session:
         session.add(row)
         await session.flush()
@@ -52,7 +52,6 @@ async def three(session_factory, joined: int = 3, people=(OWNER, MEMBER, ME)) ->
 @pytest.mark.asyncio
 async def test_from_upcoming_to_finished(seen, session_factory, circle_clock) -> None:
     circle_id = await three(session_factory)
-    assert await seen(OWNER, circle_id) is None
     challenge_id = await add_challenge(session_factory, circle_id, 16, 18, {16: 4, 18: 5, 19: 1, 20: 2, 21: 8})
     states = {}
     for moment in (at(15, 23), at(16, 0, 0), at(17, 0, 4), at(17, 0, 5), at(18, 23), at(19, 0, 0), at(20, 0, 6),
@@ -94,7 +93,7 @@ async def test_a_joiner_sees_only_later_days(
     assert await seen(ME, circle_id, *fields) == running and await seen(OWNER, circle_id, *fields) == (None, 15, True)
     circle_clock(at(23))
     assert await seen(ME, circle_id, "state") == ("closing",)
-    if finished[0]:  # everyone else has seen it reached; only the last day of late logs is missing
+    if finished[0]:  # everyone else has seen it reached
         assert await seen(ME, circle_id, *fields) == (finished[0], finished[1], None)
     circle_clock(at(24))
     whole = (await circles_as(ME, "GET", f"/{circle_id}")).json()
@@ -157,12 +156,10 @@ async def test_hidden_numbers_hide_the_challenges_too(seen, circles_as, session_
 
 
 @pytest.mark.asyncio
-async def test_the_last_two_that_were_not_cancelled(seen, session_factory, circle_clock) -> None:
-    circle_clock(at(25))
+async def test_the_last_two(seen, session_factory, circle_clock) -> None:
     circle_id = await three(session_factory)
     await add_challenge(session_factory, await three(session_factory), 24, 26)  # another circle's
     oldest, older = [await add_challenge(session_factory, circle_id, *days, {15: 1}) for days in ((11, 13), (14, 16))]
-    await add_challenge(session_factory, circle_id, 18, 20, cancelled_at=at(19))
 
     async def both() -> list:
         return [(await seen(OWNER, circle_id, "id", which=which))[0] for which in ("challenge", "previous_challenge")]

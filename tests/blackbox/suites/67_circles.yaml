@@ -59,6 +59,9 @@ tests:
   - name: it is in her list
     request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
     expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}"}}
+  - name: alone, she sees no numbers
+    request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}"}
+    expect: {status: 200, body: {numbers: {state: too_few_members, first_shown_on: null, updated_on: null, this_week: null, last_week: null}}}
   - name: she renames it
     request: {method: PATCH, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}", json: {name: "BBT {{run_id}} walkers"}}
     expect: {status: 200, body: {name: "BBT {{run_id}} walkers"}}
@@ -90,6 +93,9 @@ tests:
     request: {method: POST, path: /v1/circles/join, auth: "{{carol_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
     expect: {status: 201, body: {member_count: 3}}
     capture: {carol_member: body.my_member_id}
+  - name: with three the numbers are on their way
+    request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+    expect: {status: 200, body: {numbers.state: starting, numbers.first_shown_on: {type: str}, numbers.this_week: null}}
   - name: members see names and member references, never user ids
     request: {method: GET, path: "/v1/circles/{{circle_id}}/members", auth: "{{bob_token}}"}
     expect:
@@ -174,7 +180,7 @@ tests:
     verify:
       - name: carol owns it now
         request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
-        expect: {status: 200, body: {my_role: owner, member_count: 2}}
+        expect: {status: 200, body: {my_role: owner, member_count: 2, numbers.state: pair_not_agreed}}
   - name: bob leaves, with no body
     request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{bob_token}}"}
     expect: {status: 204}

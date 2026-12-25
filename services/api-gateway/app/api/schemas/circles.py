@@ -6,7 +6,7 @@ member to a leaderboard or to another circle.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -53,6 +53,38 @@ class Circle(BaseModel):
     invite_expires_at: datetime | None = Field(
         description="When the invite ends; null without a live one, and always for non-owners"
     )
+
+
+class CircleWeek(BaseModel):
+    """One of the circle's weeks. Logs of everyone together, never whose they were."""
+
+    starts_on: date = Field(description="A Monday, in the circle's time zone")
+    ends_on: date
+    counted_from: date | None = Field(
+        description="Set when the caller joined during this week: the day after, the first they see logs from"
+    )
+    logs: int
+
+
+class CircleNumbers(BaseModel):
+    """What the circle did together, as far as the caller may see it. Moves once a day, 5 minutes
+    after the circle's midnight."""
+
+    state: Literal["too_few_members", "pair_not_agreed", "starting", "shown"] = Field(
+        description="`pair_not_agreed`: two members who haven't both agreed; `starting`: shown on `first_shown_on`"
+    )
+    first_shown_on: date | None = Field(description="Only while `starting`")
+    updated_on: date | None = Field(description="Only when `shown`: the circle's today; logs count up to the day before")
+    this_week: CircleWeek | None = Field(description="Null unless `shown`")
+    last_week: CircleWeek | None = Field(
+        description="Null unless `shown`, and when it was over by the day after the caller joined"
+    )
+
+
+class CircleDetail(Circle):
+    """One circle, with its numbers."""
+
+    numbers: CircleNumbers
 
 
 class CirclePage(Page[Circle]):

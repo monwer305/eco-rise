@@ -1,6 +1,6 @@
-// A circle's challenge in words: what is counted, and when it runs. Without numbers of what was
-// done: those are the circle screen's.
+// A circle's challenge in words: what is counted, when it runs, and how it's going.
 import type { Schemas } from "@ecorise/api-client";
+import { daysLeftWords } from "./CommunityGoal";
 
 export type Challenge = Schemas["CircleChallenge"];
 type Noun = Schemas["ActivityNoun"] | null | undefined;
@@ -31,9 +31,6 @@ export function dayWords(day: string, withYear = day.slice(0, 4) !== dayIn().sli
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year }).format(Date.parse(day)).replace(",", "");
 }
 
-/** On a circle's page, seen on `today`: its words stay on one line, and half a year either way needs no year. */
-export const nearDay = (day: string, today: string) => dayWords(day, Math.abs(Date.parse(day) - Date.parse(today)) > 183 * DAY_MS).replace(/ /g, "\u00A0");
-
 export const isOver = (challenge: Challenge) => challenge.state === "closing" || challenge.state === "finished";
 
 export function whenWords(challenge: Challenge): string {
@@ -43,4 +40,44 @@ export function whenWords(challenge: Challenge): string {
   // "Tomorrow" is the reader's: the circle's day may be a different one where they are.
   const tomorrow = challenge.starts_on === daysAfter(dayIn(), 1);
   return `It starts ${tomorrow ? "tomorrow" : `on ${dayWords(challenge.starts_on)}`} and runs until ${last}.`;
+}
+
+/** On a circle's page, seen on `today`: its words stay on one line, and half a year either way needs no year. */
+export const nearDay = (day: string, today: string) => dayWords(day, Math.abs(Date.parse(day) - Date.parse(today)) > 183 * DAY_MS).replace(/ /g, "\u00A0");
+
+const THANKS = "Thank you, everyone who joined in.";
+
+export interface ChallengeWords {
+  /** The bar, 0 to 1, with its value in words; null: none. */
+  bar: { value: number; text: string } | null;
+  /** What we did, or our goal. */
+  lead: string;
+  /** Whether `lead` is what we did: shown larger. */
+  done: boolean;
+  detail?: string;
+}
+
+/**
+ * What a challenge's card says on the circle's day `today`; `midnight` as the reader knows it.
+ * Someone who joined late sees only their part of the count, so it's never set against the goal.
+ */
+export function challengeWords({ activity_noun: noun, ...challenge }: Challenge, today: string, midnight: string): ChallengeWords {
+  const { target, logs, reached, counted_from: from, state } = challenge;
+  const goal = counted(target, noun);
+  const last = nearDay(challenge.ends_on, today);
+  if (state === "upcoming") {
+    const starts = challenge.starts_on === daysAfter(today, 1) ? midnight : `on ${nearDay(challenge.starts_on, today)}`;
+    return { bar: null, lead: `Our goal: ${goal}`, done: false, detail: `Starts ${starts}, until ${last}` };
+  }
+  const all = logs !== null && !from ? logs : null;
+  const bar = all ? { value: all / target, text: `${all.toLocaleString("en")} of ${goal}` } : null;
+  if (state === "running") {
+    if (!bar || all === null) return { bar: null, lead: `Our goal is ${goal}, until ${last}`, done: false };
+    const left = daysLeftWords(challenge.starts_on, challenge.ends_on, new Date(`${today}T12:00:00Z`));
+    return { bar, lead: reached ? `We did it: ${counted(all, noun)}` : bar.text, done: true, detail: `Until ${last}${left ? ` · ${left}` : ""}` };
+  }
+  const detail = `It ended on ${last}.${state === "closing" ? " Late logs still count for a few days." : ""}`;
+  if (reached) return { bar, lead: all ? `We did it: ${counted(all, noun)}` : `We reached our goal of ${goal}`, done: true, detail: `${THANKS} ${detail}` };
+  if (!all) return { bar: null, lead: `This challenge has ended. ${THANKS}`, done: false, detail };
+  return { bar: null, lead: `Together we did ${noun ? counted(all, noun) : `it ${counted(all, noun)}`}. ${THANKS}`, done: false, detail };
 }

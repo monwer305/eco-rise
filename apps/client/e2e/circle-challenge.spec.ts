@@ -71,7 +71,8 @@ test("the owner sets a challenge and calls it off, by keyboard", async ({ page }
   await form.getByRole("button", { name: "Set the challenge" }).press("Enter");
   await expect(page).toHaveURL(`/circles/${mine.id}`);
   const card = page.getByTestId("challenge");
-  await expect(card.getByText("Our goal: 100 meat-free meals. It starts tomorrow and runs until Friday 22 January 2027.")).toBeVisible();
+  await expect(card.getByText("Our goal: 100 meat-free meals")).toBeVisible();
+  await expect(card.getByText(/^Starts at the circle's midnight, until\sFriday\s22\sJanuary$/)).toBeVisible();
   await check(page, "circle-challenge");
   await page.goto(`/circles/${mine.id}/challenge`);
   await expect(page.getByText("There's a challenge already")).toBeVisible();
@@ -98,6 +99,6 @@ test("the owner sets a challenge and calls it off, by keyboard", async ({ page }
   await expect(page.getByTestId("challenge-none")).toBeVisible();
   routes[`GET ${base}`] = detail("shown", as("finished"));
   await page.reload();
-  await expect(card.getByText(/It ended on Friday 22 January 2027\.$/)).toBeVisible();
+  await expect(card.getByText(/It ended on Friday\s22\sJanuary\.$/)).toBeVisible();
   await check(page, "circle-challenge-over");
 });

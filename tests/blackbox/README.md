@@ -91,7 +91,7 @@ the rule, never the value (bodies carry tokens and passwords); formats include `
 | `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
 | `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
 | `goal` | community goal: set for today by the super admin, shown to everyone, a log's `goal_contribution`, overlap 409, a user's 403; then moved to a random day in 1000-1999 (goals can't be deleted) | 1 user, 1 activity (deactivated), 1 goal (parked in the past); needs no goal covering today |
-| `circles` | circles: create, invite, preview, join, remove, block, report, hand over, close; skipped where they are switched off (`CIRCLES_ENABLED`) | 3 users, 2 circles (closed afterwards), 1 report (handled) |
+| `circles` | circles: create, invite, preview, join, remove, block, report, start and cancel a challenge, hand over, close; skipped where they are switched off (`CIRCLES_ENABLED`) | 3 users, 1 activity (retired), 2 circles (closed afterwards), 1 report (handled) |
 | `account`, `privacy` | data export, account deletion with password re-confirm, the person's data gone from every service while shared counts stay | 1 user (deletes itself), 1 activity (deactivated) |
 
 A password reset link arrives only by email, which the suites can't read, so "a link works

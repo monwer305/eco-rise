@@ -85,7 +85,7 @@ async def my_circles(request: Request, svc: LeaderboardClient = Depends(get_lead
 @router.get(
     "/circles/{circle_id}",
     responses=responses(200, CircleDetail, "The circle and its numbers", _MEMBER),
-    summary="One of my circles, with what it did this week and last",
+    summary="One of my circles, with what it did this week and last, and its challenges",
 )
 async def one_circle(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)

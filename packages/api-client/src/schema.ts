@@ -590,7 +590,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One of my circles, with what it did this week and last */
+        /** One of my circles, with what it did this week and last, and its challenges */
         get: operations["one_circle_v1_circles__circle_id__get"];
         put?: never;
         post?: never;
@@ -1599,6 +1599,72 @@ export interface components {
             created_at: string;
         };
         /**
+         * CircleChallenge
+         * @description A challenge as the caller may see it. Its numbers move once a day, with the circle's others.
+         */
+        CircleChallenge: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /**
+             * Activity Title
+             * @description As it was when the challenge was created
+             */
+            activity_title: string;
+            /**
+             * Counted From
+             * @description Set when the caller joined during it: the day after, the first they see logs from
+             */
+            counted_from: string | null;
+            /**
+             * Ends On
+             * Format: date
+             * @description The last day
+             */
+            ends_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Impact
+             * @description Per metric (`co2_kg`, `water_l`, `waste_kg`, `trees`), without zeros; null when `logs` is
+             */
+            impact: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Logs
+             * @description Null unless `numbers.state` is `shown`, and when the caller joined on its last day or later
+             */
+            logs: number | null;
+            /**
+             * Reached
+             * @description Null when `logs` is. With `counted_from`, null until `finished`, then about everyone's logs, also those from before the caller joined
+             */
+            reached: boolean | null;
+            /**
+             * Starts On
+             * Format: date
+             * @description In the circle's time zone, like `ends_on`
+             */
+            starts_on: string;
+            /**
+             * State
+             * @description `closing`: over, but late logs still count, for about three days
+             * @enum {string}
+             */
+            state: "upcoming" | "running" | "closing" | "finished";
+            /**
+             * Target
+             * @description Logs, of everyone together
+             */
+            target: number;
+        };
+        /**
          * CircleCreate
          * @description A new circle; the caller becomes its owner.
          */
@@ -1624,6 +1690,8 @@ export interface components {
          * @description One circle, with its numbers.
          */
         CircleDetail: {
+            /** @description The one that isn't over, else the last one; never a cancelled one */
+            challenge: components["schemas"]["CircleChallenge"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1655,6 +1723,8 @@ export interface components {
             /** Name */
             name: string;
             numbers: components["schemas"]["CircleNumbers"];
+            /** @description The one before it */
+            previous_challenge: components["schemas"]["CircleChallenge"] | null;
             /**
              * Show Pair Totals
              * @description The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves

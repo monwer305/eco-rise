@@ -104,10 +104,46 @@ class CircleNumbers(BaseModel):
     )
 
 
+class NewCircleChallenge(BaseModel):
+    """A goal the circle works on together: so many logs of one activity. Nothing says who set it."""
+
+    id: UUID
+    activity_id: UUID
+    activity_title: str = Field(description="As it was when the challenge was created")
+    target: int = Field(description="Logs, of everyone together")
+    starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
+    ends_on: date = Field(description="The last day")
+
+
+class CircleChallenge(NewCircleChallenge):
+    """A challenge as the caller may see it. Its numbers move once a day, with the circle's others."""
+
+    state: Literal["upcoming", "running", "closing", "finished"] = Field(
+        description="`closing`: over, but late logs still count, for about three days"
+    )
+    counted_from: date | None = Field(
+        description="Set when the caller joined during it: the day after, the first they see logs from"
+    )
+    logs: int | None = Field(
+        description="Null unless `numbers.state` is `shown`, and when the caller joined on its last day or later"
+    )
+    impact: dict[str, float] | None = Field(
+        description="Per metric (`co2_kg`, `water_l`, `waste_kg`, `trees`), without zeros; null when `logs` is"
+    )
+    reached: bool | None = Field(
+        description="Null when `logs` is. With `counted_from`, null until `finished`, then about everyone's logs, "
+        "also those from before the caller joined"
+    )
+
+
 class CircleDetail(Circle):
     """One circle, with its numbers."""
 
     numbers: CircleNumbers
+    challenge: CircleChallenge | None = Field(
+        description="The one that isn't over, else the last one; never a cancelled one"
+    )
+    previous_challenge: CircleChallenge | None = Field(description="The one before it")
 
 
 class CirclePage(Page[Circle]):

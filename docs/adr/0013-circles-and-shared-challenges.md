@@ -175,6 +175,13 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   still count in the last: their days never overlap. Only an unfinished one can be cancelled.
 - The week and the challenge each apply rule 3 on their own: a log can arrive too late for its week and
   still count in a challenge that goes on.
+- `GET /circles/{id}` returns the last two that weren't cancelled: `challenge` and
+  `previous_challenge`, each with a `state`: `upcoming`, `running`, `closing` (late logs still count)
+  and `finished`, from the midnight (and its 5 minutes) after end + 48 h. That is usually three days after
+  the end: a log arriving in the last second is counted on the day that then begins.
+- As for a week, someone who joined on its last day or later sees no numbers of it, nor `reached`.
+- A log that reached our API in time but is processed after `finished` (a long RabbitMQ outage) still
+  counts, so `reached` can still turn true, telling a joiner roughly the whole total. A known limit.
 - At creation, before taking locks, the community service asks activity-service for the activity:
   retired or unknown is a 422, no answer a 503. This is the only call to activity-service.
 - **Retired mid-challenge:** activity-service refuses new logs of it, including queued ones. The

@@ -105,8 +105,10 @@ deps-reset: ## Stop local dev dependencies AND delete their data (re-creates dat
 
 stack-up: ## Build and run the full stack in Docker (gateway on :8080). Needs `make keys` first
 	@test -f services/auth-service/keys/private.pem || (echo "No JWT keys: run 'make keys' first" && exit 1)
-	@infra/local/community-rename.sh keys container
-	docker compose up -d --build --wait
+	@infra/local/community-rename.sh keys
+	docker compose build  # before the old container goes: a failed build changes nothing
+	@infra/local/community-rename.sh container
+	docker compose up -d --wait
 
 stack-down: ## Stop the full Docker stack and its monitoring (add ARGS=-v to delete its data)
 	@infra/local/community-rename.sh container

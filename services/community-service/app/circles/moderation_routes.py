@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
@@ -26,10 +26,6 @@ def _gone() -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _no_such_member() -> HTTPException:
-    return api_error(404, "member_not_found", "That person isn't in this circle any more")
-
-
 async def _name_seen(session: AsyncSession, viewer: uuid.UUID, person: uuid.UUID) -> str | None:
     """The name the viewer sees now, or None. A network call: before any lock, never under one."""
     hidden = await moderation.hidden_from(session, viewer, [person])
@@ -42,15 +38,6 @@ async def _name_seen(session: AsyncSession, viewer: uuid.UUID, person: uuid.UUID
         return None  # the removal or block matters more than the name in a list
 
 
-async def target_member(session: AsyncSession, circle_id: uuid.UUID, viewer: uuid.UUID, member_id: uuid.UUID) -> uuid.UUID:
-    person = await moderation.find_member(session, circle_id, member_id)
-    if person is None:
-        raise _no_such_member()
-    if person == viewer:
-        raise api_error(409, "not_yourself", "You can't do this to yourself")
-    return person
-
-
 @router.delete("/circles/{circle_id}/members/{member_id}", status_code=204, response_class=Response)
 async def remove_member(
     circle_id: uuid.UUID,
@@ -61,9 +48,9 @@ async def remove_member(
     """Take someone out, for the owner. They can't join again until the owner lifts it."""
     viewer = viewer_id(payload)
     require_owner(await get_role(session, circle_id, viewer))
-    name = await _name_seen(session, viewer, await target_member(session, circle_id, viewer, member_id))
+    name = await _name_seen(session, viewer, await moderation.target_member(session, circle_id, viewer, member_id))
     await lock_as_owner(session, circle_id, payload)
-    person = await target_member(session, circle_id, viewer, member_id)  # they may have left meanwhile
+    person = await moderation.target_member(session, circle_id, viewer, member_id)  # they may have left meanwhile
     await moderation.remove_member(session, circle_id, person, name)
     await session.commit()
     return _gone()
@@ -108,11 +95,11 @@ async def block_member(
     viewer = viewer_id(payload)
     if await get_role(session, circle_id, viewer) is None:
         raise not_found()
-    name = await _name_seen(session, viewer, await target_member(session, circle_id, viewer, member_id))
+    name = await _name_seen(session, viewer, await moderation.target_member(session, circle_id, viewer, member_id))
     await living_viewer(session, payload)
     if await lock_and_get_role(session, circle_id, viewer) is None:
         raise not_found()
-    person = await target_member(session, circle_id, viewer, member_id)  # they may have left meanwhile
+    person = await moderation.target_member(session, circle_id, viewer, member_id)  # they may have left meanwhile
     await moderation.block(session, viewer, person, name)
     await session.commit()
     return _gone()

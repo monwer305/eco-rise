@@ -204,8 +204,14 @@ made. Export and account deletion don't depend on it either.
   joining, with its own counter. Reports raise `ecorise_circle_reports_open` and an alert. Marking one handled clears both
   person ids, so there is no retention job.
 - At most 20 open reports per reporter (409), so nobody floods the queue by making circles to report.
-- **Known limit:** only a member can report, so someone who left or was removed can't report that
-  circle any more. To be settled before circles are switched on for real users.
+- **Reporting around leaving.** Someone can report while they leave (`report` in the body of `leave`):
+  written under the same locks, and all or nothing, so a refused report means they haven't left yet.
+  Someone the owner removed can report the circle for 30 days, while the removal is there: with the
+  circle's name from then, and never a member, as the answer would tell them who is still in. That
+  needs only their own lock, not the circle's: their account deletion takes it too, and the report
+  has no foreign key. The owner can't tell that either happened.
+- **Known limit:** someone who left without reporting can't afterwards. We'd have to keep a record of
+  who left, which we don't.
 
 ## Prerequisites from the architecture review ("Before Phase 4")
 | Item | Blocks circles? | Why |

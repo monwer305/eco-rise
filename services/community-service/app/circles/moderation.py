@@ -11,9 +11,12 @@ import uuid
 from collections.abc import Collection, Sequence
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import Row, and_, case, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from eco_common.errors import api_error
 
 from app.circles.membership import member_count_changed
 from app.circles.models import Circle, CircleMember, CircleRemoval, UserBlock
@@ -24,6 +27,20 @@ async def find_member(session: AsyncSession, circle_id: uuid.UUID, member_id: uu
     """Whose membership this is, if it is one of this circle."""
     query = select(CircleMember.user_id).where(CircleMember.id == member_id, CircleMember.circle_id == circle_id)
     return await session.scalar(query)
+
+
+def no_such_member() -> HTTPException:
+    return api_error(404, "member_not_found", "That person isn't in this circle any more")
+
+
+async def target_member(session: AsyncSession, circle_id: uuid.UUID, viewer: uuid.UUID, member_id: uuid.UUID) -> uuid.UUID:
+    """The other member something is about, or the error that says why not."""
+    person = await find_member(session, circle_id, member_id)
+    if person is None:
+        raise no_such_member()
+    if person == viewer:
+        raise api_error(409, "not_yourself", "You can't do this to yourself")
+    return person
 
 
 async def hidden_from(session: AsyncSession, viewer: uuid.UUID, people: Collection[uuid.UUID]) -> set[uuid.UUID]:

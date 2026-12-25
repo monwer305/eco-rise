@@ -2,43 +2,77 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Sequence
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.circles.models import Circle, CircleReport, ReportReason
-from app.models import utcnow
+from eco_common.errors import api_error
 
+from app.circles.membership import get_role, lock_and_get_role
+from app.circles.models import Circle, CircleRemoval, CircleReport, ReportReason
+from app.circles.moderation import no_such_member, target_member
+from app.models import utcnow
 
 MAX_OPEN = 20  # per reporter, so nobody floods the operators by making circles and reporting them
 
 
-class TooManyOpenReports(Exception):
-    """The person has MAX_OPEN reports nobody has handled yet."""
+AFTER_REMOVAL = dt.timedelta(days=30)
 
 
-async def report(
-    session: AsyncSession,
-    circle_id: uuid.UUID,
-    reporter: uuid.UUID,
-    reason: ReportReason,
+async def report_as_member(
+    session: AsyncSession, circle_id: uuid.UUID, reporter: uuid.UUID, reason: ReportReason, member_id: uuid.UUID | None
+) -> bool:
+    """Report the circle, or another member of it; False if the reporter isn't in it. The caller
+    holds the reporter's lock. This takes the circle's and finds the member under it: an account
+    deletion takes both, then clears its ids here."""
+    if await get_role(session, circle_id, reporter) is None:  # without waiting for the circle's lock
+        return False
+    if await lock_and_get_role(session, circle_id, reporter) is None:
+        return False
+    reported = await target_member(session, circle_id, reporter, member_id) if member_id else None
+    name = await session.scalar(select(Circle.name).where(Circle.id == circle_id))
+    await _report(session, circle_id, name, reporter, reason, (member_id, reported) if member_id else None)
+    return True
+
+
+async def report_as_removed(
+    session: AsyncSession, circle_id: uuid.UUID, reporter: uuid.UUID, reason: ReportReason, member_id: uuid.UUID | None
+) -> bool:
+    """Report the circle for AFTER_REMOVAL after its owner took the reporter out; False if that
+    isn't so. Without the circle's lock, which someone outside shouldn't hold up: the caller holds
+    the reporter's, so their deletion comes before or after, and the report doesn't need the circle."""
+    removal = select(CircleRemoval.circle_name).where(
+        CircleRemoval.circle_id == circle_id,
+        CircleRemoval.user_id == reporter,
+        CircleRemoval.removed_at > utcnow() - AFTER_REMOVAL,
+    )
+    name = await session.scalar(removal)  # as it was then: they aren't told of a new one
+    if name is None:
+        return False
+    if member_id is not None:
+        raise no_such_member()  # never looked up: they'd learn who is still in
+    await _report(session, circle_id, name, reporter, reason, None)
+    return True
+
+
+async def _report(
+    session: AsyncSession, circle_id: uuid.UUID, circle_name: str, reporter: uuid.UUID, reason: ReportReason,
     member: tuple[uuid.UUID, uuid.UUID] | None,
 ) -> None:
-    """Report the circle, or ``member`` (reference, user id). While the reporter has one open about
-    the same target, another is a no-op. The caller holds the person's lock and the circle's, and
-    found the member under it: an account deletion takes both, then clears its ids here."""
+    """While the reporter has one open about the same target, another is a no-op."""
     member_id, reported = member or (circle_id, None)
     # Handling a report clears its reporter, so these are the open ones; exact under the person's lock.
     mine = (await session.scalars(select(CircleReport.target_ref).where(CircleReport.reporter_user_id == reporter))).all()
     if member_id in mine:
         return
     if len(mine) >= MAX_OPEN:
-        raise TooManyOpenReports
+        raise api_error(409, "too_many_open_reports", "We're still looking at your other reports")
     row = CircleReport(
         circle_id=circle_id,
-        circle_name=await session.scalar(select(Circle.name).where(Circle.id == circle_id)),
+        circle_name=circle_name,
         target_ref=member_id,
         reporter_user_id=reporter,
         reported_user_id=reported,

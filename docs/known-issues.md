@@ -234,12 +234,6 @@ With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's 
 ids in it (traces too) and exception messages. Fix, before turning Sentry on: drop or allow-list
 `extra` and breadcrumb data, and send the route template instead of the URL, with tests.
 
-### 53. Someone who left or was removed can't report the circle
-
-`POST /circles/{id}/reports` is for members (community-service, ADR 0013), so a person who left because
-of what happened there, or was removed for objecting, has no way to report it. Settle it before
-`CIRCLES_ENABLED` is on for real users, for example by accepting reports for some days after leaving.
-
 ### 54. Two overlapping circles give away one person's daily number of logs
 
 Someone in two circles with nearly the same people can subtract one circle's total from the other's
@@ -260,6 +254,9 @@ consent text is enough. Found in the security review of counting.
 
 ## Fixed
 
+- **Someone who left or was removed couldn't report the circle** (was #53): `POST /circles/{id}/leave`
+  takes a `report`, and someone the owner removed can still report the circle for 30 days. Someone who
+  left without reporting can't afterwards (ADR 0013).
 - **`org_admin` could read everyone's submissions and emails** (`GET /activities/submissions`, `GET /admin/users`): both are `super_admin` only now; org scoping comes with Phase 5.
 - **A log or favourite saved just as an account was deleted could stay** (was #11, #35): a
   request whose token check passed just before auth-service deleted the account, but which

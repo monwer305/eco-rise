@@ -54,7 +54,7 @@ tests:
     expect: {status: 422, body: {error.code: validation_error}}
   - name: alice starts a circle
     request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
-    expect: {status: 201, body: {name: "BBT {{run_id}}", member_count: 1, my_role: owner, my_member_id: {type: uuid}, user_id: {absent: true}}}
+    expect: {status: 201, body: {name: "BBT {{run_id}}", member_count: 1, my_role: owner, my_member_id: {type: uuid}, show_pair_totals: false, user_id: {absent: true}}}
     capture: {circle_id: body.id}
   - name: it is in her list
     request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}

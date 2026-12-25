@@ -1559,6 +1559,11 @@ export interface components {
             my_role: "owner" | "member";
             /** Name */
             name: string;
+            /**
+             * Show Pair Totals
+             * @description The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves
+             */
+            show_pair_totals: boolean;
             /** Time Zone */
             time_zone: string;
         };
@@ -1630,6 +1635,11 @@ export interface components {
             /** Name */
             name: string;
             numbers: components["schemas"]["CircleNumbers"];
+            /**
+             * Show Pair Totals
+             * @description The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves
+             */
+            show_pair_totals: boolean;
             /** Time Zone */
             time_zone: string;
         };

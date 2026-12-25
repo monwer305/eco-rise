@@ -969,6 +969,11 @@
             "title": "Name",
             "type": "string"
           },
+          "show_pair_totals": {
+            "description": "The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves",
+            "title": "Show Pair Totals",
+            "type": "boolean"
+          },
           "time_zone": {
             "title": "Time Zone",
             "type": "string"
@@ -982,6 +987,7 @@
           "member_count",
           "my_role",
           "my_member_id",
+          "show_pair_totals",
           "invite_expires_at"
         ],
         "title": "Circle",
@@ -1084,6 +1090,11 @@
           "numbers": {
             "$ref": "#/components/schemas/CircleNumbers"
           },
+          "show_pair_totals": {
+            "description": "The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves",
+            "title": "Show Pair Totals",
+            "type": "boolean"
+          },
           "time_zone": {
             "title": "Time Zone",
             "type": "string"
@@ -1097,6 +1108,7 @@
           "member_count",
           "my_role",
           "my_member_id",
+          "show_pair_totals",
           "invite_expires_at",
           "numbers"
         ],

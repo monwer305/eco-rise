@@ -50,6 +50,9 @@ class Circle(BaseModel):
     member_count: int
     my_role: Role
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
+    show_pair_totals: bool = Field(
+        description="The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves"
+    )
     invite_expires_at: datetime | None = Field(
         description="When the invite ends; null without a live one, and always for non-owners"
     )

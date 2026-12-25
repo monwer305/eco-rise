@@ -10,18 +10,21 @@ type IoniconName = keyof typeof Ionicons.glyphMap;
 
 const ICONS: Record<string, { on: IoniconName; off: IoniconName }> = {
   together: { on: "people", off: "people-outline" },
+  circles: { on: "people-circle", off: "people-circle-outline" },
   log: { on: "add", off: "add" },
   me: { on: "person-circle", off: "person-circle-outline" },
 };
 
 export interface AppTabBarProps extends BottomTabBarProps {
   wide: boolean;
+  /** Tabs to leave out entirely, by route name (circles while they're switched off). */
+  hidden?: readonly string[];
 }
 
-export function AppTabBar({ state, descriptors, emitter, navigateToTab, insets, wide }: AppTabBarProps) {
+export function AppTabBar({ state, descriptors, emitter, navigateToTab, insets, wide, hidden = [] }: AppTabBarProps) {
   const { colors, shadows } = useTheme();
-  const items = state.routes.map((route, index) => {
-    const focused = index === state.index;
+  const items = state.routes.filter((route) => !hidden.includes(route.name)).map((route) => {
+    const focused = route.key === state.routes[state.index]?.key;
     const title = descriptors[route.key]?.options.title ?? route.name;
     const onPress = () => {
       const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });

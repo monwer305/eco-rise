@@ -18,6 +18,7 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/verify-email?token=` | Confirms the email from the link; nothing waits for it | anyone |
 | `/onboarding` | Two skippable steps: "You're counted, not named" (anonymous preselected, or shown by name), then a few favourite activities from the catalogue | just signed up |
 | `/together` (tab) | Shared counters with a period switch, what people did (counts only); today, a cheer for everyone who did each one | signed in |
+| `/circles` (tab) | My circles (ADR 0013). The tab exists only once `GET /v1/circles` has answered; while circles are switched off (a 404) nothing in the app mentions them, and this address says they aren't available yet | signed in |
 | `/log` (tab) | Logs waiting to send (mobile, made offline), favourites, then the whole catalogue (search and categories once it's long) | signed in |
 | `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |
 | `/favourites` | Change your favourites (up to 12) | signed in |
@@ -127,8 +128,8 @@ loaded in `app/_layout.tsx`; the system font until it's in). Icons and illustrat
 SVGs (react-native-svg), plus Ionicons for navigation.
 
 - **Navigation** (`src/components/AppTabBar.tsx`): phones get a bottom bar with Log as a raised
-  green button in the middle; from 900 px wide, a side navigation (EcoRise mark, Together,
-  "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
+  green button; from 900 px wide, a side navigation (EcoRise mark, Together, Circles while
+  they're switched on, "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
   selected state (iOS: buttons, as React Navigation does).
 - **Wide screens:** Together, Log and Me become pages up to 1080 px with two columns (numbers
   beside the list, favourites beside the catalogue, you beside your settings); the welcome puts

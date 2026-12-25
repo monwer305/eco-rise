@@ -228,12 +228,6 @@ an error log) instead of a 401 in `app/api/routes/internal.py` of activity-servi
 community-service. Access is still refused. Fix as in auth-service's `app/internal/routes.py`:
 compare bytes (`given.encode("latin-1")`, `expected.encode()`).
 
-### 52. Sentry events and traces still carry some ids
-
-With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's raw path with any
-ids in it (traces too) and exception messages. Fix, before turning Sentry on: drop or allow-list
-`extra` and breadcrumb data, and send the route template instead of the URL, with tests.
-
 ### 54. Two overlapping circles give away one person's daily number of logs
 
 Someone in two circles with nearly the same people can subtract one circle's total from the other's
@@ -279,6 +273,9 @@ Fix: send `""`, or let an explicit null clear it.
 - **Someone removed from a circle could hardly find where to report it** (was #57): My circles lists the
   circles they're no longer in and can still report, for 30 days (`GET /v1/circles/reportable`). Circles
   someone left aren't in it: we keep no record of who left (ADR 0013), so they report while leaving.
+- **Sentry events and traces carried some ids** (was #52): log `extra`, raw paths, exception messages,
+  log parameters and the URLs of internal calls. Events are now rebuilt from an allow-list
+  (`eco_common/observability.py`; docs/operations.md, "Error tracking"). Sentry is still off everywhere.
 - **Someone who left or was removed couldn't report the circle** (was #53): `POST /circles/{id}/leave`
   takes a `report`, and someone the owner removed can still report the circle for 30 days, even if the owner lifts the removal. Someone who
   left without reporting can't afterwards (ADR 0013).

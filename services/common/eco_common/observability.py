@@ -12,16 +12,28 @@ Metrics are Prometheus metrics served on their own port (METRICS_PORT, e.g. 9000
 the API port: the ingress only routes the API port, so metrics can't leak to the internet.
 Unset METRICS_PORT and nothing is served (tests, local runs); the counters still work.
 
-Error tracking is Sentry, and is off unless SENTRY_DSN is set. No personal data is sent
-(send_default_pii=False): no IPs, cookies, headers or request bodies.
+Error tracking is Sentry, and is off unless SENTRY_DSN is set. Events and traces carry no personal
+data and no ids of people or objects. `_scrub` builds each one again from the few fields it knows to be
+harmless, so whatever else the SDK collects, now or after an upgrade, is left out:
+
+- kept: exception types and stack traces (code only, no variables), the log message's template, the
+  route template and method, the `service` tag, timings, and method, host and status of outgoing calls;
+- never sent: exception messages, log parameters and `extra`, raw paths, query strings, headers,
+  cookies, bodies, IPs, SQL, the text of breadcrumbs.
+
+If scrubbing fails, the SDK drops the event. Log messages must be literals (`log.info("...", extra=...)`,
+never an f-string): the template is sent as it is, apart from what looks like an id.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
+from collections.abc import Collection, Iterable
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from prometheus_client import Counter, Histogram, start_http_server
@@ -104,20 +116,92 @@ def install_metrics(app: FastAPI, service: str, settings: Any) -> None:
         start_metrics_server(int(port))
 
 
+_EVENT_KEYS = (
+    "event_id type timestamp start_timestamp platform level logger release environment server_name sdk modules"
+).split()
+_TRACE_KEYS = "trace_id span_id parent_span_id op origin status".split()
+_SPAN_KEYS = [*_TRACE_KEYS, "start_timestamp", "timestamp"]
+_CRUMB_KEYS = "type category level timestamp".split()
+_FRAME_KEYS = "filename abs_path function module lineno pre_context context_line post_context in_app".split()
+_CALL_DATA_KEYS = "http.method method http.response.status_code status_code db.system".split()
+# UUIDs, long hex, email addresses, numbers: our own templates hold none, a library's message might.
+_ID_LIKE = re.compile(r"\S+@\S+|\b[0-9a-fA-F]{8}[0-9a-fA-F-]*|\d+")
+
+
+def _pick(source: dict[str, Any], keys: Collection[str]) -> dict[str, Any]:
+    return {key: source[key] for key in keys if source.get(key) is not None}
+
+
+def _values(event: dict[str, Any], key: str) -> Iterable[dict[str, Any]]:
+    """The items of an interface the SDK sends as {"values": [...]}."""
+    return (event.get(key) or {}).get("values") or []
+
+
+def _scrub_exception(exc: dict[str, Any]) -> dict[str, Any]:
+    clean = _pick(exc, ("type", "module"))  # "value", the message, quotes ids, emails, URLs
+    frames = (exc.get("stacktrace") or {}).get("frames") or []
+    clean["stacktrace"] = {"frames": [_pick(frame, _FRAME_KEYS) for frame in frames]}
+    # How the exceptions of a chain belong together.
+    mechanism = _pick(
+        exc.get("mechanism") or {}, ("type", "handled", "exception_id", "parent_id", "source", "is_exception_group")
+    )
+    return {**clean, "mechanism": mechanism} if mechanism else clean
+
+
+def _scrub_call_data(data: dict[str, Any] | None) -> dict[str, Any]:
+    """An outgoing call: method, host and status, never the path or the query (ids in both)."""
+    data = data or {}
+    clean = _pick(data, _CALL_DATA_KEYS)
+    host = urlsplit(str(data.get("url") or "")).hostname
+    return {**clean, "host": host} if host else clean
+
+
+def _scrub_span(span: dict[str, Any]) -> dict[str, Any]:
+    clean = {**_pick(span, _SPAN_KEYS), "data": _scrub_call_data(span.get("data"))}
+    op = str(span.get("op") or "")
+    if op == "http.client":
+        data = clean["data"]
+        clean["description"] = f"{data.get('http.method', '')} {data.get('host', '')}".strip()
+    elif op.startswith("db"):
+        verb = str(span.get("description") or "").split(" ", 1)[0]  # SELECT, GET: not the statement or key
+        clean["description"] = verb if verb.isalpha() and len(verb) <= 10 else op
+    return clean
+
+
 def _scrub(event: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any]:
-    # Defence in depth on top of send_default_pii=False: never ship headers or bodies.
-    request = event.get("request")
-    if isinstance(request, dict):
-        for key in ("headers", "cookies", "data", "query_string", "env"):
-            request.pop(key, None)
-    # Outgoing calls: their query strings hold user ids (/internal/users/profiles?ids=...).
-    crumbs = event.get("breadcrumbs")
-    if isinstance(crumbs, dict):
-        # httpx also logs each call with its full URL; the SDK's own breadcrumb for it is enough.
-        crumbs["values"] = [c for c in crumbs.get("values") or [] if c.get("category") != "httpx"]
-    for call in [*(crumbs["values"] if isinstance(crumbs, dict) else []), *(event.get("spans") or [])]:
-        (call.get("data") or {}).pop("http.query", None)
-    return event
+    """A new event with only the fields known to hold no personal data and no ids (module docstring).
+
+    Raising is safe: the SDK then drops the event.
+    """
+    clean = _pick(event, _EVENT_KEYS)
+    clean["tags"] = _pick(dict(event.get("tags") or {}), ("service",))
+    contexts = event.get("contexts") or {}
+    clean["contexts"] = {
+        "trace": _pick(contexts.get("trace") or {}, _TRACE_KEYS),
+        "runtime": _pick(contexts.get("runtime") or {}, ("name", "version")),
+    }
+    # The SDK names the event after the route template once a route matched, before that after the URL.
+    matched = (event.get("transaction_info") or {}).get("source") == "route"
+    route = event.get("transaction") if matched else "unmatched"
+    if event.get("transaction"):
+        clean["transaction"] = route
+        clean["transaction_info"] = {"source": "route"}
+    if event.get("request"):
+        clean["request"] = {**_pick(event["request"], ("method",)), "url": route or "unmatched"}
+    if event.get("exception"):
+        clean["exception"] = {"values": [_scrub_exception(exc) for exc in _values(event, "exception")]}
+    if event.get("logentry"):
+        template = str(event["logentry"].get("message") or "")
+        clean["logentry"] = {"message": _ID_LIKE.sub("*", template)}
+    if event.get("breadcrumbs"):
+        # httpx also logs each call; the SDK's own breadcrumb for it is enough.
+        crumbs = [c for c in _values(event, "breadcrumbs") if c.get("category") != "httpx"]
+        clean["breadcrumbs"] = {
+            "values": [{**_pick(c, _CRUMB_KEYS), "data": _scrub_call_data(c.get("data"))} for c in crumbs]
+        }
+    if "spans" in event:
+        clean["spans"] = [_scrub_span(span) for span in event["spans"] or []]
+    return clean
 
 
 def init_error_tracking(service: str, settings: Any) -> bool:

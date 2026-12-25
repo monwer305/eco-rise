@@ -15,7 +15,8 @@ interface Theme {
 
 const ThemeContext = createContext<Theme>({ scheme: "light", colors: colors.light, shadows: shadows.light });
 
-const variableStyles: Record<ColorScheme, ReturnType<typeof vars>> = {
+/** What the colour classes read. Web modals render outside the ThemeProvider's view and must set these again. */
+export const variableStyles: Record<ColorScheme, ReturnType<typeof vars>> = {
   light: vars(colorVariables("light")),
   dark: vars(colorVariables("dark")),
 };

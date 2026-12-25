@@ -3,12 +3,12 @@
 // traps it, and gives focus back to what opened it on close); the dimmed scrim behind is a mouse
 // and touch target only (not focusable, hidden from assistive tech, no label);
 // Escape and the system back gesture close it, and it slides in unless the system asks for
-// less motion. The page behind is dimmed, not hidden.
+// less motion. The page behind is dimmed, not hidden. What doesn't fit the screen scrolls.
 import { useCallback, useRef, type ComponentRef, type ReactNode } from "react";
-import { AccessibilityInfo, Modal, Platform, Pressable, useWindowDimensions, View, type Text as RNText, type TextProps } from "react-native";
+import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View, type Text as RNText, type TextProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReducedMotion } from "../motion";
-import { useTheme } from "../theme";
+import { useTheme, variableStyles } from "../theme";
 import { sizes } from "../tokens";
 import { Button } from "./Button";
 import { Text } from "./Text";
@@ -26,9 +26,9 @@ const focusableFromCode = (Platform.OS === "web" ? { tabIndex: -1 } : {}) as Par
 
 export function Sheet({ visible, title, onClose, children, testID }: SheetProps) {
   const reduced = useReducedMotion();
-  const { shadows } = useTheme();
+  const { scheme, shadows } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wide = width >= sizes.wide;
   const heading = useRef<ComponentRef<typeof RNText>>(null);
   // Into the dialog on open: the heading (web: keyboard focus; native: screen-reader focus).
@@ -43,7 +43,7 @@ export function Sheet({ visible, title, onClose, children, testID }: SheetProps)
   }, []);
   return (
     <Modal visible={visible} transparent animationType={reduced ? "none" : wide ? "fade" : "slide"} onRequestClose={onClose} onShow={focusHeading}>
-      <View className={`flex-1 ${wide ? "items-center justify-center" : "justify-end"}`}>
+      <View style={variableStyles[scheme]} className={`flex-1 ${wide ? "items-center justify-center" : "justify-end"}`}>
         <Pressable
           aria-hidden
           accessibilityElementsHidden
@@ -58,14 +58,16 @@ export function Sheet({ visible, title, onClose, children, testID }: SheetProps)
           role="dialog"
           aria-modal
           aria-label={title}
-          style={[{ boxShadow: shadows.raised, paddingBottom: Math.max(insets.bottom, 16) }]}
-          className={`w-full max-w-content gap-4 bg-surface-elevated px-6 pt-6 ${wide ? "rounded-xl" : "rounded-t-xl"}`}
+          style={[{ boxShadow: shadows.raised, paddingBottom: Math.max(insets.bottom, 16), maxHeight: height - insets.top - 16 }]}
+          className={`w-full max-w-content bg-surface-elevated ${wide ? "rounded-xl" : "rounded-t-xl"}`}
         >
-          <Text ref={heading} variant="heading" {...focusableFromCode} testID={testID ? `${testID}-heading` : undefined}>
-            {title}
-          </Text>
-          {children}
-          <Button block variant="secondary" label="Close" onPress={onClose} />
+          <ScrollView className="shrink grow-0" contentContainerClassName="gap-4 px-6 pt-6" keyboardShouldPersistTaps="handled">
+            <Text ref={heading} variant="heading" {...focusableFromCode} testID={testID ? `${testID}-heading` : undefined}>
+              {title}
+            </Text>
+            {children}
+            <Button block variant="secondary" label="Close" onPress={onClose} />
+          </ScrollView>
         </View>
       </View>
     </Modal>

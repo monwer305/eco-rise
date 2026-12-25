@@ -20,9 +20,11 @@ async function expectNoTrace(page: Page) {
 /** Makes the window as tall as the page, so a screenshot shows all of it. */
 async function showAll(page: Page) {
   const size = page.viewportSize() ?? { width: 320, height: 640 };
-  const hidden = await page.evaluate(() =>
-    Math.max(0, ...Array.from(document.querySelectorAll("div")).filter((node) => node.checkVisibility() && getComputedStyle(node).overflowY === "auto").map((node) => node.scrollHeight - node.clientHeight)),
-  );
+  const hidden = await page.evaluate(() => {
+    let node = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    while (node && getComputedStyle(node).overflowY !== "auto") node = node.parentElement;
+    return node ? node.scrollHeight - node.clientHeight : 0;
+  });
   await page.setViewportSize({ ...size, height: size.height + hidden });
   return () => page.setViewportSize(size);
 }
@@ -155,6 +157,52 @@ test("join with a code, by keyboard: the circle, the agreement, a name, and the 
   await expect(page).toHaveURL(`/circles/${family.id}`);
   const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state, document.cookie]));
   expect([...seen, kept].join(" ")).not.toContain(code);
+});
+
+test("the owner's invite, by keyboard: a code to copy, gone once the sheet closes", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const mine = circle(family.name, 1, { my_role: "owner" });
+  const invite = `/v1/circles/${mine.id}/invite`;
+  await serveApi(page, {
+    "GET /v1/circles": ok(pageOf([mine])),
+    [`GET /v1/circles/${mine.id}`]: ok(mine),
+    [`PUT ${invite}`]: ok({ code: "7K3MQ9TX2BVC8HNR", expires_at: "2027-01-01T10:00:00Z" }),
+    [`DELETE ${invite}`]: { status: 204 },
+  });
+  await page.goto(`/circles/${mine.id}`);
+  const opener = page.getByRole("button", { name: "Invite people" });
+  await opener.focus();
+  await check(page, "circle-owner");
+  await page.keyboard.press("Enter");
+  const sheet = page.getByTestId("invite-sheet");
+  await expect(sheet.getByRole("heading", { name: "Invite people" })).toBeFocused();
+  await expect(sheet, "the theme's colours reach the sheet").not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await check(page, "invite");
+  await sheet.getByRole("button", { name: "Make a code" }).press("Enter");
+  await expect(sheet.getByText("7K3M-Q9TX-2BVC-8HNR")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(sheet.getByRole("button", { name: "Copy" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet.getByText("Copied.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("7K3M-Q9TX-2BVC-8HNR");
+  await check(page, "invite-code");
+  await sheet.getByRole("button", { name: "Make a new code" }).press("Enter");
+  await check(page, "invite-replace");
+  await sheet.getByRole("button", { name: "Keep the code" }).press("Enter");
+  // More than fits a very small screen scrolls, down to Close.
+  const size = page.viewportSize() ?? { width: 320, height: 640 };
+  await page.setViewportSize({ width: 320, height: 320 });
+  await sheet.getByRole("button", { name: "Close" }).scrollIntoViewIfNeeded();
+  await expect(sheet.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(size);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.locator("body")).not.toContainText("7K3M");
+  await opener.press("Enter");
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
 });
 
 test("a link to a circle: it opens with the list behind it, or isn't available to me", async ({ page }) => {

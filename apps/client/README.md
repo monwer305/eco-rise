@@ -20,7 +20,7 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/together` (tab) | Shared counters with a period switch, what people did (counts only); today, a cheer for everyone who did each one | signed in |
 | `/circles` (tab) | My circles (ADR 0013). The tab exists only once `GET /v1/circles` has answered; while circles are switched off (a 404) nothing in the app mentions them, and this address says they aren't available yet | signed in |
 | `/circles/join` | "I have a code": whose circle it is, what joining means, join. The code is typed, never in an address, a log or the query cache | signed in |
-| `/circles/:id` | One circle: its name and how many people, for now | signed in |
+| `/circles/:id` | One circle: its name and how many people, for now; its owner makes, shares and turns off the invite code (shown once) | signed in |
 | `/log` (tab) | Logs waiting to send (mobile, made offline), favourites, then the whole catalogue (search and categories once it's long) | signed in |
 | `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |
 | `/favourites` | Change your favourites (up to 12) | signed in |

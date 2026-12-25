@@ -1,11 +1,13 @@
 // Temporary: a plain page (name and people) until the owner has picked the circle screen's look.
 import { Button, Card, IconBadge, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "../../../src/api/errors";
 import { useCircle, useCircles } from "../../../src/api/circles";
 import { BackButton } from "../../../src/components/BackButton";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
+import { InviteSheet } from "../../../src/features/InviteSheet";
 import { people } from "../../../src/format";
 
 export default function CirclePage() {
@@ -14,6 +16,17 @@ export default function CirclePage() {
   const listed = useCircles().data?.find((circle) => circle.id === id);
   // What the list already knows, until the circle itself answers (`null`: not available to me).
   const circle = query.data === undefined ? listed : query.data;
+
+  const [inviting, setInviting] = useState(false);
+  // Going elsewhere (the browser's Back) closes the sheet too, and with it goes the code.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setInviting(false);
+      },
+      [],
+    ),
+  );
 
   let body;
   if (circle) {
@@ -36,7 +49,26 @@ export default function CirclePage() {
               {people(circle.member_count)}
             </Text>
           </View>
+          {circle.my_role === "owner" ? (
+            <>
+              {circle.member_count === 1 ? <Text variant="body">Good things are better together. Invite someone.</Text> : null}
+              <Button
+                label="Invite people"
+                onPress={() => {
+                  setInviting(true);
+                }}
+              />
+            </>
+          ) : null}
         </Card>
+        {inviting && circle.my_role === "owner" ? (
+          <InviteSheet
+            circle={circle}
+            onClose={() => {
+              setInviting(false);
+            }}
+          />
+        ) : null}
       </>
     );
   } else if (circle === null) {

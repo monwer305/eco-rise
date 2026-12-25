@@ -123,7 +123,8 @@ async def test_an_invite_that_ends_while_joining_waits(circles_as, session_facto
         if change == "replaced":
             await invites.replace_invite(session, circle_id)
         elif change == "expired":
-            await session.execute(update(Circle).values(invite_expires_at=dt.datetime.now(dt.UTC)))
+            a_minute_ago = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1)  # not "now": a clock can be set back
+            await session.execute(update(Circle).values(invite_expires_at=a_minute_ago))
         else:
             await session.delete(await session.get(Circle, circle_id))
     assert outcome(await joining) == (404, "invite_not_found")

@@ -81,7 +81,8 @@ async def test_every_code_that_doesnt_work_gets_the_same_answer(circles_as, sess
     await new_code(circles_as, replaced_in)
     for _ in range(2):
         assert (await circles_as(OWNER, "DELETE", f"/{revoked_in}/invite")).status_code == 204
-    await _set(session_factory, expired_in, invite_expires_at=dt.datetime.now(dt.UTC))
+    a_minute_ago = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1)  # "now" could be ahead again: WSL sets its clock back
+    await _set(session_factory, expired_in, invite_expires_at=a_minute_ago)
     answers = []
     for code in (replaced, revoked, expired, "0" * 16, "", "U" * 16, "\x00", "\u0130" * 16, "9" * 64):
         person = uuid.uuid4()

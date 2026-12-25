@@ -229,8 +229,7 @@ class CircleExport(BaseModel):
 class CircleRemovalExport(BaseModel):
     """The person was removed from a circle."""
 
-    circle_name: str
-    name_then: str | None = Field(description="The person's own name, as the circle's owner saw it")
+    circle_name: str = Field(description="The circle's name when it happened")
     removed_at: datetime
 
 

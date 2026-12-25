@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,8 +11,9 @@ from eco_common.observability import init_error_tracking, install_metrics
 from eco_common.request_id import RequestIdMiddleware
 from app.api import router
 from app.circles.routes import router as circles_router
+from app.circles.metrics import serve_open_reports, stop_serving
 from app.circles.moderation_routes import router as moderation_router
-from app.circles.report_routes import router as reports_router
+from app.circles.report_routes import admin_router as circles_admin_router, router as reports_router
 from app.config_utils import ConfigMapper
 from app.db import dispose_engine
 from app.logging_config import get_logger, setup_logging
@@ -27,7 +29,10 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await start_consumer()
+        if settings.CIRCLES_ENABLED:
+            serve_open_reports(asyncio.get_running_loop())
         yield
+        stop_serving()
         await stop_consumer()  # stop consuming before the database goes away
         await dispose_engine()
         logger.info("Shutdown complete: database engine disposed")
@@ -42,6 +47,7 @@ def create_app() -> FastAPI:
         app.include_router(circles_router, prefix="/circles")
         app.include_router(moderation_router)  # /circles/{id}/..., /blocks
         app.include_router(reports_router)
+        app.include_router(circles_admin_router)
 
     logger.info("Community service configured")
     return app

@@ -110,6 +110,31 @@ tests:
         alertname: LeaderboardConsumerDown
         exp_alerts: []
 
+  - name: an open report warns after 5 minutes, counted once however many replicas, until handled
+    interval: 1m
+    input_series:
+      - series: 'ecorise_circle_reports_open{instance="a"}'
+        values: '0 2x9 0x5'
+      - series: 'ecorise_circle_reports_open{instance="b"}'
+        values: '0 2x4 _x5 0x5'  # couldn't read the database for a while
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CircleReportsOpen
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: CircleReportsOpen
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "2 report(s) about circles wait for someone to look at them"
+              description: >-
+                A member reported a circle or someone in it. List them with
+                GET /admin/circles/reports, act, and mark each one handled
+                (docs/operations.md, CircleReportsOpen).
+      - eval_time: 13m
+        alertname: CircleReportsOpen
+        exp_alerts: []
+
   - name: a service that can't be scraped is down
     interval: 1m
     input_series:

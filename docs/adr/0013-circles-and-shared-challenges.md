@@ -30,7 +30,7 @@ activity-service the catalogue and the time an activity was done.
 | `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
 | `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`, `lifted_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
-| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at` |
+| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` and `activity_noun` (`{one, many}` or null; both copied at creation), `target`, `starts_at`, `ends_at` |
 | `circle_week_totals` | PK (`circle_id`, `week_start`, `added_on`); `logs` only |
 | `circle_challenge_totals` | PK (`challenge_id`, `added_on`); `logs` and one column per impact metric |
 | `circle_reports` | `id`, `circle_id` (no FK), `circle_name`, `target_ref` (the membership's or circle's id), `reporter_user_id`, `reported_user_id`, `reason` (enum), `created_at`, `handled_at` |

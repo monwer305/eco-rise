@@ -351,3 +351,9 @@ def test_building_the_spec_leaves_shared_header_constants_alone(app):
     build_openapi(app)
     assert json.dumps(RETRY_AFTER, sort_keys=True) == before
     assert "X-Request-ID" not in RETRY_AFTER
+
+
+def test_a_new_and_a_seen_challenge_describe_their_noun(spec):
+    for name in ("NewCircleChallenge", "CircleChallenge"):
+        noun = spec["components"]["schemas"][name]["properties"]["activity_noun"]
+        assert noun["anyOf"] == [{"$ref": "#/components/schemas/ActivityNoun"}, {"type": "null"}]

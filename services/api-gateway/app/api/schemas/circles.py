@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from eco_common.nouns import ActivityNoun
 from eco_common.pagination import Page
 
 Role = Literal["owner", "member"]
@@ -118,6 +119,12 @@ class NewCircleChallenge(BaseModel):
     id: UUID
     activity_id: UUID
     activity_title: str = Field(description="As it was when the challenge was created")
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    activity_noun: ActivityNoun | None = Field(
+        default=None,
+        description='What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge '
+        'was created; null: none, say "times"',
+    )
     target: int = Field(description="Logs, of everyone together")
     starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
     ends_on: date = Field(description="The last day")

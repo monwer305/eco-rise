@@ -10347,6 +10347,32 @@
               }
             }
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests (`rate_limited`); try again later",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -10386,7 +10412,7 @@
             }
           }
         },
-        "summary": "Start a shared challenge at the circle's next midnight (its owner)",
+        "summary": "Start a shared challenge at the circle's next midnight (its owner; 10 tries a minute)",
         "tags": [
           "circles"
         ]
@@ -10435,7 +10461,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Cancelled",
+            "description": "Cancelled, and deleted with what was counted",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",

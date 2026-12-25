@@ -611,7 +611,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a shared challenge at the circle's next midnight (its owner) */
+        /** Start a shared challenge at the circle's next midnight (its owner; 10 tries a minute) */
         post: operations["create_challenge_v1_circles__circle_id__challenges_post"];
         delete?: never;
         options?: never;
@@ -6509,6 +6509,19 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests (`rate_limited`); try again later */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description `activities_unavailable`: the activity can't be looked up just now; try again later */
             503: {
                 headers: {
@@ -6547,7 +6560,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cancelled */
+            /** @description Cancelled, and deleted with what was counted */
             204: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

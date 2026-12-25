@@ -350,10 +350,11 @@ async def report(
             **_OWNER,
             409: error("`challenge_running`: the circle has one that isn't over"),
             422: error("`validation_error`, or `activity_unavailable`: no such activity, or a retired one"),
+            **RATE_LIMITED,
             503: error("`activities_unavailable`: the activity can't be looked up just now; try again later"),
         },
     ),
-    summary="Start a shared challenge at the circle's next midnight (its owner)",
+    summary="Start a shared challenge at the circle's next midnight (its owner; 10 tries a minute)",
 )
 async def create_challenge(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
@@ -367,7 +368,7 @@ async def create_challenge(
     responses=responses(
         204,
         None,
-        "Cancelled",
+        "Cancelled, and deleted with what was counted",
         {**_OWNER, 404: error("`not_found`, or `challenge_not_found`: also when it is over or cancelled already")},
     ),
     summary="Call a challenge off (the owner)",

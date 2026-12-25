@@ -8,7 +8,7 @@ set -euo pipefail
 
 declare -A hit=()
 all=false
-services_all=(auth-service activity-service leaderboard-service api-gateway)
+services_all=(auth-service activity-service community-service api-gateway)
 
 classify() {
   local f=$1 svc
@@ -31,7 +31,7 @@ classify() {
   case "$f" in monitoring/*) hit[monitoring]=1 ;; esac
   case "$f" in services/* | tests/blackbox/*) hit[blackbox]=1 ;; esac
   # Event contracts: eco_common tests them; activity and leaderboard consume the events.
-  case "$f" in contracts/*) hit[contracts]=1 hit[activity-service]=1 hit[leaderboard-service]=1 ;; esac
+  case "$f" in contracts/*) hit[contracts]=1 hit[activity-service]=1 hit[community-service]=1 ;; esac
 }
 
 if [ "${EVENT:-}" != "pull_request" ]; then
@@ -48,7 +48,7 @@ on() { [ "$all" = true ] || [ -n "${hit[$1]:-}" ]; }
 declare -A db=(
   [auth-service]='"db":"auth_service_test","db_user":"auth_user1","db_password":"Auth123"'
   [activity-service]='"db":"activity_service_test","db_user":"activity_user","db_password":"activity_pass"'
-  [leaderboard-service]='"db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"'
+  [community-service]='"db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"'
   [api-gateway]='"db":""'
 )
 services=() migrations=()

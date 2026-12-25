@@ -60,7 +60,7 @@ spec:
             - {name: RABBITMQ_URL, value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"}
             - {name: INTERNAL_SECRET, valueFrom: {secretKeyRef: {name: ecorise-app, key: INTERNAL_SECRET}}}
             - {name: AUTH_SERVICE_URL, value: "http://auth-service:8000"}
-            - {name: LEADERBOARD_SERVICE_URL, value: "http://leaderboard-service:8000"}
+            - {name: LEADERBOARD_SERVICE_URL, value: "http://community-service:8000"}
             - {name: RATE_LIMIT_REDIS_URL, value: "redis://redis:6379/0"}
           readinessProbe:
             httpGet: {path: /health, port: http}

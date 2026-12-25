@@ -1,13 +1,13 @@
-# 🏆 Leaderboard Service – Full Design Document
+# 🏆 Community Service – Full Design Document
 
-**Service name**: `leaderboard-service`  
+**Service name**: `community-service`  
 **Purpose**: Maintain and expose user (and future organisation) rankings based on points awarded by the Activity Service.  
 **Base URL (dev)**: `http://127.0.0.1:8005`
 
 ---
 
 ## 1. Overview
-The Leaderboard Service aggregates point totals, ranks users, and exposes read-only leaderboard views for client applications. It ingests point updates from the Activity Service (service-to-service) and caches high-demand leaderboard data for rapid retrieval.
+The Community Service aggregates point totals, ranks users, and exposes read-only leaderboard views for client applications. It ingests point updates from the Activity Service (service-to-service) and caches high-demand leaderboard data for rapid retrieval.
 
 **MVP goals**
 - Persist cumulative and monthly point totals per user.
@@ -229,7 +229,7 @@ Errors should remain generic, logging provides diagnostic detail.
 ### HTTP mode
 1. User completes an activity.
 2. Activity Service issues `POST /internal/leaderboard/update` with `{event_id, user_id, points, occurred_at}`.
-3. Leaderboard Service records the event once and updates scores; the cache is invalidated.
+3. Community Service records the event once and updates scores; the cache is invalidated.
 
 ### RabbitMQ mode
 1. Activity Service publishes `activity.completed` event.
@@ -247,9 +247,9 @@ Errors should remain generic, logging provides diagnostic detail.
 ## 10. Deployment Example (Docker Compose)
 ```yaml
 services:
-  leaderboard-service:
+  community-service:
     build: .
-    container_name: leaderboard-service
+    container_name: community-service
     ports:
       - "8005:8005"
     env_file:

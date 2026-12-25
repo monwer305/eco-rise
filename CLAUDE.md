@@ -19,7 +19,7 @@ and the ground rules every agent follows. App work follows `docs/frontend-guidel
 services/
   auth-service/         Identity provider: users, roles, RS256 JWTs, JWKS, refresh tokens, audit log
   activity-service/     Activity catalogue + user submissions + scoring; awards points to leaderboard
-  leaderboard-service/  Global/monthly rankings, Redis cache, RabbitMQ consumer
+  community-service/  Global/monthly rankings, Redis cache, RabbitMQ consumer
   api-gateway/          Thin aggregation/proxy layer in front of the three services
   common/eco_common/    Shared lib: config loader, logging, DB pools, rate limiting, enums
   nginx/                Optional edge reverse proxy
@@ -48,7 +48,7 @@ make help                               # list targets
 make install SERVICE=auth-service       # poetry install --with dev
 make deps-up                            # Postgres + Redis + RabbitMQ + MailHog in Docker (needed for tests)
 make test    SERVICE=activity-service   # rebuild the test DB with Flyway, then pytest (ARGS="-k name -x")
-make lint    SERVICE=leaderboard-service # ruff check app + pylint --errors-only (what CI runs)
+make lint    SERVICE=community-service # ruff check app + pylint --errors-only (what CI runs)
 make format  SERVICE=api-gateway        # black + ruff --fix
 make migrate SERVICE=auth-service       # Flyway migrate the dev database (migrate-all, migrate-info)
 make run     SERVICE=auth-service       # uvicorn --reload on the conventional port
@@ -156,9 +156,9 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 - `config.yml` is resolved relative to the current directory, so run commands from the service
   directory or set `CONFIG_FILE` to an absolute path.
 - Config precedence: YAML file < AWS SSM (if `CONFIG_SSM_PARAMETER_PATH` set) < env vars.
-- activity-service verifies tokens by calling auth-service `/auth/verify`; leaderboard-service
+- activity-service verifies tokens by calling auth-service `/auth/verify`; community-service
   verifies locally with auth's public key (`keys/public.pem`). Regenerating auth keys means
-  copying the new public key to leaderboard-service.
+  copying the new public key to community-service.
 - Without `TEST_DATABASE_URL` the DB tests fail at setup with a message saying so: run them
   through `make test`, or export the URL yourself.
 - A new setting or service that needs a value in Kubernetes: add it to the manifests in

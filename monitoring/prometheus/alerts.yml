@@ -14,7 +14,7 @@ groups:
           description: >-
             Points that could not be applied after a retry, so users' totals are missing them.
             Look at the messages in leaderboard_queue.dead (RabbitMQ UI) and the
-            leaderboard-service logs ("Failed to apply leaderboard event"), fix the cause, then
+            community-service logs ("Failed to apply leaderboard event"), fix the cause, then
             move the messages back to leaderboard_queue. Replays are safe: duplicates are ignored.
 
       - alert: AwardsStuckInOutbox
@@ -24,7 +24,7 @@ groups:
         annotations:
           summary: "An award has waited {{ $value | humanizeDuration }} to reach the leaderboard"
           description: >-
-            activity-service can't deliver awards (RabbitMQ or leaderboard-service down or
+            activity-service can't deliver awards (RabbitMQ or community-service down or
             refusing). Nothing is lost, they're retried, but users don't see their points.
             Check the "Award not delivered" warnings in the activity-service logs.
 
@@ -35,7 +35,7 @@ groups:
         annotations:
           summary: "The leaderboard isn't consuming score events"
           description: >-
-            leaderboard-service can't reach RabbitMQ and is retrying (/health shows
+            community-service can't reach RabbitMQ and is retrying (/health shows
             "consumer": "reconnecting"). Events wait in the queue; check RabbitMQ.
 
   - name: ecorise-privacy
@@ -48,7 +48,7 @@ groups:
         annotations:
           summary: "A deleted account's data has waited {{ $value | humanizeDuration }} to be deleted everywhere"
           description: >-
-            auth-service deleted the account, but activity-service or leaderboard-service hasn't
+            auth-service deleted the account, but activity-service or community-service hasn't
             deleted the person's data yet (down, unreachable, or refusing the internal secret).
             It is retried; see last_error in auth-service's account_deletions table and the
             "Account data not deleted everywhere yet" warnings in its logs (docs/operations.md).

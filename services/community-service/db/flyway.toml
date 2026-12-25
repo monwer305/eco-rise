@@ -1,4 +1,4 @@
-# Flyway configuration for leaderboard-service. Read by every Flyway run: make migrate / test-db,
+# Flyway configuration for community-service. Read by every Flyway run: make migrate / test-db,
 # the docker-compose stack and CI. Run Flyway from this directory (db/), e.g.
 #   docker run --rm -v "$PWD:/flyway/project:ro" -w /flyway/project -e FLYWAY_DB_HOST=... flyway/flyway:11 info
 #

@@ -32,7 +32,7 @@ def real_auth(client, session_factory):
         router.get(VERIFY_URL).mock(
             return_value=httpx.Response(200, json={"id": str(me), "email": "gone@example.com", "roles": ["user"]})
         )
-        router.post("http://leaderboard-service/internal/leaderboard/update").mock(return_value=httpx.Response(201))
+        router.post("http://community-service/internal/leaderboard/update").mock(return_value=httpx.Response(201))
         yield me
     _get_app(client).dependency_overrides.clear()
 

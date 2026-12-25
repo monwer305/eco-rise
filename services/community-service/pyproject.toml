@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "leaderboard-service"
+name = "community-service"
 version = "0.1.0"
 description = "Leaderboard aggregation microservice for EcoRise"
 authors = ["Md Monwer Hussain <mdmonwer305@gmail.com>"]

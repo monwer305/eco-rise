@@ -1,6 +1,6 @@
-# 🏆 Leaderboard Service
+# 🏆 Community Service
 
-Aggregates EcoRise user points and exposes leaderboard APIs for client applications. Receives score updates from the Activity Service while relying on the Auth Service for JWT validation.
+Formerly leaderboard-service (ADR 0013). Aggregates EcoRise user points and exposes leaderboard APIs for client applications. Receives score updates from the Activity Service while relying on the Auth Service for JWT validation.
 
 ## Features
 - Cumulative + monthly point tracking per user.
@@ -15,7 +15,7 @@ Aggregates EcoRise user points and exposes leaderboard APIs for client applicati
 
 ### 1. Install dependencies
 ```bash
-cd services/leaderboard-service
+cd services/community-service
 poetry install
 ```
 
@@ -36,7 +36,7 @@ RABBITMQ_ROUTING_KEY: "activity.completed"
 
 ### 3. Apply migrations
 ```bash
-make deps-up && make migrate SERVICE=leaderboard-service   # from the repo root
+make deps-up && make migrate SERVICE=community-service   # from the repo root
 ```
 
 ### 4. Run the service

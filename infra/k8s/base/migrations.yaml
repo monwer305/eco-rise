@@ -89,7 +89,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: flyway
-          image: ecorise/leaderboard-service-migrations
+          image: ecorise/community-service-migrations
           args: ["migrate"]
           env:
             - {name: DB_NAME, valueFrom: {secretKeyRef: {name: ecorise-db, key: LEADERBOARD_DB_NAME}}}

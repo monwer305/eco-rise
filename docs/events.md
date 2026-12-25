@@ -47,7 +47,7 @@ it, so the version number isn't reused. The envelope can't be retired.
 
 | Event | Version | Producer | Consumers (queue, dead letters) | `event_id` is | Personal data | Schema, example |
 | --- | --- | --- | --- | --- | --- | --- |
-| `activity.logged` | 1 | activity-service (award outbox) | leaderboard-service (`leaderboard_queue`, `leaderboard_queue.dead`) | the submission id | `user_id`, `done_at` | [schema](../contracts/events/activity.logged.v1.schema.json), [example](../contracts/events/activity.logged.v1.example.json) |
+| `activity.logged` | 1 | activity-service (award outbox) | community-service (`leaderboard_queue`, `leaderboard_queue.dead`) | the submission id | `user_id`, `done_at` | [schema](../contracts/events/activity.logged.v1.schema.json), [example](../contracts/events/activity.logged.v1.example.json) |
 
 ### `activity.logged` v1
 
@@ -64,12 +64,12 @@ counters are built from them ([ADR 0005](adr/0005-shared-impact-counters.md)).
 
 The envelope's `occurred_at` is when activity-service accepted the log; limits and the shared
 day counters go by it. `done_at` can be up to 35 days earlier, and equals it for a log reported as
-done just now. leaderboard-service ignores it.
+done just now. community-service ignores it.
 
 **Status: migrating.** ADR 0010's steps move the legacy flat body below to this envelope (consumer
 first, then producer, then dropping the flat fields and the old binding).
 
-- Step 1 (consumer) has shipped: leaderboard-service reads both the envelope and the flat body
+- Step 1 (consumer) has shipped: community-service reads both the envelope and the flat body
   (`app/workers/rabbitmq.py`, `parse_message`), mapping both to the same score update, and binds
   `leaderboard_queue` to both `activity.completed` (setting `RABBITMQ_ROUTING_KEY`) and
   `activity.logged`. The queue's arguments are unchanged. A message with `event_type` or
@@ -102,9 +102,9 @@ Its `user_id`, `activity_id`, `points` and `impact` are the same as in `activity
 `ActivityLoggedV1.model_validate(flat_body)` reads what the producer sent before step 2. Older flat bodies
 may lack `activity_id` (before ADR 0005) or carry impact the strict model rejects, so until the
 flat body is retired a consumer keeps its lenient legacy parser for flat bodies
-(leaderboard-service's `parse_message`: `activity_id` optional, `clean_impact`). A flat body is not a valid envelope (no
+(community-service's `parse_message`: `activity_id` optional, `clean_impact`). A flat body is not a valid envelope (no
 `event_type`, `schema_version`, `producer`), which is how a consumer tells them apart. Messages
-without `event_id` get a UUIDv5 of the body in leaderboard-service until the flat body is retired.
+without `event_id` get a UUIDv5 of the body in community-service until the flat body is retired.
 The HTTP fallback (`POST /internal/leaderboard/update`, `occurred_at` and `source` instead of
 `timestamp` and `event`) is frozen: no new fields.
 

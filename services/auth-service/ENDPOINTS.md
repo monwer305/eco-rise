@@ -228,13 +228,13 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   `principal_id`, `principal_email`, `ip_address` and `user_agent` cleared, and a row is added to
   the `account_deletions` outbox. From then on login, refresh, `/users/me` and `/auth/verify`
   are 401, and the email can be registered again (as a new person).
-- Their data in activity-service and leaderboard-service is deleted right after the response
+- Their data in activity-service and community-service is deleted right after the response
   and, if that fails, by the outbox worker (`ACCOUNT_DELETION_*` settings): it calls
   `DELETE /internal/users/{id}` on `ACTIVITY_SERVICE_URL`, then on `LEADERBOARD_SERVICE_URL`,
   with `X-Internal-Secret`, retrying with a growing delay until both answer 2xx; independently,
   it deletes the person's profile pictures from object storage (`avatars/<user_id>/`). Alert:
   `AccountDeletionsStuck` (`docs/operations.md`).
-- leaderboard-service checks tokens itself, so an access token still works there until it
+- community-service checks tokens itself, so an access token still works there until it
   expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
 - Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **409**
   `last_super_admin` when the caller is the only active super admin (see below); **422**
@@ -254,7 +254,7 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   `GET /v1/me/export` combines this with the other services' exports.
 
 ### `GET /internal/users/profiles?ids=<uuid>&ids=<uuid>` (internal)
-- For leaderboard-service; requires `X-Internal-Secret` (`INTERNAL_SECRET`), never exposed by the
+- For community-service; requires `X-Internal-Secret` (`INTERNAL_SECRET`), never exposed by the
   gateway. 1–200 ids.
 - **200 OK** – `{"items": [{"id": "UUID", "display_name": "Mira", "avatar_url": "https://.../x.webp"}]}`:
   only the people who are public and active (`avatar_url` may be `null`). Anyone not listed must

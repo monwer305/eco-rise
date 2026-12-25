@@ -1,4 +1,4 @@
-### Leaderboard Service Sample Requests
+### Community Service Sample Requests
 
 @BASE_URL = http://127.0.0.1:8005
 @TOKEN = {{access_token}}

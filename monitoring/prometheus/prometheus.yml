@@ -19,7 +19,7 @@ scrape_configs:
         labels: {service: auth-service}
       - targets: ["activity-service:9000"]
         labels: {service: activity-service}
-      - targets: ["leaderboard-service:9000"]
-        labels: {service: leaderboard-service}
+      - targets: ["community-service:9000"]
+        labels: {service: community-service}
       - targets: ["api-gateway:9000"]
         labels: {service: api-gateway}

@@ -13,7 +13,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 - Optional AWS SSM Parameter Store integration for secret overrides.
 - Audit trail for failed logins and password reset workflows.
 - Data export (`GET /users/me/export`) and account deletion (`DELETE /users/me`), with an outbox
-  that has activity- and leaderboard-service delete the person's data too (ADR 0007).
+  that has activity- and community-service delete the person's data too (ADR 0007).
 - App settings (units, time zone, language, notifications; preferences only for now) and a
   profile picture, re-encoded to a 256x256 WebP without metadata and stored in S3-compatible
   object storage (SeaweedFS locally), shown to others only for public people (ADR 0009).

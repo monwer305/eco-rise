@@ -1,14 +1,14 @@
 # API Gateway
 
 The single public entry point for EcoRise. It passes requests through to auth-service,
-activity-service and leaderboard-service, combines them where a client needs data from several
+activity-service and community-service, combines them where a client needs data from several
 (`/me/summary`), and shields the internal endpoints. It holds no state and never decides who
 may do what: each service checks the token and the role itself.
 
 ```
 client ─▶ (nginx /api/) ─▶ api-gateway ─┬─▶ auth-service         /auth, /users, /admin/users
                                         ├─▶ activity-service     /activities
-                                        └─▶ leaderboard-service  /leaderboard, /admin/leaderboard
+                                        └─▶ community-service  /leaderboard, /admin/leaderboard
 ```
 
 ## Routes
@@ -75,7 +75,7 @@ OpenAPI docs: `http://localhost:8080/docs`.
 **After logging** (`POST /v1/activities/log`), the gateway adds `together`: today's counters
 for that activity, so the app can say "you and 213 others did this today". The leaderboard gets
 the log a moment later (outbox, RabbitMQ), so its own totals may or may not include it yet;
-instead the gateway (`app/services/together.py`) takes everyone else from leaderboard-service
+instead the gateway (`app/services/together.py`) takes everyone else from community-service
 (`others`, `others_logs`, `others_impact`, the same either way) and adds the caller's own day for
 the activity, which activity-service returns with the log (`today`: `{day, logs, impact}`):
 `people = others + 1`, `logs = others_logs + today.logs`, `impact = others_impact + today.impact`,
@@ -86,7 +86,7 @@ caller's token and a `TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `toget
 and the log still succeeds.
 
 **The community goal** (`app/services/community_goal.py`). `GET /v1/community/goal` is the same
-for everyone, so the gateway keeps one copy of leaderboard-service's answer for
+for everyone, so the gateway keeps one copy of community-service's answer for
 `COMMUNITY_GOAL_TTL_SECONDS` (30 s), in memory only (lost on a restart; no token or query is
 part of it). Only one request fetches at a time; with an expired copy the others answer with it
 meanwhile; that is the only time an expired copy is served: when the refetch fails, that request
@@ -98,11 +98,11 @@ shows the change; other instances show it within 30 s. A new log gets `goal_cont
 (`amount` 0 when it has none in that metric), or `null` when no goal covers the day (also an ended
 goal still on show) or the goal is unavailable. It uses the kept copy (no call); without one it
 makes one fetch, in parallel with `together`, bounded by `GOAL_CONTRIBUTION_TIMEOUT_SECONDS`
-(1 s). The gateway never adds the log to the goal's `progress`: leaderboard-service counts it once
+(1 s). The gateway never adds the log to the goal's `progress`: community-service counts it once
 its event arrives.
 
 **Recent activity** (`app/services/community_recent.py`). `GET /v1/community/recent` is
-leaderboard-service's groups (`{activity_id, people, window}`, `last_hour` first, then
+community-service's groups (`{activity_id, people, window}`, `last_hour` first, then
 `earlier`), the same for everyone: the gateway checks `limit` itself (1-20, else 422) and keeps
 one copy of the longest list (`limit=20`, no token sent) for `COMMUNITY_RECENT_TTL_SECONDS` (30 s),
 in memory only, answering each `limit` with the first items of it (what the service itself
@@ -114,7 +114,7 @@ so an outage costs one upstream call per 2 s. Each group is rebuilt from `activi
 and `window` only (each checked): a field leaderboard adds later doesn't reach `/v1`. Each item gets `title` and `category` per request from the activity names below (null
 when not listed); items are never dropped or reordered because of them.
 
-**Activity names in the community feed.** leaderboard-service counts activities by id only;
+**Activity names in the community feed.** community-service counts activities by id only;
 the gateway adds each item's `title` and `category` to `/community/activities` and
 `/community/activities/{id}` (null when the activity is no longer listed) from activity-service's
 public catalogue, cached in memory (`app/services/activity_names.py`): one catalogue read
@@ -126,7 +126,7 @@ read (deactivated, deleted, or made up) is remembered and never triggers an earl
 Once names are loaded, no request waits for a refresh: one request reads the catalogue, the
 others answer at once with the names they have. If the catalogue can't be read, the last
 names stay (or names are null); the feed itself never fails because of them.
-Errors from leaderboard-service pass through untouched.
+Errors from community-service pass through untouched.
 
 The gateway passes `Idempotency-Key` down and `Idempotent-Replayed` and `Retry-After` back, so
 apps can retry a log safely and show a light-limit refusal (`429 daily_limit_reached` /

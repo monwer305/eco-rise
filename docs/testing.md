@@ -21,7 +21,7 @@ To run pytest yourself, export the URL first:
 | --- | --- |
 | auth-service | `postgresql+psycopg://auth_user1:Auth123@localhost:5432/auth_service_test` |
 | activity-service | `postgresql+psycopg://activity_user:activity_pass@localhost:5432/activity_service_test` |
-| leaderboard-service | `postgresql+psycopg://leaderboard_user:leaderboard_pass@localhost:5432/leaderboard_test` |
+| community-service | `postgresql+psycopg://leaderboard_user:leaderboard_pass@localhost:5432/leaderboard_test` |
 | api-gateway | not needed (no database) |
 
 Without it, DB tests fail at setup with a message telling you to use `make test`.
@@ -37,7 +37,7 @@ RabbitMQ, the network or another running service.
 | --- | --- | --- |
 | auth-service | built in `tests/conftest.py` (also writes a test RSA key pair) | none |
 | activity-service | `tests/test_config.yml` forced via `CONFIG_FILE` | users injected via `make_admin_user` / `make_regular_user`; rate limiter replaced; leaderboard client mocked with `respx` |
-| leaderboard-service | `tests/test_config.yml`, `INTERNAL_SECRET` set in `conftest.py` | auth bypassed with `app.dependency_overrides[get_token_payload]` |
+| community-service | `tests/test_config.yml`, `INTERNAL_SECRET` set in `conftest.py` | auth bypassed with `app.dependency_overrides[get_token_payload]` |
 | api-gateway | the service's `config.yml` | downstream services mocked with `respx` |
 | common | none | Redis limiter tests run only when `TEST_REDIS_URL` is set (CI sets it) |
 
@@ -55,7 +55,7 @@ and the models in step. When it fails, fix the model or add a migration; never l
 - Reuse the fixtures in `conftest.py`. Don't open real network connections.
 - Cover the failure paths too: 401/403 for auth, 422 for validation, downstream outages.
 - A bug fix starts with a test that reproduces it. Check it fails without the fix.
-- Concurrency matters for scoring: `leaderboard-service/tests/test_scoring_guarantees.py`
+- Concurrency matters for scoring: `community-service/tests/test_scoring_guarantees.py`
   shows how to fire concurrent requests against the real database.
 
 ## Black-box tests

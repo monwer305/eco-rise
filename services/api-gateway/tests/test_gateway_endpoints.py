@@ -424,7 +424,7 @@ async def test_logging_returns_who_else_did_it_today(client):
     response = await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)
 
     assert response.status_code == 201
-    # Without the pieces to combine (an older activity- or leaderboard-service), as they came
+    # Without the pieces to combine (an older activity- or community-service), as they came
     assert response.json() == {
         **submission, "together": {**together, "includes_this_log": False}, "goal_contribution": None
     }

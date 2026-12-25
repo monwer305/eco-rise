@@ -1,4 +1,4 @@
-"""Recent activity on Together (leaderboard-service ``GET /community/recent``), kept for a short while.
+"""Recent activity on Together (community-service ``GET /community/recent``), kept for a short while.
 
 The answer is the same for everyone (no token), so one copy is kept: the longest list
 (``MAX_LIMIT`` groups), read once and sliced per ``limit``. The service returns the first
@@ -10,7 +10,7 @@ get the expired copy if there is one, else the same error, so an outage costs on
 per hold rather than one per queued request.
 
 Each group is rebuilt from its named fields only (``activity_id``, ``people``, ``window``), each
-checked: a field leaderboard-service adds later never reaches the public API without a decision.
+checked: a field community-service adds later never reaches the public API without a decision.
 Titles and categories are added per request from ``ActivityNames``, not stored here, so names
 that were unavailable don't stick for the whole TTL.
 """
@@ -32,7 +32,7 @@ from app.services.leaderboard import LeaderboardClient
 log = get_gateway_logger(__name__)
 
 DEFAULT_LIMIT = 10
-MAX_LIMIT = 20  # leaderboard-service's own limits (app/services/recent.py)
+MAX_LIMIT = 20  # community-service's own limits (app/services/recent.py)
 WINDOWS = ("last_hour", "earlier")
 FAILURE_HOLD_SECONDS = 2.0
 

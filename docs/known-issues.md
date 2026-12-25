@@ -20,7 +20,7 @@ remain in history. Never reuse them; any deployed environment needs its own keys
 `leaderboard_queue` is now declared with a dead-letter exchange. RabbitMQ refuses to redeclare
 an existing queue with different arguments (`PRECONDITION_FAILED`), so on a broker that already
 has the old queue, delete it once (management UI or `rabbitmqadmin delete queue name=leaderboard_queue`)
-before starting the new leaderboard-service. Fresh brokers (`make deps-reset`, the stack) are fine.
+before starting the new community-service. Fresh brokers (`make deps-reset`, the stack) are fine.
 
 ### 7. "Today" is a UTC day
 The shared counters (ADR 0005) group by UTC day, so for people far from UTC "today" starts and
@@ -172,10 +172,10 @@ listed activity with a couple of people can be several "Show more" taps down. Fi
 leave retired activities out of the ranking (or return them as one total). The e2e pages with
 Show more until it finds its row.
 
-"Lately, together" (`GET /v1/community/recent`) has the same gap: leaderboard-service caps the
+"Lately, together" (`GET /v1/community/recent`) has the same gap: community-service caps the
 list at 20 groups before anyone knows which are listed, so many retired activities in one day can
 still crowd out listed ones. The app asks for all 20 and hides the unlisted ones (unless every
-one is); the real fix is in leaderboard-service.
+one is); the real fix is in community-service.
 
 ### 44. Dead-lettered score events keep personal data with no limit
 

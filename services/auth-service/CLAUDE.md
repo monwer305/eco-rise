@@ -12,7 +12,7 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Migrations: `db/migrations/` (Flyway, see `/new-migration`). The `user_role` enum stores the
   lowercase `UserRole` values; the model maps it with `values_callable`, keep it that way.
 - Endpoint reference: `ENDPOINTS.md`; manual requests: `test.http`.
-- Internal endpoints: `app/internal/routes.py` (`/internal/users/profiles`, for leaderboard-service's
+- Internal endpoints: `app/internal/routes.py` (`/internal/users/profiles`, for community-service's
   privacy lookups: name and `avatar_url` of public people; checks `X-Internal-Secret`). Privacy
   setting: `users.visibility` (ADR 0006).
 - Settings and profile picture (ADR 0009): `app/user_settings.py` (Pydantic model, merge, defaults),
@@ -21,12 +21,12 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
 - Account deletion and export (ADR 0007): `DELETE /users/me`, `GET /users/me/export` in
   `app/users/routes.py`; `app/services/account_deletion.py` deletes the account and runs the
   `account_deletions` outbox worker (started in the lifespan) that asks activity- and
-  leaderboard-service to delete the person's data, and deletes their pictures from storage. Tests drive it with
+  community-service to delete the person's data, and deletes their pictures from storage. Tests drive it with
   `process_due_deletions()`; the `downstream_services` fixture mocks those calls (no network).
 
 ## Rules specific to this service
 - This is the only service that signs tokens. Token claims (`sub`, `roles`, `iss`, `kid`) are a
-  contract with activity-service, leaderboard-service and the gateway: changing them is a
+  contract with activity-service, community-service and the gateway: changing them is a
   cross-service change and needs an ADR.
 - Keep all auth failure messages generic, and keep `/auth/forgot-password` returning success
   whether or not the email exists.

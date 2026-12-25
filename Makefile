@@ -2,7 +2,7 @@
 # Most targets act on one service: `make test SERVICE=auth-service`.
 # `*-all` targets loop over every Python service.
 
-SERVICES  := auth-service activity-service leaderboard-service api-gateway
+SERVICES  := auth-service activity-service community-service api-gateway
 SERVICE   ?=
 SVC_DIR    = services/$(SERVICE)
 CONFIG    ?= config.yml
@@ -10,15 +10,15 @@ CONFIG    ?= config.yml
 # Local port convention (matches config.yml files and services/test.http)
 PORT_auth-service        := 8000
 PORT_activity-service    := 8004
-PORT_leaderboard-service := 8005
+PORT_community-service   := 8005
 PORT_api-gateway         := 8080
 
 # Test database per service, for TEST_DATABASE_URL: <test db> <user> <password>. Dev-only
 # values; Flyway's own settings live in services/<svc>/db/flyway.toml.
 DB_auth-service        := auth_service_test     auth_user1       Auth123
 DB_activity-service    := activity_service_test activity_user    activity_pass
-DB_leaderboard-service := leaderboard_test      leaderboard_user leaderboard_pass
-DB_SERVICES            := auth-service activity-service leaderboard-service
+DB_community-service   := leaderboard_test      leaderboard_user leaderboard_pass
+DB_SERVICES            := auth-service activity-service community-service
 
 POSTGRES_PORT ?= 5432
 DEPS_COMPOSE   = docker compose -f docker-compose.deps.yml
@@ -105,9 +105,13 @@ deps-reset: ## Stop local dev dependencies AND delete their data (re-creates dat
 
 stack-up: ## Build and run the full stack in Docker (gateway on :8080). Needs `make keys` first
 	@test -f services/auth-service/keys/private.pem || (echo "No JWT keys: run 'make keys' first" && exit 1)
-	docker compose up -d --build --wait
+	@infra/local/community-rename.sh keys
+	docker compose build  # before the old container goes: a failed build changes nothing
+	@infra/local/community-rename.sh container
+	docker compose up -d --wait
 
 stack-down: ## Stop the full Docker stack and its monitoring (add ARGS=-v to delete its data)
+	@infra/local/community-rename.sh container
 	docker compose --profile monitoring down $(ARGS)
 
 monitoring-up: ## Add Prometheus (:9090), Alertmanager (:9093) and Grafana (:3001) to the running stack
@@ -235,8 +239,8 @@ K8S_PROFILE ?= ecorise
 K8S_NS      ?= ecorise
 K8S_OVERLAY ?= infra/k8s/overlays/minikube
 K8S_PORT    ?= 8090
-K8S_APPS    := auth-service activity-service leaderboard-service api-gateway
-K8S_DBS     := auth-service activity-service leaderboard-service
+K8S_APPS    := auth-service activity-service community-service api-gateway
+K8S_DBS     := auth-service activity-service community-service
 KUBECTL     := kubectl --context $(K8S_PROFILE)
 
 k8s-start: ## Start the minikube cluster (docker driver, ingress addon)
@@ -255,6 +259,10 @@ k8s-secrets: ## Create the Secrets in the cluster (random passwords, JWT keys fr
 
 k8s-deploy: ## Apply the manifests and wait until everything is ready
 	$(KUBECTL) -n $(K8S_NS) delete job -l app.kubernetes.io/part-of=ecorise --ignore-not-found --wait=true
+	@# Renamed to community-service (ADR 0013); apply doesn't prune, so the old pod would keep consuming the
+	@# same queue. Foreground: wait until it's gone. Remove once no cluster predates the rename.
+	$(KUBECTL) -n $(K8S_NS) delete deployment/leaderboard-service service/leaderboard-service \
+	  --ignore-not-found --cascade=foreground --wait=true
 	$(KUBECTL) apply -k $(K8S_OVERLAY)
 	$(KUBECTL) -n $(K8S_NS) rollout restart deployment $(K8S_APPS)
 	$(KUBECTL) -n $(K8S_NS) wait --for=condition=complete job --all --timeout=600s
@@ -283,12 +291,12 @@ k8s-delete: ## Delete everything EcoRise in the cluster, data and Secrets includ
 k8s-stop: ## Stop the minikube cluster (keeps its state)
 	minikube stop -p $(K8S_PROFILE)
 
-keys: ## Generate the dev JWT key pair (auth signs, leaderboard verifies). FORCE=1 replaces existing keys
+keys: ## Generate the dev JWT key pair (auth signs, community verifies). FORCE=1 replaces existing keys
 	@if [ -f services/auth-service/keys/private.pem ] && [ -z "$(FORCE)" ]; then \
 	  echo "keys already exist; run 'make keys FORCE=1' to replace them"; exit 1; fi
-	mkdir -p services/auth-service/keys services/leaderboard-service/keys
+	mkdir -p services/auth-service/keys services/community-service/keys
 	openssl genrsa -out services/auth-service/keys/private.pem 4096
 	openssl rsa -in services/auth-service/keys/private.pem -pubout -out services/auth-service/keys/public.pem
-	cp services/auth-service/keys/public.pem services/leaderboard-service/keys/public.pem
+	cp services/auth-service/keys/public.pem services/community-service/keys/public.pem
 	@# Dev-only keys: the containers run as uid 10001, not as you, and must be able to read them.
-	chmod 644 services/auth-service/keys/*.pem services/leaderboard-service/keys/public.pem
+	chmod 644 services/auth-service/keys/*.pem services/community-service/keys/public.pem

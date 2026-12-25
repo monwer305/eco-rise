@@ -114,7 +114,7 @@ test("my circles: the tab, the list and one circle, by keyboard", async ({ page 
   await check(page, "empty");
 });
 
-test("join with a code, by keyboard: whose circle it is, and the code kept nowhere", async ({ page }) => {
+test("join with a code, by keyboard: the circle, the agreement, a name, and the code kept nowhere", async ({ page }) => {
   const code = "7K3M-Q9TX-2BVC-8HNR";
   const seen: string[] = [];
   page.on("request", (request) => seen.push(request.url()));
@@ -124,6 +124,8 @@ test("join with a code, by keyboard: whose circle it is, and the code kept nowhe
   const routes = await serveApi(page, {
     "GET /v1/circles": ok(pageOf([])),
     "POST /v1/circles/invites/preview": refused(404, "invite_not_found"),
+    "POST /v1/circles/join": refused(409, "display_name_required"),
+    [`GET /v1/circles/${family.id}`]: ok(family),
   });
   await page.goto("/circles");
   await page.getByRole("button", { name: "I have a code" }).focus();
@@ -138,6 +140,19 @@ test("join with a code, by keyboard: whose circle it is, and the code kept nowhe
   await page.keyboard.press("Enter");
   await expect(join.getByText("Grace Okafor's circle · 6 people")).toBeVisible();
   await check(page, "join-preview");
+  await join.getByRole("checkbox").focus();
+  await page.keyboard.press("Space");
+  await join.getByRole("button", { name: "Join this circle" }).click();
+  await expect(join.getByLabel("Your name")).toBeFocused();
+  await check(page, "join-name");
+  routes["PATCH /v1/users/me"] = ok({ message: "Saved" });
+  routes["POST /v1/circles/join"] = { status: 201, body: family };
+  await join.getByLabel("Your name").fill("Ada");
+  await join.getByRole("button", { name: "Join this circle" }).click();
+  await expect(page.getByRole("heading", { name: "You're in" })).toBeVisible();
+  await check(page, "joined");
+  await page.getByRole("button", { name: "Open the circle" }).click();
+  await expect(page).toHaveURL(`/circles/${family.id}`);
   const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state, document.cookie]));
   expect([...seen, kept].join(" ")).not.toContain(code);
 });

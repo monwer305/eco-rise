@@ -5,26 +5,37 @@ import { AccessibilityInfo } from "react-native";
 jest.mock("@react-native-community/netinfo", () => jest.requireActual<object>("@react-native-community/netinfo/jest/netinfo-mock.js"));
 
 // `useFocusEffect` runs on mount, like a screen's first focus; `mockFocusAgain()` (read it with
-// `jest.requireMock`) runs every mounted one again, like coming back to the screen.
+// `jest.requireMock`) runs every mounted one again, like coming back to the screen,
+// and `mockBlur()` cleans them up, like leaving it.
 jest.mock("expo-router", () => {
-  const focusEffects = new Set<() => void>();
+  const focusEffects = new Set<() => (() => void) | undefined>();
+  const cleanups = new Map<() => unknown, (() => void) | undefined>();
   return {
     router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => false), setParams: jest.fn() },
     useLocalSearchParams: jest.fn(() => ({})),
     Stack: () => null,
     useNavigation: jest.fn(() => ({ dispatch: jest.fn() })),
     usePreventRemove: jest.fn(),
-    useFocusEffect: (effect: () => void) => {
+    useFocusEffect: (effect: () => (() => void) | undefined) => {
       jest.requireActual<typeof ReactTypes>("react").useEffect(() => {
         focusEffects.add(effect);
-        effect();
+        cleanups.set(effect, effect());
         return () => {
+          cleanups.get(effect)?.();
+          cleanups.delete(effect);
           focusEffects.delete(effect);
         };
       }, [effect]);
     },
     mockFocusAgain: () => {
-      for (const effect of focusEffects) effect();
+      for (const effect of focusEffects) cleanups.set(effect, effect());
+    },
+    /** Like going to another tab: the screen stays mounted. */
+    mockBlur: () => {
+      for (const effect of focusEffects) {
+        cleanups.get(effect)?.();
+        cleanups.delete(effect);
+      }
     },
   };
 });

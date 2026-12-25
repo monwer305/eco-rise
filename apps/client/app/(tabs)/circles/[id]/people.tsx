@@ -27,6 +27,8 @@ export default function CirclePeople() {
   const names = distinctNames(people ?? []);
   const retry = { label: "Try again", loading: members.isFetching, onPress: () => void members.refetch() };
 
+  const again = one.isError ? { label: "Try again", loading: one.isFetching, onPress: () => void one.refetch() } : undefined;
+
   if (people === null || one.data === null) {
     return (
       <Screen testID="circle-people" edges={["top", "left", "right"]}>
@@ -74,7 +76,7 @@ export default function CirclePeople() {
           <Skeleton height={typeScale.body.lineHeight * 8} rounded="md" />
         </LoadingRegion>
       )}
-      {circle?.my_role === "owner" ? <OwnerCard circle={circle} members={people} /> : null}
+      {circle?.my_role === "owner" ? <OwnerCard circle={circle} challenge={one.data?.challenge} retry={again} members={people} /> : null}
       <Card>
         <Text variant="heading">If something's wrong</Text>
         <Button

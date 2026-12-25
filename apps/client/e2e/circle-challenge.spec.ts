@@ -1,5 +1,5 @@
 // A circle's challenge, with the API served in place (fakeApi.ts).
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { check } from "./check";
 import { circle, ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
@@ -16,11 +16,19 @@ const detail = (state: string, challenge: object | null = null) => ok({ ...mine,
 const set = { id: "ch1", activity_id: "a1", activity_title: "Eat a meat-free meal", activity_noun: noun, target: 100, starts_on: "2026-12-26", ends_on: "2027-01-22" };
 const as = (state: string) => ({ ...set, state, counted_from: null, logs: null, impact: null, reached: null });
 
+/** Presses Tab until the control has the focus, as someone without a mouse gets there. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  const focused = () => target.evaluate((node) => node === document.activeElement);
+  for (let press = 0; press < 12 && !(await focused()); press += 1) await page.keyboard.press("Tab");
+  await expect(target).toBeFocused();
+}
+
 test("the owner sets a challenge and calls it off, by keyboard", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-25T10:00:00Z"));
   const routes = await serveApi(page, {
     "GET /v1/circles": ok(pageOf([mine])),
     [`GET ${base}`]: detail("too_few_members"),
+    [`GET ${base}/members`]: ok(pageOf([{ id: "m1", name: "Ada", role: "owner", is_me: true }])),
     "GET /v1/activities/": ok(pageOf(activities)),
     [`POST ${base}/challenges`]: refused(503, "activities_unavailable"),
     [`DELETE ${base}/challenges/ch1`]: { status: 204 },
@@ -70,13 +78,24 @@ test("the owner sets a challenge and calls it off, by keyboard", async ({ page }
   await check(page, "challenge-already");
   await page.getByRole("button", { name: "See the circle" }).press("Enter");
   await expect(page).toHaveURL(`/circles/${mine.id}`);
-  await card.getByRole("button", { name: "Cancel the challenge" }).press("Enter");
+  await page.getByTestId("circle").getByRole("button", { name: "Back" }).focus();
+  await tabTo(page, page.getByRole("button", { name: "6 people" }));
+  await page.keyboard.press("Enter");
+  const people = page.getByTestId("circle-people");
+  await expect(people.getByRole("heading", { name: "Our challenge" })).toBeVisible();
+  await expect(people.getByTestId("owner-challenge").getByText("Eat a meat-free meal")).toBeVisible();
+  await check(page, "people-challenge");
+  await people.getByRole("button", { name: "Back" }).focus();
+  await tabTo(page, people.getByRole("button", { name: "Cancel the challenge" }));
+  await page.keyboard.press("Enter");
   const sheet = page.getByTestId("cancel-challenge");
   await expect(sheet.getByRole("heading", { name: "Cancel this challenge?" })).toBeFocused();
   await check(page, "challenge-cancel");
   routes[`GET ${base}`] = detail("shown");
   await sheet.getByRole("button", { name: "Cancel the challenge" }).press("Enter");
-  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel the challenge" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId("challenge-none")).toBeVisible();
   routes[`GET ${base}`] = detail("shown", as("finished"));
   await page.reload();
   await expect(card.getByText(/It ended on Friday 22 January 2027\.$/)).toBeVisible();

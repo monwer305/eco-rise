@@ -81,6 +81,11 @@ Stores cached top-N results for auditing/analytics.
 | `data` | JSONB | Array of `{user_id, points, rank}` |
 | `created_at` | TIMESTAMPTZ | Insertion timestamp |
 
+### `circles` and `circle_members`
+Small private groups ([ADR 0013](../../docs/adr/0013-circles-and-shared-challenges.md)); members
+cascade with their circle, a partial unique index allows one owner, and `circle_members.id` is the
+only reference to a member that leaves the service.
+
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 
 ---

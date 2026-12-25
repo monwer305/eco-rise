@@ -1188,6 +1188,34 @@ export interface components {
             total: number;
         };
         /**
+         * CircleExport
+         * @description A circle the person is in: their own membership, nothing about the other members.
+         */
+        CircleExport: {
+            /**
+             * Consent Version
+             * @description The version of the consent text they agreed to
+             */
+            consent_version: number;
+            /**
+             * Consented At
+             * Format: date-time
+             */
+            consented_at: string;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @description `owner` or `member`
+             */
+            role: string;
+        };
+        /**
          * CommunityActivity
          * @description One activity's counters in the community feed, with what it is.
          */
@@ -1262,11 +1290,13 @@ export interface components {
         };
         /**
          * CommunityExport
-         * @description The person's points, ranking snapshots, the days they were counted in, and their cheers.
+         * @description The person's points, ranking snapshots, the days they were counted in, their cheers and circles.
          */
         CommunityExport: {
             /** Cheers */
             cheers: components["schemas"]["CheerExport"][];
+            /** Circles */
+            circles?: components["schemas"]["CircleExport"][];
             /** Counted In */
             counted_in: components["schemas"]["CountedInExport"][];
             /** Leaderboard Snapshots */

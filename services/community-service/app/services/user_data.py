@@ -6,7 +6,8 @@ one new random id (the same everywhere, so "N different people this month" still
 once), which links to nobody. ``score_events`` rows are kept so their event ids still dedupe a
 redelivered award; ``activity_daily_totals`` hold no person and are left as they are. A
 tombstone in ``deleted_users`` makes every later score event for the id a no-op and refuses
-its cheers. Every write for one person runs under ``lock_user()``, so an award being applied
+its cheers. The circles module takes them out of their circles, passing on the ones they own
+(ADR 0013). Every write for one person runs under ``lock_user()``, so an award being applied
 concurrently either finishes before the deletion (and is then unlinked) or sees the tombstone.
 """
 
@@ -20,6 +21,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.circles import membership as circles
 from app.models import (
     ActivityDailyCheer,
     ActivityDailyPerson,
@@ -37,6 +39,7 @@ class DeletedUserData:
     score_events_unlinked: int
     days_unlinked: int
     snapshots_unlinked: int
+    circles: int
 
 
 async def lock_user(session: AsyncSession, user_id: uuid.UUID) -> None:
@@ -110,6 +113,7 @@ async def export_user_data(session: AsyncSession, user_id: uuid.UUID) -> dict[st
         "counted_in": list(days),
         "cheers": list(cheers),
         "leaderboard_snapshots": await _snapshot_entries(session, user_id),
+        "circles": await circles.export_person(session, user_id),
     }
 
 
@@ -146,4 +150,7 @@ async def delete_user_data(session: AsyncSession, user_id: uuid.UUID) -> Deleted
         update(ActivityDailyPerson).where(ActivityDailyPerson.user_id == user_id).values(user_id=stand_in)
     )
     snapshots = await session.execute(_UNLINK_SNAPSHOTS, {"uid": str(user_id), "stand_in": str(stand_in)})
-    return DeletedUserData(scores.rowcount, cheers.rowcount, events.rowcount, days.rowcount, snapshots.rowcount)
+    circles_left = await circles.remove_person(session, user_id)
+    return DeletedUserData(
+        scores.rowcount, cheers.rowcount, events.rowcount, days.rowcount, snapshots.rowcount, circles_left
+    )

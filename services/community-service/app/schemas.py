@@ -11,6 +11,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fie
 from eco_common.enums import ImpactMetric
 from eco_common.pagination import Page
 
+from app.circles.schemas import CircleExport
 from app.services.community import InvalidImpact, Period, clean_impact
 
 
@@ -162,6 +163,7 @@ class CommunityExport(BaseModel):
     counted_in: list[CountedInExport]
     cheers: list[CheerExport]
     leaderboard_snapshots: list[SnapshotEntryExport] = Field(default_factory=list)
+    circles: list[CircleExport] = Field(default_factory=list)
 
 
 class CheersReceivedOut(BaseModel):

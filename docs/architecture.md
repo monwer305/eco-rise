@@ -160,10 +160,10 @@
 | GET | `/leaderboard/global` | Global leaderboard (total points) | Public |
 | GET | `/leaderboard/monthly` | Monthly leaderboard | Public |
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
-| GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers (data export) | Bearer |
+| GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers, circles (data export) | Bearer |
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
-| DELETE | `/internal/users/{id}` | Delete a deleted account's score and cheers; unlink their score events, counted days and snapshot entries; tombstone the id so later events are ignored | Internal secret |
+| DELETE | `/internal/users/{id}` | Delete a deleted account's score and cheers; unlink their score events, counted days and snapshot entries; take them out of their circles; tombstone the id so later events are ignored | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
 
 **Persistence**
@@ -173,6 +173,7 @@
 - `deleted_users`: tombstones of deleted accounts (bare id); their score events are ignored and they can't cheer ([ADR 0007](adr/0007-account-deletion.md)).
 - `user_scores` (user id PK, total points, `monthly_points` for `monthly_period`, timestamps). Updated with one atomic upsert per event; the monthly count restarts each month.
 - `leaderboard_snapshots` (JSONB snapshots of top-N data, written by the admin recalculate endpoint).
+- `circles` / `circle_members`: small private groups ([ADR 0013](adr/0013-circles-and-shared-challenges.md)), touched only by the module `app/circles/`. Changes lock the person, then the circle rows in id order.
 - Flyway migrations in `community-service/db/migrations/`.
 
 **Integration Points**
@@ -310,6 +311,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `activity_daily_people` | who did an activity on a day | counts only (`/community/*`) | yes (`counted_in`) | id replaced by the stand-in |
 | leaderboard | `activity_daily_cheers` | who cheered which activity on a day | counts only | yes | deleted |
 | leaderboard | `leaderboard_snapshots` | ranked entries with ids | none | the person's entries | id replaced by the stand-in |
+| leaderboard | `circle_members` | which circles a person is in, role, join date, consent | none yet (circles API, behind a flag) | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |

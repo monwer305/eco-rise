@@ -1243,6 +1243,24 @@ export interface components {
             removed_at: string;
         };
         /**
+         * CircleReportExport
+         * @description An open report the person made; not whom it was about, as that is the other person's data.
+         */
+        CircleReportExport: {
+            /** Circle Name */
+            circle_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Reason
+             * @description `harassment`, `hate`, `sexual_content`, `spam` or `other`
+             */
+            reason: string;
+        };
+        /**
          * CommunityActivity
          * @description One activity's counters in the community feed, with what it is.
          */
@@ -1326,6 +1344,8 @@ export interface components {
             circle_blocks?: components["schemas"]["CircleBlockExport"][];
             /** Circle Removals */
             circle_removals?: components["schemas"]["CircleRemovalExport"][];
+            /** Circle Reports */
+            circle_reports?: components["schemas"]["CircleReportExport"][];
             /** Circles */
             circles?: components["schemas"]["CircleExport"][];
             /** Counted In */

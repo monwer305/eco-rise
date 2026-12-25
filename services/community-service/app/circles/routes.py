@@ -11,8 +11,7 @@ from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
-from app.circles import invites, membership, service
-from app.circles.limits import limit_codes
+from app.circles import invites, limits, membership, service
 from app.circles.membership import end_invite, get_role, lock_and_get_role
 from app.circles.models import CircleRole
 from app.circles.moderation import hidden_from
@@ -74,7 +73,7 @@ async def lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: di
 
 
 async def _limited_payload(payload: dict = Depends(get_token_payload)) -> dict:
-    await limit_codes(viewer_id(payload))
+    await limits.codes.check(viewer_id(payload))
     return payload
 
 

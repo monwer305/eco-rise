@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
-from app.circles.models import NAME_LENGTH
+from app.circles.models import NAME_LENGTH, ReportReason
 
 # Joiners inside emoji (a family) and in some scripts; every other format character is refused.
 _JOINERS = "\u200c\u200d"
@@ -100,6 +100,13 @@ class BlockOut(BaseModel):
     created_at: datetime
 
 
+class ReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: ReportReason
+    member_id: UUID | None = Field(default=None, description="The member it's about; without one, the circle")
+
+
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -151,4 +158,12 @@ class CircleRemovalExport(BaseModel):
 class CircleBlockExport(BaseModel):
     """The person blocked someone. Only when: who it was is the other person's data."""
 
+    created_at: datetime
+
+
+class CircleReportExport(BaseModel):
+    """An open report the person made. Not whom it was about: that is the other person's data."""
+
+    circle_name: str
+    reason: str
     created_at: datetime

@@ -129,5 +129,5 @@ async def test_ten_tries_a_minute_whatever_the_route(circles_as, monkeypatch, re
     assert not any(str(ME) in key for key in keys) and len(keys) == (0 if redis == "unset" else 12)
     monkeypatch.setattr(limits, "MAX_PEOPLE", 3)
     for _ in range(5):
-        await limits._window.hit(str(uuid.uuid4()))
-    assert len(limits._window._requests) == 3
+        await limits.codes._window.hit(str(uuid.uuid4()))
+    assert len(limits.codes._window._requests) == 3

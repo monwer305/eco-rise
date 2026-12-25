@@ -241,6 +241,12 @@ With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's 
 ids in it (traces too) and exception messages. Fix, before turning Sentry on: drop or allow-list
 `extra` and breadcrumb data, and send the route template instead of the URL, with tests.
 
+### 53. Someone who left or was removed can't report the circle
+
+`POST /circles/{id}/reports` is for members (community-service, ADR 0013), so a person who left because
+of what happened there, or was removed for objecting, has no way to report it. Settle it before
+`CIRCLES_ENABLED` is on for real users, for example by accepting reports for some days after leaving.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

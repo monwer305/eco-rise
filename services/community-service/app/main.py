@@ -11,6 +11,7 @@ from eco_common.request_id import RequestIdMiddleware
 from app.api import router
 from app.circles.routes import router as circles_router
 from app.circles.moderation_routes import router as moderation_router
+from app.circles.report_routes import router as reports_router
 from app.config_utils import ConfigMapper
 from app.db import dispose_engine
 from app.logging_config import get_logger, setup_logging
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     if settings.CIRCLES_ENABLED:  # off: unknown to the router, and so absent from /openapi.json too
         app.include_router(circles_router, prefix="/circles")
         app.include_router(moderation_router)  # /circles/{id}/..., /blocks
+        app.include_router(reports_router)
 
     logger.info("Community service configured")
     return app

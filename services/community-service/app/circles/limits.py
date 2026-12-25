@@ -1,4 +1,4 @@
-"""How often one person may try invite codes: 10 a minute, preview and join together (ADR 0013).
+"""How often one person may try invite codes, and report: 10 a minute each (ADR 0013).
 
 Only to limit load: a code's 80 random bits are what stops guessing. So Redis is used when it's
 there and answers, and otherwise a window in this process, which may forget people under pressure.
@@ -35,46 +35,55 @@ class BoundedWindow(SlidingWindowRateLimiter):
             del self._requests[next(iter(self._requests))]
 
 
-_window = BoundedWindow(LIMIT, WINDOW_SECONDS)
-_redis: tuple[str, RedisSlidingWindowRateLimiter] | None = None
+class PerPerson:
+    """LIMIT tries a minute per person of one kind of thing, in Redis or in this process."""
+
+    def __init__(self, namespace: str) -> None:
+        self.namespace = namespace
+        self.reset()
+
+    def reset(self) -> None:
+        self._window = BoundedWindow(LIMIT, WINDOW_SECONDS)
+        self._redis: tuple[str, RedisSlidingWindowRateLimiter] | None = None
+
+    def _shared(self, url: str) -> RedisSlidingWindowRateLimiter:
+        if self._redis is None or self._redis[0] != url:
+            client = Redis.from_url(
+                url, socket_timeout=REDIS_TIMEOUT_SECONDS, socket_connect_timeout=REDIS_TIMEOUT_SECONDS
+            )
+            limiter = RedisSlidingWindowRateLimiter(
+                url, limit=LIMIT, window_seconds=WINDOW_SECONDS, namespace=self.namespace, redis_client=client
+            )
+            self._redis = (url, limiter)
+        return self._redis[1]
+
+    async def _hit(self, key: str) -> None:
+        url = ConfigMapper.get().REDIS_URL
+        if url:
+            try:
+                return await self._shared(url).hit(key)
+            except HTTPException:
+                raise
+            except Exception as exc:  # whatever is wrong with Redis, circles go on
+                log.warning("Redis unavailable; limiting in-process",
+                            extra={"limit": self.namespace, "error": type(exc).__name__})
+        return await self._window.hit(key)
+
+    async def check(self, user_id: uuid.UUID) -> None:
+        """Count one try; a 429 once there were too many."""
+        try:
+            await self._hit(hashlib.sha256(user_id.bytes).hexdigest())  # keys can end up in logs: not the id
+        except HTTPException as exc:
+            raise api_error(
+                status.HTTP_429_TOO_MANY_REQUESTS, "rate_limited", "Too many tries. Please wait a minute",
+                headers={"Retry-After": str(WINDOW_SECONDS)},
+            ) from exc
+
+
+codes = PerPerson("circle_codes")  # preview and join together
+reports = PerPerson("circle_reports")  # its own, so reporting never uses up someone's join tries
 
 
 def reset() -> None:
-    global _window, _redis
-    _window, _redis = BoundedWindow(LIMIT, WINDOW_SECONDS), None
-
-
-def _shared(url: str) -> RedisSlidingWindowRateLimiter:
-    global _redis
-    if _redis is None or _redis[0] != url:
-        client = Redis.from_url(
-            url, socket_timeout=REDIS_TIMEOUT_SECONDS, socket_connect_timeout=REDIS_TIMEOUT_SECONDS
-        )
-        limiter = RedisSlidingWindowRateLimiter(
-            url, limit=LIMIT, window_seconds=WINDOW_SECONDS, namespace="circle_codes", redis_client=client
-        )
-        _redis = (url, limiter)
-    return _redis[1]
-
-
-async def _hit(key: str) -> None:
-    url = ConfigMapper.get().REDIS_URL
-    if url:
-        try:
-            return await _shared(url).hit(key)
-        except HTTPException:
-            raise
-        except Exception as exc:  # whatever is wrong with Redis, joining goes on
-            log.warning("Redis unavailable; limiting invite codes in-process", extra={"error": type(exc).__name__})
-    return await _window.hit(key)
-
-
-async def limit_codes(user_id: uuid.UUID) -> None:
-    """Count one try; a 429 once there were too many."""
-    try:
-        await _hit(hashlib.sha256(user_id.bytes).hexdigest())  # keys can end up in logs: not the id
-    except HTTPException as exc:
-        raise api_error(
-            status.HTTP_429_TOO_MANY_REQUESTS, "rate_limited", "Too many tries. Please wait a minute",
-            headers={"Retry-After": str(WINDOW_SECONDS)},
-        ) from exc
+    codes.reset()
+    reports.reset()

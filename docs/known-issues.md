@@ -243,12 +243,26 @@ gives which activity it was and its impact. They can create the second circle th
 exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
 consent text is enough. Found in the security review of counting.
 
-### 55. The app's Log button is smaller than designed
+### 55. The app's Log button is smaller than the design says
 
 The raised Log button in the tab bar should be a 56 px circle, but uses `h-14 w-14`, which isn't a step
 of our spacing scale (`packages/ui/src/tokens.ts`), so Tailwind drops both classes and the button shrinks
 to its icon (about 38 px; `apps/client/src/components/AppTabBar.tsx`). The whole tab is still a large
-enough touch target. Fix: a size token for it, compared with the approved screenshot.
+enough touch target. The screenshots the owner approved show the small button too, so the owner decides.
+The fix is ready on the branch `fix/log-button-size` (not merged).
+
+### 56. Starting a circle twice after a lost answer makes two circles
+
+`POST /v1/circles` can't recognise a repeated request. When no answer comes, the app says that the circle
+may have started and to look in My circles first (`apps/client/src/features/useStartCircle.ts`), but
+someone who tries again anyway gets a second one. Fix: an `Idempotency-Key`, as for logging an activity.
+
+### 57. Someone removed from a circle can hardly find where to report it
+
+They may report the circle for 30 days (ADR 0013), but it disappears from their list. The app offers the
+report only on the circle's own page, which they reach only if it is still open or they have its address.
+Fix before `CIRCLES_ENABLED` is on for real users: a list of circles the person left or was removed from
+in the last 30 days, without saying which of the two.
 
 ## Tech debt
 

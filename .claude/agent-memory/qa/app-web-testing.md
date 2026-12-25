@@ -17,4 +17,7 @@ metadata:
   schema `type: [..]` list makes activity-service 500 (dict.get on a list).
 - Deleting users: `DELETE /v1/users/me` with JSON `{password}` returns 202 (not 200/204).
 - Port :8081 busy (owner's container): run Playwright in a `qa-*` container with its own netns: `node e2e/serve.mjs` on 8081 plus a tiny TCP proxy localhost:8080 -> host.docker.internal:8080 (`--add-host host.docker.internal:host-gateway`), so gateway CORS (only :8081) still passes.
-- Bug shapes (2026-12-23, app-visual-design): Sheet scrim `<div aria-label>` without role fails axe only after opening "How we work this out" by keyboard (axe on idle screens misses overlays); activity titles stay unique even when retired, so a lost `.dev-seed.json` makes `make seed` 409; `make seed` takes 5+ min (rate limits), run it in background. Admin token expires in ~15 min: re-login in long runs.
+- Bug shapes (2026-12-23, app-visual-design): Sheet scrim `<div aria-label>` without role fails axe only after opening "How we work this out" by keyboard (axe on idle screens misses overlays); activity titles stay unique even when retired, so a lost `.dev-seed.json` makes `make seed` 409; `make seed` takes under a minute since 2026-12-25. Admin token expires in ~15 min: re-login in long runs.
+- Outage tests from a Playwright container: let a host script watch a command folder, so the test can ask for a stop, a start or
+  SQL. Read on-screen text with `elementFromPoint`: `innerText` includes the screens stacked behind.
+- WSL sets the clock back by up to 3 s now and then: a test that expires something "now" is flaky; use a minute ago.

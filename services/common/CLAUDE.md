@@ -13,6 +13,10 @@ Shared library used by every service through a Poetry path dependency. Read the 
 - `rate_limit.py`: in-memory and Redis sliding-window limiters.
 - `enums.py`: `UserRole`, `AuditEventType`.
 - `errors.py` / `pagination.py`: the one error body and the `Page[T]` list shape for every API.
+- `body_limit.py`: `BodyLimitMiddleware` caps request bodies (413 `body_too_large`). Add it first in
+  `create_app()`; a route that needs more gets its own limit in `route_limits`, by exact method and path.
+- `nouns.py`: what an activity's logs are called when counted. `ActivityNoun` is for reading stored nouns and
+  stays lenient; stricter rules go in `NewActivityNoun`, for writing.
 - `contracts/events/`: event envelope and one Pydantic model per event and version (ADR 0010,
   `docs/events.md`); models only. After changing one run `make event-schemas` and commit
   `contracts/events/` (a test fails otherwise); a breaking change needs a new version.

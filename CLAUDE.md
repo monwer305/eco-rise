@@ -126,6 +126,9 @@ Local ports: auth 8000, activity 8004, leaderboard 8005, gateway 8080.
 **Security**
 - Never commit secrets, `.env` files or private keys. `config.yml` files hold dev-only values.
 - Don't print or paste the contents of `*.pem`, `.env`, or credential values from config.
+- Error tracking (`eco_common/observability.py`) sends only an allow-list: never local variables
+  (`include_local_variables=False`: secrets sit in headers and settings), exception messages, log parameters
+  or `extra`. A handled 5xx is captured too, not only a crash.
 - Internal endpoints (`/internal/...`) must check the `X-Internal-Secret` header.
 - Every port a compose file publishes binds `127.0.0.1:` unless it is the gateway: the dev
   stack runs with default credentials, and MailHog and the RabbitMQ UI were once open to the LAN.

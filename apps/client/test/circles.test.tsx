@@ -150,9 +150,19 @@ describe("one circle", () => {
     ["gone, never mine or removed", off],
     ["an id that can't be one", () => apiError(422, "validation_error", "Invalid id")],
   ])("says the same for %s, even if the list still had it", async (_name, answer) => {
-    const late = () => new Promise<Response>((done) => setTimeout(() => { done(answer()); }, 50));
+    let arrive: () => void = () => undefined;
+    const late = () =>
+      new Promise<Response>((done) => {
+        arrive = () => {
+          done(answer());
+        };
+      });
     const { gateway } = await show(<CirclePage />, { [LIST]: list(circle), [ONE]: late });
     expect(await screen.findByText("The Okafor family")).toBeOnTheScreen();
+    await waitFor(() => {
+      expect(gateway.callsTo(ONE)).toHaveLength(1);
+    });
+    arrive();
     expect(await screen.findByText("This circle isn't available to you")).toBeOnTheScreen();
     expect(screen.queryByText("The Okafor family")).toBeNull();
     await waitFor(() => {

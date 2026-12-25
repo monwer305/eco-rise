@@ -94,10 +94,10 @@ existing structure in each service, not this template.
 
 ## Retries from clients
 
-- Creating endpoints that apps may retry (today `POST /v1/activities/log`) accept an
+- Creating endpoints that apps may retry (today `POST /v1/activities/log` and `POST /v1/circles`) accept an
   optional `Idempotency-Key` header: same key and same request returns the first result with
   `Idempotent-Replayed: true`; same key, different request is `409 idempotency_key_reused`.
-  Keys are scoped to the user.
+  Keys are scoped to the user. Read the header with `eco_common.idempotency`.
 
 ## Commits and PRs
 

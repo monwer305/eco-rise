@@ -32,7 +32,7 @@ from app.api.schemas.circles import (
     NewCircleChallenge,
     ReportableCirclePage,
 )
-from app.api.schemas.params import PAGE
+from app.api.schemas.params import PAGE, idempotency_key, replayed
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import get_leaderboard_client
 
@@ -44,6 +44,10 @@ ACTIVITIES_503 = frozenset({"activities_unavailable"})
 _NAMES_UNAVAILABLE = {503: error("`names_unavailable`: names can't be looked up just now; try again later")}
 
 _ERRORS = {**UNAUTHORIZED, **VALIDATION}
+_START_KEY = idempotency_key(
+    "Optional; recommended for apps. A key you make once per circle (e.g. a UUID) and send again on retries: "
+    "a retry returns the circle it started, with 200 and `Idempotent-Replayed: true`, instead of starting another."
+)
 _OFF = {404: error("`not_found`: circles are switched off")}
 _NOT_FOUND = {404: error("`not_found`: no such circle, or the caller isn't in it (or circles are switched off)")}
 _MEMBER = {**_ERRORS, **_NOT_FOUND}
@@ -56,7 +60,7 @@ _OWNER = {**_MEMBER, 403: error("`owner_only`: the caller is a member, but not t
 @router.post(
     "/circles",
     status_code=201,
-    openapi_extra=json_body(CircleCreate),
+    openapi_extra={**json_body(CircleCreate), "parameters": [_START_KEY]},
     responses=responses(
         201,
         Circle,
@@ -64,8 +68,15 @@ _OWNER = {**_MEMBER, 403: error("`owner_only`: the caller is a member, but not t
         {
             **_ERRORS,
             **_OFF,
+            200: {
+                "description": "The circle this `Idempotency-Key` already started",
+                "model": Circle,
+                "headers": replayed("`true`: nothing new was started"),
+            },
+            400: error("`invalid_idempotency_key` (1-255 printable characters, no spaces)"),
             409: error(
-                "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3) or `too_many_circles` (10)"
+                "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3), `too_many_circles` (10), "
+                "or `idempotency_key_reused`: this key already started a circle whose name or time zone isn't this one"
             ),
             **_NAMES_UNAVAILABLE,
         },

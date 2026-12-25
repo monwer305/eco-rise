@@ -24,7 +24,7 @@ from app.api.schemas.activities import (
     MySubmissionPage,
     SubmissionPage,
 )
-from app.api.schemas.params import ACTIVITY_FILTER, IS_ACTIVE, PAGE, USER_FILTER
+from app.api.schemas.params import ACTIVITY_FILTER, IS_ACTIVE, PAGE, USER_FILTER, idempotency_key, replayed
 from app.services.activity import ActivityClient
 from app.services.leaderboard import LeaderboardClient
 from app.services.community_goal import GoalCache
@@ -34,17 +34,11 @@ from app.services.together import with_this_log
 router = APIRouter(prefix="/activities", tags=["activities"])
 authed = [Depends(require_bearer)]
 
-IDEMPOTENCY_KEY_PARAM = {
-    "name": "Idempotency-Key",
-    "in": "header",
-    "required": False,
-    "schema": {"type": "string", "maxLength": 255},
-    "description": (
-        "Optional; recommended for apps. A key you make once per log (e.g. a UUID) and send again "
-        "on retries: a retry returns the first log, with `Idempotent-Replayed: true`, instead of "
-        "counting twice. Reusing a key for a different log is a 409 `idempotency_key_reused`."
-    ),
-}
+IDEMPOTENCY_KEY_PARAM = idempotency_key(
+    "Optional; recommended for apps. A key you make once per log (e.g. a UUID) and send again "
+    "on retries: a retry returns the first log, with `Idempotent-Replayed: true`, instead of "
+    "counting twice. Reusing a key for a different log is a 409 `idempotency_key_reused`."
+)
 NOT_FOUND = {404: error("No such activity (`not_found`)")}
 ADMIN = {**UNAUTHORIZED, **FORBIDDEN}
 TITLE_TAKEN = {409: error("`conflict`: another activity has this title")}
@@ -80,12 +74,7 @@ async def list_activities(request: Request, svc: ActivityClient = Depends(get_ac
                 headers=RETRY_AFTER,
             ),
         },
-        headers={
-            "Idempotent-Replayed": {
-                "description": "`true` when this is the first log returned again for a retried key",
-                "schema": {"type": "string", "enum": ["true"]},
-            }
-        },
+        headers=replayed("`true` when this is the first log returned again for a retried key"),
     ),
     summary="Log an activity",
     description=(

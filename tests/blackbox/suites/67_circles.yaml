@@ -60,9 +60,18 @@ tests:
     request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: Us, time_zone: Mars/Olympus, consent_version: 1}}
     expect: {status: 422, body: {error.code: validation_error}}
   - name: alice starts a circle
-    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "bbt-{{run_id}}"}, json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
     expect: {status: 201, body: {name: "BBT {{run_id}}", member_count: 1, my_role: owner, my_member_id: {type: uuid}, show_pair_totals: false, user_id: {absent: true}}}
     capture: {circle_id: body.id, alice_member: body.my_member_id}
+  - name: the same request again returns the circle it started
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "bbt-{{run_id}}"}, json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 200, headers: {Idempotent-Replayed: "true"}, body: {id: "{{circle_id}}", member_count: 1}}
+  - name: her key is no good for another circle
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "bbt-{{run_id}}"}, json: {name: "BBT {{run_id}} two", time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 409, body: {error.code: idempotency_key_reused}}
+  - name: nor is a key with a space
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "a b"}, json: {name: Us, time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 400, body: {error.code: invalid_idempotency_key}}
   - name: it is in her list
     request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
     expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}", consent_version: 1}}

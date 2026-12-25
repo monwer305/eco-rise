@@ -27,7 +27,7 @@ activity-service the catalogue and the time an activity was done.
 | Table | Columns that matter |
 | --- | --- |
 | `circles` | `id`, `name` (40), `time_zone` (IANA, fixed), `counting_since` (null = numbers hidden), `invite_hash` (unique), `invite_expires_at` |
-| `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
+| `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`, `idempotency_key` (of the request that started the circle); unique (circle, user) and (user, key); one `owner` per circle (partial unique index); index on `user_id` |
 | `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`, `lifted_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
 | `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` and `activity_noun` (`{one, many}` or null; both copied at creation), `target`, `starts_at`, `ends_at` |
@@ -117,6 +117,9 @@ know the other circle exists. The consent text must say this too (known issue 54
 - Join finds the circle by invite hash, then re-checks hash and expiry under the circle lock.
 - Limits: join checks 10 memberships (person's lock) and 50 members (circle lock), create checks 3
   owned circles and the same 10 memberships (person's lock). Joining twice is a no-op.
+- Creating accepts an `Idempotency-Key`, looked up under the person's lock before the limits. It lives on
+  the creator's membership, so once they leave or the circle closes it is forgotten, and a very late
+  retry would start a new circle: accepted.
 - An owner leaving names a successor (a member reference) or closes the circle. The 3-circle limit
   applies to creating, not to receiving a circle, so a handover never needs a second person's lock.
 - **Account deletion** extends `delete_user_data()`: for each of their circles in id order, lock,

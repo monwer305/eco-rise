@@ -60,7 +60,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/circles` | POST, GET (`limit`, `offset`) | leaderboard (503 `names_unavailable` passes through) | user; 404 while circles are off (`CIRCLES_ENABLED`), like every route of theirs |
 | `/circles/{id}` | GET, PATCH, DELETE | leaderboard | a member; PATCH and DELETE its owner |
 | `/circles/{id}/members` (`limit`, `offset`), `/circles/{id}/leave` | GET, POST | leaderboard | a member |
-| `/circles/{id}/pair-totals` (`{show}`) | PUT | leaderboard (409 `not_a_pair` unless two are in it) | a member |
+| `/circles/{id}/pair-totals` (`{show, other_member_id}`) | PUT | leaderboard (409 `pair_changed` if that isn't the only other member, `not_a_pair` unless two are in it) | a member |
 | `/circles/{id}/challenges[/{challenge_id}]` (`{activity_id, target, days}`) | POST, DELETE | leaderboard (503 `activities_unavailable` passes through) | its owner; creating 10 a minute |
 | `/circles/{id}/invite` | PUT, DELETE | leaderboard (`Cache-Control: no-store` passes through) | its owner |
 | `/circles/invites/preview`, `/circles/join` (the code only in the body) | POST | leaderboard (503 `names_unavailable` passes through; previews are sent `no-store`) | user, 10 tries a minute |

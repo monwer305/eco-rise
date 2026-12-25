@@ -5,10 +5,10 @@ import zoneinfo
 from datetime import date, datetime
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
 
 from eco_common.nouns import ActivityNoun
 from eco_common.pagination import Page
@@ -225,6 +225,16 @@ class PairTotalsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     show: StrictBool
+    # Null is refused, so an app that lost track of who it is about doesn't agree with just anyone.
+    other_member_id: UUID = Field(default=None, description="Whom they agree with; left out, whoever it is now")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _withdrawing_ignores_whom(cls, body: Any) -> Any:
+        """Whatever it holds: nobody may be stopped from withdrawing."""
+        if isinstance(body, dict) and body.get("show") is False:
+            return {key: value for key, value in body.items() if key != "other_member_id"}
+        return body
 
 
 class InviteOut(BaseModel):

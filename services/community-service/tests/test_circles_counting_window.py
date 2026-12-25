@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select, text, update
 
-from app.circles import counting
-from app.circles.models import Circle, CircleWeekTotal
+from app.circles import counting, membership
+from app.circles.models import Circle, CircleMember, CircleWeekTotal
 from tests.test_circles_invites import ME, MEMBER, OWNER, new_code, outcome
 from tests.test_circles_join import circle_locked
 from tests.test_circles_membership import make_circle, member_ref, rows_of
@@ -42,8 +42,8 @@ async def days(session_factory) -> list[dt.date]:
     return sorted(row.added_on for row in await rows_of(session_factory, CircleWeekTotal))
 
 
-async def agree(call, circle_id, person, show=True):
-    return await call(person, "PUT", f"/{circle_id}/pair-totals", {"show": show})
+async def agree(call, circle_id, person, show=True, **whom):
+    return await call(person, "PUT", f"/{circle_id}/pair-totals", {"show": show} | whom)
 
 
 @pytest.mark.asyncio
@@ -108,6 +108,56 @@ async def test_who_cant_agree(circles_as, session_factory) -> None:
     assert outcome(outside) == (404, "not_found") and outside.content == unknown.content
     for show in ("yes", 1, None):
         assert outcome(await agree(circles_as, alone, OWNER, show)) == (422, "validation_error")
+
+
+async def agreed(session_factory) -> set[uuid.UUID]:
+    return {row.user_id for row in await rows_of(session_factory, CircleMember) if row.show_pair_totals}
+
+
+@pytest.mark.asyncio
+async def test_agreeing_with_the_one_they_mean(circles_as, session_factory, circle_clock) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0), (MEMBER, 1)])
+    owner, member = [await member_ref(session_factory, circle_id, person) for person in (OWNER, MEMBER)]
+    await agree(circles_as, circle_id, OWNER, False)  # the other one has agreed
+    for wrong in (owner, str(uuid.uuid4()), str(MEMBER)):  # themselves, nobody, a user id
+        assert outcome(await agree(circles_as, circle_id, OWNER, other_member_id=wrong)) == (409, "pair_changed")
+    for invalid in (None, "", "bob", 1):
+        assert outcome(await agree(circles_as, circle_id, OWNER, other_member_id=invalid)) == (422, "validation_error")
+    assert await agreed(session_factory) == {MEMBER} and await since(session_factory, circle_id) is None
+    assert (await agree(circles_as, circle_id, OWNER, other_member_id=member)).json()["show_pair_totals"] is True
+    assert await since(session_factory, circle_id) == MIDNIGHT
+    # Whatever the field holds, they can withdraw
+    for whom in (str(uuid.uuid4()), None, "bob"):
+        await agree(circles_as, circle_id, OWNER)
+        withdrawn = await agree(circles_as, circle_id, OWNER, False, other_member_id=whom)
+        assert (withdrawn.status_code, withdrawn.json()["show_pair_totals"]) == (200, False)
+        assert await agreed(session_factory) == {MEMBER} and await since(session_factory, circle_id) is None
+
+
+@pytest.mark.asyncio
+async def test_no_pair_and_another_pair_get_the_same_answer(circles_as, session_factory) -> None:
+    circles = [await make_circle(session_factory, people) for people in (
+        [(OWNER, 0)], [(OWNER, 0), (MEMBER, 1)], [(OWNER, 0), (MEMBER, 1), (ME, 2)])]
+    there = await member_ref(session_factory, circles[2], MEMBER)  # in the circle of three
+    answers = [await agree(circles_as, circle, OWNER, other_member_id=there) for circle in circles]
+    assert {outcome(a) for a in answers} == {(409, "pair_changed")} and len({a.json()["error"]["message"] for a in answers}) == 1
+    outside = await agree(circles_as, circles[0], ME, other_member_id=there)
+    assert outcome(outside) == (404, "not_found")
+    for circle in (circles[0], circles[2]):  # withdrawing: the field changes nothing
+        assert outcome(await agree(circles_as, circle, OWNER, False, other_member_id=there)) == (409, "not_a_pair")
+
+
+@pytest.mark.asyncio
+async def test_someone_else_joins_while_they_agree(circles_as, session_factory, circle_clock) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0), (MEMBER, 1)])
+    member = await member_ref(session_factory, circle_id, MEMBER)
+    agreeing = agree(circles_as, circle_id, OWNER, other_member_id=member)
+    async with circle_locked(session_factory, circle_id, agreeing) as (session, (answer,)):
+        await membership.leave(session, circle_id, MEMBER, None)
+        session.add(CircleMember(circle_id=circle_id, user_id=ME, role="member", joined_at=BEFORE, consent_version=1,
+                                 consented_at=BEFORE, show_pair_totals=True))
+    assert outcome(await asyncio.wait_for(answer, 10)) == (409, "pair_changed")
+    assert await agreed(session_factory) == {ME} and await since(session_factory, circle_id) is None
 
 
 @pytest.mark.asyncio

@@ -170,7 +170,13 @@ async def leave_circle(
         200,
         Circle,
         "The circle, with the caller's own answer",
-        {**_MEMBER, 409: error("`not_a_pair`: only a circle of two people needs this")},
+        {
+            **_MEMBER,
+            409: error(
+                "`pair_changed`: `other_member_id` isn't the only other member, so nothing changed: show who is in "
+                "the circle now and ask again; `not_a_pair`: only a circle of two people needs this"
+            ),
+        },
     ),
     summary="In a circle of two: agree to show its numbers, or withdraw",
     description="They show once both agreed; the answer never says what the other person chose. "

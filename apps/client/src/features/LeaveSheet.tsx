@@ -1,6 +1,6 @@
 // Leaving a circle, with a report if something was wrong: afterwards it's too late for one. An
 // owner first says who takes over, or closes the circle for everyone; a report goes before that,
-// and refused, it stops the closing.
+// and refused, it stops the closing. Once it has gone, only the closing is tried again.
 import { Button, Checkbox, ChipGroup, Notice, Sheet, Text } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -37,6 +37,7 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
   const [successor, setSuccessor] = useState<string | undefined>();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState<Reason | undefined>();
+  const [reported, setReported] = useState(false);
   const params = { path: { circle_id: circle.id } };
   const owner = circle.my_role === "owner";
   const people = members ? successors(members) : [];
@@ -80,12 +81,16 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
   }
 
   async function close() {
-    let reported = report === null;
+    let sending = false;
     const worked = await action.run(
       async () => {
         // Afterwards there's no circle to report. Sent again after a failure, it stays one report.
-        if (report) await unwrap(api.POST("/v1/circles/{circle_id}/reports", { params, body: report }));
-        reported = true;
+        if (report && !reported) {
+          sending = true;
+          await unwrap(api.POST("/v1/circles/{circle_id}/reports", { params, body: report }));
+          sending = false;
+          setReported(true);
+        }
         try {
           await unwrap(api.DELETE("/v1/circles/{circle_id}", { params }));
         } catch (thrown) {
@@ -94,7 +99,10 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
       },
       (error) => {
         void client.invalidateQueries({ queryKey: ["circles"] });
-        return reported ? undefined : `The circle isn't closed. ${tooManyReports(error) ?? "We couldn't send your report. Try again."}`;
+        if (!sending) return undefined;
+        // Closed by an earlier try, or by someone else: we can't tell.
+        if (error.kind === "not_found") return "We couldn't send your report: this circle isn't available to you any more.";
+        return `The circle isn't closed. ${tooManyReports(error) ?? "We couldn't send your report. Try again."}`;
       },
     );
     if (worked) gone();
@@ -116,7 +124,7 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
         <Text variant="body">
           {closing ? "Nobody can open it any more." : "You're the only one here, so leaving closes it."} Once it's closed, nobody can report it, and it can't be undone.
         </Text>
-        {askReport("It goes to EcoRise before the circle closes.")}
+        {reported ? <Text variant="body">EcoRise has your report.</Text> : askReport("It goes to EcoRise before the circle closes.")}
         {problem}
         {/* Alone, it's still a "leave": if someone has just joined, the API asks who takes over. */}
         <Button block variant="danger" label="Close the circle" disabled={unfinished} loading={action.busy} onPress={() => void (closing ? close() : leave())} />

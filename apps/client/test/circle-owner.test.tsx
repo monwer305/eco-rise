@@ -91,7 +91,7 @@ it("lists removed people, and lets one rejoin even if that was done before", asy
   for (const name of ["A member (1)", "A member (2)"]) expect(screen.getByText(name)).toBeOnTheScreen();
   gateway.routes[REMOVED] = page([]);
   await fireEvent.press(screen.getByRole("button", { name: /^Let them rejoin: Sam, Removed .*2026/ }));
-  expect(screen.getByText(/^Let Sam rejoin\? .* they can join again\.$/)).toBeOnTheScreen();
+  expect(screen.getByText(/^Let Sam rejoin\? .* they can join again, unless one of you has blocked the other\.$/)).toBeOnTheScreen();
   expect(gateway.callsTo(LIFT)).toHaveLength(0);
   await press("Let them rejoin");
   expect(await screen.findByText("Nobody is kept out of this circle.")).toBeOnTheScreen();

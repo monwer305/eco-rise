@@ -12,6 +12,7 @@ from eco_common.testing import personal_data_problems, rows_linked_to, schema_co
 
 from app.api.routes.admin import require_super_admin
 from app.personal_data import PERSONAL_DATA_TABLES
+from tests.test_circles_membership import make_circle
 from tests.test_user_data import _delete, _login, _setup
 
 
@@ -29,7 +30,8 @@ def test_every_column_with_a_persons_id_is_declared(session_factory) -> None:
 
 
 def test_deletion_leaves_no_declared_row_linked_to_the_person(client: TestClient, session_factory) -> None:
-    me, _ = _setup(client)  # score, score events, counted days, a cheer
+    me, other = _setup(client)  # score, score events, counted days, a cheer
+    asyncio.run(make_circle(session_factory, [(me, 0), (other, 1)]))
     client.app.dependency_overrides[require_super_admin] = lambda: {"sub": str(uuid.uuid4())}
     assert client.post("/admin/leaderboard/recalculate").status_code == 200  # snapshots
     client.app.dependency_overrides.pop(require_super_admin, None)

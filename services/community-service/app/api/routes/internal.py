@@ -81,7 +81,8 @@ async def delete_user(
 
     Score and cheers are deleted; in score events, the shared counters and snapshots the person
     is replaced by a random stand-in, so "N people did this" stays true and event ids still
-    dedupe; totals are untouched; later events for the id are ignored (tombstone). Idempotent.
+    dedupe; totals are untouched; they leave their circles, and the longest-standing member of
+    one they owned becomes its owner (empty: closed); later events for the id are ignored (tombstone). Idempotent.
     """
     deleted = await delete_user_data(session, user_id)
     # After the response (and after get_session commits): the boards must not show them again.
@@ -94,6 +95,7 @@ async def delete_user(
             "score_events_unlinked": deleted.score_events_unlinked,
             "days_unlinked": deleted.days_unlinked,
             "snapshots_unlinked": deleted.snapshots_unlinked,
+            "circles": deleted.circles,
         },
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

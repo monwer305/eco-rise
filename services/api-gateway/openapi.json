@@ -855,6 +855,44 @@
         "title": "CheersReceivedPage",
         "type": "object"
       },
+      "CircleExport": {
+        "description": "A circle the person is in: their own membership, nothing about the other members.",
+        "properties": {
+          "consent_version": {
+            "description": "The version of the consent text they agreed to",
+            "title": "Consent Version",
+            "type": "integer"
+          },
+          "consented_at": {
+            "format": "date-time",
+            "title": "Consented At",
+            "type": "string"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "description": "`owner` or `member`",
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "joined_at",
+          "consent_version",
+          "consented_at"
+        ],
+        "title": "CircleExport",
+        "type": "object"
+      },
       "CommunityActivity": {
         "description": "One activity's counters in the community feed, with what it is.",
         "properties": {
@@ -1006,13 +1044,20 @@
         "type": "object"
       },
       "CommunityExport": {
-        "description": "The person's points, ranking snapshots, the days they were counted in, and their cheers.",
+        "description": "The person's points, ranking snapshots, the days they were counted in, their cheers and circles.",
         "properties": {
           "cheers": {
             "items": {
               "$ref": "#/components/schemas/CheerExport"
             },
             "title": "Cheers",
+            "type": "array"
+          },
+          "circles": {
+            "items": {
+              "$ref": "#/components/schemas/CircleExport"
+            },
+            "title": "Circles",
             "type": "array"
           },
           "counted_in": {

@@ -1,0 +1,61 @@
+"""Tables of the circles module (ADR 0013). No other module reads or writes them."""
+
+from __future__ import annotations
+
+import uuid
+from enum import StrEnum
+
+from sqlalchemy import (
+    Boolean, CheckConstraint, Column, DateTime, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint, text,
+)
+from sqlalchemy.dialects.postgresql import UUID
+
+from app.models import Base, utcnow
+
+NAME_LENGTH = 40
+
+
+class CircleRole(StrEnum):
+    """A person's role in one circle; nothing to do with eco_common's account roles."""
+
+    OWNER = "owner"
+    MEMBER = "member"
+
+
+class Circle(Base):
+    __tablename__ = "circles"
+    __table_args__ = (
+        UniqueConstraint("invite_hash", name="uq_circles_invite_hash"),
+        CheckConstraint("btrim(name) <> ''", name="ck_circles_name_not_blank"),
+        CheckConstraint("(invite_hash IS NULL) = (invite_expires_at IS NULL)", name="ck_circles_invite_complete"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(NAME_LENGTH), nullable=False)
+    time_zone = Column(String(64), nullable=False)  # IANA name, fixed at creation
+    counting_since = Column(DateTime(timezone=True), nullable=True)  # null = numbers hidden
+    invite_hash = Column(String(64), nullable=True)  # SHA-256 hex; the code itself is never stored
+    invite_expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class CircleMember(Base):
+    """``id`` is the public member reference; ``user_id`` never appears in a circle response."""
+
+    __tablename__ = "circle_members"
+    __table_args__ = (
+        ForeignKeyConstraint(["circle_id"], ["circles.id"], name="fk_circle_members_circle_id", ondelete="CASCADE"),
+        UniqueConstraint("circle_id", "user_id", name="uq_circle_members_circle_id_user_id"),
+        CheckConstraint("role IN ('owner', 'member')", name="ck_circle_members_role"),
+        Index("ix_circle_members_user_id", "user_id"),
+        Index("uq_circle_members_one_owner", "circle_id", unique=True, postgresql_where=text("role = 'owner'")),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    circle_id = Column(UUID(as_uuid=True), nullable=False)
+    user_id = Column(UUID(as_uuid=True), nullable=False)
+    role = Column(String(16), nullable=False)
+    joined_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    consent_version = Column(Integer, nullable=False)
+    consented_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    show_pair_totals = Column(Boolean, nullable=False, default=False)

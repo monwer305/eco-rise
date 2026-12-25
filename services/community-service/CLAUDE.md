@@ -12,6 +12,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   per activity per UTC day) live there too and appear as `cheers` in every together view.
 - Community goal: `app/services/goals.py` (`/community/goal`, `/admin/community/goals`); progress
   comes from `community.metric_total()` on read, never stored; periods never overlap (EXCLUDE).
+- Circles (ADR 0013): `app/circles/`, the only code that touches `circles` and `circle_members`;
+  other modules call its functions (`user_data.py`: `export_person`, `remove_person`).
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
 - RabbitMQ consumer for `activity.logged` v1 and the legacy flat `activity.completed`
   (ADR 0010 step 1; queue bound to both keys, arguments unchanged: known issue #6): `app/workers/rabbitmq.py`, started at app startup
@@ -33,6 +35,9 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   still dedupe; totals are never touched; scores and cheers are deleted. The tombstone
   (`deleted_users`) must keep being checked, under `lock_user()`, by every write for a person
   (`record_score_event`, cheers): a deleted person must never come back.
+- Circle changes lock the person (`lock_user`), then the circle rows by id (`lock_circle`), and
+  re-read the membership under that lock. Anything that changes who is in a circle calls
+  `member_count_changed()`. `user_id` never appears in a circle response: `circle_members.id` does.
 - Score updates must be safe to replay and safe under concurrency. Every update goes through
   `record_score_event()`: it inserts into `score_events` (`event_id` PK, `ON CONFLICT DO NOTHING`)
   and upserts `user_scores` in one statement. Never read-modify-write totals in Python.

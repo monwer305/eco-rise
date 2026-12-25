@@ -11,6 +11,7 @@ from eco_common.personal_data import ANONYMISE, DELETE, PersonalDataTables
 PERSONAL_DATA_TABLES: PersonalDataTables = {
     "user_scores": {"user_id": DELETE},
     "activity_daily_cheers": {"user_id": DELETE},
+    "circle_members": {"user_id": DELETE},  # app/circles/membership.py passes on what they own
     # Replaced by a stand-in: the shared counters stay true and event ids still dedupe.
     "score_events": {"user_id": ANONYMISE},
     "activity_daily_people": {"user_id": ANONYMISE},

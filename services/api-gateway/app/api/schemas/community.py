@@ -216,8 +216,18 @@ class SnapshotEntryExport(BaseModel):
     monthly_points: int | None
 
 
+class CircleExport(BaseModel):
+    """A circle the person is in: their own membership, nothing about the other members."""
+
+    name: str
+    role: str = Field(description="`owner` or `member`")
+    joined_at: datetime
+    consent_version: int = Field(description="The version of the consent text they agreed to")
+    consented_at: datetime
+
+
 class CommunityExport(BaseModel):
-    """The person's points, ranking snapshots, the days they were counted in, and their cheers."""
+    """The person's points, ranking snapshots, the days they were counted in, their cheers and circles."""
 
     user_id: UUID
     score: ScoreExport | None = Field(description="Null if they never logged anything")
@@ -225,6 +235,7 @@ class CommunityExport(BaseModel):
     counted_in: list[CountedInExport]
     cheers: list[CheerExport]
     leaderboard_snapshots: list[SnapshotEntryExport]
+    circles: list[CircleExport] = Field(default_factory=list)
 
 
 class CheersReceived(BaseModel):

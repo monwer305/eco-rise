@@ -253,6 +253,7 @@ only, 1 MB elsewhere.
 | `UPSTREAM_KEEPALIVE_EXPIRY_SECONDS` | `2` | idle pooled connections closed after this (below uvicorn's 5 s) |
 | `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/health/ready`, `/health`, `/health` | used by `/health/ready` (auth's readiness checks its database) |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
+| `MAX_BODY_BYTES` | `1048576` (1 MiB) | largest body of every other request; 413 `body_too_large` above |
 | `AVATAR_UPLOAD_MAX_BYTES` | `2359296` (2.25 MiB) | largest `PUT /v1/users/me/avatar` body; 413 above, auth-service not called |
 | `CORS_ALLOW_ORIGINS` | `[]` (off) | exact browser origins (`scheme://host[:port]`, lowercase, no path), e.g. `["http://localhost:8081"]`; env: comma-separated, no brackets. Credentials (cookies) are allowed, so `"*"` or a malformed entry stops startup |
 | `REFRESH_COOKIE_NAME` | `ecorise_refresh` | the web session cookie |

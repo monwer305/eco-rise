@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from eco_common.body_limit import BodyLimitMiddleware
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
 from app.api.routes import activities, admin, auth, community, gateway, health, leaderboard
@@ -34,6 +35,14 @@ def create_app() -> FastAPI:
     init_error_tracking("api-gateway", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title=settings.APP_NAME, debug=settings.DEBUG, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
+    app.add_middleware(  # added first: innermost, so the 413 is counted and has the id and CORS headers
+        BodyLimitMiddleware,
+        max_bytes=settings.MAX_BODY_BYTES,
+        # Refuses larger pictures itself (put_my_avatar); this is only a backstop above its limit.
+        route_limits={
+            ("PUT", f"{API_PREFIX}/users/me/avatar"): settings.AVATAR_UPLOAD_MAX_BYTES + settings.MAX_BODY_BYTES
+        },
+    )
     install_metrics(app, "api-gateway", ConfigMapper.get())  # Prometheus, on METRICS_PORT
 
     app.add_middleware(RequestContextMiddleware)

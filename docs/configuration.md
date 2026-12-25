@@ -43,6 +43,10 @@ Every service also has the observability settings (`eco_common.observability.Obs
 see [operations](operations.md)): `METRICS_PORT` (Prometheus metrics on their own port; unset = off),
 `SENTRY_DSN` (error tracking; unset = off) and `SENTRY_TRACES_SAMPLE_RATE` (default 0).
 
+Every service has `MAX_BODY_BYTES` too (default 1 MiB, like the ingress): a larger request body is
+413 `body_too_large` (`eco_common.body_limit`). Profile picture uploads have their own limits instead:
+the gateway's `AVATAR_UPLOAD_MAX_BYTES` and auth-service's `AVATAR_MAX_BYTES`.
+
 Shared secret: `INTERNAL_SECRET` must be the same in activity-service, community-service and
 auth-service, or HTTP awards get 401, every leaderboard entry shows as anonymous, and deleted
 accounts' data is never deleted in the other services (alert `AccountDeletionsStuck`). Use a long random value outside local dev.

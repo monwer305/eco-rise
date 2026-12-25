@@ -15,6 +15,8 @@ log = get_logger(__name__)
 class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.observability)
     ENVIRONMENT: str = "local"
     DEBUG: bool = False
+    # Largest request body, in bytes; 413 above (eco_common.body_limit).
+    MAX_BODY_BYTES: int = Field(default=1024 * 1024, ge=1)
 
     DATABASE_URL: str
     REDIS_URL: str | None = None

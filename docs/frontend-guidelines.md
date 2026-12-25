@@ -122,9 +122,9 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   light lime wash `#E0EDC8`, dark night forest `#0F1D09` (`canvasFrom` = `canvasTo` = `surface`).
   Light cards are white (1 px `#CFE0B4` hairline and a quiet shadow in the forest ink `#132A0B`,
   1.23:1 against the page), dark cards `#1E3115` (1.25:1); wells `#D9E9BE` / `#08120A`. The side
-  navigation sits on the page colour with a hairline on its edge, not a white strip. A disabled
-  button is a `surfaceSunken` well with `textMuted` text, not a faded fill. Nothing outside the
-  tokens.
+  navigation is a card-coloured strip (`surfaceElevated`: white, dark `#1E3115`) with a hairline
+  on its edge, as in the design the owner approved. A disabled button is a `surfaceSunken` well
+  with `textMuted` text, not a faded fill. Nothing outside the tokens.
 - **Contrast** is checked in a test, in both themes: text 4.5:1 on every surface it can sit on
   (including both ends of the soft field, its worst points, and every tint), icons and control
   borders 3:1, the focus ring 3:1.

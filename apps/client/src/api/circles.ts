@@ -3,7 +3,7 @@
 // "circles", so signing out drops them with everything else personal (app/_layout.tsx); nothing
 // here is ever written to the device.
 import type { Schemas } from "@ecorise/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../session/SessionProvider";
 import { AppError, unwrap } from "./errors";
 
@@ -11,6 +11,7 @@ export type Circle = Schemas["Circle"];
 
 export const circleKeys = {
   list: ["circles", "list"] as const,
+  one: (id: string) => ["circles", "one", id] as const,
 };
 
 /** The most the API gives at once; a person is in about 10 at most. */
@@ -40,4 +41,26 @@ export function useCircles() {
  */
 export function useCirclesOn(): boolean {
   return Array.isArray(useCircles().data);
+}
+
+/**
+ * One circle; `null` when it isn't available to me: closed, never mine or not mine any more (the
+ * API doesn't say which, so neither do we), or an id that can't be one.
+ */
+export function useCircle(id: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: circleKeys.one(id),
+    queryFn: async () => {
+      try {
+        return await unwrap(api.GET("/v1/circles/{circle_id}", { params: { path: { circle_id: id } } }));
+      } catch (error) {
+        if (!(error instanceof AppError) || (error.kind !== "not_found" && error.kind !== "validation")) throw error;
+        // The list may still have it, or circles may have been switched off: ask again.
+        void client.invalidateQueries({ queryKey: circleKeys.list });
+        return null;
+      }
+    },
+  });
 }

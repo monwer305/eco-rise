@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import hashlib
 import logging
@@ -13,6 +14,7 @@ from redis.exceptions import ConnectionError as RedisDown
 from sqlalchemy import update
 
 from app.circles import invites, limits, names
+from app.circles.membership import lock_circle
 from app.circles.models import Circle
 from app.config_utils import ConfigMapper
 from tests.test_circles_membership import make_circle
@@ -81,19 +83,25 @@ async def test_every_code_that_doesnt_work_gets_the_same_answer(circles_as, sess
         assert (await circles_as(OWNER, "DELETE", f"/{revoked_in}/invite")).status_code == 204
     await _set(session_factory, expired_in, invite_expires_at=dt.datetime.now(dt.UTC))
     answers = []
-    for code in (replaced, revoked, expired, "0" * 16, "", "U" * 16, "\x00", "\u0130" * 16, "9" * 100_000):
+    for code in (replaced, revoked, expired, "0" * 16, "", "U" * 16, "\x00", "\u0130" * 16, "9" * 64):
         person = uuid.uuid4()
         answers += [await circles_as(person, "POST", path, {"code": code, **more}) for path, more in CODE_ROUTES]
     assert {(a.status_code, a.content) for a in answers} == {(404, answers[0].content)}
     assert outcome(answers[0]) == (404, "invite_not_found")
+    assert (await circles_as(OWNER, "GET", f"/{expired_in}")).json()["invite_expires_at"] is None
+    for path, more in CODE_ROUTES:
+        too_long = await circles_as(ME, "POST", path, {"code": "9" * 65, **more})
+        assert outcome(too_long) == (422, "validation_error") and "999" not in too_long.text
 
 
 @pytest.mark.asyncio
 async def test_only_the_owner_manages_the_invite(circles_as, session_factory) -> None:
     circle_id = await make_circle(session_factory, [(OWNER, 0), (MEMBER, 1)])
     for method in ("PUT", "DELETE"):
-        assert outcome(await circles_as(MEMBER, method, f"/{circle_id}/invite")) == (403, "owner_only")
-        outside = await circles_as(ME, method, f"/{circle_id}/invite")
+        async with session_factory() as session, asyncio.timeout(10):
+            await lock_circle(session, circle_id)  # refused without waiting for the circle's lock
+            assert outcome(await circles_as(MEMBER, method, f"/{circle_id}/invite")) == (403, "owner_only")
+            outside = await circles_as(ME, method, f"/{circle_id}/invite")
         unknown = await circles_as(OWNER, method, f"/{uuid.uuid4()}/invite")
         assert outcome(outside) == (404, "not_found") and outside.content == unknown.content
 

@@ -21,12 +21,17 @@ async def lock_circle(session: AsyncSession, circle_id: uuid.UUID) -> bool:
     return await session.scalar(query) is not None
 
 
+async def get_role(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
+    """The person's role in the circle; None if they aren't in it."""
+    query = select(CircleMember.role).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
+    return await session.scalar(query)
+
+
 async def lock_and_get_role(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
     """Lock the circle and read the person's role in it; None if they aren't in it or it's gone."""
     if not await lock_circle(session, circle_id):
         return None
-    query = select(CircleMember.role).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
-    return await session.scalar(query)
+    return await get_role(session, circle_id, user_id)
 
 
 async def end_invite(session: AsyncSession, circle_id: uuid.UUID) -> None:

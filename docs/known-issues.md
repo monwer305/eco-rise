@@ -172,6 +172,11 @@ listed activity with a couple of people can be several "Show more" taps down. Fi
 leave retired activities out of the ranking (or return them as one total). The e2e pages with
 Show more until it finds its row.
 
+"Lately, together" (`GET /v1/community/recent`) has the same gap: leaderboard-service caps the
+list at 20 groups before anyone knows which are listed, so many retired activities in one day can
+still crowd out listed ones. The app asks for all 20 and hides the unlisted ones (unless every
+one is); the real fix is in leaderboard-service.
+
 ### 44. Dead-lettered score events keep personal data with no limit
 
 `leaderboard_queue.dead` keeps whole event bodies (user id, activity, points, impact, time).

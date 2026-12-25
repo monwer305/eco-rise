@@ -109,6 +109,25 @@ class CircleDetail(CircleOut):
     numbers: CircleNumbers
 
 
+class ChallengeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    activity_id: UUID
+    target: StrictInt = Field(ge=1, le=100_000, description="Logs, of everyone together")
+    days: StrictInt = Field(ge=3, le=31, description="Whole days, from the circle's next midnight")
+
+
+class ChallengeOut(BaseModel):
+    """A circle's shared challenge. Nothing says who set it."""
+
+    id: UUID
+    activity_id: UUID
+    activity_title: str = Field(description="As it was when the challenge was created")
+    target: int
+    starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
+    ends_on: date = Field(description="The last day")
+
+
 class MemberOut(BaseModel):
     """A member as the others see them: no user id, no join date, no consent."""
 

@@ -1,6 +1,6 @@
-// People in a circle: names and nothing else, and reporting, which works without names too.
-import { fireEvent, screen } from "@testing-library/react-native";
-import { useLocalSearchParams } from "expo-router";
+// People in a circle: names and nothing else. Reporting works without names too; blocking and leaving.
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import CirclePeople from "../app/(tabs)/circles/[id]/people";
 import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, tokens, type Handler } from "./helpers";
 
@@ -9,6 +9,8 @@ const member = (id: string, name: string | null, more: object = {}) => ({ id, na
 const everyone = [member("m-tom", "Tom"), member("m-me", "Ada", { is_me: true }), member("m-x", null), member("m-grace", "Grace", { role: "owner" })];
 const page = (items: object[]) => ({ items, total: items.length, limit: 200, offset: 0 });
 const MEMBERS = "GET /v1/circles/c1/members";
+const BLOCK = "POST /v1/circles/c1/members/m-tom/block";
+const LEAVE = "POST /v1/circles/c1/leave";
 const REPORT = "POST /v1/circles/c1/reports";
 
 async function show(routes: Record<string, Handler | object> = {}) {
@@ -18,6 +20,9 @@ async function show(routes: Record<string, Handler | object> = {}) {
   await session.restore();
   return { gateway, ...(await renderWithApp(<CirclePeople />, session)) };
 }
+afterEach(() => {
+  jest.clearAllMocks();
+});
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
 
 it("lists names, sorted, unnamed people last, with nothing to do about myself", async () => {
@@ -80,4 +85,90 @@ it("offers a report also when the circle isn't available to me, and doesn't say 
   gateway.routes[REPORT] = () => json(204);
   await press("Report to EcoRise");
   expect(await screen.findByText("Thanks. EcoRise will look at it.")).toBeOnTheScreen();
+});
+
+it("blocks someone after saying what it does, then names are loaded again", async () => {
+  const { gateway, queryClient } = await show({ [BLOCK]: () => json(204) });
+  await screen.findByText("Tom");
+  await press("Tom");
+  await press("Block");
+  expect(screen.getByRole("header", { name: "Block Tom?" })).toBeOnTheScreen();
+  expect(screen.getByText(/They aren't told, but may notice\./)).toBeOnTheScreen();
+  expect(gateway.callsTo(BLOCK)).toHaveLength(0);
+  gateway.routes[MEMBERS] = page(everyone.map((one) => (one.id === "m-tom" ? { ...one, name: null } : one)));
+  await press("Block");
+  expect(await screen.findByText(/^Blocked\./)).toBeOnTheScreen();
+  expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+  await press("Close");
+  expect(await screen.findAllByRole("button", { name: "A member" })).toHaveLength(2);
+  expect(screen.queryByText("Tom")).toBeNull();
+});
+
+describe("leaving", () => {
+  const owned = { ...circle, my_role: "owner" };
+  const asOwner = { "GET /v1/circles": page([owned]), "GET /v1/circles/c1": owned };
+  const open = async (routes: Record<string, Handler | object> = {}) => {
+    const shown = await show({ [LEAVE]: () => json(204), ...routes });
+    await screen.findByText("Tom");
+    await press("Leave this circle");
+    return shown;
+  };
+  const sent = async (gateway: ReturnType<typeof mockGateway>, count = 1) => {
+    await waitFor(() => {
+      expect(gateway.callsTo(LEAVE)).toHaveLength(count);
+    });
+    return (await gateway.callsTo(LEAVE)[count - 1]?.json()) as unknown;
+  };
+
+  it("leaves, and the circle is gone from my list", async () => {
+    const { gateway, queryClient } = await open();
+    expect(screen.getByText("What's already counted stays in the total. You can come back with an invite.")).toBeOnTheScreen();
+    const gone = () => apiError(404, "not_found", "Circle not found");
+    Object.assign(gateway.routes, { "GET /v1/circles": page([]), "GET /v1/circles/c1": gone, [MEMBERS]: gone });
+    await press("Leave");
+    expect(await sent(gateway)).toEqual({ successor_id: null, report: null });
+    await waitFor(() => {
+      expect(router.dismissTo).toHaveBeenCalledWith("/circles");
+    });
+    expect(queryClient.getQueryData(["circles", "list"])).toEqual([]);
+  });
+
+  it("reports on the way out, and says so when that kept me in", async () => {
+    const { gateway } = await open({ [LEAVE]: () => apiError(409, "too_many_open_reports", "x") });
+    await fireEvent.press(screen.getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: "Leave" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Harassment" }));
+    await press("Leave");
+    expect(await sent(gateway)).toEqual({ successor_id: null, report: { reason: "harassment" } });
+    expect(await screen.findByText(/^You haven't left yet\./)).toBeOnTheScreen();
+    expect(router.dismissTo).not.toHaveBeenCalled();
+  });
+
+  it("asks an owner who takes over, and again when they can't", async () => {
+    const { gateway } = await open({ ...asOwner, [LEAVE]: () => apiError(404, "successor_not_found", "That person isn't in this circle any more") });
+    expect(screen.getByRole("button", { name: "Leave" })).toBeDisabled();
+    expect(screen.queryByRole("radio", { name: "Ada" })).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "Tom" }));
+    await press("Leave");
+    expect(await sent(gateway)).toEqual({ successor_id: "m-tom", report: null });
+    expect(await screen.findByText("They can't take over now. Choose someone else.")).toBeOnTheScreen();
+    gateway.routes[LEAVE] = () => json(204);
+    await fireEvent.press(screen.getByRole("radio", { name: "Grace" }));
+    await press("Leave");
+    expect(await sent(gateway, 2)).toEqual({ successor_id: "m-grace", report: null });
+  });
+
+  it("lets an owner close it for everyone, after asking", async () => {
+    const CLOSE = "DELETE /v1/circles/c1";
+    const { gateway } = await open({ ...asOwner, [CLOSE]: () => json(204) });
+    await press("Close it for everyone instead");
+    expect(screen.getByText("Nobody can open it any more, and it can't be undone.")).toBeOnTheScreen();
+    expect(gateway.callsTo(CLOSE)).toHaveLength(0);
+    await press("Close the circle");
+    await waitFor(() => {
+      expect(router.dismissTo).toHaveBeenCalledWith("/circles");
+    });
+    expect(gateway.callsTo(CLOSE)).toHaveLength(1);
+    expect(gateway.callsTo(LEAVE)).toHaveLength(0);
+  });
 });

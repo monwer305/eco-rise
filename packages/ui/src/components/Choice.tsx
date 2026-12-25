@@ -240,7 +240,7 @@ function Chip<T extends string>({
 }) {
   const ring = useFocusRing();
   return (
-    <View className="relative">
+    <View className="relative max-w-full">
       <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
@@ -252,7 +252,7 @@ function Chip<T extends string>({
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 ${
+        className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 py-2 ${
           selected ? "border-accent bg-primary" : "border-border-strong bg-surface-elevated active:bg-surface-sunken"
         }`}
       >

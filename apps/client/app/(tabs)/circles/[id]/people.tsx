@@ -9,6 +9,7 @@ import { BackButton } from "../../../../src/components/BackButton";
 import { OfflineNotice } from "../../../../src/components/OfflineNotice";
 import { useSheet } from "../../../../src/components/useSheet";
 import { CircleGone } from "../../../../src/features/CircleGone";
+import { LeaveSheet } from "../../../../src/features/LeaveSheet";
 import { MemberRow } from "../../../../src/features/MemberRow";
 import { MemberSheet } from "../../../../src/features/MemberSheet";
 import { ReportForm } from "../../../../src/features/ReportForm";
@@ -19,7 +20,7 @@ export default function CirclePeople() {
   const one = useCircle(id);
   const listed = useCircles().data?.find((circle) => circle.id === id);
   const circle = one.data ?? listed;
-  const sheet = useSheet<"report" | Member>();
+  const sheet = useSheet<"report" | "leave" | Member>();
   const people = members.data;
   const retry = { label: "Try again", loading: members.isFetching, onPress: () => void members.refetch() };
 
@@ -76,10 +77,21 @@ export default function CirclePeople() {
           }}
         />
       </Card>
+      {circle ? (
+        <Button
+          variant="quiet"
+          label="Leave this circle"
+          onPress={() => {
+            sheet.show("leave");
+          }}
+        />
+      ) : null}
       {sheet.open === "report" ? (
         <Sheet visible title="Report this circle" onClose={sheet.close} testID="report-sheet">
           <ReportForm circleId={id} />
         </Sheet>
+      ) : sheet.open === "leave" ? (
+        circle ? <LeaveSheet circle={circle} members={people} onClose={sheet.close} /> : null
       ) : sheet.open ? (
         <MemberSheet circleId={id} member={sheet.open} onClose={sheet.close} />
       ) : null}

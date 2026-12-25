@@ -66,6 +66,7 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | PUT | `/circles/{id}/invite` | Owner only (another member 403 `owner_only`, others 404): a new invite `{code, expires_at}`, replacing the one before. 16 Crockford base32 characters, valid 7 days, shown this once: only the SHA-256 is stored | User |
 | DELETE | `/circles/{id}/invite` | Owner only: ends the invite. 204, idempotent | User |
 | POST | `/circles/invites/preview` | `{code}` (any case, spaces, hyphens; O = 0, I and L = 1): `name`, `member_count`, `owner_name` (null if the owner has none now), `consent_version` to agree to, `already_member`. `404 invite_not_found` for any code that doesn't work, whatever the reason; 503 `names_unavailable` | User |
+| POST | `/circles/join` | `{code, consent_version}`: 201 with the circle, or 200 if already a member (nothing changes). `404 invite_not_found`; 409 `consent_outdated`, `display_name_required`, `too_many_circles` (10), `circle_full` (50); 503 `names_unavailable` | User |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
 | DELETE | `/internal/users/{id}` | A deleted account (auth-service's outbox, ADR 0007): deletes their score and cheers; replaces their id in `score_events`, `activity_daily_people` and snapshot entries with one random stand-in (people counts stay true, event ids still dedupe); totals untouched; takes them out of their circles (the longest-standing member of one they owned becomes its owner and its invite ends, an empty one closes); writes a tombstone (`deleted_users`) so later score events for the id are ignored (200, `applied: false`) and its cheers are refused (401); clears the board cache. 204, idempotent | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
@@ -74,7 +75,7 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 
 Circles (ADR 0013) are off by default: with `CIRCLES_ENABLED: false` every `/circles` route answers
 like an unknown one and is absent from `/openapi.json`. The export and account deletion cover circles either way.
-Trying codes is limited to 10 tries a minute per person (429 with `Retry-After`), counted in
+Preview and join together allow 10 tries a minute per person (429 with `Retry-After`), counted in
 Redis when `REDIS_URL` is set and it answers, else in this process.
 
 Public (token optional) routes: a token that is sent but invalid (expired, wrong type) is a **401**

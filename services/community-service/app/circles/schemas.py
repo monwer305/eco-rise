@@ -78,6 +78,10 @@ class InvitePreviewRequest(BaseModel):
     code: str = Field(description="Any case, with or without spaces and hyphens")
 
 
+class JoinRequest(InvitePreviewRequest):
+    consent_version: StrictInt = Field(description="The version of the consent text the person agreed to")
+
+
 class InvitePreview(BaseModel):
     """What someone sees before they agree to join."""
 

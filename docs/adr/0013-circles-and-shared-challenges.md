@@ -100,9 +100,10 @@ can be noted down. An account whose deletion is in progress counts as a member u
   empty circle. If the successor is being deleted too, their deletion waits for the lock, finds
   itself owner, and passes it on. The circle's name stays, even one with its creator's name in it
   ("Ann Smith's family"): it is shared group content, and the new owner can change it.
-- **Removals** are written under the circle's lock while the person is a member. Deletion also locks
-  the circles they were removed from and clears the removals under each lock, so none can outlive the
-  account. An account that is already deleted has no membership left, so nobody can remove it.
+- **Removals and blocks** are written under the lock of a circle the person is in at that moment.
+  Deletion also locks the circles they were removed from, clears the removals under each lock, and
+  clears blocks after the last one, so none of these rows can outlive the account. An account that is
+  already deleted has no membership left, so nobody can remove or block it.
 - Handover and succession clear the invite and the names in the removals list (dates stay).
 - Every member, challenge and removal id is looked up **together with** the circle in the path; an id
   from another circle is a 404.
@@ -116,6 +117,9 @@ can be noted down. An account whose deletion is in progress counts as a member u
   limit (10 a minute) uses Redis when set, else a bounded in-process window; it only limits load.
 - The code travels in request bodies and in the link's fragment (`#`), never in a path or query, so
   it isn't in access logs. Wrong, expired, revoked, removed and blocked all get the same 404.
+- "Blocked" here means a block, either way, between the person and the circle's **owner**. A block with
+  another member only hides the two names from each other: refusing would tell the person that
+  someone in there blocked them. Existing members are never affected.
 
 ### Names and member references
 - New `POST /internal/users/names` on auth-service (`X-Internal-Secret`): `{id, name}` pairs of

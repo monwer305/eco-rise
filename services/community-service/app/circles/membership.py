@@ -9,10 +9,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, select, union, update
+from sqlalchemy import delete, or_, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.circles.models import Circle, CircleMember, CircleRemoval, CircleRole
+from app.circles.models import Circle, CircleMember, CircleRemoval, CircleRole, UserBlock
 
 
 class NotAMember(Exception):
@@ -114,7 +114,7 @@ async def leave(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID,
 
 async def remove_person(session: AsyncSession, user_id: uuid.UUID) -> int:
     """Account deletion: take the person out of all their circles, passing on the ones they own
-    and closing the ones left empty, and clear removals of them. Returns
+    and closing the ones left empty, and clear removals of them and blocks by or of them. Returns
     how many circles they were in. The caller holds the person's lock and has written the
     tombstone, so they can't join another meanwhile."""
     # Circles they were removed from too: their removals change under those locks, taken in order.
@@ -147,12 +147,17 @@ async def remove_person(session: AsyncSession, user_id: uuid.UUID) -> int:
             await session.execute(delete(Circle).where(Circle.id == circle_id))
             continue
         await member_count_changed(session, circle_id)
+    # Last: a block is written under the lock of a circle both are in, and they're in none now.
+    # In id order, as the other person may be deleting their account too.
+    blocks = select(UserBlock.id).where(or_(UserBlock.blocker_user_id == user_id, UserBlock.blocked_user_id == user_id))
+    locked = (await session.scalars(blocks.order_by(UserBlock.id).with_for_update())).all()
+    await session.execute(delete(UserBlock).where(UserBlock.id.in_(locked)))
     return removed
 
 
 async def export_person(session: AsyncSession, user_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]:
-    """The circles part of the person's data export: their own memberships, and
-    where they were removed. Nothing about others."""
+    """The circles part of the person's data export: their own memberships, when they blocked
+    someone and where they were removed. Nothing about others, nor that someone blocked them."""
     circles = await session.execute(
         select(
             Circle.name,
@@ -171,5 +176,8 @@ async def export_person(session: AsyncSession, user_id: uuid.UUID) -> dict[str, 
         .where(CircleRemoval.user_id == user_id)
         .order_by(CircleRemoval.removed_at, CircleRemoval.id)
     )
-    parts = {"circles": circles, "circle_removals": removals}
+    blocks = await session.execute(
+        select(UserBlock.created_at).where(UserBlock.blocker_user_id == user_id).order_by(UserBlock.created_at)
+    )
+    parts = {"circles": circles, "circle_removals": removals, "circle_blocks": blocks}
     return {key: [dict(row) for row in rows.mappings()] for key, rows in parts.items()}

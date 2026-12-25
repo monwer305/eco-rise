@@ -92,6 +92,14 @@ class RemovalOut(BaseModel):
     removed_at: datetime
 
 
+class BlockOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name_then: str | None = Field(description="Their name as the caller saw it then")
+    created_at: datetime
+
+
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -139,3 +147,9 @@ class CircleRemovalExport(BaseModel):
     circle_name: str
     name_then: str | None = None
     removed_at: datetime
+
+
+class CircleBlockExport(BaseModel):
+    """The person blocked someone. Only when: who it was is the other person's data."""
+
+    created_at: datetime

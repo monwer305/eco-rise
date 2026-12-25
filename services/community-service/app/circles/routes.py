@@ -15,6 +15,7 @@ from app.circles import invites, membership, service
 from app.circles.limits import limit_codes
 from app.circles.membership import end_invite, get_role, lock_and_get_role
 from app.circles.models import CircleRole
+from app.circles.moderation import hidden_from
 from app.circles.names import NamesUnavailable, names
 from app.circles.schemas import (
     CircleCreate, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
@@ -163,11 +164,14 @@ async def circle_members(
     if circle is None:
         raise not_found()
     rows = await service.list_members(session, circle_id, page.limit, page.offset)
+    hidden = await hidden_from(session, viewer, [row.user_id for row in rows])
     await session.commit()  # no connection held during the network call
     try:
         known = await names(row.user_id for row in rows)
     except NamesUnavailable:
         known = {}
+    # Hidden here, not in names(): its cache is everyone's.
+    known = {person: name for person, name in known.items() if person not in hidden}
     items = [
         MemberOut(id=row.id, name=known.get(row.user_id), role=row.role, is_me=row.user_id == viewer) for row in rows
     ]
@@ -235,13 +239,14 @@ async def preview_invite(
         found = await invites.preview(session, invites.code_hash(body.code), viewer)
     except invites.NoSuchInvite as exc:
         raise _no_such_invite() from exc
+    hidden = await hidden_from(session, viewer, [found.owner_id])  # only for someone in it already
     await session.commit()  # no lock or connection held during the network call
     try:
         owner = await names([found.owner_id])
     except NamesUnavailable as exc:
         raise api_error(503, "names_unavailable", "We couldn't load this invite just now. Please try again") from exc
     return InvitePreview(
-        name=found.name, member_count=found.member_count, owner_name=owner.get(found.owner_id),
+        name=found.name, member_count=found.member_count, owner_name=None if hidden else owner.get(found.owner_id),
         consent_version=service.CONSENT_VERSION, already_member=found.already_member,
     )
 

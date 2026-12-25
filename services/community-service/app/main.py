@@ -39,7 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(router)
     if settings.CIRCLES_ENABLED:  # off: unknown to the router, and so absent from /openapi.json too
         app.include_router(circles_router, prefix="/circles")
-        app.include_router(moderation_router)
+        app.include_router(moderation_router)  # /circles/{id}/..., /blocks
 
     logger.info("Community service configured")
     return app

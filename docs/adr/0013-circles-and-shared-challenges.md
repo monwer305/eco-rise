@@ -100,6 +100,9 @@ can be noted down. An account whose deletion is in progress counts as a member u
   empty circle. If the successor is being deleted too, their deletion waits for the lock, finds
   itself owner, and passes it on. The circle's name stays, even one with its creator's name in it
   ("Ann Smith's family"): it is shared group content, and the new owner can change it.
+- **Removals** are written under the circle's lock while the person is a member. Deletion also locks
+  the circles they were removed from and clears the removals under each lock, so none can outlive the
+  account. An account that is already deleted has no membership left, so nobody can remove it.
 - Handover and succession clear the invite and the names in the removals list (dates stay).
 - Every member, challenge and removal id is looked up **together with** the circle in the path; an id
   from another circle is a 404.
@@ -165,8 +168,8 @@ All of it, counting included, is behind `CIRCLES_ENABLED` (default off).
 
 ### Export, deletion and reports
 - The registry entry (step `leaderboard`, ADR 0012) stays. The export's `community` part gains my
-  circles (name, role, join date, consent), blocks I made (date only), removals of me (with
-  `name_then`) and open reports I made: no one else's data, and not that someone blocked me.
+  circles (name, role, join date, consent), blocks I made (date only), removals of me (circle
+  name, date, `name_then`) and open reports I made: no one else's data, and not that someone blocked me.
 - Deletion removes memberships, removals and blocks in both directions, names included, and clears
   both ids on reports. Every person column goes in `PERSONAL_DATA_TABLES`.
 - One open report per reporter and `target_ref` (partial unique index where `handled_at` is null and

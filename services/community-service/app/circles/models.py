@@ -59,3 +59,20 @@ class CircleMember(Base):
     consent_version = Column(Integer, nullable=False)
     consented_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     show_pair_totals = Column(Boolean, nullable=False, default=False)
+
+
+class CircleRemoval(Base):
+    """Someone the owner removed: they can't join again until the owner lifts it."""
+
+    __tablename__ = "circle_removals"
+    __table_args__ = (
+        ForeignKeyConstraint(["circle_id"], ["circles.id"], name="fk_circle_removals_circle_id", ondelete="CASCADE"),
+        UniqueConstraint("circle_id", "user_id", name="uq_circle_removals_circle_id_user_id"),
+        Index("ix_circle_removals_user_id", "user_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    circle_id = Column(UUID(as_uuid=True), nullable=False)
+    user_id = Column(UUID(as_uuid=True), nullable=False)
+    name_then = Column(String(255), nullable=True)  # as the owner saw it; cleared for a new owner
+    removed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

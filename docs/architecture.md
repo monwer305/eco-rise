@@ -166,6 +166,8 @@
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
 | GET | `/circles/{id}/members` | Members' names (null without auth-service), roles and member references | Bearer |
 | POST | `/circles/{id}/leave` | Leave; an owner names a successor | Bearer |
+| DELETE | `/circles/{id}/members/{member_id}` | The owner removes a member, who can't rejoin | Bearer |
+| GET, DELETE | `/circles/{id}/removals[/{removal_id}]` | The owner's list of removed people; lift one | Bearer |
 | PUT, DELETE | `/circles/{id}/invite` | The owner's invite code: replace, end | Bearer |
 | POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
@@ -319,6 +321,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `activity_daily_cheers` | who cheered which activity on a day | counts only | yes | deleted |
 | leaderboard | `leaderboard_snapshots` | ranked entries with ids | none | the person's entries | id replaced by the stand-in |
 | leaderboard | `circle_members` | which circles a person is in, role, join date, consent | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
+| leaderboard | `circle_removals` | who was removed from a circle, their name then, when | the circle's owner: name then and date | yes (`circle_removals`) | deleted; names also cleared when the owner changes |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |

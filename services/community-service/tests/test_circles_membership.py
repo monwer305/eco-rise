@@ -44,6 +44,18 @@ async def members(session_factory, circle_id: uuid.UUID) -> dict[uuid.UUID, str]
         return {row.user_id: row.role for row in rows}
 
 
+async def member_ref(session_factory, circle_id: uuid.UUID, user_id: uuid.UUID) -> str:
+    async with session_factory() as session:
+        return str(await session.scalar(
+            select(CircleMember.id).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
+        ))
+
+
+async def rows_of(session_factory, model) -> list:
+    async with session_factory() as session:
+        return list((await session.scalars(select(model))).all())
+
+
 async def delete_person(session_factory, user_id: uuid.UUID) -> int:
     async with session_factory() as session:
         deleted = await delete_user_data(session, user_id)

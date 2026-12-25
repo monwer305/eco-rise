@@ -893,6 +893,39 @@
         "title": "CircleExport",
         "type": "object"
       },
+      "CircleRemovalExport": {
+        "description": "The person was removed from a circle.",
+        "properties": {
+          "circle_name": {
+            "title": "Circle Name",
+            "type": "string"
+          },
+          "name_then": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's own name, as the circle's owner saw it",
+            "title": "Name Then"
+          },
+          "removed_at": {
+            "format": "date-time",
+            "title": "Removed At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "circle_name",
+          "name_then",
+          "removed_at"
+        ],
+        "title": "CircleRemovalExport",
+        "type": "object"
+      },
       "CommunityActivity": {
         "description": "One activity's counters in the community feed, with what it is.",
         "properties": {
@@ -1051,6 +1084,13 @@
               "$ref": "#/components/schemas/CheerExport"
             },
             "title": "Cheers",
+            "type": "array"
+          },
+          "circle_removals": {
+            "items": {
+              "$ref": "#/components/schemas/CircleRemovalExport"
+            },
+            "title": "Circle Removals",
             "type": "array"
           },
           "circles": {

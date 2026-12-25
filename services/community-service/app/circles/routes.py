@@ -42,7 +42,7 @@ def _require_consent(version: int) -> None:
         raise api_error(409, "consent_outdated", "The text you agreed to has changed. Please read it again")
 
 
-def _not_found() -> HTTPException:
+def not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Circle not found")
 
 
@@ -55,16 +55,20 @@ def _too_many_circles() -> HTTPException:
     return api_error(409, "too_many_circles", f"You can be in at most {service.MAX_CIRCLES} circles")
 
 
-async def _lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> uuid.UUID:
+def require_owner(role: str | None) -> None:
+    if role is None:
+        raise not_found()
+    if role != CircleRole.OWNER:
+        raise api_error(403, "owner_only", "Only the circle's owner can do this")
+
+
+async def lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> uuid.UUID:
     """The person's lock, then the circle's, for something only its owner may do; returns the person."""
     viewer = await living_viewer(session, payload)
     role = await get_role(session, circle_id, viewer)
     if role == CircleRole.OWNER:  # anyone else is refused without waiting for, or holding up, the circle
         role = await lock_and_get_role(session, circle_id, viewer)
-    if role is None:
-        raise _not_found()
-    if role != CircleRole.OWNER:
-        raise api_error(403, "owner_only", "Only the circle's owner can do this")
+    require_owner(role)
     return viewer
 
 
@@ -114,7 +118,7 @@ async def one_circle(
     """A circle the caller is in; the same 404 for one they aren't in and one that doesn't exist."""
     found = await service.get_circle(session, circle_id, viewer_id(payload))
     if found is None:
-        raise _not_found()
+        raise not_found()
     return CircleOut.model_validate(found)
 
 
@@ -126,7 +130,7 @@ async def rename_circle(
     session: AsyncSession = Depends(get_session),
 ) -> CircleOut:
     """Rename the circle, for its owner: also how a new owner drops a name that was about the last one."""
-    viewer = await _lock_as_owner(session, circle_id, payload)
+    viewer = await lock_as_owner(session, circle_id, payload)
     await service.rename_circle(session, circle_id, body.name)
     renamed = CircleOut.model_validate(await service.get_circle(session, circle_id, viewer))
     await session.commit()
@@ -140,7 +144,7 @@ async def close_circle(
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """Close the circle for everyone, for its owner."""
-    await _lock_as_owner(session, circle_id, payload)
+    await lock_as_owner(session, circle_id, payload)
     await service.close_circle(session, circle_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -157,7 +161,7 @@ async def circle_members(
     viewer = viewer_id(payload)
     circle = await service.get_circle(session, circle_id, viewer)
     if circle is None:
-        raise _not_found()
+        raise not_found()
     rows = await service.list_members(session, circle_id, page.limit, page.offset)
     await session.commit()  # no connection held during the network call
     try:
@@ -182,7 +186,7 @@ async def leave_circle(
     try:
         await membership.leave(session, circle_id, viewer, body.successor_id if body else None)
     except membership.NotAMember as exc:
-        raise _not_found() from exc
+        raise not_found() from exc
     except membership.SuccessorRequired as exc:
         raise api_error(409, "successor_required", "Choose who takes over the circle first") from exc
     except membership.NoSuchSuccessor as exc:
@@ -199,7 +203,7 @@ async def replace_invite(
     session: AsyncSession = Depends(get_session),
 ) -> InviteOut:
     """A new invite code, for the owner; the one before stops working."""
-    await _lock_as_owner(session, circle_id, payload)
+    await lock_as_owner(session, circle_id, payload)
     code, expires_at = await invites.replace_invite(session, circle_id)
     await session.commit()
     response.headers["Cache-Control"] = "no-store"
@@ -213,7 +217,7 @@ async def revoke_invite(
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """End the invite, if there is one."""
-    await _lock_as_owner(session, circle_id, payload)
+    await lock_as_owner(session, circle_id, payload)
     await end_invite(session, circle_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

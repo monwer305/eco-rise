@@ -62,7 +62,7 @@ tests:
   - name: alice starts a circle
     request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
     expect: {status: 201, body: {name: "BBT {{run_id}}", member_count: 1, my_role: owner, my_member_id: {type: uuid}, show_pair_totals: false, user_id: {absent: true}}}
-    capture: {circle_id: body.id}
+    capture: {circle_id: body.id, alice_member: body.my_member_id}
   - name: it is in her list
     request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
     expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}", consent_version: 1}}
@@ -99,8 +99,15 @@ tests:
   - name: joining again changes nothing
     request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
     expect: {status: 200, body: {my_member_id: "{{bob_member}}", member_count: 2}}
+  - name: not with someone who isn't the other one
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{uuid()}}"}}
+    expect: {status: 409, body: {error.code: pair_changed}}
+    verify:
+      - name: he hasn't agreed
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+        expect: {status: 200, body: {show_pair_totals: false}}
   - name: a pair may agree to show its numbers
-    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{alice_member}}"}}
     expect: {status: 200, body: {show_pair_totals: true, member_count: 2}}
     verify:
       - name: alice isn't told
@@ -119,6 +126,9 @@ tests:
   - name: with three the numbers are on their way
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
     expect: {status: 200, body: {numbers.state: starting, numbers.first_shown_on: {type: str}, numbers.this_week: null}}
+  - name: with carol there, bob can't agree with alice any more
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{alice_member}}"}}
+    expect: {status: 409, body: {error.code: pair_changed}}
   - name: three are no pair
     request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
     expect: {status: 409, body: {error.code: not_a_pair}}

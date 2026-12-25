@@ -1982,6 +1982,12 @@ export interface components {
         /** CirclePairTotals */
         CirclePairTotals: {
             /**
+             * Other Member Id
+             * Format: uuid
+             * @description The other person's member reference, as the app showed them when the caller agreed. Apps should always send it: without it, the caller agrees with whoever is the other member by now. Ignored when withdrawing
+             */
+            other_member_id?: string;
+            /**
              * Show
              * @description True to agree, false to withdraw
              */
@@ -7231,7 +7237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_a_pair`: only a circle of two people needs this */
+            /** @description `pair_changed`: `other_member_id` isn't the only other member, so nothing changed: show who is in the circle now and ask again; `not_a_pair`: only a circle of two people needs this */
             409: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

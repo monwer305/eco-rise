@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ast
 import json
 import logging
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -82,7 +84,7 @@ def test_error_tracking_sends_no_personal_data(monkeypatch):
 
     event = {"request": {"url": "/v1/x", "headers": {"authorization": "Bearer t"}, "data": {"password": "p"}, "cookies": {}}}
     scrubbed = calls["before_send"](event, {})
-    assert scrubbed["request"] == {"url": "/v1/x"}
+    assert scrubbed["request"] == {"url": "unmatched"}
 
 
 @pytest.fixture
@@ -96,6 +98,7 @@ def sentry_events(monkeypatch):
     class KeepEvents(Transport):
         def capture_envelope(self, envelope):
             events.extend(json.loads(i.payload.get_bytes()) for i in envelope.items)
+            events.append({"envelope": envelope.headers})  # the trace's name is here as well
 
     real_init = sentry_sdk.init
     monkeypatch.setattr(sentry_sdk, "init", lambda **kwargs: real_init(transport=KeepEvents, **kwargs))
@@ -141,6 +144,115 @@ def test_events_and_traces_never_carry_secrets(sentry_events, caplog, path, stat
     frames = [f for e in errors for x in e["exception"]["values"] for f in x["stacktrace"]["frames"]]
     assert frames and not [f for f in frames if "vars" in f]
     assert secret not in json.dumps(sentry_events)  # request, breadcrumbs, spans, extra, messages
+
+
+def _app_with_an_id_everywhere() -> FastAPI:
+    app = FastAPI()
+    log = logging.getLogger("svc.circles")
+
+    def look_up(circle_id: str) -> None:
+        raise KeyError(f"no row {circle_id}")
+
+    @app.get("/circles/{circle_id}")
+    def circle(circle_id: str, how: str):
+        import sentry_sdk
+
+        sentry_sdk.set_user({"id": circle_id})
+        sentry_sdk.set_tag("circle", circle_id)
+        sentry_sdk.set_context("circle", {"id": circle_id})
+        with sentry_sdk.start_span(op="db.redis", name=f"GET circle:{circle_id}") as span:
+            span.set_data("db.params", [circle_id])
+        with sentry_sdk.start_span(op="db", name=f"SELECT 1 WHERE id = '{circle_id}'"):
+            pass
+        log.info("Looking up %s", circle_id, extra={"circle_id": circle_id})  # a breadcrumb
+        with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(204))) as http:
+            http.get(f"http://auth/internal/users/{circle_id}")
+        try:
+            look_up(circle_id)
+        except KeyError as exc:
+            if how == "log":
+                extra = {"circle_id": circle_id, "nested": {"ids": [circle_id]}}
+                log.exception("Circle %s failed", circle_id, extra=extra)
+                log.error(f"library-style message about {circle_id}")
+                return {}
+            raise RuntimeError(f"circle {circle_id}") from exc
+
+    return app
+
+
+@pytest.mark.parametrize("how", ["log", "crash"])
+def test_events_and_traces_carry_no_ids(sentry_events, how):
+    the_id = str(uuid.uuid4())
+    client = TestClient(_app_with_an_id_everywhere(), raise_server_exceptions=False)
+    client.get(f"/circles/{the_id}", params={"how": how})
+
+    sent = json.dumps(sentry_events)
+    assert the_id not in sent and the_id.replace("-", "") not in sent
+
+    errors = [e for e in sentry_events if e.get("level") == "error"]
+    (trace,) = [e for e in sentry_events if e.get("type") == "transaction"]
+    for event in [*errors, trace]:
+        assert event["transaction"] == event["request"]["url"] == "/circles/{circle_id}"
+        assert event["request"]["method"] == "GET"
+        assert event["tags"] == {"service": "svc"}
+    types = [x["type"] for x in errors[0]["exception"]["values"]]
+    assert types == (["KeyError"] if how == "log" else ["KeyError", "RuntimeError"])
+    frames = [f for x in errors[0]["exception"]["values"] for f in x["stacktrace"]["frames"]]
+    assert {"look_up", "circle"} <= {f["function"] for f in frames}
+    assert any("raise KeyError" in f["context_line"] for f in frames)
+    if how == "log":
+        assert [e["logentry"]["message"] for e in errors] == ["Circle %s failed", "library-style message about *"]
+        assert errors[0]["logger"] == "svc.circles"
+
+    spans = {s["description"]: s["data"] for s in trace["spans"] if "description" in s}
+    assert {"GET", "SELECT", "GET auth"} <= set(spans)
+    assert spans["GET auth"]["http.response.status_code"] == 204
+    (call,) = [c for c in errors[0]["breadcrumbs"]["values"] if c["type"] == "http"]
+    assert call["data"] == {"http.method": "GET", "http.response.status_code": 204, "host": "auth"}
+
+
+def test_an_unmatched_path_is_not_sent(sentry_events):
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def crash_before_routing(request, call_next):
+        await call_next(request)
+        raise RuntimeError(request.url.path)
+
+    the_id = str(uuid.uuid4())
+    TestClient(app, raise_server_exceptions=False).get(f"/nowhere/{the_id}")
+    named = [e for e in sentry_events if "event_id" in e]
+    assert {e.get("type", "error") for e in named} == {"error", "transaction"}
+    assert {e["transaction"] for e in named} == {e["request"]["url"] for e in named} == {"unmatched"}
+    assert the_id not in json.dumps(sentry_events)
+
+
+def test_an_event_that_cannot_be_scrubbed_is_dropped(sentry_events, monkeypatch):
+    def broken(_exc):
+        raise ValueError("unexpected shape")
+
+    monkeypatch.setattr(observability, "_scrub_exception", broken)
+    monkeypatch.setattr(observability, "_scrub_span", broken)
+    TestClient(_app_with_an_id_everywhere(), raise_server_exceptions=False).get("/circles/x?how=crash")
+    assert not [e for e in sentry_events if "event_id" in e]
+
+
+def test_log_messages_are_literals():
+    """The template of a log message is sent to Sentry: an f-string would put ids in it."""
+    built = []
+    for path in Path(__file__).parents[2].glob("*/**/*.py"):
+        if "tests" in path.parts or any(part.startswith(".") for part in path.parts[-4:]):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args):
+                continue
+            method = node.func.attr
+            if method not in {"debug", "info", "warning", "error", "exception", "critical", "log"}:
+                continue
+            message = node.args[1 if method == "log" and len(node.args) > 1 else 0]
+            if "log" in ast.unparse(node.func.value).lower() and not isinstance(message, ast.Constant):
+                built.append(f"{path.name}:{node.lineno}")
+    assert built == []
 
 
 @pytest.fixture(autouse=True)

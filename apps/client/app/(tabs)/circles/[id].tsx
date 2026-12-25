@@ -7,6 +7,7 @@ import { messageFor } from "../../../src/api/errors";
 import { useCircle, useCircles } from "../../../src/api/circles";
 import { BackButton } from "../../../src/components/BackButton";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
+import { ChallengeCard } from "../../../src/features/ChallengeCard";
 import { CircleGone } from "../../../src/features/CircleGone";
 import { InviteSheet } from "../../../src/features/InviteSheet";
 import { PairNumbers } from "../../../src/features/PairNumbers";
@@ -70,6 +71,7 @@ export default function CirclePage() {
             </>
           ) : null}
         </Card>
+        {query.data ? <ChallengeCard circle={query.data} /> : null}
         {query.data ? <PairNumbers circle={query.data} /> : null}
         {inviting && circle.my_role === "owner" ? (
           <InviteSheet

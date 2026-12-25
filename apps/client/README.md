@@ -21,7 +21,7 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/circles` (tab) | My circles (ADR 0013). The tab exists only once `GET /v1/circles` has answered; while circles are switched off (a 404) nothing in the app mentions them, and this address says they aren't available yet | signed in |
 | `/circles/new` | "Start a circle": its name, what everyone in one agrees to, a display name if there's none, then the invite. The circle's day follows this device's time zone | signed in |
 | `/circles/join` | "I have a code": whose circle it is, what joining means, join. The code is typed, never in an address, a log or the query cache | signed in |
-| `/circles/:id` | One circle: its name and how many people, for now; its owner makes, shares and turns off the invite code (shown once); two people each agree to show its numbers | signed in |
+| `/circles/:id` | One circle: its name and how many people, for now; its owner makes, shares and turns off the invite code (shown once); two people each agree to show its numbers; its challenge in a sentence, which its owner can cancel | signed in |
 | `/circles/:id/people` | Who is in the circle, by name; report the circle or someone in it to EcoRise, block someone, leave (an owner hands the circle over or closes it); the owner also renames it, removes people and lets them rejoin | signed in |
 | `/log` (tab) | Logs waiting to send (mobile, made offline), favourites, then the whole catalogue (search and categories once it's long) | signed in |
 | `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |

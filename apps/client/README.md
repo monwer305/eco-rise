@@ -203,6 +203,8 @@ SVGs (react-native-svg), plus Ionicons for navigation.
 - Sent one at a time, in the order made, with the same key, when the device is online and the
   app in front (NetInfo and AppState through TanStack's online and focus managers), or with
   "Send now". A log the server already counted (its answer lost) is never counted twice.
+- Every log says how long ago it was done (`done_seconds_ago`, ADR 0013): 0 when live, from the
+  queue the age at that send (`src/offline/doneAgo.ts`), left out if it's negative or over 35 days.
 - On replay: 422 or a retired activity marks that log "Not counted" with the reason (cancel
   it); 429 marks it "Not sent yet" with the wait and stops the round until the person sends it
   again; no connection, a timeout, a 5xx or a 401 stop the round and keep everything (it says

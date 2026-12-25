@@ -6,6 +6,7 @@ import { unwrap } from "../api/errors";
 import { queryKeys, useProfile } from "../api/queries";
 import { useApi } from "../session/SessionProvider";
 import type { SessionStatus, SignOutReason } from "../session/session";
+import { doneSecondsAgo } from "./doneAgo";
 import { logQueue } from "./instance";
 import type { QueuedLog, QueueSnapshot } from "./logQueue";
 
@@ -38,7 +39,12 @@ export function OfflineQueueConnector() {
     const send = (item: QueuedLog) =>
       unwrap(
         api.POST("/v1/activities/log", {
-          body: { activity_id: item.activityId, attributes: Object.keys(item.attributes).length > 0 ? item.attributes : null, notes: item.notes },
+          body: {
+            activity_id: item.activityId,
+            attributes: Object.keys(item.attributes).length > 0 ? item.attributes : null,
+            notes: item.notes,
+            ...doneSecondsAgo(item.queuedAt, new Date()),
+          },
           params: { header: { "Idempotency-Key": item.key } },
         }),
       );

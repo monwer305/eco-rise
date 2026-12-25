@@ -219,7 +219,7 @@ describe("logging one activity", () => {
     expect(screen.queryByText(/points|rank/i)).toBeNull();
     const [request] = gateway.callsTo("POST /v1/activities/log");
     expect(request?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await request?.json()).toEqual({ activity_id: bike.id, attributes: { distance_km: 10 }, notes: null });
+    expect(await request?.json()).toEqual({ activity_id: bike.id, attributes: { distance_km: 10 }, notes: null, done_seconds_ago: 0 });
     expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
   });
 

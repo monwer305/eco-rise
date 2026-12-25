@@ -11,6 +11,5 @@ On 2026-12-24 the owner chose direction A, "Forest & Lime": a deep forest band (
 
 **How to apply:**
 - The band's switch track is a light pill, so `onBand` on `bandTrack` is no longer a contrast pair. Only `text` on `bandTrack` is checked.
-- The side nav uses `bg-surface` with a hairline, not a white strip.
-- Sprout marks use `leaf=accent`, `stem=primary`, because `primary` is now a dark forest.
+- The side nav is `bg-surface-elevated` (white) and its sprout mark `leaf=primary`, `stem=accent`, as in the approved A-*.png images; see [[approved-screenshots-are-the-spec]].
 - Screenshots run in an isolated Playwright container. The app is served on that container's own :8081, which is the origin the gateway allows. A script forwards :8080 to the host. The scripts are in the scratchpad `tools/` folder (after-shots.mjs).

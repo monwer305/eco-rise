@@ -34,10 +34,10 @@ export function AppTabBar({ state, descriptors, emitter, navigateToTab, insets, 
     return (
       <View
         style={{ width: sizes.sideNav, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingLeft: insets.left + 16 }}
-        className="gap-6 border-r border-border-subtle bg-surface pr-4"
+        className="gap-6 border-r border-border-subtle bg-surface-elevated pr-4"
       >
         <View className="flex-row items-center gap-2 px-3">
-          <SproutMark size={28} leaf={colors.accent} stem={colors.primary} />
+          <SproutMark size={28} leaf={colors.primary} stem={colors.accent} />
           <Text variant="subheading" className="font-display">
             EcoRise
           </Text>

@@ -62,9 +62,8 @@ class CirclePairTotals(BaseModel):
     other_member_id: UUID = Field(
         default=None,
         json_schema_extra=lambda schema: schema.pop("default"),  # may be left out, but not null
-        description="The other person's member reference, as the app showed them when the caller agreed. Apps "
-        "should always send it: without it, the caller agrees with whoever is the other member by now. Ignored "
-        "when withdrawing",
+        description="The other person's member reference, as the app showed them when the caller agreed. Needed "
+        "with `show: true`: a 422 without it. Ignored when withdrawing",
     )
 
 

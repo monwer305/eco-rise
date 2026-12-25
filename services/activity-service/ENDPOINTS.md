@@ -70,7 +70,7 @@ Bearer token from `org_admin` or `super_admin` is required, except `GET /activit
   number in `metadata_schema`). `trees` is whole and fixed per log only (`{"trees": 1}`; a
   fraction or a per-attribute amount is a 422). A number or `amount` above 10000 is a 422
   (one log counts at most 10000 of a metric). Invalid definitions get a 422 that says what's wrong.
-- `noun` (optional): what its logs are called when counted, so the app can say "38 of 100 bike
+- `noun` (optional; words that show as blank are a 422): what its logs are called when counted, so the app can say "38 of 100 bike
   rides" (without one: "38 of 100 times"). Both words or `null`; lower case as in mid-sentence
   (stored as written, only trimmed), 1 to 40 characters, no line breaks, control or invisible
   characters, no other keys; anything else is a 422. It counts logs, not what a log measures.

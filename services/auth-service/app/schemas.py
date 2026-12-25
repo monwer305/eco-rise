@@ -1,11 +1,24 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+from eco_common.names import visible_name
 
 from app.enums import UserRole, Visibility
 from app.user_settings import UserSettings
+
+
+def _blank_or_visible(value: str) -> str:
+    return visible_name(value) if value else value  # "": no name
+
+
+# What people type. Answers use plain str: an account may have a name from before the rule. Register
+# takes what the column holds, as it always has; a profile update less.
+_Typed = AfterValidator(_blank_or_visible)
+NewDisplayName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=255), _Typed]
+ChangedDisplayName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80), _Typed]
 
 
 class MessageResponse(BaseModel):
@@ -32,7 +45,7 @@ class TokenPayload(BaseModel):
 class AuthRegisterRequest(BaseModel):
     email: EmailStr
     password: str
-    display_name: str | None = None
+    display_name: NewDisplayName | None = None
 
 
 class AuthLoginRequest(BaseModel):
@@ -66,7 +79,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 class UserProfileUpdate(BaseModel):
-    display_name: str | None = Field(default=None, max_length=80)
+    display_name: ChangedDisplayName | None = None  # "" clears it
     # anonymous: counted, never named (default); public: may be shown by display name
     visibility: Visibility | None = None
     password: str | None = None

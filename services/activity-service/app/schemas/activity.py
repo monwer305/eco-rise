@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, HttpUrl
 
-from eco_common.nouns import ActivityNoun
+from eco_common.nouns import ActivityNoun, NewActivityNoun
 
 
 class ActivityBase(BaseModel):
@@ -31,6 +31,7 @@ class ActivityBase(BaseModel):
 
 class ActivityCreate(ActivityBase):
     points: int = Field(ge=0)
+    noun: NewActivityNoun | None = None
 
 
 class ActivityUpdate(BaseModel):
@@ -43,7 +44,7 @@ class ActivityUpdate(BaseModel):
     metadata_schema: dict[str, Any] | None = None
     scoring_rule: dict[str, Any] | None = None
     impact: dict[str, Any] | None = None
-    noun: ActivityNoun | None = None  # left out: kept; null: cleared
+    noun: NewActivityNoun | None = None  # left out: kept; null: cleared
     daily_limit: int | None = Field(default=None, ge=1, le=1000)
     cooldown_seconds: int | None = Field(default=None, ge=0, le=604800)
 

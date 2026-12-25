@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import unicodedata
 import zoneinfo
 from datetime import date, datetime
 from enum import StrEnum
@@ -8,29 +7,16 @@ from functools import lru_cache
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, ValidationInfo, field_validator,
+    model_validator,
+)
 
+from eco_common.names import visible_name
 from eco_common.nouns import ActivityNoun
 from eco_common.pagination import Page
 
 from app.circles.models import NAME_LENGTH, ReportReason
-
-# Joiners inside emoji (a family) and in some scripts; every other format character is refused.
-_JOINERS = "\u200c\u200d"
-# Letters and symbols by category, but drawn as nothing: Hangul fillers and the blank braille cell.
-_BLANKS = "\u115f\u1160\u3164\uffa0\u2800"
-
-
-def _visible_name(value: str) -> str:
-    categories = [(ch, unicodedata.category(ch)) for ch in value]
-    # Cc control, Cf format (bidi overrides, zero-width space), Cs lone surrogates,
-    # Cn unassigned and noncharacters, Zl/Zp line breaks.
-    if any(cat in ("Cc", "Cf", "Cs", "Cn", "Zl", "Zp") and ch not in _JOINERS for ch, cat in categories):
-        raise ValueError("can't contain control, format or unassigned characters")
-    if not any(cat[0] in "LNPS" and ch not in _BLANKS for ch, cat in categories):
-        raise ValueError("needs at least one visible character")
-    return value
-
 
 @lru_cache(maxsize=1)
 def _time_zones() -> frozenset[str]:
@@ -47,7 +33,7 @@ def _known_time_zone(value: str) -> str:
 CircleName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LENGTH),
-    AfterValidator(_visible_name),
+    AfterValidator(visible_name),
 ]
 
 
@@ -233,8 +219,9 @@ class PairTotalsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     show: StrictBool
-    # Null is refused, so an app that lost track of who it is about doesn't agree with just anyone.
-    other_member_id: UUID = Field(default=None, description="Whom they agree with; left out, whoever it is now")
+    other_member_id: UUID | None = Field(
+        default=None, validate_default=True, description="Whom they agree with: needed with `show: true`, ignored otherwise"
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -243,6 +230,14 @@ class PairTotalsRequest(BaseModel):
         if isinstance(body, dict) and body.get("show") is False:
             return {key: value for key, value in body.items() if key != "other_member_id"}
         return body
+
+    @field_validator("other_member_id")
+    @classmethod
+    def _agreeing_names_whom(cls, value: UUID | None, info: ValidationInfo) -> UUID | None:
+        """Left out or null, they'd agree with whoever is there by now."""
+        if value is None and info.data.get("show"):
+            raise ValueError("needed to agree: the member reference of the other person")
+        return value
 
 
 class InviteOut(BaseModel):

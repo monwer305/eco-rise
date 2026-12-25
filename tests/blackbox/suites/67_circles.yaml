@@ -81,9 +81,9 @@ tests:
   - name: she renames it
     request: {method: PATCH, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}", json: {name: "BBT {{run_id}} walkers"}}
     expect: {status: 200, body: {name: "BBT {{run_id}} walkers"}}
-  - name: alone, there is no pair to agree
+  - name: agreeing without saying with whom is refused
     request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{alice_token}}", json: {show: true}}
-    expect: {status: 409, body: {error.code: not_a_pair}}
+    expect: {status: 422, body: {error.code: validation_error}}
   - name: to someone outside it doesn't exist
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
     expect: {status: 404, body: {error.code: not_found}}
@@ -139,7 +139,7 @@ tests:
     request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{alice_member}}"}}
     expect: {status: 409, body: {error.code: pair_changed}}
   - name: three are no pair
-    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: false}}
     expect: {status: 409, body: {error.code: not_a_pair}}
   - name: members see names and member references, never user ids
     request: {method: GET, path: "/v1/circles/{{circle_id}}/members", auth: "{{bob_token}}"}

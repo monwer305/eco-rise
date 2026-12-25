@@ -43,6 +43,10 @@ async def days(session_factory) -> list[dt.date]:
 
 
 async def agree(call, circle_id, person, show=True, **whom):
+    """Agree with the first other member, unless ``whom`` says otherwise; or withdraw."""
+    if show is True and not whom:
+        seen = (await call(person, "GET", f"/{circle_id}/members")).json().get("items", [])
+        whom = {"other_member_id": next((m["id"] for m in seen if not m["is_me"]), str(uuid.uuid4()))}
     return await call(person, "PUT", f"/{circle_id}/pair-totals", {"show": show} | whom)
 
 
@@ -90,7 +94,7 @@ async def test_a_pair_counts_while_both_agree(circles_as, session_factory, circl
     code = {"code": await new_code(circles_as, circle_id), "consent_version": 1}
     assert (await circles_as(ME, "POST", "/join", code)).json()["show_pair_totals"] is False
     assert await since(session_factory, circle_id) == BEFORE  # a third member: goes on without agreement
-    assert outcome(await agree(circles_as, circle_id, OWNER)) == (409, "not_a_pair")
+    assert outcome(await agree(circles_as, circle_id, OWNER)) == (409, "pair_changed")
     assert (await circles_as(OWNER, "GET", f"/{circle_id}")).json()["show_pair_totals"] is False
 
 
@@ -103,7 +107,7 @@ async def count_since_before(session_factory, circle_id) -> None:
 @pytest.mark.asyncio
 async def test_who_cant_agree(circles_as, session_factory) -> None:
     alone = await make_circle(session_factory, [(OWNER, 0)])
-    assert outcome(await agree(circles_as, alone, OWNER)) == (409, "not_a_pair")
+    assert outcome(await agree(circles_as, alone, OWNER)) == (409, "pair_changed")
     outside, unknown = await agree(circles_as, alone, ME), await agree(circles_as, uuid.uuid4(), ME)
     assert outcome(outside) == (404, "not_found") and outside.content == unknown.content
     for show in ("yes", 1, None):
@@ -123,6 +127,8 @@ async def test_agreeing_with_the_one_they_mean(circles_as, session_factory, circ
         assert outcome(await agree(circles_as, circle_id, OWNER, other_member_id=wrong)) == (409, "pair_changed")
     for invalid in (None, "", "bob", 1):
         assert outcome(await agree(circles_as, circle_id, OWNER, other_member_id=invalid)) == (422, "validation_error")
+    without = await circles_as(OWNER, "PUT", f"/{circle_id}/pair-totals", {"show": True})
+    assert outcome(without) == (422, "validation_error") and "body.other_member_id" in without.text
     assert await agreed(session_factory) == {MEMBER} and await since(session_factory, circle_id) is None
     assert (await agree(circles_as, circle_id, OWNER, other_member_id=member)).json()["show_pair_totals"] is True
     assert await since(session_factory, circle_id) == MIDNIGHT

@@ -52,6 +52,10 @@ tests:
     request: {method: GET, path: /v1/.well-known/jwks.json}
     expect: {status: 404}
 
+  - name: the internal name lookup is not exposed
+    request: {method: POST, path: /v1/internal/users/names, json: {ids: ["00000000-0000-4000-8000-000000000000"]}}
+    expect: {status: 404}
+
   - name: path ids must be UUIDs (validation errors name the field)
     request: {method: GET, path: /v1/activities/not-a-uuid}
     expect:

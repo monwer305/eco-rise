@@ -21,6 +21,7 @@ test("the owner sets a challenge and calls it off, by keyboard", async ({ page }
   const routes = await serveApi(page, {
     "GET /v1/circles": ok(pageOf([mine])),
     [`GET ${base}`]: detail("too_few_members"),
+    [`GET ${base}/members`]: ok(pageOf([{ id: "m1", name: "Ada", role: "owner", is_me: true }])),
     "GET /v1/activities/": ok(pageOf(activities)),
     [`POST ${base}/challenges`]: refused(503, "activities_unavailable"),
     [`DELETE ${base}/challenges/ch1`]: { status: 204 },
@@ -70,13 +71,16 @@ test("the owner sets a challenge and calls it off, by keyboard", async ({ page }
   await check(page, "challenge-already");
   await page.getByRole("button", { name: "See the circle" }).press("Enter");
   await expect(page).toHaveURL(`/circles/${mine.id}`);
-  await card.getByRole("button", { name: "Cancel the challenge" }).press("Enter");
+  await page.getByRole("button", { name: "6 people" }).press("Enter");
+  await page.getByTestId("owner-card").getByRole("button", { name: "Cancel the challenge" }).press("Enter");
   const sheet = page.getByTestId("cancel-challenge");
   await expect(sheet.getByRole("heading", { name: "Cancel this challenge?" })).toBeFocused();
   await check(page, "challenge-cancel");
   routes[`GET ${base}`] = detail("shown");
   await sheet.getByRole("button", { name: "Cancel the challenge" }).press("Enter");
-  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel the challenge" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId("challenge-none")).toBeVisible();
   routes[`GET ${base}`] = detail("shown", as("finished"));
   await page.reload();
   await expect(card.getByText(/It ended on Friday 22 January 2027\.$/)).toBeVisible();

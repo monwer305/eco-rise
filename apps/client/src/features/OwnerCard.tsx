@@ -1,10 +1,13 @@
-// What only the owner can do: rename the circle, let removed people rejoin, close it.
+// What only the owner can do: call off the challenge, rename the circle, let removed people
+// rejoin, close it.
 import { Button, Card, Sheet, Text } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { circleKeys, useRemovals, type Circle, type Member } from "../api/circles";
 import { unwrap } from "../api/errors";
 import { useSheet } from "../components/useSheet";
 import { useApi } from "../session/SessionProvider";
+import { CancelChallenge } from "./CancelChallenge";
+import { type Challenge, isOver } from "./challengeWords";
 import { LeaveSheet } from "./LeaveSheet";
 import { PastPeople } from "./PastPeople";
 import { RenameForm } from "./RenameForm";
@@ -32,17 +35,20 @@ function Removed({ circleId }: { circleId: string }) {
   );
 }
 
-export function OwnerCard({ circle, members }: { circle: Circle; members: Member[] | undefined }) {
-  const sheet = useSheet<"rename" | "removed" | "close">();
-  const show = (which: "rename" | "removed" | "close") => () => {
+export function OwnerCard({ circle, challenge, members }: { circle: Circle; challenge: Challenge | null | undefined; members: Member[] | undefined }) {
+  const sheet = useSheet<"cancel" | "rename" | "removed" | "close">();
+  const show = (which: "cancel" | "rename" | "removed" | "close") => () => {
     sheet.show(which);
   };
+  const current = challenge && !isOver(challenge) ? challenge : null;
   return (
     <Card testID="owner-card">
       <Text variant="heading">Looking after the circle</Text>
       <Button variant="secondary" label="Rename the circle" onPress={show("rename")} />
       <Button variant="secondary" label="Removed people" onPress={show("removed")} />
       <Button variant="secondary" label="Close the circle" onPress={show("close")} />
+      {current ? <Button variant="secondary" label="Cancel the challenge" onPress={show("cancel")} /> : null}
+      {sheet.open === "cancel" && current ? <CancelChallenge circleId={circle.id} challenge={current} onClose={sheet.close} /> : null}
       {sheet.open === "rename" ? (
         <Sheet visible title="Rename the circle" onClose={sheet.close} testID="rename-sheet">
           <RenameForm circle={circle} onDone={sheet.close} />

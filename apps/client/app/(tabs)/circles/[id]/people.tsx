@@ -74,7 +74,7 @@ export default function CirclePeople() {
           <Skeleton height={typeScale.body.lineHeight * 8} rounded="md" />
         </LoadingRegion>
       )}
-      {circle?.my_role === "owner" ? <OwnerCard circle={circle} members={people} /> : null}
+      {circle?.my_role === "owner" ? <OwnerCard circle={circle} challenge={one.data?.challenge} members={people} /> : null}
       <Card>
         <Text variant="heading">If something's wrong</Text>
         <Button

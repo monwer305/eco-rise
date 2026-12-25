@@ -103,6 +103,19 @@ def test_impact_and_correlation_id_are_optional() -> None:
     assert event.correlation_id is None and event.data.impact == {}
 
 
+def test_done_at_is_optional_nullable_and_normalised_to_utc() -> None:
+    body = _example()
+    body["data"]["done_at"] = "2026-12-23T09:45:00+02:00"
+    done_at = ActivityLoggedV1Event.model_validate(body).data.done_at
+    assert done_at == dt.datetime(2026, 12, 23, 7, 45, tzinfo=dt.UTC) and done_at.tzinfo == dt.UTC
+    body["data"]["done_at"] = None
+    assert ActivityLoggedV1Event.model_validate(body).data.done_at is None
+    Draft202012Validator(_schema("activity.logged.v1")).validate(body)
+    del body["data"]["done_at"]  # an older producer
+    assert ActivityLoggedV1Event.model_validate(body).data.done_at is None
+    Draft202012Validator(_schema("activity.logged.v1")).validate(body)
+
+
 @pytest.mark.parametrize(
     ("path", "value"),
     [
@@ -122,6 +135,7 @@ def test_impact_and_correlation_id_are_optional() -> None:
         (("data", "impact"), {"co2_kg": True}),
         (("data", "impact"), {"co2_kg": "1"}),
         (("data", "impact"), {"co2_kg": float("inf")}),
+        (("data", "done_at"), "2026-12-23T07:45:00"),  # no zone
     ],
 )
 def test_invalid_messages_are_rejected(path: tuple[str, ...], value: Any) -> None:

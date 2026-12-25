@@ -1605,6 +1605,21 @@
             "description": "Details the activity asks for (its `metadata_schema`), e.g. a distance",
             "title": "Attributes"
           },
+          "done_seconds_ago": {
+            "anyOf": [
+              {
+                "maximum": 3024000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How many seconds before this request it was done (0 = just now, at most 35 days), e.g. for a log that waited offline. A whole number, else a 422. Leave it out when unknown: `done_at` is then null. Limits, points and today's counters go by when the log is received. A retry with the same `Idempotency-Key` keeps the first value",
+            "title": "Done Seconds Ago"
+          },
           "notes": {
             "anyOf": [
               {
@@ -1661,9 +1676,23 @@
             "title": "Attributes"
           },
           "created_at": {
+            "description": "When the log was received",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was done (`done_seconds_ago`); null when the app didn't say",
+            "title": "Done At"
           },
           "earned_points": {
             "anyOf": [
@@ -2746,9 +2775,23 @@
             "title": "Attributes"
           },
           "created_at": {
+            "description": "When the log was received",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was done (`done_seconds_ago`); null when the app didn't say",
+            "title": "Done At"
           },
           "earned_points": {
             "anyOf": [
@@ -2858,9 +2901,23 @@
             "title": "Attributes"
           },
           "created_at": {
+            "description": "When the log was received",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was done (`done_seconds_ago`); null when the app didn't say",
+            "title": "Done At"
           },
           "earned_points": {
             "anyOf": [

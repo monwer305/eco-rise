@@ -17,6 +17,7 @@ from app.api.deps import get_session
 from app.core.security import AuthenticatedUser, get_current_user
 from app.logging_config import get_logger
 from app.models.activity import Activity
+from app.models.base import utcnow
 from app.models.favourite_activity import FavouriteActivity
 from app.models.user_activity import UserActivity
 from app.schemas.favourite import FavouriteExport
@@ -193,6 +194,8 @@ async def log_activity(
     # and a log arriving after the account's deletion is refused (tombstone).
     await lock_live_user(session, user_uuid)
     if key is not None:
+        # done_seconds_ago is left out: it grows between retries of the same log. The first
+        # attempt's done_at is kept.
         request_fp = fingerprint(
             {
                 "activity_id": payload.activity_id,
@@ -214,6 +217,12 @@ async def log_activity(
         metadata=attributes,
     )
 
+    # One instant for both, so done_seconds_ago=0 is exactly created_at (the event's occurred_at).
+    accepted_at = utcnow()
+    done_at = None
+    if payload.done_seconds_ago is not None:
+        done_at = accepted_at - dt.timedelta(seconds=payload.done_seconds_ago)
+
     submission = UserActivity(
         user_id=user_uuid,
         activity_id=payload.activity_id,
@@ -223,6 +232,8 @@ async def log_activity(
         earned_points=earned_points,
         impact=compute_impact(activity.impact, attributes) or None,
         idempotency_key=key,
+        created_at=accepted_at,
+        done_at=done_at,
     )
     session.add(submission)
     await session.flush()

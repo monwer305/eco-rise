@@ -104,7 +104,8 @@ Require bearer token for the end user.
 {
   "activity_id": "UUID",
   "proof_url": "https://example.com/proof.jpg",
-  "notes": "Planted on Saturday"
+  "notes": "Planted on Saturday",
+  "done_seconds_ago": 5400
 }
 ```
 - **201 Created**
@@ -117,12 +118,18 @@ Require bearer token for the end user.
     "impact": {"trees": 1.0},
     "proof_url": "https://example.com/proof.jpg",
     "notes": "Planted on Saturday",
-    "created_at": "2025-10-11T22:40:58.455768",
+    "created_at": "2025-10-11T22:40:58.455768Z",
+    "done_at": "2025-10-11T21:10:58.455768Z",
     "attributes": {},
     "today": {"day": "2025-10-11", "logs": 2, "impact": {"trees": 2.0}}
   }
   ```
 - `notes`: up to 500 characters (**422** past that).
+- `done_seconds_ago` (optional): how long before this request the activity was done, for a log
+  that waited in the app's offline queue. A JSON integer from 0 to 3024000 (35 days); anything
+  else (a string, float or boolean too) is a **422**. `done_at` = `created_at` minus that, so 0
+  gives exactly `created_at`. Absent or `null` means unknown: `done_at` is `null`, never "now".
+  Only a record: limits, cooldowns, points and `today` go by `created_at`.
 - `today`: the caller's own logs of this activity on the log's UTC day, this one included, and
   what they add up to. Read under the per-user lock, so it is exact at once; the gateway adds it
   to everyone else's counters for `together`. A replayed key returns the day as it is now.
@@ -137,7 +144,8 @@ Require bearer token for the end user.
   submission (same body, `201`, header `Idempotent-Replayed: true`) and counts nothing again,
   even if a limit has since been reached. The same key for a different request (activity,
   attributes, notes or proof) is **409** `idempotency_key_reused`; an unusable key is **400**
-  `invalid_idempotency_key`. Keys are per user.
+  `invalid_idempotency_key`. Keys are per user. `done_seconds_ago` isn't compared (it grows
+  between retries): the first log's `done_at` is returned and kept.
 - `impact` is computed from the activity's definition when logged and kept (later changes to
   the activity don't rewrite it). Metrics that come to 0 are left out; `null` when there's none.
 - Every submission, 0 points included, is sent on to the shared counters with its activity and
@@ -163,12 +171,12 @@ Require bearer token for the end user.
 ### `GET /activities/my/export`
 - For the gateway's `GET /v1/me/export` (ADR 0007). Every submission of the caller's, oldest
   first, with every stored field (`notes`, `attributes`, `proof_url`, `impact`,
-  `idempotency_key`, `created_at`) and the activity's title, plus the `/my/stats` totals:
+  `idempotency_key`, `created_at`, `done_at`) and the activity's title, plus the `/my/stats` totals:
   ```json
   {"submissions": [{"id": "UUID", "user_id": "UUID", "activity_id": "UUID",
                     "activity_title": "Bike to work", "earned_points": 5, "impact": {"co2_kg": 2.52},
                     "proof_url": null, "notes": "Rainy", "attributes": {"distance_km": 12},
-                    "idempotency_key": null, "created_at": "..."}],
+                    "idempotency_key": null, "created_at": "...", "done_at": null}],
    "stats": {"total_points": 5, "total_logs": 1, "impact": {"co2_kg": 2.52}},
    "favourites": [{"activity_id": "UUID", "activity_title": "Bike to work", "position": 0,
                    "created_at": "..."}]}

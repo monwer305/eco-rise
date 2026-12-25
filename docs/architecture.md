@@ -296,7 +296,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar` step) |
 | auth | Redis rate-limit keys | hashed identifiers | none | no | expire with their window |
 | activity | `activities` | `created_by`/`updated_by`: an admin's id | public catalogue `GET /activities/` (gateway names cache) | no | kept (provenance; ADR 0007) |
-| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
+| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key, when it was logged and done | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
 | activity | `favourite_activities` | a person's favourites and order | none | yes | deleted |
 | activity | `award_outbox` | user id, activity, points, impact until delivered | sent as `activity.logged` | no (transient) | pending rows deleted |
 | activity | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
@@ -312,7 +312,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | gateway | in-memory activity names cache | none | none | n/a | n/a |
-| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
+| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, times) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).

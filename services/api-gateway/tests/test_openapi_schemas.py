@@ -126,6 +126,15 @@ def test_request_bodies_mirror_downstream_constraints(spec):
     assert spec["paths"]["/v1/auth/login"]["post"]["requestBody"]["required"] is True
 
 
+def test_when_a_log_was_done_is_documented_as_optional(spec):
+    schemas = spec["components"]["schemas"]
+    assert schemas["LogRequest"]["required"] == ["activity_id"]
+    ago = schemas["LogRequest"]["properties"]["done_seconds_ago"]
+    assert {"type": "integer", "minimum": 0, "maximum": 3024000} in ago["anyOf"]
+    # Added after /v1 was published: optional, so clients built against the old spec still fit.
+    assert "done_at" not in schemas["Submission"]["required"]
+
+
 def test_query_parameters_are_documented_not_validated(spec):
     params = {p["name"]: p for p in spec["paths"]["/v1/community/activities"]["get"]["parameters"]}
     assert params["period"]["schema"]["enum"] == ["today", "week", "month", "all"]
@@ -190,6 +199,7 @@ SUBMISSION = {
     "proof_url": None,
     "notes": None,
     "created_at": NOW,
+    "done_at": NOW,
     "attributes": {"km": 12},
 }
 TOGETHER = {

@@ -11,7 +11,7 @@ also makes it safe to run several replicas (rows are claimed with SKIP LOCKED).
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from eco_common.request_id import current_request_id
@@ -66,8 +66,8 @@ def enqueue_award(session: AsyncSession, submission: UserActivity) -> None:
     )
 
 
-async def _send(award: AwardOutbox) -> None:
-    """Deliver one award; raises on any failure."""
+async def _send(award: AwardOutbox, done_at: datetime | None) -> None:
+    """Deliver one award; raises on any failure. done_at comes from the submission."""
     settings = ConfigMapper.get()
     if settings.RABBITMQ_URL:
         await message_bus.publish_activity_logged(
@@ -78,9 +78,10 @@ async def _send(award: AwardOutbox) -> None:
             impact=award.impact or {},
             occurred_at=award.occurred_at,
             correlation_id=award.correlation_id,
+            done_at=done_at,
         )
     else:
-        # The HTTP body is frozen (ADR 0010): no correlation_id there.
+        # The HTTP body is frozen (ADR 0010): no correlation_id or done_at there.
         await leaderboard_client.get_leaderboard_client().award_points(
             event_id=str(award.submission_id),
             user_id=str(award.user_id),
@@ -111,20 +112,22 @@ async def deliver_pending(
     settings = ConfigMapper.get()
     now = utcnow()
     query = (
-        select(AwardOutbox)
+        # done_at is read from the submission, which never changes (and always exists: foreign key).
+        select(AwardOutbox, UserActivity.done_at)
+        .join(UserActivity, UserActivity.id == AwardOutbox.submission_id)
         .where(AwardOutbox.next_attempt_at <= now)
         .order_by(AwardOutbox.next_attempt_at)
         .limit(limit or settings.OUTBOX_BATCH_SIZE)
         # Another replica's worker skips rows this one is sending, instead of waiting.
-        .with_for_update(skip_locked=True)
+        .with_for_update(skip_locked=True, of=AwardOutbox)
     )
     if submission_id is not None:
         query = query.where(AwardOutbox.submission_id == submission_id)
 
     delivered = 0
-    for award in (await session.scalars(query)).all():
+    for award, done_at in (await session.execute(query)).all():
         try:
-            await _send(award)
+            await _send(award, done_at)
         except Exception as exc:  # pylint: disable=broad-except
             award.attempts += 1
             delay = _retry_delay(award.attempts)

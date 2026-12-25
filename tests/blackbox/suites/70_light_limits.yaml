@@ -3,7 +3,8 @@ description: >
   Phase 1. An activity with a daily limit of 2 and one with a one-hour cooldown: logging past
   either is a friendly 429 with its own code and Retry-After. A log sent with an
   Idempotency-Key and retried counts once; the same key for a different log is a 409.
-  Activities are created for this run; cleanup deactivates them.
+  A log can say how long ago it was done (`done_seconds_ago`): kept as `done_at`, null when not
+  said, and no way around a limit. Activities are created for this run; cleanup deactivates them.
 tags: [activities, limits, idempotency]
 
 vars:
@@ -53,23 +54,24 @@ tests:
       path: /v1/activities/log
       auth: "{{token}}"
       headers: {Idempotency-Key: "bbt-{{run_id}}-1"}
-      json: {activity_id: "{{bottle_id}}", notes: "morning"}
+      json: {activity_id: "{{bottle_id}}", notes: "morning", done_seconds_ago: 3600}
     expect:
       status: 201
       headers: {Idempotent-Replayed: {absent: true}}
-    capture: {first_log_id: body.id}
+      body: {done_at: {type: datetime}}
+    capture: {first_log_id: body.id, first_done_at: body.done_at}
 
-  - name: the retry returns the same log, not a new one
+  - name: the retry returns the same log, not a new one, and keeps when it was done
     request:
       method: POST
       path: /v1/activities/log
       auth: "{{token}}"
       headers: {Idempotency-Key: "bbt-{{run_id}}-1"}
-      json: {activity_id: "{{bottle_id}}", notes: "morning"}
+      json: {activity_id: "{{bottle_id}}", notes: "morning", done_seconds_ago: 7200}
     expect:
       status: 201
       headers: {Idempotent-Replayed: "true"}
-      body: {id: "{{first_log_id}}"}
+      body: {id: "{{first_log_id}}", done_at: "{{first_done_at}}"}
 
   - name: the same key for a different log is a conflict
     request:
@@ -89,12 +91,37 @@ tests:
       json: {activity_id: "{{bottle_id}}"}
     expect: {status: 400, body: {error.code: invalid_idempotency_key}}
 
-  - name: second log of the day (the retry didn't use it up)
-    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}"}}
-    expect: {status: 201}
+  - name: done_seconds_ago below 0 is refused
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: -1}}
+    expect: {status: 422, body: {error.code: validation_error}}
 
-  - name: a third log today is kindly refused
-    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}"}}
+  - name: done_seconds_ago over 35 days is refused
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 3024001}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: done_seconds_ago as a string is refused
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: "60"}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: done_seconds_ago as a fraction is refused
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 1.5}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: done_seconds_ago as a boolean is refused
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: true}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: second log of the day (neither the retry nor a refusal used it up), done just now
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 0}}
+    expect: {status: 201, body: {done_at: {type: datetime}}}
+    capture: {second_log_id: body.id, second_created_at: body.created_at}
+    verify:
+      - name: 0 means done exactly when it was received
+        request: {method: GET, path: /v1/activities/my, auth: "{{token}}"}
+        expect: {status: 200, body: {items: {any_item: {id: "{{second_log_id}}", done_at: "{{second_created_at}}"}}}}
+
+  - name: a third log today is kindly refused, also when it was done two days ago
+    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 172800}}
     expect:
       status: 429
       headers: {Retry-After: {regex: "^[0-9]+$"}}
@@ -104,9 +131,9 @@ tests:
     request: {method: GET, path: /v1/activities/my, auth: "{{token}}"}
     expect: {status: 200, body: {total: 2}}
 
-  - name: compost once
+  - name: compost once, without saying when it was done
     request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{compost_id}}"}}
-    expect: {status: 201}
+    expect: {status: 201, body: {done_at: null}}
 
   - name: compost again within the hour waits
     request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{compost_id}}"}}

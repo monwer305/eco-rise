@@ -29,6 +29,20 @@
           "description": "Impact of this one log per eco_common.enums.ImpactMetric (co2_kg, water_l, waste_kg, trees); consumers ignore metrics they don't know",
           "title": "Impact",
           "type": "object"
+        },
+        "done_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the person did it, RFC 3339 in UTC, as their app reported it; null or absent when unknown (never assume occurred_at, which is when the log was accepted)",
+          "title": "Done At"
         }
       },
       "required": [

@@ -1608,6 +1608,12 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
+             * Done Seconds Ago
+             * @description How many seconds before this request it was done (0 = just now, at most 35 days), e.g. for a log that waited offline. A whole number, else a 422. Leave it out when unknown: `done_at` is then null. Limits, points and today's counters go by when the log is received. A retry with the same `Idempotency-Key` keeps the first value
+             * @default null
+             */
+            done_seconds_ago?: number | null;
+            /**
              * Notes
              * @description Up to 500 characters (longer is a 422)
              * @default null
@@ -1636,8 +1642,14 @@ export interface components {
             /**
              * Created At
              * Format: date-time
+             * @description When the log was received
              */
             created_at: string;
+            /**
+             * Done At
+             * @description When it was done (`done_seconds_ago`); null when the app didn't say
+             */
+            done_at?: string | null;
             /** Earned Points */
             earned_points: number | null;
             /** @description What this log adds to the community goal covering its day; null when there is none or it's unavailable. Not yet in the goal's `progress`, which catches up a moment later */
@@ -2170,8 +2182,14 @@ export interface components {
             /**
              * Created At
              * Format: date-time
+             * @description When the log was received
              */
             created_at: string;
+            /**
+             * Done At
+             * @description When it was done (`done_seconds_ago`); null when the app didn't say
+             */
+            done_at?: string | null;
             /** Earned Points */
             earned_points: number | null;
             /**
@@ -2215,8 +2233,14 @@ export interface components {
             /**
              * Created At
              * Format: date-time
+             * @description When the log was received
              */
             created_at: string;
+            /**
+             * Done At
+             * @description When it was done (`done_seconds_ago`); null when the app didn't say
+             */
+            done_at?: string | null;
             /** Earned Points */
             earned_points: number | null;
             /**

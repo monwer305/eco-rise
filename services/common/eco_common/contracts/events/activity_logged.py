@@ -5,10 +5,11 @@ Models only: no logic, no settings. Breaking changes need a v2 next to this one.
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from eco_common.contracts.events.envelope import EventEnvelope
 
@@ -41,6 +42,18 @@ class ActivityLoggedV1(BaseModel):
             "waste_kg, trees); consumers ignore metrics they don't know"
         ),
     )
+    done_at: AwareDatetime | None = Field(
+        default=None,
+        description=(
+            "When the person did it, RFC 3339 in UTC, as their app reported it; null or absent when "
+            "unknown (never assume occurred_at, which is when the log was accepted)"
+        ),
+    )
+
+    @field_validator("done_at")
+    @classmethod
+    def _to_utc(cls, value: dt.datetime | None) -> dt.datetime | None:
+        return value.astimezone(dt.UTC) if value is not None else None
 
 
 class ActivityLoggedV1Event(EventEnvelope):

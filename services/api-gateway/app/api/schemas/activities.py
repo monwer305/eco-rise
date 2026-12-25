@@ -65,6 +65,17 @@ class LogRequest(BaseModel):
     attributes: dict[str, Any] | None = Field(
         default=None, description="Details the activity asks for (its `metadata_schema`), e.g. a distance"
     )
+    done_seconds_ago: int | None = Field(
+        default=None,
+        ge=0,
+        le=3_024_000,
+        description=(
+            "How many seconds before this request it was done (0 = just now, at most 35 days), e.g. "
+            "for a log that waited offline. A whole number, else a 422. Leave it out when unknown: "
+            "`done_at` is then null. Limits, points and today's counters go by when the log is "
+            "received. A retry with the same `Idempotency-Key` keeps the first value"
+        ),
+    )
 
 
 # --- responses ---
@@ -103,7 +114,11 @@ class Submission(BaseModel):
     impact: dict[str, float] | None = Field(description='What this log added, e.g. `{"co2_kg": 2.52}`')
     proof_url: HttpUrl | None
     notes: str | None
-    created_at: datetime
+    created_at: datetime = Field(description="When the log was received")
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    done_at: datetime | None = Field(
+        default=None, description="When it was done (`done_seconds_ago`); null when the app didn't say"
+    )
     attributes: dict[str, Any] | None
 
 

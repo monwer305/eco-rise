@@ -20,6 +20,7 @@ import {
   Screen,
   MEADOW_MAX,
   sproutSpot,
+  tuftSpots,
   SegmentedControl,
   Sheet,
   SproutScene,
@@ -250,6 +251,33 @@ describe("illustrations", () => {
   it("says one person per sprout for a small group", async () => {
     await render(withTheme(<Meadow people={3} peopleLabel="3 people" phrase="today" height={120} />));
     expect(screen.getByText("Each sprout is one person", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  it("counts something else by a fixed amount, and stays full past its most sprouts", async () => {
+    const rides = { one: "bike ride", many: "bike rides" };
+    await render(withTheme(<Meadow people={38} noun={rides} unit={5} peopleLabel="38 bike rides" phrase="so far" height={112} />));
+    expect(screen.getByLabelText("38 bike rides so far, shown as a meadow. Each sprout is 5 bike rides.")).toBeOnTheScreen();
+    await render(withTheme(<Meadow people={1} noun={rides} unit={1} peopleLabel="1 bike ride" phrase="so far" height={112} />));
+    expect(screen.getByLabelText("1 bike ride so far, shown as a meadow. Each sprout is one bike ride.")).toBeOnTheScreen();
+  });
+
+  it("has two tufts for each missing sprout up to 7, which never move as sprouts come", () => {
+    expect([0, 1, 6, 7, 40].map((sprouts) => tuftSpots(sprouts).length)).toEqual([14, 12, 2, 0, 0]);
+    expect(tuftSpots(1)).toEqual(tuftSpots(0).slice(2));
+    expect(tuftSpots(0)[0]?.spot).toEqual(sproutSpot(0));
+  });
+
+  it("draws tufts only when asked, and without a count neither a legend nor words", async () => {
+    const hidden = { includeHiddenElements: true };
+    const layout = (id: string) => fireEvent(screen.getByTestId(id, hidden).children[0] as never, "layout", { nativeEvent: { layout: { width: 390, height: 112 } } });
+    await render(withTheme(<Meadow people={null} tufts peopleLabel="" phrase="" height={112} testID="bare" />));
+    await layout("bare");
+    expect(screen.getAllByTestId("meadow-tuft", hidden)).toHaveLength(14);
+    expect(screen.queryByText(/Each sprout/, hidden)).toBeNull();
+    expect(screen.queryByLabelText(/meadow/)).toBeNull();
+    await render(withTheme(<Meadow people={0} peopleLabel="0 people" phrase="today" height={112} testID="together" />));
+    await layout("together");
+    expect(screen.queryAllByTestId("meadow-tuft", hidden)).toHaveLength(0);
   });
 
   it("renders the scene still when the system asks for less motion", async () => {

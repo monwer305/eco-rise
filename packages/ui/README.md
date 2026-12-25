@@ -94,7 +94,8 @@ focus ring for keyboard users.
 family, with a sprout as the fallback), `SproutMark` and `SeedMark`, `SproutScene` (the morning
 scene; `settle` grows the sprout once), `Band` (the hero band: full-bleed on phones, a card when
 wide; `variant="strip"` across the top of a card) and `Meadow` (one sprout per `fieldUnit(n, 40)`
-people at fixed, seeded spots, a seed for the rest, the newest sprout growing in 400 ms). All
+people at fixed, seeded spots, a seed for the rest, the newest sprout growing in 400 ms;
+`noun` and `unit` for a circle's challenge, `tufts` for grass while there are few). All
 decorative except `Meadow`, which says the number in one label.
 
 **Avatar and privacy (ADR 0006):** a public person shows their picture when the API gives one.

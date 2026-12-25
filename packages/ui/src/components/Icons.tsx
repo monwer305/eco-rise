@@ -77,6 +77,17 @@ export function SeedMark({ size, color }: { size: number; color: string }) {
   );
 }
 
+/** A tuft of grass: three blades and no leaves, so it's never taken for a sprout. */
+export function TuftMark({ size, color }: { size: number; color: string }) {
+  return (
+    <View {...decorative} style={{ width: size, height: size }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path d="M12 23V6M10.5 23C10.5 17 8.5 13 4 10.5M13.5 23c0-5.5 2-9 6.5-11" stroke={color} strokeWidth={2.6} strokeLinecap="round" fill="none" />
+      </Svg>
+    </View>
+  );
+}
+
 export type CategoryKind = "transport" | "water" | "energy" | "nature" | "waste" | "food" | "other";
 
 const kindWords: readonly [CategoryKind, RegExp][] = [

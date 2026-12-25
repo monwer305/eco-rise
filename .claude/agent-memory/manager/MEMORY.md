@@ -25,3 +25,7 @@
   owner's own words, one PR set per brief, only what the owner approved; auto mode blocks briefs that overreach.
 - Parallel worktrees share the deps containers (gp_postgres): a worktree with a different docker-compose.deps.yml
   recreated Postgres on `make test` and killed other agents' runs (fixed in PR #36; check the fix is merged).
+- [Speed and colours](feedback_speed_and_colours.md) — owner 2026-12-24: too slow (rework + stack waits, not CI); colours: owner picked A Forest & Lime from screenshots
+- [Approved screenshot is the spec](feedback_approved_screenshot_is_the_spec.md) — owner noticed a deviation; page background change waits for their pick
+- [Push needs the owner's key](project_push_needs_owner_key.md) — check `ssh-add -l` first; empty after a restart
+- [Phase 4 plan](project_phase4_plan.md) — circles first (ADR 0013); open owner decisions; review privacy designs before coding

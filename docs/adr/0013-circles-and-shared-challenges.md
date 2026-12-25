@@ -173,6 +173,8 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   circle lock.
 - "Unfinished" means not cancelled and before its end. So the next one can be created while late logs
   still count in the last: their days never overlap. Only an unfinished one can be cancelled.
+- The week and the challenge each apply rule 3 on their own: a log can arrive too late for its week and
+  still count in a challenge that goes on.
 - At creation, before taking locks, the community service asks activity-service for the activity:
   retired or unknown is a 422, no answer a 503. This is the only call to activity-service.
 - **Retired mid-challenge:** activity-service refuses new logs of it, including queued ones. The

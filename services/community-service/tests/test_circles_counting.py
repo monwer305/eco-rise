@@ -141,7 +141,7 @@ async def test_a_log_and_a_change_at_the_same_moment(session_factory, circle, wh
             await _change(ahead, what, circle_id)
             behind = asyncio.ensure_future(_deliver(logged(ME, NOW)))
         else:
-            await membership.counting.count_log(ahead, ME, done_at=NOW, occurred_at=NOW)
+            await membership.counting.count_log(ahead, ME, activity_id=None, impact={}, done_at=NOW, occurred_at=NOW)
             behind = asyncio.ensure_future(change())
         await until_waiting(session_factory, 1)
         await ahead.commit()

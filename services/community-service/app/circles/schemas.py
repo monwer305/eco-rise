@@ -279,6 +279,7 @@ class CircleExport(BaseModel):
     consent_version: int
     consented_at: datetime
     show_pair_totals: bool
+    idempotency_key: str | None  # sent by the person's app when it started the circle
 
 
 class CircleRemovalExport(BaseModel):

@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import IMPACT_METRICS
+from eco_common.idempotency import IDEMPOTENCY_HEADER, REPLAYED_HEADER, parse_idempotency_key
 from eco_common.pagination import Page, PageParams
 
 from app.api.deps import get_session
@@ -35,12 +36,10 @@ from app.utils.s3 import validate_proof_url
 from app.services.award_outbox import deliver_award_now, enqueue_award
 from app.services.impact import compute_impact
 from app.services.limits import (
-    IDEMPOTENCY_HEADER,
     check_limits,
     find_replay,
     fingerprint,
     lock_live_user,
-    parse_idempotency_key,
 )
 from app.services.scoring import score_submission
 
@@ -207,7 +206,7 @@ async def log_activity(
         replay = await find_replay(session, user_uuid, key, request_fp)
         if replay is not None:
             # Already counted (and already in the outbox): return the first result unchanged.
-            response.headers["Idempotent-Replayed"] = "true"
+            response.headers[REPLAYED_HEADER] = "true"
             return await _logged(session, replay)
     await check_limits(session, activity, user_uuid)
 

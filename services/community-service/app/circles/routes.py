@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
+from eco_common.idempotency import IDEMPOTENCY_HEADER, REPLAYED_HEADER, parse_idempotency_key
 from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
@@ -78,18 +79,38 @@ async def _limited_payload(payload: dict = Depends(get_token_payload)) -> dict:
     return payload
 
 
-@router.post("", response_model=CircleOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CircleOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"description": "Already started with this key; nothing changed", "model": CircleOut}},
+)
 async def create_circle(
     body: CircleCreate,
+    response: Response,
+    idempotency_key: str | None = Header(
+        default=None, alias=IDEMPOTENCY_HEADER, description="A retry with the same key returns the circle it started"
+    ),
     payload: dict = Depends(get_token_payload),
     session: AsyncSession = Depends(get_session),
 ) -> CircleOut:
     """Start a circle, as its owner and only member."""
+    key = parse_idempotency_key(idempotency_key)
     _require_consent(body.consent_version)
     await _require_name(viewer_id(payload))  # a network call: before the lock, never under it
     viewer = await living_viewer(session, payload)
     try:
-        circle_id = await service.create_circle(session, viewer, name=body.name, time_zone=body.time_zone)
+        if key is not None:  # before the limits: the circle it started may be what filled them
+            started = await service.find_started(session, viewer, key, name=body.name, time_zone=body.time_zone)
+            if started is not None:
+                response.status_code = status.HTTP_200_OK
+                response.headers[REPLAYED_HEADER] = "true"
+                return CircleOut.model_validate(started)
+        circle_id = await service.create_circle(session, viewer, name=body.name, time_zone=body.time_zone, key=key)
+    except service.KeyReused as exc:
+        raise api_error(
+            409, "idempotency_key_reused", f"This {IDEMPOTENCY_HEADER} was already used to start a circle; use a new key"
+        ) from exc
     except service.TooManyOwned as exc:
         raise api_error(409, "too_many_owned_circles", f"You can own at most {service.MAX_OWNED} circles") from exc
     except service.TooManyCircles as exc:

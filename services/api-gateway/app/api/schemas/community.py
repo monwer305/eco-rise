@@ -225,6 +225,8 @@ class CircleExport(BaseModel):
     consent_version: int = Field(description="The version of the consent text they agreed to")
     consented_at: datetime
     show_pair_totals: bool = Field(description="Whether they agreed to show the numbers of a circle of two")
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    idempotency_key: str | None = Field(default=None, description="The `Idempotency-Key` their app started it with")
 
 
 class CircleRemovalExport(BaseModel):

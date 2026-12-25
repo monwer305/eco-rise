@@ -255,7 +255,8 @@ The fix is ready on the branch `fix/log-button-size` (not merged).
 
 `POST /v1/circles` can't recognise a repeated request. When no answer comes, the app says that the circle
 may have started and to look in My circles first (`apps/client/src/features/useStartCircle.ts`), but
-someone who tries again anyway gets a second one. Fix: an `Idempotency-Key`, as for logging an activity.
+someone who tries again anyway gets a second one. API done: `POST /v1/circles` takes an `Idempotency-Key`,
+as for logging an activity. App still to come: send one, made once per circle and reused on retries.
 
 ### 57. Someone removed from a circle can hardly find where to report it
 

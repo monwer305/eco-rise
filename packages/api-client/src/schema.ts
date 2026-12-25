@@ -1848,6 +1848,11 @@ export interface components {
              */
             consented_at: string;
             /**
+             * Idempotency Key
+             * @description The `Idempotency-Key` their app started it with
+             */
+            idempotency_key?: string | null;
+            /**
              * Joined At
              * Format: date-time
              */
@@ -5971,6 +5976,8 @@ export interface operations {
             query?: never;
             header?: {
                 authorization?: string | null;
+                /** @description Optional; recommended for apps. A key you make once per circle (e.g. a UUID) and send again on retries: a retry returns the circle it started, with 200 and `Idempotent-Replayed: true`, instead of starting another. */
+                "Idempotency-Key"?: string;
             };
             path?: never;
             cookie?: never;
@@ -5981,6 +5988,19 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The circle this `Idempotency-Key` already started */
+            200: {
+                headers: {
+                    /** @description `true`: nothing new was started */
+                    "Idempotent-Replayed"?: "true";
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Circle"];
+                };
+            };
             /** @description The new circle */
             201: {
                 headers: {
@@ -5990,6 +6010,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Circle"];
+                };
+            };
+            /** @description `invalid_idempotency_key` (1-255 printable characters, no spaces) */
+            400: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
@@ -6016,7 +6047,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `consent_outdated`, `display_name_required`, `too_many_owned_circles` (3) or `too_many_circles` (10) */
+            /** @description `consent_outdated`, `display_name_required`, `too_many_owned_circles` (3), `too_many_circles` (10), or `idempotency_key_reused`: this key already started a circle whose name or time zone isn't this one */
             409: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

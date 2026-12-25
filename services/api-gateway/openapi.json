@@ -1370,6 +1370,18 @@
             "title": "Consented At",
             "type": "string"
           },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `Idempotency-Key` their app started it with",
+            "title": "Idempotency Key"
+          },
           "joined_at": {
             "format": "date-time",
             "title": "Joined At",
@@ -9322,6 +9334,16 @@
               ],
               "title": "Authorization"
             }
+          },
+          {
+            "description": "Optional; recommended for apps. A key you make once per circle (e.g. a UUID) and send again on retries: a retry returns the circle it started, with 200 and `Idempotent-Replayed: true`, instead of starting another.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -9335,6 +9357,34 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Circle"
+                }
+              }
+            },
+            "description": "The circle this `Idempotency-Key` already started",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true`: nothing new was started",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
           "201": {
             "content": {
               "application/json": {
@@ -9344,6 +9394,25 @@
               }
             },
             "description": "The new circle",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`invalid_idempotency_key` (1-255 printable characters, no spaces)",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -9406,7 +9475,7 @@
                 }
               }
             },
-            "description": "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3) or `too_many_circles` (10)",
+            "description": "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3), `too_many_circles` (10), or `idempotency_key_reused`: this key already started a circle whose name or time zone isn't this one",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",

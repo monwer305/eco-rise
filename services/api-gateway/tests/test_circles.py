@@ -162,3 +162,13 @@ def test_only_the_operators_answer_has_user_ids(app):
     assert checked
     report = spec["components"]["schemas"]["CircleReport"]["properties"]
     assert {p for p in report if "user" in p} == {"reporter_user_id", "reported_user_id"}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_the_key_goes_down_and_the_replay_comes_back(client):
+    circle = {"id": CIRCLE}
+    route = _mock("POST", "/circles", Response(200, json=circle, headers={"Idempotent-Replayed": "true"}))
+    response = await client.post("/v1/circles", headers={**BEARER, "Idempotency-Key": "key-1"}, json={"name": "Us"})
+    assert route.calls.last.request.headers["idempotency-key"] == "key-1"
+    assert (response.status_code, response.json(), response.headers["Idempotent-Replayed"]) == (200, circle, "true")

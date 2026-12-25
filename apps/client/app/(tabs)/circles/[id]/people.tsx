@@ -1,12 +1,17 @@
-// Who is in a circle, by name.
-import { Button, Card, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
-import { router, useLocalSearchParams } from "expo-router";
+// Who is in a circle, by name, and staying safe there. Reporting the circle doesn't need the list:
+// it stays when names, or everyone, can't be loaded.
+import { Button, Card, LoadingRegion, Notice, Screen, Sheet, Skeleton, Text, typeScale } from "@ecorise/ui";
+import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
-import { useCircle, useCircles, useMembers } from "../../../../src/api/circles";
+import { useCircle, useCircles, useMembers, type Member } from "../../../../src/api/circles";
 import { messageFor } from "../../../../src/api/errors";
 import { BackButton } from "../../../../src/components/BackButton";
 import { OfflineNotice } from "../../../../src/components/OfflineNotice";
+import { useSheet } from "../../../../src/components/useSheet";
+import { CircleGone } from "../../../../src/features/CircleGone";
 import { MemberRow } from "../../../../src/features/MemberRow";
+import { MemberSheet } from "../../../../src/features/MemberSheet";
+import { ReportForm } from "../../../../src/features/ReportForm";
 
 export default function CirclePeople() {
   const { id = "" } = useLocalSearchParams<{ id?: string }>();
@@ -14,6 +19,7 @@ export default function CirclePeople() {
   const one = useCircle(id);
   const listed = useCircles().data?.find((circle) => circle.id === id);
   const circle = one.data ?? listed;
+  const sheet = useSheet<"report" | Member>();
   const people = members.data;
   const retry = { label: "Try again", loading: members.isFetching, onPress: () => void members.refetch() };
 
@@ -21,13 +27,7 @@ export default function CirclePeople() {
     return (
       <Screen testID="circle-people" edges={["top", "left", "right"]}>
         <BackButton fallback="/circles" />
-        <Text variant="title">This circle isn't available to you</Text>
-        <Button
-          label="See my circles"
-          onPress={() => {
-            router.dismissTo("/circles");
-          }}
-        />
+        <CircleGone id={id} />
       </Screen>
     );
   }
@@ -51,7 +51,13 @@ export default function CirclePeople() {
         <Card>
           <View>
             {people.map((member) => (
-              <MemberRow key={member.id} member={member} />
+              <MemberRow
+                key={member.id}
+                member={member}
+                onPress={() => {
+                  sheet.show(member);
+                }}
+              />
             ))}
           </View>
         </Card>
@@ -60,6 +66,23 @@ export default function CirclePeople() {
           <Skeleton height={typeScale.body.lineHeight * 8} rounded="md" />
         </LoadingRegion>
       )}
+      <Card>
+        <Text variant="heading">If something's wrong</Text>
+        <Button
+          variant="secondary"
+          label="Report this circle"
+          onPress={() => {
+            sheet.show("report");
+          }}
+        />
+      </Card>
+      {sheet.open === "report" ? (
+        <Sheet visible title="Report this circle" onClose={sheet.close} testID="report-sheet">
+          <ReportForm circleId={id} />
+        </Sheet>
+      ) : sheet.open ? (
+        <MemberSheet circleId={id} member={sheet.open} onClose={sheet.close} />
+      ) : null}
     </Screen>
   );
 }

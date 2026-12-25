@@ -7,6 +7,7 @@ import { messageFor } from "../../../src/api/errors";
 import { useCircle, useCircles } from "../../../src/api/circles";
 import { BackButton } from "../../../src/components/BackButton";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
+import { CircleGone } from "../../../src/features/CircleGone";
 import { InviteSheet } from "../../../src/features/InviteSheet";
 import { people } from "../../../src/format";
 
@@ -79,17 +80,7 @@ export default function CirclePage() {
       </>
     );
   } else if (circle === null) {
-    body = (
-      <View className="gap-4" testID="circle-gone">
-        <Text variant="title">This circle isn't available to you</Text>
-        <Button
-          label="See my circles"
-          onPress={() => {
-            router.dismissTo("/circles");
-          }}
-        />
-      </View>
-    );
+    body = <CircleGone id={id} />;
   } else if (query.isError) {
     body = (
       <Notice

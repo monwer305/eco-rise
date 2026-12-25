@@ -44,7 +44,8 @@ silent rename would dead-letter events, and losing one is a product bug (`docs/p
 - **Schemas are code.** Each event's `data` is a Pydantic model in `eco_common/contracts/events/`
   (models only: no logic, no settings), with the envelope model next to it. A make target exports
   JSON Schema and one example per event to `contracts/events/`; CI fails on a breaking change
-  against `develop`, as it does for `openapi.json`.
+  against `develop`, as it does for `openapi.json` (`.github/scripts/event_contract_check.py`;
+  rules and retiring a version: `docs/events.md`).
 - **Contract tests.** A producer's test validates what it publishes against the schema; each
   consumer's test parses the committed examples.
 - **Catalogue.** `docs/events.md` (to be created in PR 3 of the follow-up plan) lists every event: type, version, producer, consumers and their

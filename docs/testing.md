@@ -86,7 +86,7 @@ by the job); renames count both paths.
 | `.nvmrc`, `.node-version`, `package.json`, `pnpm-workspace.yaml` | TS client and app |
 | `monitoring/**` | monitoring |
 | `tests/blackbox/**`, other `services/**` (nginx, `Dockerfile.migrations`) | black-box |
-| `contracts/**` | eco_common (it tests the event contracts), activity and leaderboard (they consume events) |
+| `contracts/**` | event contracts, eco_common (it tests them), activity and leaderboard (they consume events) |
 | `services/common/**`, `.github/**`, `Makefile`, `docker-compose*.yml`, `services/Dockerfile`, `pnpm-lock.yaml`, any `pyproject.toml`/`poetry.lock` (at any depth), `.python-version`, `infra/local/**` | everything |
 
 Anything else (`infra/k8s/**`, editor files) runs nothing. A last job, **`ci-ok`**, needs every
@@ -101,8 +101,9 @@ The jobs:
   `ruff check app`, `pylint app --errors-only` and `pytest --cov` (drift test included).
 - **eco_common**: pytest with a Redis service container. It includes the event contracts
   (`tests/test_event_contracts.py`): fails if `contracts/events/` is stale (`make event-schemas`),
-  and validates the committed examples against their JSON Schemas. A breaking-change check of
-  those schemas against `develop` (ADR 0010) is not in CI yet.
+  and validates the committed examples against their JSON Schemas.
+- **Event contracts** (pull requests): fails on a breaking change to `contracts/events/` against
+  the base branch (`docs/events.md`, "Breaking-change check").
 - **API contract** (pull requests): compares the gateway's `openapi.json` with the base branch's using oasdiff and fails on breaking changes. `.github/scripts/contract_filter.py` (unit-tested in the same job) decides: it fails on every error except `new-required-request-property` and `request-body-additional-properties-narrowed` on a body that was the untyped `{"type": "object"}` placeholder on the base branch (documenting fields the service always required; `additionalProperties: false` only where the model forbids extra keys). The gateway's own tests fail if `openapi.json` is stale (`make openapi`).
 - **Black-box**: builds and starts the full Docker stack and runs every suite (JUnit report uploaded); every response is also checked against the gateway's `openapi.json` (contract check, `tests/blackbox/README.md`).
 - **Flyway migrations**: for each service, `migrate` on an empty database, `validate`, and a

@@ -27,6 +27,22 @@ published next to the old one until every consumer below has moved.
 In Python: `from eco_common.contracts.events import ActivityLoggedV1Event`;
 `event.model_dump(mode="json")` is the body, `Model.model_validate(body)` parses one.
 
+### Breaking-change check
+
+On a pull request CI compares the schemas in `contracts/events/` with the base branch's
+(`.github/scripts/event_contract_check.py`). New events and versions are free. An existing schema
+may only gain optional properties (in an object that accepts unknown fields) or change annotations
+(`title`, `description`, `examples`, `$comment`). Everything else needs a new version, looser
+limits too, because both sides parse these models. A JSON Schema keyword the script hasn't been
+taught also fails.
+
+To retire a version, once every consumer in the table below has moved, its producer has stopped
+sending it and the queues have drained: remove it from `EVENT_MODELS` and `EXAMPLES`, run
+`make event-schemas`, and add it to
+[`contracts/events/retired.json`](../contracts/events/retired.json) in the same pull request.
+Each entry is `{"event": "activity.logged", "version": 1, "reason": "..."}`, reason required; keep
+it, so the version number isn't reused. The envelope can't be retired.
+
 ## Events
 
 | Event | Version | Producer | Consumers (queue, dead letters) | `event_id` is | Personal data | Schema, example |

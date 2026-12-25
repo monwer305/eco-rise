@@ -96,3 +96,18 @@ test("the owner renames, removes and lets rejoin, by keyboard", async ({ page })
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
 });
+
+test("two people: the warning and my tick, by keyboard", async ({ page }) => {
+  const pair = { ...mine, member_count: 2, numbers: { state: "pair_not_agreed" }, challenge: null, previous_challenge: null };
+  const agreed = { ...pair, show_pair_totals: true };
+  const routes = await serveApi(page, { "GET /v1/circles": ok(pageOf([pair])), [`GET ${base}`]: ok(pair), [`PUT ${base}/pair-totals`]: ok(agreed) });
+  await page.goto(`/circles/${mine.id}`);
+  const box = page.getByRole("checkbox", { name: "Show our numbers" });
+  await expect(box).not.toBeChecked();
+  await check(page, "pair");
+  routes[`GET ${base}`] = ok(agreed);
+  await box.press("Space");
+  await expect(box).toBeChecked();
+  await expect(page.getByText("You've agreed. Numbers show once you both have.")).toBeVisible();
+  await check(page, "pair-agreed");
+});

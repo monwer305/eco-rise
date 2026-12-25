@@ -147,6 +147,17 @@
             "description": "JSON Schema for a log's `attributes`",
             "title": "Metadata Schema"
           },
+          "noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): 1 to 40 characters each, on one line; null: none, say \"times\""
+          },
           "points": {
             "title": "Points",
             "type": "integer"
@@ -284,6 +295,18 @@
             "description": "JSON Schema for a log's `attributes`",
             "title": "Metadata Schema"
           },
+          "noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): 1 to 40 characters each, on one line; null: none, say \"times\""
+          },
           "points": {
             "minimum": 0,
             "title": "Points",
@@ -313,6 +336,32 @@
           "points"
         ],
         "title": "ActivityCreate",
+        "type": "object"
+      },
+      "ActivityNoun": {
+        "additionalProperties": false,
+        "description": "What one log, and several, are called mid-sentence.",
+        "properties": {
+          "many": {
+            "description": "After any other number, e.g. `bike rides`",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Many",
+            "type": "string"
+          },
+          "one": {
+            "description": "After 1, e.g. `bike ride`",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "One",
+            "type": "string"
+          }
+        },
+        "required": [
+          "one",
+          "many"
+        ],
+        "title": "ActivityNoun",
         "type": "object"
       },
       "ActivityPage": {
@@ -613,6 +662,18 @@
             ],
             "default": null,
             "title": "Metadata Schema"
+          },
+          "noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): 1 to 40 characters each, on one line; null: none, say \"times\""
           },
           "points": {
             "anyOf": [

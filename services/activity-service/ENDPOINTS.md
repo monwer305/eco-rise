@@ -28,6 +28,7 @@ Lists return `{items, total, limit, offset}`; errors return `{"error": {"code", 
       "category": "CLEANUP",
       "points": 50,
       "image_url": "https://...",
+      "noun": {"one": "bike ride", "many": "bike rides"},
       "is_active": true,
       "created_at": "...",
       "updated_at": "..."
@@ -58,7 +59,8 @@ Bearer token from `org_admin` or `super_admin` is required, except `GET /activit
   "category": "CLEANUP",
   "points": 50,
   "image_url": "https://example.com/tree.jpg",
-  "impact": {"trees": 1}
+  "impact": {"trees": 1},
+  "noun": {"one": "tree planting", "many": "tree plantings"}
 }
 ```
 - **201 Created** – returns activity record (without `created_by`/`updated_by` fields).
@@ -68,6 +70,11 @@ Bearer token from `org_admin` or `super_admin` is required, except `GET /activit
   number in `metadata_schema`). `trees` is whole and fixed per log only (`{"trees": 1}`; a
   fraction or a per-attribute amount is a 422). A number or `amount` above 10000 is a 422
   (one log counts at most 10000 of a metric). Invalid definitions get a 422 that says what's wrong.
+- `noun` (optional): what its logs are called when counted, so the app can say "38 of 100 bike
+  rides" (without one: "38 of 100 times"). Both words or `null`; lower case as in mid-sentence
+  (stored as written, only trimmed), 1 to 40 characters, no line breaks, control or invisible
+  characters, no other keys; anything else is a 422. It counts logs, not what a log measures.
+  On update, leaving it out keeps it and `null` clears it (as for `impact` and the light limits).
 - `metadata_schema` (optional): the JSON Schema subset logs are checked against: `type` (a
   single string: `string`, `number`, `integer`, `object`, `boolean`), `properties`, `required`
   (a list of names), `minimum`/`maximum` (numbers), `enum` (a list); other keys such as `title`

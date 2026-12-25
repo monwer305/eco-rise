@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Row, Select, case, func, select
+from sqlalchemy import Row, Select, case, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.models import Circle, CircleMember, CircleRole
@@ -60,6 +60,16 @@ async def get_circle(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.
     return (await session.execute(_my_circles(user_id).where(Circle.id == circle_id))).one_or_none()
 
 
+async def list_members(session: AsyncSession, circle_id: uuid.UUID, limit: int, offset: int) -> Sequence[Row]:
+    """The circle's members, longest-standing first."""
+    query = (
+        select(CircleMember.id, CircleMember.user_id, CircleMember.role)
+        .where(CircleMember.circle_id == circle_id)
+        .order_by(CircleMember.joined_at, CircleMember.id)
+    )
+    return (await session.execute(query.limit(limit).offset(offset))).all()
+
+
 async def create_circle(session: AsyncSession, user_id: uuid.UUID, *, name: str, time_zone: str) -> uuid.UUID:
     """A new circle owned by the person, whose lock the caller holds: it makes the limits exact."""
     roles = (await session.scalars(select(CircleMember.role).where(CircleMember.user_id == user_id))).all()
@@ -79,3 +89,13 @@ async def create_circle(session: AsyncSession, user_id: uuid.UUID, *, name: str,
     )
     await session.flush()
     return circle.id
+
+
+async def rename_circle(session: AsyncSession, circle_id: uuid.UUID, name: str) -> None:
+    """The caller holds the circle's lock, as its owner."""
+    await session.execute(update(Circle).where(Circle.id == circle_id).values(name=name))
+
+
+async def close_circle(session: AsyncSession, circle_id: uuid.UUID) -> None:
+    """Delete it, members and all. The caller holds the circle's lock, as its owner."""
+    await session.execute(delete(Circle).where(Circle.id == circle_id))

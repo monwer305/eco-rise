@@ -11,12 +11,15 @@ from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
-from app.circles import invites, service
+from app.circles import invites, membership, service
 from app.circles.limits import limit_codes
 from app.circles.membership import end_invite, lock_and_get_role
 from app.circles.models import CircleRole
 from app.circles.names import NamesUnavailable, names
-from app.circles.schemas import CircleCreate, CircleOut, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest
+from app.circles.schemas import (
+    CircleCreate, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
+    LeaveRequest, MemberOut,
+)
 from app.core.security import get_token_payload
 from app.db import get_session
 
@@ -52,13 +55,15 @@ def _too_many_circles() -> HTTPException:
     return api_error(409, "too_many_circles", f"You can be in at most {service.MAX_CIRCLES} circles")
 
 
-async def _lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> None:
-    """The person's lock, then the circle's, for something only its owner may do."""
-    role = await lock_and_get_role(session, circle_id, await living_viewer(session, payload))
+async def _lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> uuid.UUID:
+    """The person's lock, then the circle's, for something only its owner may do; returns the person."""
+    viewer = await living_viewer(session, payload)
+    role = await lock_and_get_role(session, circle_id, viewer)
     if role is None:
         raise _not_found()
     if role != CircleRole.OWNER:
         raise api_error(403, "owner_only", "Only the circle's owner can do this")
+    return viewer
 
 
 async def _limited_payload(payload: dict = Depends(get_token_payload)) -> dict:
@@ -109,6 +114,79 @@ async def one_circle(
     if found is None:
         raise _not_found()
     return CircleOut.model_validate(found)
+
+
+@router.patch("/{circle_id}", response_model=CircleOut)
+async def rename_circle(
+    circle_id: uuid.UUID,
+    body: CircleRename,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> CircleOut:
+    """Rename the circle, for its owner: also how a new owner drops a name that was about the last one."""
+    viewer = await _lock_as_owner(session, circle_id, payload)
+    await service.rename_circle(session, circle_id, body.name)
+    renamed = CircleOut.model_validate(await service.get_circle(session, circle_id, viewer))
+    await session.commit()
+    return renamed
+
+
+@router.delete("/{circle_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def close_circle(
+    circle_id: uuid.UUID,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Close the circle for everyone, for its owner."""
+    await _lock_as_owner(session, circle_id, payload)
+    await service.close_circle(session, circle_id)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{circle_id}/members", response_model=Page[MemberOut])
+async def circle_members(
+    circle_id: uuid.UUID,
+    page: PageParams = Depends(),
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> Page[MemberOut]:
+    """Who is in the circle, longest-standing first. Without auth-service, everyone's name is null."""
+    viewer = viewer_id(payload)
+    circle = await service.get_circle(session, circle_id, viewer)
+    if circle is None:
+        raise _not_found()
+    rows = await service.list_members(session, circle_id, page.limit, page.offset)
+    await session.commit()  # no connection held during the network call
+    try:
+        known = await names(row.user_id for row in rows)
+    except NamesUnavailable:
+        known = {}
+    items = [
+        MemberOut(id=row.id, name=known.get(row.user_id), role=row.role, is_me=row.user_id == viewer) for row in rows
+    ]
+    return Page.of(items, circle.member_count, page)
+
+
+@router.post("/{circle_id}/leave", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def leave_circle(
+    circle_id: uuid.UUID,
+    body: LeaveRequest | None = None,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Leave. An owner names who takes over; an owner who is alone closes the circle."""
+    viewer = await living_viewer(session, payload)
+    try:
+        await membership.leave(session, circle_id, viewer, body.successor_id if body else None)
+    except membership.NotAMember as exc:
+        raise _not_found() from exc
+    except membership.SuccessorRequired as exc:
+        raise api_error(409, "successor_required", "Choose who takes over the circle first") from exc
+    except membership.NoSuchSuccessor as exc:
+        raise api_error(404, "successor_not_found", "That person isn't in this circle any more") from exc
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/{circle_id}/invite", response_model=InviteOut)

@@ -88,6 +88,7 @@ only reference to a member that leaves the service. Creating one looks up the ca
 then takes their lock, checks the tombstone and the limits, and inserts.
 An invite is the hash and expiry on `circles`; joining finds the circle by hash, locks it, then checks
 the hash, the expiry and the limits again, as any of them may have changed while it waited.
+Leaving, renaming and closing also take the person's lock, then the circle's, and read the role under it.
 
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 

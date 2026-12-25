@@ -98,7 +98,8 @@ can be noted down. An account whose deletion is in progress counts as a member u
 - **Account deletion** extends `delete_user_data()`: for each of their circles in id order, lock,
   remove the membership, make the longest-standing member (`joined_at`, then `id`) owner, or close an
   empty circle. If the successor is being deleted too, their deletion waits for the lock, finds
-  itself owner, and passes it on.
+  itself owner, and passes it on. The circle's name stays, even one with its creator's name in it
+  ("Ann Smith's family"): it is shared group content, and the new owner can change it.
 - Handover and succession clear the invite and the names in the removals list (dates stay).
 - Every member, challenge and removal id is looked up **together with** the circle in the path; an id
   from another circle is a 404.
@@ -149,7 +150,7 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   activity is no longer listed and offers the owner to cancel. It is never cancelled silently.
 
 ### API (gateway `/v1`, additive; same paths without `/v1` on the service; gateway only forwards)
-- `POST, GET /circles`; `GET, DELETE /circles/{id}`; `GET /circles/{id}/members`
+- `POST, GET /circles`; `GET, PATCH, DELETE /circles/{id}` (`PATCH`: the owner renames); `GET /circles/{id}/members`
 - `PUT, DELETE /circles/{id}/invite`; `POST /circles/invites/preview`; `POST /circles/join`
 - `POST /circles/{id}/leave`; `DELETE /circles/{id}/members/{member_id}`;
   `GET /circles/{id}/removals`, `DELETE .../removals/{id}`; `PUT /circles/{id}/pair-totals`

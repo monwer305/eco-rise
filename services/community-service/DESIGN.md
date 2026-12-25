@@ -94,8 +94,8 @@ a member. Account deletion clears removals after taking each circle's lock, and 
 reports after the last one, so one made at the same moment can't outlive the account.
 
 `circles.counting_since` says whether logs count: `app/circles/counting.py` sets it to the next local
-midnight at three members or a pair that agreed, and clears it, with today's `circle_week_totals`
-rows, when neither holds. It runs after every change of members or agreement, under the circle's lock.
+midnight at three members or a pair that agreed, and clears it, with the `circle_week_totals` rows
+not shown yet, when neither holds. It runs after every change of members or agreement, under the circle's lock.
 A new score event that says when it was done (`done_at`, only in the v1 envelope) adds one to each of
 the person's circles that may count it (`count_log`), with `CIRCLES_ENABLED` on: it locks them
 `FOR SHARE` in id order, then reads the memberships and the date again. This comes before the shared

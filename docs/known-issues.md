@@ -241,6 +241,14 @@ With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's 
 ids in it (traces too) and exception messages. Fix, before turning Sentry on: drop or allow-list
 `extra` and breadcrumb data, and send the route template instead of the URL, with tests.
 
+### 54. Two overlapping circles give away one person's daily number of logs
+
+Someone in two circles with nearly the same people can subtract one circle's total from the other's
+and get how many logs the person who is only in one made each day (community-service, ADR 0013, "Small
+circles and differencing"). That person can't see it coming: they may not know the other circle
+exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
+consent text is enough. Found in the security review of counting.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

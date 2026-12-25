@@ -1,6 +1,6 @@
 """What one member sees of what the circle did together (ADR 0013, "Small circles and differencing").
 
-Two weeks, as numbers of logs that move once a day, at the circle's midnight. Everything a person
+Two weeks, as numbers of logs that move once a day, five minutes after the circle's midnight. Everything a person
 sees follows from who is in the circle now, when it started counting and when they joined.
 """
 
@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from sqlalchemy import Row, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.circles.calendar import ONE_DAY, local_day, week_start
+from app.circles.calendar import ONE_DAY, local_day, unsettled_day, week_start
 from app.circles.models import Circle, CircleWeekTotal
 from app.circles.schemas import CircleDetail, CircleNumbers, CircleWeek, NumbersState
 from app.circles.service import my_circles
@@ -45,7 +45,7 @@ def _numbers(rows: list[Row], now: dt.datetime) -> CircleNumbers:
         why = {1: NumbersState.TOO_FEW_MEMBERS, 2: NumbersState.PAIR_NOT_AGREED}
         # Three or more always count, unless V14 didn't know their time zone: then there's no date yet.
         return CircleNumbers(state=why.get(circle.member_count, NumbersState.STARTING))
-    today = local_day(now, circle.time_zone)
+    today = unsettled_day(now, circle.time_zone)
     joined = local_day(circle.joined_at, circle.time_zone)
     first_day = max(local_day(circle.counting_since, circle.time_zone), joined + ONE_DAY)
     if today <= first_day:  # it isn't over yet

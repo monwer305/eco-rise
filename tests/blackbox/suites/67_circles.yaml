@@ -1,0 +1,209 @@
+name: Circles (small private groups)
+description: >
+  ADR 0013. Alice starts a circle and invites Bob and Carol. Covers the invite, joining, names and
+  member references (never a user id), blocking, reporting (and the operators' side), removing,
+  handing over and closing. Skipped where circles are switched off (CIRCLES_ENABLED); there every
+  route answers 404. Preview and join allow 10 tries a minute per person: Bob uses 7.
+tags: [circles]
+
+vars:
+  alice: "bbt.circles.a.{{run_id}}@{{email_domain}}"
+  bob: "bbt.circles.b.{{run_id}}@{{email_domain}}"
+  carol: "bbt.circles.c.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: circles are switched on here
+    skip_suite_on: 404
+    request: {method: GET, path: /v1/circles, auth: "{{admin_token}}"}
+    expect: {status: 200}
+  - name: register alice
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{alice}}", password: "{{user_password}}", display_name: Alice}}
+    expect: {status: 201}
+  - name: register bob
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{bob}}", password: "{{user_password}}", display_name: Bob}}
+    expect: {status: 201}
+  - name: register carol
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{carol}}", password: "{{user_password}}", display_name: Carol}}
+    expect: {status: 201}
+  - name: alice logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {alice_token: body.access_token}
+  - name: bob logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{bob}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {bob_token: body.access_token}
+  - name: carol logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{carol}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {carol_token: body.access_token}
+
+tests:
+  - name: no token, no circles
+    request: {method: GET, path: /v1/circles}
+    expect: {status: 401}
+  - name: an outdated consent is refused
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: Us, time_zone: Europe/Berlin, consent_version: 999}}
+    expect: {status: 409, body: {error.code: consent_outdated}}
+  - name: a made-up time zone is refused
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: Us, time_zone: Mars/Olympus, consent_version: 1}}
+    expect: {status: 422, body: {error.code: validation_error}}
+  - name: alice starts a circle
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 201, body: {name: "BBT {{run_id}}", member_count: 1, my_role: owner, my_member_id: {type: uuid}, show_pair_totals: false, user_id: {absent: true}}}
+    capture: {circle_id: body.id}
+  - name: it is in her list
+    request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
+    expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}"}}
+  - name: she renames it
+    request: {method: PATCH, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}", json: {name: "BBT {{run_id}} walkers"}}
+    expect: {status: 200, body: {name: "BBT {{run_id}} walkers"}}
+  - name: to someone outside it doesn't exist
+    request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+    expect: {status: 404, body: {error.code: not_found}}
+
+  - name: alice makes an invite
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/invite", auth: "{{alice_token}}"}
+    expect: {status: 200, headers: {Cache-Control: no-store}, body: {code: {len: 16}, expires_at: {type: datetime}}}
+    capture: {invite_secret: body.code}   # "secret": never printed
+  - name: a wrong code says nothing
+    request: {method: POST, path: /v1/circles/invites/preview, auth: "{{bob_token}}", json: {code: "0000000000000000"}}
+    expect: {status: 404, body: {error.code: invite_not_found}}
+  - name: bob sees whose circle it is before joining
+    request: {method: POST, path: /v1/circles/invites/preview, auth: "{{bob_token}}", json: {code: "{{invite_secret}}"}}
+    expect:
+      status: 200
+      headers: {Cache-Control: no-store}
+      body: {name: "BBT {{run_id}} walkers", owner_name: Alice, member_count: 1, already_member: false, consent_version: 1}
+  - name: bob joins
+    request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
+    expect: {status: 201, body: {id: "{{circle_id}}", my_role: member, member_count: 2, invite_expires_at: null}}
+    capture: {bob_member: body.my_member_id}
+  - name: joining again changes nothing
+    request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
+    expect: {status: 200, body: {my_member_id: "{{bob_member}}", member_count: 2}}
+  - name: carol joins
+    request: {method: POST, path: /v1/circles/join, auth: "{{carol_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
+    expect: {status: 201, body: {member_count: 3}}
+    capture: {carol_member: body.my_member_id}
+  - name: members see names and member references, never user ids
+    request: {method: GET, path: "/v1/circles/{{circle_id}}/members", auth: "{{bob_token}}"}
+    expect:
+      status: 200
+      body:
+        total: 3
+        items: {any_item: {id: "{{carol_member}}", name: Carol, role: member, is_me: false}}
+        items.0.name: Alice
+        items.0.user_id: {absent: true}
+  - name: only the owner invites
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/invite", auth: "{{bob_token}}"}
+    expect: {status: 403, body: {error.code: owner_only}}
+
+  - name: bob blocks carol
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/members/{{carol_member}}/block", auth: "{{bob_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: neither sees the other's name
+        request: {method: GET, path: "/v1/circles/{{circle_id}}/members", auth: "{{carol_token}}"}
+        expect: {status: 200, body: {items: {any_item: {id: "{{bob_member}}", name: null}}}}
+  - name: his blocks
+    request: {method: GET, path: /v1/blocks, auth: "{{bob_token}}"}
+    expect: {status: 200, body: {total: 1, items.0.name_then: Carol, items.0.user_id: {absent: true}}}
+    capture: {block_id: body.items.0.id}
+  - name: he takes it back
+    request: {method: DELETE, path: "/v1/blocks/{{block_id}}", auth: "{{bob_token}}"}
+    expect: {status: 204}
+
+  - name: carol reports bob
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/reports", auth: "{{carol_token}}", json: {reason: spam, member_id: "{{bob_member}}"}}
+    expect: {status: 204}
+  - name: people can't read reports
+    request: {method: GET, path: /v1/admin/circles/reports, auth: "{{alice_token}}"}
+    expect: {status: 403}
+  - name: the operators can, with who it was
+    request: {method: GET, path: /v1/admin/circles/reports, auth: "{{admin_token}}", query: {limit: 200}}
+    expect:
+      status: 200
+      headers: {Cache-Control: no-store}
+      body:
+        "items.circle_id={{circle_id}}": {subset: {target_ref: "{{bob_member}}", reason: spam, reported_user_id: {type: uuid}, handled_at: null}}
+    capture: {report_id: "body.items.circle_id={{circle_id}}.id"}
+  - name: handled
+    request: {method: POST, path: "/v1/admin/circles/reports/{{report_id}}/handled", auth: "{{admin_token}}"}
+    expect: {status: 204}
+  - name: no such report
+    request: {method: POST, path: "/v1/admin/circles/reports/{{uuid()}}/handled", auth: "{{admin_token}}"}
+    expect: {status: 404, body: {error.code: report_not_found}}
+
+  - name: alice removes bob
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}/members/{{bob_member}}", auth: "{{alice_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: the same code no longer lets him in
+        request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
+        expect: {status: 404, body: {error.code: invite_not_found}}
+  - name: her list of removals
+    request: {method: GET, path: "/v1/circles/{{circle_id}}/removals", auth: "{{alice_token}}"}
+    expect: {status: 200, body: {total: 1, items.0.name_then: Bob, items.0.user_id: {absent: true}}}
+    capture: {removal_id: body.items.0.id}
+  - name: she lifts it, and he joins again under a new reference
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}/removals/{{removal_id}}", auth: "{{alice_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: bob is back
+        request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
+        expect: {status: 201, body: {my_member_id: {ne: "{{bob_member}}"}, member_count: 3}}
+  - name: alice ends the invite
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}/invite", auth: "{{alice_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: the code is dead
+        request: {method: POST, path: /v1/circles/invites/preview, auth: "{{bob_token}}", json: {code: "{{invite_secret}}"}}
+        expect: {status: 404, body: {error.code: invite_not_found}}
+
+  - name: an owner can't just leave
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{alice_token}}"}
+    expect: {status: 409, body: {error.code: successor_required}}
+  - name: she hands over to carol
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{alice_token}}", json: {successor_id: "{{carol_member}}"}}
+    expect: {status: 204}
+    verify:
+      - name: carol owns it now
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
+        expect: {status: 200, body: {my_role: owner, member_count: 2}}
+  - name: bob leaves, with no body
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{bob_token}}"}
+    expect: {status: 204}
+  - name: carol closes it
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: gone
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
+        expect: {status: 404}
+
+  - name: bob starts another
+    request: {method: POST, path: /v1/circles, auth: "{{bob_token}}", json: {name: "BBT {{run_id}} two", time_zone: UTC, consent_version: 1}}
+    expect: {status: 201}
+    capture: {second_id: body.id}
+  - name: people can't close other people's circles
+    request: {method: DELETE, path: "/v1/admin/circles/{{second_id}}", auth: "{{alice_token}}"}
+    expect: {status: 403}
+  - name: an operator can close any circle
+    request: {method: DELETE, path: "/v1/admin/circles/{{second_id}}", auth: "{{admin_token}}"}
+    expect: {status: 204}
+
+cleanup:
+  - name: close the first circle
+    request: {method: DELETE, path: "/v1/admin/circles/{{circle_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: close the second circle
+    request: {method: DELETE, path: "/v1/admin/circles/{{second_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: handle the report
+    request: {method: POST, path: "/v1/admin/circles/reports/{{report_id}}/handled", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}

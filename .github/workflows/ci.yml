@@ -395,11 +395,13 @@ jobs:
       - name: Install Poetry
         run: pip install "poetry==${POETRY_VERSION}"
       - name: Start the stack (builds the images, runs migrations, waits until healthy)
+        env:
+          CIRCLES_ENABLED: "true"  # only for this throwaway stack; off everywhere else (ADR 0013)
         run: make keys && make stack-up
       - name: Runner unit tests
         run: make blackbox-test
       - name: Black-box suites
-        run: make blackbox ARGS="--junit blackbox.xml"
+        run: make blackbox ARGS="--junit blackbox.xml --require-tags circles"
       - name: Service logs
         if: failure()
         run: docker compose logs --no-color --tail=200

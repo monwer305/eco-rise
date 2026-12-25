@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import unicodedata
 import zoneinfo
-from datetime import datetime
+from datetime import date, datetime
+from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
@@ -74,6 +75,38 @@ class CircleOut(BaseModel):
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
     show_pair_totals: bool = Field(description="The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves")
     invite_expires_at: datetime | None = Field(description="When the invite ends; null without a live one, and always for non-owners")
+
+
+class NumbersState(StrEnum):
+    TOO_FEW_MEMBERS = "too_few_members"  # the caller is alone
+    PAIR_NOT_AGREED = "pair_not_agreed"  # two, who haven't both agreed
+    STARTING = "starting"  # the first whole day isn't over
+    SHOWN = "shown"
+
+
+class CircleWeek(BaseModel):
+    starts_on: date = Field(description="A Monday, in the circle's time zone")
+    ends_on: date
+    counted_from: date | None = Field(
+        description="Set when the caller joined during this week: the day after, the first they see logs from"
+    )
+    logs: int = Field(description="Logs of all members together that were added before today")
+
+
+class CircleNumbers(BaseModel):
+    """What the circle did together, as far as the caller may see it."""
+
+    state: NumbersState
+    first_shown_on: date | None = Field(default=None, description="While `starting`: when the numbers show")
+    updated_on: date | None = Field(default=None, description="The circle's today: numbers move once a day, at its midnight")
+    this_week: CircleWeek | None = Field(default=None, description="Null unless `shown`")
+    last_week: CircleWeek | None = Field(
+        default=None, description="Null unless `shown`, and when it was over by the day after the caller joined"
+    )
+
+
+class CircleDetail(CircleOut):
+    numbers: CircleNumbers
 
 
 class MemberOut(BaseModel):

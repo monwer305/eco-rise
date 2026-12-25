@@ -26,7 +26,8 @@ class TooManyCircles(Exception):
     """The person is already in MAX_CIRCLES circles."""
 
 
-def _my_circles(user_id: uuid.UUID) -> Select:
+def my_circles(user_id: uuid.UUID) -> Select:
+    """The person's circles, with more than they may see: ``CircleOut`` leaves the rest out."""
     member_count = (
         select(func.count())  # pylint: disable=not-callable
         .select_from(CircleMember).where(CircleMember.circle_id == Circle.id)
@@ -36,9 +37,9 @@ def _my_circles(user_id: uuid.UUID) -> Select:
     mine = select(CircleMember).where(CircleMember.user_id == user_id).subquery()
     return (
         select(
-            Circle.id, Circle.name, Circle.time_zone, Circle.created_at,
+            Circle.id, Circle.name, Circle.time_zone, Circle.created_at, Circle.counting_since,
             mine.c.role.label("my_role"), mine.c.id.label("my_member_id"),
-            mine.c.show_pair_totals, member_count.label("member_count"),
+            mine.c.joined_at, mine.c.show_pair_totals, member_count.label("member_count"),
             case(
                 ((mine.c.role == CircleRole.OWNER.value) & (Circle.invite_expires_at > utcnow()), Circle.invite_expires_at)
             ).label("invite_expires_at"),
@@ -54,13 +55,13 @@ async def list_circles(session: AsyncSession, user_id: uuid.UUID, limit: int, of
         select(func.count())  # pylint: disable=not-callable
         .select_from(CircleMember).where(CircleMember.user_id == user_id)
     )
-    rows = (await session.execute(_my_circles(user_id).limit(limit).offset(offset))).all()
+    rows = (await session.execute(my_circles(user_id).limit(limit).offset(offset))).all()
     return rows, total or 0
 
 
 async def get_circle(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID) -> Row | None:
     """None when there's no such circle or the person isn't in it: callers can't tell which."""
-    return (await session.execute(_my_circles(user_id).where(Circle.id == circle_id))).one_or_none()
+    return (await session.execute(my_circles(user_id).where(Circle.id == circle_id))).one_or_none()
 
 
 async def list_members(session: AsyncSession, circle_id: uuid.UUID, limit: int, offset: int) -> Sequence[Row]:

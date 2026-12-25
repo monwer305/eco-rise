@@ -80,7 +80,17 @@ the accumulated total gives A exactly what B did; so does turning consent off an
   a challenge sees a partial total, marked with its first day. They get `reached: null` until the
   challenge is final (end + 48 h, at the next midnight): "reached" turning true on a given day would
   give them the total from before they joined; afterwards it only gives a lower bound.
-- When hidden, the API returns `totals: null` with a reason, for past weeks and the challenge too.
+- When hidden, the API returns a reason and no totals, for past weeks and the challenge too.
+- **What it returns:** `GET /circles/{id}` (not the list) has `numbers`: `state`, `first_shown_on`,
+  `updated_on` and only two weeks, `this_week` and `last_week`, each `{starts_on, ends_on,
+  counted_from, logs}`. `state` is `too_few_members`, `pair_not_agreed`, `starting` or `shown`; unless
+  `shown`, both weeks are null. For each viewer the first day is the later of the day counting starts
+  and the day after they joined; `first_shown_on` is the day after that.
+- `counted_from` is only about the viewer: the day after they joined, when that falls in the week. It
+  doesn't say when counting began or paused, when others joined, or that a log came late. A week that
+  was over by then is null: it could only hold late logs.
+- Someone in a pair who has agreed can tell from `state` whether the other has: numbers that show, or
+  don't, say so. The answer to `PUT .../pair-totals` doesn't.
 
 What this does **not** protect against, and the consent text must say: in a circle of **any** size,
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes
@@ -180,6 +190,8 @@ made. Export and account deletion don't depend on it either.
   circles (name, role, join date, consent), blocks I made (date only), removals of me (the
   circle's name then, and the date; without `name_then`, whose absence would tell me that the owner had
   blocked me) and open reports I made (circle name, reason, date): no one else's data, and not that someone blocked me.
+  My `show_pair_totals` isn't in it yet: it goes in with the gateway's circles routes, which change
+  the same schema, before circles are switched on.
 - Deletion removes memberships, removals and blocks in both directions, names included, and clears
   both ids on reports. Every person column goes in `PERSONAL_DATA_TABLES`.
 - One open report per reporter and `target_ref` (partial unique index where `handled_at` is null and

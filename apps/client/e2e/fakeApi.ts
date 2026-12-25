@@ -16,6 +16,9 @@ export const ok = (body: object): Answer => ({ status: 200, body });
 export const refused = (status: number, code: string): Answer => ({ status, body: { error: { code, message: "Refused" } } });
 export const CIRCLES_OFF = refused(404, "not_found");
 
+/** A circle's page while it has no numbers; the list ignores these. */
+const quiet = { numbers: { state: "too_few_members", first_shown_on: null, updated_on: null, this_week: null, last_week: null }, challenge: null, previous_challenge: null };
+
 export function circle(name: string, people: number, change: Partial<Circle> = {}): Circle {
   const id = `11111111-1111-4111-8111-${String(name.length * 1000 + people).padStart(12, "0")}`;
   return {
@@ -28,6 +31,7 @@ export function circle(name: string, people: number, change: Partial<Circle> = {
     my_member_id: "22222222-2222-4222-8222-222222222222",
     show_pair_totals: false,
     invite_expires_at: null,
+    ...quiet,
     ...change,
   };
 }

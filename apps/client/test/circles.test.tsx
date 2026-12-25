@@ -19,6 +19,7 @@ const circle = {
   my_member_id: "22222222-2222-4222-8222-222222222222",
   show_pair_totals: false,
   invite_expires_at: null,
+  ...{ numbers: { state: "too_few_members", first_shown_on: null, updated_on: null, this_week: null, last_week: null }, challenge: null, previous_challenge: null },
 };
 const list = (...items: object[]) => ({ items, total: items.length, limit: 200, offset: 0 });
 const off = () => apiError(404, "not_found", "Not Found");
@@ -140,12 +141,12 @@ describe("one circle", () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ id: circle.id });
   });
 
-  it("shows its name and people, and no numbers of logs", async () => {
+  it("shows its name, people and numbers", async () => {
     const numbers = { state: "shown", first_shown_on: null, updated_on: "2026-12-25", this_week: { starts_on: "2026-12-21", ends_on: "2026-12-27", counted_from: null, logs: 987 }, last_week: null };
     await show(<CirclePage />, { [LIST]: list(circle), [ONE]: { ...circle, numbers, challenge: null, previous_challenge: null } });
     expect(await screen.findByRole("header", { name: "The Okafor family" })).toBeOnTheScreen();
     expect(screen.getByText("6 people")).toBeOnTheScreen();
-    expect(screen.queryByText(/987/)).toBeNull();
+    expect(screen.getByLabelText("987 logs this week so far")).toBeOnTheScreen();
   });
 
   it.each([

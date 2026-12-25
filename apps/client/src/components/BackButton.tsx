@@ -2,11 +2,12 @@
 import { Button } from "@ecorise/ui";
 import { router, type Href } from "expo-router";
 
-export function BackButton({ fallback = "/", label = "Back", disabled = false }: { fallback?: Href; label?: string; disabled?: boolean }) {
+export function BackButton({ fallback = "/", label = "Back", disabled = false, onBand = false }: { fallback?: Href; label?: string; disabled?: boolean; onBand?: boolean }) {
   return (
     <Button
       variant="quiet"
       inline
+      onBand={onBand}
       label={label}
       disabled={disabled}
       onPress={() => {

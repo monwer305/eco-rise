@@ -8,7 +8,7 @@ import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, t
 const ONE = "GET /v1/circles/c1";
 const SHOW = "PUT /v1/circles/c1/pair-totals";
 const circle = (mine: boolean, state = "pair_not_agreed", people = 2) => ({
-  ...{ id: "c1", name: "Ada and Tom", member_count: people, my_role: "member", invite_expires_at: null, show_pair_totals: mine },
+  ...{ id: "c1", name: "Ada and Tom", created_at: "2026-12-20T10:00:00Z", time_zone: "UTC", member_count: people, my_role: "member", invite_expires_at: null, show_pair_totals: mine },
   ...{ numbers: { state }, challenge: null, previous_challenge: null },
 });
 

@@ -28,5 +28,6 @@ COMMUNITY_RECENT_MIN_PEOPLE: 3
 
 # Circles (ADR 0013); off = its routes answer like unknown ones
 CIRCLES_ENABLED: false
+ACTIVITY_SERVICE_URL: null  # the catalogue, asked when a challenge is created
 
 MAX_BODY_BYTES: 1048576  # largest request body; 413 above

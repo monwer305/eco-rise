@@ -62,6 +62,7 @@ spec:
             - {name: REDIS_URL, value: "redis://redis:6379/1"}
             - {name: AUTH_PUBLIC_KEY_PATH, value: /app/keys/public.pem}
             - {name: AUTH_SERVICE_URL, value: "http://auth-service:8000"}
+            - {name: ACTIVITY_SERVICE_URL, value: "http://activity-service:8000"}
             - {name: CIRCLES_ENABLED, value: "false"}  # off until the open decisions in ADR 0013 are made
           readinessProbe:
             httpGet: {path: /health, port: http}

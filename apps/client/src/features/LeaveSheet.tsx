@@ -134,7 +134,7 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
     body = (
       <>
         <Text variant="body">
-          {`${chosen.label} becomes the owner: they can rename the circle, remove people and close it. The invite code you have now stops working.`}
+          {`${chosen.label} becomes the owner: they can rename the circle, remove people and close it. The invite code you have now stops working; if they make a new one, anyone who has it sees their name.`}
         </Text>
         {problem}
         <Button block label="Hand over and leave" loading={action.busy} onPress={() => void leave()} />

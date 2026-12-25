@@ -15,7 +15,7 @@ import type { Fetch } from "../api/http";
 export type SessionStatus = "restoring" | "signed-in" | "signed-out" | "unreachable";
 
 /** Why the last session ended, so the welcome screen can say something kind. */
-export type SignOutReason = "signed-out" | "everywhere" | "expired" | "deleted" | "password-changed" | "other-tab";
+export type SignOutReason = "signed-out" | "everywhere" | "expired" | "deleted" | "password-changed" | "other-tab" | "other-account";
 
 export interface SessionSnapshot {
   status: SessionStatus;
@@ -61,6 +61,16 @@ export const RESTORE_LOCK_WAIT_MS = 5_000;
 /** Auth routes answer 401 for wrong credentials, not for an old token: never refresh on them. */
 const NO_REFRESH = /\/v1\/auth\/(?!logout-all)/;
 
+/** The user id in an access token, to notice another account; null when it can't be read. Never trusted for more. */
+function personIn(token: string): string | null {
+  try {
+    const claims = JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: unknown };
+    return typeof claims.sub === "string" ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export class Session {
   /** For every app call: adds the access token, refreshes once on a 401. */
   readonly api: ApiClient;
@@ -70,6 +80,8 @@ export class Session {
   private readonly crossTab: CrossTab;
   private readonly network: Fetch;
   private accessToken: string | null = null;
+  /** The user id of whoever is signed in; null when nobody is, or it isn't known. */
+  person: string | null = null;
   private snapshot: SessionSnapshot = { status: "restoring", reason: null };
   private readonly listeners = new Set<() => void>();
   private inflight: Promise<string | null> | null = null;
@@ -188,6 +200,7 @@ export class Session {
   async endLocally(reason: SignOutReason, broadcast = true): Promise<void> {
     this.generation += 1;
     this.accessToken = null;
+    this.person = null;
     if (this.mode === "token") await this.store.clear();
     this.set({ status: "signed-out", reason });
     if (broadcast) this.crossTab.publish("signed-out");
@@ -199,6 +212,7 @@ export class Session {
       await this.store.set(pair.refresh_token);
     }
     this.accessToken = pair.access_token;
+    this.person = personIn(pair.access_token);
     this.set({ status: "signed-in", reason: null });
   }
 
@@ -238,6 +252,13 @@ export class Session {
       }
       const pair = result.data;
       if (result.response.ok && pair) {
+        // Tabs share the cookie: another account may have logged in elsewhere while this tab, not
+        // told, still shows this one's data. End here, which clears it, rather than mix the two.
+        const person = personIn(pair.access_token);
+        if (this.person !== null && person !== null && person !== this.person) {
+          await this.endLocally("other-account", false);
+          return null;
+        }
         await this.accept(pair);
         return pair.access_token;
       }

@@ -153,7 +153,7 @@ describe("leaving", () => {
     await press("Leave");
     expect(gateway.callsTo(LEAVE)).toHaveLength(0);
     expect(screen.getByRole("header", { name: "Hand over to Tom?" })).toBeOnTheScreen();
-    expect(screen.getByText("Tom becomes the owner: they can rename the circle, remove people and close it. The invite code you have now stops working.")).toBeOnTheScreen();
+    expect(screen.getByText("Tom becomes the owner: they can rename the circle, remove people and close it. The invite code you have now stops working; if they make a new one, anyone who has it sees their name.")).toBeOnTheScreen();
     await press("Hand over and leave");
     expect(await sent(gateway)).toEqual({ successor_id: "m-tom", report: null });
     expect(await screen.findByText("They can't take over now. Choose someone else.")).toBeOnTheScreen();

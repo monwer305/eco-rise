@@ -9,7 +9,7 @@ import { View } from "react-native";
 export const AGREEMENT_VERSION = 1;
 
 const AGREEMENT: readonly { lead?: string; text: string }[] = [
-  { text: "Members see your name, even if you're anonymous elsewhere in EcoRise." },
+  { text: "Members see your name, even if you're anonymous elsewhere in EcoRise. If you start the circle or become its owner, anyone with the invite code sees it too." },
   { text: "They see how many activities the circle logged, and for a challenge its activity, progress and impact. They are not shown who did what." },
   {
     lead: "This isn't guaranteed secrecy.",

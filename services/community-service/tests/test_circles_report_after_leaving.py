@@ -7,7 +7,7 @@ import datetime as dt
 import logging
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import delete, update
 
 from app.circles import reports, service
 from app.circles.membership import lock_circle
@@ -109,16 +109,24 @@ async def test_someone_removed_can_report_the_circle_only(circles_as, session_fa
     assert outcome(await report(circles_as, circle_id, MEMBER)) == (404, "not_found")  # simply left
     (removal,) = after[2]["items"]
     assert (await circles_as(OWNER, "DELETE", f"/{circle_id}/removals/{removal['id']}")).status_code == 204
-    for target in (None, ref):
-        assert outcome(await report(circles_as, circle_id, ME, target)) == (404, "not_found")
+    # Lifting it, seconds later or after the report was handled, doesn't take that away.
+    async with session_factory() as session:
+        await session.execute(delete(CircleReport))
+        await session.commit()
+    assert (await report(circles_as, circle_id, ME, ref)).content == inside.content
+    assert (await report(circles_as, circle_id, ME)).status_code == 204
+    assert await kept(session_factory) == [(ME, None, str(circle_id), "Family")]
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lifted", [False, True])
 @pytest.mark.parametrize(("ago", "status"), [(dt.timedelta(days=30, seconds=-30), 204), (dt.timedelta(days=30), 404)])
-async def test_for_thirty_days(circles_as, session_factory, removed, ago, status) -> None:
+async def test_for_thirty_days(circles_as, session_factory, removed, ago, status, lifted) -> None:
     circle_id, *_ = await removed()
     async with session_factory() as session:
-        await session.execute(update(CircleRemoval).values(removed_at=utcnow() - ago))
+        # From the removal, not from when it was lifted.
+        changes = {"lifted_at": utcnow(), "name_then": None} if lifted else {}
+        await session.execute(update(CircleRemoval).values(removed_at=utcnow() - ago, **changes))
         await session.commit()
     assert (await report(circles_as, circle_id, ME)).status_code == status
 

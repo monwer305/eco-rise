@@ -631,7 +631,7 @@ export interface paths {
         put?: never;
         /**
          * Leave a circle
-         * @description An owner sends `successor_id`; an owner who is alone closes the circle by leaving.
+         * @description An owner sends `successor_id`; an owner who is alone closes the circle by leaving. With `report`, all or nothing: refused, they haven't left. Reporting has 10 tries a minute.
          */
         post: operations["leave_circle_v1_circles__circle_id__leave_post"];
         delete?: never;
@@ -756,7 +756,7 @@ export interface paths {
         put?: never;
         /**
          * Report the circle, or a member of it, to the operators
-         * @description Nobody in the circle is told.
+         * @description Nobody in the circle is told. Someone the owner removed can report the circle, not a member, for 30 days.
          */
         post: operations["report_v1_circles__circle_id__reports_post"];
         delete?: never;
@@ -1728,9 +1728,14 @@ export interface components {
         };
         /**
          * CircleLeave
-         * @description Only an owner with other members needs it.
+         * @description Only an owner with other members has to send one.
          */
         CircleLeave: {
+            /**
+             * @description Also report the circle or a member to the operators; if that is refused, the caller hasn't left
+             * @default null
+             */
+            report?: components["schemas"]["CircleReportCreate"] | null;
             /**
              * Successor Id
              * @description The member reference of who takes over
@@ -6462,7 +6467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`, or `successor_not_found`: that person isn't in this circle any more */
+            /** @description `not_found`; `successor_not_found` or, from `report`, `member_not_found`: that person isn't in this circle any more */
             404: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -6473,7 +6478,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `successor_required`: an owner with other members names who takes over */
+            /** @description `successor_required`: an owner with other members names who takes over; from `report`: `not_yourself`, `too_many_open_reports` (20) */
             409: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -6487,6 +6492,19 @@ export interface operations {
             /** @description The request is invalid (`validation_error`, with `fields`) */
             422: {
                 headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests (`rate_limited`); try again later */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;
                     [name: string]: unknown;

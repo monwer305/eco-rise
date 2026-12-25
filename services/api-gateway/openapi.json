@@ -1204,8 +1204,20 @@
       },
       "CircleLeave": {
         "additionalProperties": false,
-        "description": "Only an owner with other members needs it.",
+        "description": "Only an owner with other members has to send one.",
         "properties": {
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CircleReportCreate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Also report the circle or a member to the operators; if that is refused, the caller hasn't left"
+          },
           "successor_id": {
             "anyOf": [
               {
@@ -10267,7 +10279,7 @@
     },
     "/v1/circles/{circle_id}/leave": {
       "post": {
-        "description": "An owner sends `successor_id`; an owner who is alone closes the circle by leaving.",
+        "description": "An owner sends `successor_id`; an owner who is alone closes the circle by leaving. With `report`, all or nothing: refused, they haven't left. Reporting has 10 tries a minute.",
         "operationId": "leave_circle_v1_circles__circle_id__leave_post",
         "parameters": [
           {
@@ -10353,7 +10365,7 @@
                 }
               }
             },
-            "description": "`not_found`, or `successor_not_found`: that person isn't in this circle any more",
+            "description": "`not_found`; `successor_not_found` or, from `report`, `member_not_found`: that person isn't in this circle any more",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -10372,7 +10384,7 @@
                 }
               }
             },
-            "description": "`successor_required`: an owner with other members names who takes over",
+            "description": "`successor_required`: an owner with other members names who takes over; from `report`: `not_yourself`, `too_many_open_reports` (20)",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -10393,6 +10405,32 @@
             },
             "description": "The request is invalid (`validation_error`, with `fields`)",
             "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests (`rate_limited`); try again later",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
                 "schema": {
@@ -11450,7 +11488,7 @@
     },
     "/v1/circles/{circle_id}/reports": {
       "post": {
-        "description": "Nobody in the circle is told.",
+        "description": "Nobody in the circle is told. Someone the owner removed can report the circle, not a member, for 30 days.",
         "operationId": "report_v1_circles__circle_id__reports_post",
         "parameters": [
           {

@@ -65,7 +65,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/circles/invites/preview`, `/circles/join` (the code only in the body) | POST | leaderboard (503 `names_unavailable` passes through; previews are sent `no-store`) | user, 10 tries a minute |
 | `/circles/{id}/members/{member_id}`, `/circles/{id}/removals[/{removal_id}]` | DELETE; GET, DELETE | leaderboard | its owner |
 | `/circles/{id}/members/{member_id}/block`, `/blocks`, `/blocks/{id}` | POST; GET; DELETE | leaderboard | a member; user |
-| `/circles/{id}/reports` | POST | leaderboard | a member, 10 a minute |
+| `/circles/{id}/reports` (also `report` in the body of `leave`) | POST | leaderboard | a member, or for 30 days someone removed; 10 a minute |
 | `/admin/circles/reports`, `/admin/circles/reports/{id}/handled`, `/admin/circles/{id}` | GET, POST, DELETE | leaderboard (also with circles off; the list is `no-store` and the only circles answer with user ids) | super admin |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | super admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |

@@ -32,12 +32,26 @@ class CircleCreate(CircleRename):
     consent_version: int = Field(description=_CONSENT)
 
 
+ReportReason = Literal["harassment", "hate", "sexual_content", "spam", "other"]
+
+
+class CircleReportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: ReportReason
+    member_id: UUID | None = Field(default=None, description="The member it's about; without one, the circle")
+
+
 class CircleLeave(BaseModel):
-    """Only an owner with other members needs it."""
+    """Only an owner with other members has to send one."""
 
     model_config = ConfigDict(extra="forbid")
 
     successor_id: UUID | None = Field(default=None, description="The member reference of who takes over")
+    report: CircleReportCreate | None = Field(
+        default=None,
+        description="Also report the circle or a member to the operators; if that is refused, the caller hasn't left",
+    )
 
 
 class CirclePairTotals(BaseModel):
@@ -163,16 +177,6 @@ class Block(BaseModel):
 
 class BlockPage(Page[Block]):
     """Who the caller blocked, newest first."""
-
-
-ReportReason = Literal["harassment", "hate", "sexual_content", "spam", "other"]
-
-
-class CircleReportCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    reason: ReportReason
-    member_id: UUID | None = Field(default=None, description="The member it's about; without one, the circle")
 
 
 class CircleReport(BaseModel):

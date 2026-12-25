@@ -49,8 +49,23 @@ async def test_removed_until_the_owner_lifts_it(circles_as, session_factory) -> 
     lift = f"/removals/{removal['id']}"
     assert outcome(await circles_as(OWNER, "DELETE", f"/{other}{lift}")) == (404, "removal_not_found")
     assert (await circles_as(OWNER, "DELETE", f"/{circle_id}{lift}")).status_code == 204
+    # Gone for the owner; kept without the name; and the person's export doesn't say it was lifted.
+    assert outcome(await circles_as(OWNER, "DELETE", f"/{circle_id}{lift}")) == (404, "removal_not_found")
+    assert (await circles_as(OWNER, "GET", f"/{circle_id}/removals")).json()["total"] == 0
+    (row,) = await rows_of(session_factory, CircleRemoval)
+    assert (row.user_id, row.name_then, row.lifted_at is not None) == (ME, None, True)
+    async with session_factory() as session:
+        assert (await export_user_data(session, ME))["circle_removals"] == [exported]
+    assert (await circles_as(ME, "POST", "/invites/preview", {"code": code})).status_code == 200
     back = await circles_as(ME, "POST", "/join", {"code": code, "consent_version": 1})
     assert back.status_code == 201
+
+    assert (await _remove(circles_as, session_factory, circle_id, ME)).status_code == 204  # again
+    (again,) = await rows_of(session_factory, CircleRemoval)
+    assert (again.circle_name, again.name_then, again.lifted_at) == ("Renamed", "Zoe", None)
+    assert again.removed_at > row.removed_at
+    assert (await circles_as(OWNER, "GET", f"/{circle_id}/removals")).json()["total"] == 1
+    assert outcome(await circles_as(ME, "POST", "/join", {"code": code, "consent_version": 1})) == (404, "invite_not_found")
 
 
 @pytest.mark.asyncio
@@ -116,6 +131,23 @@ async def test_removing_someone_whose_account_is_being_deleted(circles_as, sessi
     else:
         assert (outcome(removed), deleted) == ((404, "member_not_found"), 1)
     assert await members(session_factory, circle_id) == {OWNER: "owner"}
+    assert await rows_of(session_factory, CircleRemoval) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", ["lift", "deletion"])
+async def test_lifting_while_the_account_is_deleted(circles_as, session_factory, first) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0), (ME, 1)])
+    await _remove(circles_as, session_factory, circle_id, ME)
+    (removal,) = await rows_of(session_factory, CircleRemoval)
+    calls = {"lift": circles_as(OWNER, "DELETE", f"/{circle_id}/removals/{removal.id}"),
+             "deletion": delete_person(session_factory, ME)}
+    async with circle_locked(session_factory, circle_id, calls.pop(first)) as (_, (ahead,)):
+        behind = asyncio.ensure_future(next(iter(calls.values())))
+        await until_waiting(session_factory, 2)
+    lifted = await (ahead if first == "lift" else behind)
+    await asyncio.gather(ahead, behind)
+    assert lifted.status_code == (204 if first == "lift" else 404)
     assert await rows_of(session_factory, CircleRemoval) == []
 
 

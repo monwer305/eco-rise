@@ -139,12 +139,20 @@ async def circle_members(
         "Left",
         {
             **_MEMBER,
-            404: error("`not_found`, or `successor_not_found`: that person isn't in this circle any more"),
-            409: error("`successor_required`: an owner with other members names who takes over"),
+            404: error(
+                "`not_found`; `successor_not_found` or, from `report`, `member_not_found`: "
+                "that person isn't in this circle any more"
+            ),
+            409: error(
+                "`successor_required`: an owner with other members names who takes over; "
+                "from `report`: `not_yourself`, `too_many_open_reports` (20)"
+            ),
+            **RATE_LIMITED,
         },
     ),
     summary="Leave a circle",
-    description="An owner sends `successor_id`; an owner who is alone closes the circle by leaving.",
+    description="An owner sends `successor_id`; an owner who is alone closes the circle by leaving. "
+    "With `report`, all or nothing: refused, they haven't left. Reporting has 10 tries a minute.",
 )
 async def leave_circle(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
@@ -319,7 +327,7 @@ async def unblock(
         },
     ),
     summary="Report the circle, or a member of it, to the operators",
-    description="Nobody in the circle is told.",
+    description="Nobody in the circle is told. Someone the owner removed can report the circle, not a member, for 30 days.",
 )
 async def report(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)

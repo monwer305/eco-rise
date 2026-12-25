@@ -34,6 +34,17 @@ def _code(response) -> tuple[int, str]:
     return response.status_code, response.json()["error"]["code"]
 
 
+def test_the_list_has_the_consent_version_to_start_one_with(client: TestClient, auth, monkeypatch) -> None:
+    empty = {"items": [], "total": 0, "limit": 50, "offset": 0}
+    assert client.get("/circles").json() == empty | {"consent_version": 1}
+    monkeypatch.setattr("app.circles.service.CONSENT_VERSION", 2)
+    version = client.get("/circles").json()["consent_version"]
+    assert version == 2 and _code(client.post("/circles", json=BODY)) == (409, "consent_outdated")
+    assert client.post("/circles", json=BODY | {"consent_version": version}).status_code == 201
+    listed = client.get("/circles").json()
+    assert (listed["total"], listed["consent_version"]) == (1, 2)
+
+
 def test_create_list_and_read(client: TestClient, auth, session_factory, caplog) -> None:
     caplog.set_level(logging.DEBUG)
     created = client.post("/circles", json=BODY, headers={"X-Request-ID": "req-1"})

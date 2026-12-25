@@ -1629,6 +1629,18 @@
       "CirclePage": {
         "description": "The caller's circles, in the order they joined.",
         "properties": {
+          "consent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version to agree to when starting a circle; also there without any circles",
+            "title": "Consent Version"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Circle"

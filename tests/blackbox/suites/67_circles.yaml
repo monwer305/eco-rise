@@ -50,6 +50,9 @@ tests:
   - name: no token, no circles
     request: {method: GET, path: /v1/circles}
     expect: {status: 401}
+  - name: without a circle, alice sees which consent to agree to
+    request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
+    expect: {status: 200, body: {items: {len: 0}, total: 0, consent_version: 1}}
   - name: an outdated consent is refused
     request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: Us, time_zone: Europe/Berlin, consent_version: 999}}
     expect: {status: 409, body: {error.code: consent_outdated}}
@@ -62,7 +65,7 @@ tests:
     capture: {circle_id: body.id}
   - name: it is in her list
     request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
-    expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}"}}
+    expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}", consent_version: 1}}
   - name: alone, she sees no numbers
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}"}
     expect: {status: 200, body: {numbers: {state: too_few_members, first_shown_on: null, updated_on: null, this_week: null, last_week: null}}}

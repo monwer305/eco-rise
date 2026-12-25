@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
 from eco_common.nouns import ActivityNoun
+from eco_common.pagination import Page
 
 from app.circles.models import NAME_LENGTH, ReportReason
 
@@ -77,6 +78,12 @@ class CircleOut(BaseModel):
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
     show_pair_totals: bool = Field(description="The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves")
     invite_expires_at: datetime | None = Field(description="When the invite ends; null without a live one, and always for non-owners")
+
+
+class CirclePage(Page[CircleOut]):
+    """The caller's circles, and what they need to start one."""
+
+    consent_version: int = Field(description="The version to agree to when starting a circle")
 
 
 class NumbersState(StrEnum):

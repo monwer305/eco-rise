@@ -1965,6 +1965,11 @@ export interface components {
          * @description The caller's circles, in the order they joined.
          */
         CirclePage: {
+            /**
+             * Consent Version
+             * @description The version to agree to when starting a circle; also there without any circles
+             */
+            consent_version?: number | null;
             /** Items */
             items: components["schemas"]["Circle"][];
             /** Limit */

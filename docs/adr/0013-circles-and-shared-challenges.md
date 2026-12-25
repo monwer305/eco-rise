@@ -201,7 +201,8 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   `DELETE /blocks/{id}`
 - `super_admin`: `GET /admin/circles/reports`, `POST .../{id}/handled`, `DELETE /admin/circles/{id}`
 
-Lists are `Page`. A non-member gets 404, never 403. Create and join carry `consent_version`; one that
+Lists are `Page`. A non-member gets 404, never 403. `GET /circles` and the invite preview say which
+`consent_version` is current; create and join carry it, and one that
 isn't current is a 409. What members see can't widen without a new version and new consent.
 All of it, counting included, is behind `CIRCLES_ENABLED` (default off), except the
 `super_admin` routes and the open-reports metric: switching circles off must not hide reports already

@@ -164,6 +164,11 @@ class CircleDetail(Circle):
 class CirclePage(Page[Circle]):
     """The caller's circles, in the order they joined."""
 
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    consent_version: int | None = Field(
+        default=None, description="The version to agree to when starting a circle; also there without any circles"
+    )
+
 
 class CircleMember(BaseModel):
     """A member as the others see them."""

@@ -51,7 +51,7 @@ no Prometheus in the minikube setup itself.
 | `ecorise_leaderboard_consumer_up` | | 1 while consuming from RabbitMQ |
 | `ecorise_leaderboard_dead_letter_messages` | | Messages in `leaderboard_queue.dead` (read every 30 s) |
 | `ecorise_leaderboard_events_total` | outcome (`applied`, `duplicate`, `retried`, `dead_lettered`, `invalid`) | Score events received |
-| `ecorise_circle_reports_open` | | Reports about circles nobody has handled (community-service with `CIRCLES_ENABLED`): counted in the database at each scrape, so the same on every replica (use `max`); `NaN` when it can't be read |
+| `ecorise_circle_reports_open` | | Reports about circles nobody has handled (community-service, whatever `CIRCLES_ENABLED` says): counted in the database at each scrape, so the same on every replica (use `max`); `NaN` when it can't be read |
 
 New metrics: name them `ecorise_<what>_<unit>`, never put ids, emails or other per-user values
 in labels (each value is a new time series), and add a panel or an alert only if someone would
@@ -107,7 +107,8 @@ shows `"consumer": "reconnecting"`. It retries by itself; events wait in the que
 
 ### CircleReportsOpen (warning)
 Someone reported a circle or one of its members, and nobody has handled it. A person is waiting for
-us to look; the alert stays until every report is handled.
+us to look; the alert stays until every report is handled. Switching `CIRCLES_ENABLED` off closes
+people's own routes, but neither this alert nor the operator routes below.
 1. As a `super_admin`: `GET /admin/circles/reports` on community-service (not in the gateway yet).
    Open ones come first. `target_ref` is the membership, or the circle itself when it equals
    `circle_id`; `reported_user_id` is empty when it's about the circle or the account is gone.

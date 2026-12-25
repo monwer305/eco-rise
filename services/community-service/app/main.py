@@ -29,8 +29,7 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await start_consumer()
-        if settings.CIRCLES_ENABLED:
-            serve_open_reports(asyncio.get_running_loop())
+        serve_open_reports(asyncio.get_running_loop())  # whatever CIRCLES_ENABLED says
         yield
         stop_serving()
         await stop_consumer()  # stop consuming before the database goes away
@@ -43,11 +42,11 @@ def create_app() -> FastAPI:
     install_metrics(app, "community-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
     app.add_middleware(RequestIdMiddleware)  # added last: outermost, so every log has the id
     app.include_router(router)
+    app.include_router(circles_admin_router)  # always: reports made before a switch-off still need handling
     if settings.CIRCLES_ENABLED:  # off: unknown to the router, and so absent from /openapi.json too
         app.include_router(circles_router, prefix="/circles")
         app.include_router(moderation_router)  # /circles/{id}/..., /blocks
         app.include_router(reports_router)
-        app.include_router(circles_admin_router)
 
     logger.info("Community service configured")
     return app

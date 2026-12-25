@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 import math
 import uuid
@@ -20,7 +21,7 @@ from tests.test_circles_reports import report
 pytestmark = pytest.mark.usefixtures("circles_on")
 
 
-async def _open_reports() -> float:
+async def open_reports() -> float:
     """As Prometheus reads it: from a thread that isn't the app's."""
     return await asyncio.to_thread(REGISTRY.get_sample_value, "ecorise_circle_reports_open")
 
@@ -32,9 +33,11 @@ async def test_list_handle_and_close(circles_as, session_factory, caplog) -> Non
     ref = await member_ref(session_factory, circle_id, MEMBER)
     for args in ((ME, ref), (ME, None), (OWNER, ref)):
         assert (await report(circles_as, circle_id, *args)).status_code == 204
-    assert await _open_reports() == 3
+    assert await open_reports() == 3
 
-    page = (await circles_as(ADMIN, "GET", "/admin/circles/reports")).json()
+    listed = await circles_as(ADMIN, "GET", "/admin/circles/reports")
+    assert listed.headers["Cache-Control"] == "no-store"
+    page = listed.json()
     assert page["total"] == 3 and [
         (r["target_ref"], r["reporter_user_id"], r["reported_user_id"]) for r in page["items"]
     ] == [(ref, str(ME), str(MEMBER)), (str(circle_id), str(ME), None), (ref, str(OWNER), str(MEMBER))]
@@ -45,13 +48,13 @@ async def test_list_handle_and_close(circles_as, session_factory, caplog) -> Non
     assert last["handled_at"] and (last["reporter_user_id"], last["reported_user_id"]) == (None, None)
     assert (await circles_as(ADMIN, "POST", handle)).status_code == 204
     assert (await circles_as(ADMIN, "GET", "/admin/circles/reports")).json()["items"][-1] == last
-    assert await _open_reports() == 2
+    assert await open_reports() == 2
     assert (await report(circles_as, circle_id, ME, ref)).status_code == 204  # it happened again: a new one
-    assert await _open_reports() == 3
+    assert await open_reports() == 3
 
     assert (await circles_as(ADMIN, "DELETE", f"/admin/circles/{circle_id}")).status_code == 204
     assert await rows_of(session_factory, Circle) == []
-    assert len(await rows_of(session_factory, CircleReport)) == 4 and await _open_reports() == 3
+    assert len(await rows_of(session_factory, CircleReport)) == 4 and await open_reports() == 3
     logged = " ".join(str(vars(record)) for record in caplog.records)
     assert not any(str(person) in logged for person in (ME, MEMBER, OWNER))
 
@@ -79,4 +82,14 @@ async def test_a_count_that_fails_or_hangs_is_unknown_not_zero(circles_as, monke
     monkeypatch.setattr(metrics, "TIMEOUT_SECONDS", 0.2)
     for count in (broken, slow):
         monkeypatch.setattr(metrics, "count_open", count)
-        assert math.isnan(await _open_reports())
+        assert math.isnan(await open_reports())
+
+
+@pytest.mark.asyncio
+async def test_a_scrape_after_the_loop_ended_is_unknown(circles_as, recwarn) -> None:
+    ended = asyncio.new_event_loop()
+    ended.close()
+    metrics.serve_open_reports(ended)
+    assert math.isnan(await open_reports())
+    gc.collect()
+    assert not [w for w in recwarn if "never awaited" in str(w.message)]

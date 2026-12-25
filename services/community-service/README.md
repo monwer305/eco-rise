@@ -80,15 +80,16 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | POST | `/circles/join` | `{code, consent_version}`: 201 with the circle, or 200 if already a member (nothing changes). `404 invite_not_found`; 409 `consent_outdated`, `display_name_required`, `too_many_circles` (10), `circle_full` (50); 503 `names_unavailable` | User |
 | POST | `/internal/leaderboard/update` | Apply a score event (HTTP mode): 201 applied, 200 duplicate | Internal secret |
 | DELETE | `/internal/users/{id}` | A deleted account (auth-service's outbox, ADR 0007): deletes their score and cheers; replaces their id in `score_events`, `activity_daily_people` and snapshot entries with one random stand-in (people counts stay true, event ids still dedupe); totals untouched; takes them out of their circles (the longest-standing member of one they owned becomes its owner and its invite ends, an empty one closes) and deletes removals of them and blocks by or of them, and clears their id on reports (the report stays); writes a tombstone (`deleted_users`) so later score events for the id are ignored (200, `applied: false`) and its cheers are refused (401); clears the board cache. 204, idempotent | Internal secret |
-| GET | `/admin/circles/reports` | Page of reports, open ones first (oldest first): `id`, `circle_id`, `circle_name`, `target_ref`, `reason`, `reporter_user_id`, `reported_user_id`, `created_at`, `handled_at`. The only circles answer with user ids. Behind `CIRCLES_ENABLED`, like the next two | `super_admin` |
+| GET | `/admin/circles/reports` | Page of reports, open ones first (oldest first): `id`, `circle_id`, `circle_name`, `target_ref`, `reason`, `reporter_user_id`, `reported_user_id`, `created_at`, `handled_at`. The only circles answer with user ids. Sent with `Cache-Control: no-store`. Works with `CIRCLES_ENABLED` off too, like the next two | `super_admin` |
 | POST | `/admin/circles/reports/{id}/handled` | Dealt with: clears both person ids, keeps the rest. 204, idempotent; `404 report_not_found` | `super_admin` |
 | DELETE | `/admin/circles/{id}` | Close any circle; reports about it stay. 204, 404 | `super_admin` |
 | POST | `/admin/leaderboard/recalculate` | Rebuild leaderboard caches | `super_admin` |
 | POST | `/admin/community/goals` | Set a community goal: `title` (1-80 chars, trimmed), `metric` (an impact metric), `target` (> 0, in the metric's unit), `starts_on`, `ends_on` (UTC days as plain `YYYY-MM-DD`, both included, at most 366 days; datetimes and timestamps are 422). 201 with the goal as in `GET /community/goal`; `422 validation_error` (unknown fields too); `409 goal_overlap` if another goal shares a day | `super_admin` |
 | PATCH | `/admin/community/goals/{id}` | Change some fields (none may be null); the result is checked like a new goal; once a goal has ended only `title` may change (else `409 goal_ended`). 200 with the goal, 404, 409 `goal_overlap`, 422 (titles with control or format characters too: bidi overrides, zero-width space/joiners, BOM; so emoji joined with ZWJ are refused, accepted since admins write titles) | `super_admin` |
 
-Circles (ADR 0013) are off by default: with `CIRCLES_ENABLED: false` every `/circles` route answers
-like an unknown one and is absent from `/openapi.json`. The export and account deletion cover circles either way.
+Circles (ADR 0013) are off by default: with `CIRCLES_ENABLED: false` every `/circles` and
+`/blocks` route answers like an unknown one and is absent from `/openapi.json`. The `/admin/circles`
+routes, the `ecorise_circle_reports_open` metric, the export and account deletion work either way.
 Preview and join together allow 10 tries a minute per person (429 with `Retry-After`), counted in
 Redis when `REDIS_URL` is set and it answers, else in this process.
 

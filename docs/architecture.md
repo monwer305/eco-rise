@@ -175,7 +175,7 @@
 | POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's score and cheers; unlink their score events, counted days and snapshot entries; take them out of their circles; tombstone the id so later events are ignored | Internal secret |
-| GET, POST | `/admin/circles/reports[/{id}/handled]` | Reports about circles, open ones first; mark one handled (clears both person ids) | `super_admin` |
+| GET, POST | `/admin/circles/reports[/{id}/handled]` | Reports about circles, open ones first; mark one handled (clears both person ids). This and the next also work with `CIRCLES_ENABLED` off | `super_admin` |
 | DELETE | `/admin/circles/{id}` | Close any circle | `super_admin` |
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
 

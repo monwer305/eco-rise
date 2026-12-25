@@ -56,11 +56,13 @@ async def report(
 
 @admin_router.get("/reports", response_model=Page[ReportOut])
 async def list_reports(
+    response: Response,
     page: PageParams = Depends(),
     _: dict = Depends(require_super_admin),
     session: AsyncSession = Depends(get_session),
 ) -> Page[ReportOut]:
     """Open reports first, the oldest first. The only circles answer with user ids."""
+    response.headers["Cache-Control"] = "no-store"
     rows, total = await reports.list_reports(session, page.limit, page.offset)
     return Page.of([ReportOut.model_validate(row) for row in rows], total, page)
 

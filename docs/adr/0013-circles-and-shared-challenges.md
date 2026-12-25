@@ -170,7 +170,9 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
 
 Lists are `Page`. A non-member gets 404, never 403. Create and join carry `consent_version`; one that
 isn't current is a 409. What members see can't widen without a new version and new consent.
-All of it, counting included, is behind `CIRCLES_ENABLED` (default off).
+All of it, counting included, is behind `CIRCLES_ENABLED` (default off), except the
+`super_admin` routes and the open-reports metric: switching circles off must not hide reports already
+made. Export and account deletion don't depend on it either.
 
 ### Export, deletion and reports
 - The registry entry (step `leaderboard`, ADR 0012) stays. The export's `community` part gains my

@@ -34,11 +34,15 @@ def serve_open_reports(loop: asyncio.AbstractEventLoop) -> None:
     """From now on, count when scraped. NaN when the database doesn't answer: unknown isn't 0."""
 
     def read() -> float:
-        counting = asyncio.run_coroutine_threadsafe(_count(), loop)
+        query, counting = _count(), None
         try:
+            counting = asyncio.run_coroutine_threadsafe(query, loop)
             return float(counting.result(TIMEOUT_SECONDS))
         except Exception as exc:  # a scrape must still deliver the other metrics
-            counting.cancel()
+            if counting is None:  # the loop has ended: nothing will ever run it
+                query.close()
+            else:
+                counting.cancel()
             log.warning("Open reports not counted", extra={"error": type(exc).__name__})
             return math.nan
 

@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cache import cache_clear, cache_get, cache_set
+from app.circles.counting import count_log
 from app.config_utils import ConfigMapper
 from app.db import get_session_factory
 from app.logging_config import get_logger
@@ -52,6 +53,7 @@ async def record_score_event(
     source: str = "activity_service",
     activity_id: UUID | None = None,
     impact: dict[str, float] | None = None,
+    done_at: dt.datetime | None = None,
 ) -> ScoreResult:
     """Apply an award exactly once, atomically. Safe under concurrency and redelivery.
 
@@ -60,7 +62,8 @@ async def record_score_event(
        monthly_points restarts when the award's month is newer than the stored period; a late
        award for an older month adds to the total but leaves the current month alone.
        A 0-point event (an activity worth no points) leaves the scores alone.
-    3. Count the activity in the shared counters (community.count_activity), same transaction.
+    3. Count it in the person's circles (circles.counting.count_log, only with ``done_at``), then in
+       the shared counters (community.count_activity), same transaction.
 
     An event for a deleted account (``deleted_users``, ADR 0007) is ignored like a duplicate:
     a late or replayed award must not bring them back. The per-person lock makes this safe
@@ -98,6 +101,9 @@ async def record_score_event(
         existing = await session.get(UserScore, user_id)
         return _result(existing, user_id, applied=False)
 
+    # Before the shared counters: waiting for a circle must not hold up everyone's.
+    if ConfigMapper.get().CIRCLES_ENABLED:
+        await count_log(session, user_id, done_at=done_at, occurred_at=occurred)
     if activity_id is not None:
         await count_activity(
             session, day=occurred.astimezone(dt.UTC).date(), activity_id=activity_id,
@@ -322,6 +328,7 @@ async def process_score_update(
     source: str = "activity_service",
     activity_id: UUID | None = None,
     impact: dict[str, float] | None = None,
+    done_at: dt.datetime | None = None,
 ) -> ScoreResult:
     """Apply one award in its own transaction (used by the RabbitMQ consumer)."""
 
@@ -336,6 +343,7 @@ async def process_score_update(
             source=source,
             activity_id=activity_id,
             impact=impact,
+            done_at=done_at,
         )
         await session.commit()
 

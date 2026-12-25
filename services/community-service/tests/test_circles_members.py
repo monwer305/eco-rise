@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.circles import names
+from app.circles.membership import lock_circle
 from app.circles.models import Circle, CircleMember
 from tests.test_circles_invites import ME, MEMBER, OWNER, new_code, outcome
 from tests.test_circles_membership import delete_person, make_circle, members
@@ -56,7 +57,9 @@ async def test_outsiders_and_members_cant_do_what_owners_do(circles_as, session_
         ("GET", "/members", None, None),
         ("POST", "/leave", None, None),
     ):
-        outside = await circles_as(ME, method, f"/{circle_id}{path}", body)
+        async with session_factory() as session, asyncio.timeout(10):
+            await lock_circle(session, circle_id)  # refused without waiting for the circle's lock
+            outside = await circles_as(ME, method, f"/{circle_id}{path}", body)
         unknown = await circles_as(ME, method, f"/{uuid.uuid4()}{path}", body)
         assert outcome(outside) == (404, "not_found") and outside.content == unknown.content, (method, path)
         if as_member:

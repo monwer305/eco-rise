@@ -84,6 +84,8 @@ async def _pass_on_ownership(session: AsyncSession, circle_id: uuid.UUID) -> boo
 async def leave(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, successor_id: uuid.UUID | None) -> None:
     """Take the person out. An owner hands the circle to ``successor_id`` (a member reference), or
     closes it when they're alone. The caller holds the person's lock."""
+    if await get_role(session, circle_id, user_id) is None:
+        raise NotAMember  # without waiting for, or holding up, the circle
     role = await lock_and_get_role(session, circle_id, user_id)
     if role is None:
         raise NotAMember

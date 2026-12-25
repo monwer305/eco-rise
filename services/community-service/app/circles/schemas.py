@@ -40,15 +40,23 @@ def _known_time_zone(value: str) -> str:
     return value
 
 
-class CircleCreate(BaseModel):
+CircleName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LENGTH),
+    AfterValidator(_visible_name),
+]
+
+
+class CircleRename(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LENGTH),
-        AfterValidator(_visible_name),
-    ]
-    time_zone: Annotated[str, StringConstraints(max_length=64), AfterValidator(_known_time_zone)] = Field(description="IANA name; never changes")
+    name: CircleName
+
+
+class CircleCreate(CircleRename):
+    time_zone: Annotated[str, StringConstraints(max_length=64), AfterValidator(_known_time_zone)] = Field(
+        description="IANA name; never changes"
+    )
     consent_version: StrictInt = Field(description="The version of the consent text the person agreed to")
 
 
@@ -65,6 +73,21 @@ class CircleOut(BaseModel):
     my_role: str
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
     invite_expires_at: datetime | None = Field(description="When the invite ends; null without a live one, and always for non-owners")
+
+
+class MemberOut(BaseModel):
+    """A member as the others see them: no user id, no join date, no consent."""
+
+    id: UUID = Field(description="The member reference, new for every membership")
+    name: str | None = Field(description="Null when they have none now or it couldn't be looked up")
+    role: str
+    is_me: bool
+
+
+class LeaveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    successor_id: UUID | None = Field(default=None, description="An owner with others: the member who takes over")
 
 
 class InviteOut(BaseModel):

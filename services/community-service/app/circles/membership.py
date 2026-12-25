@@ -15,6 +15,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.circles.models import Circle, CircleMember, CircleRole
 
 
+class NotAMember(Exception):
+    """The person isn't in the circle, or there's no such circle."""
+
+
+class SuccessorRequired(Exception):
+    """An owner can't leave the others without an owner."""
+
+
+class NoSuchSuccessor(Exception):
+    """The named successor isn't another member of this circle."""
+
+
 async def lock_circle(session: AsyncSession, circle_id: uuid.UUID) -> bool:
     """Lock the circle until the transaction ends; False if it's gone (closed while we waited)."""
     query = select(Circle.id).where(Circle.id == circle_id).with_for_update()
@@ -47,9 +59,15 @@ async def member_count_changed(session: AsyncSession, circle_id: uuid.UUID) -> N
     await session.execute(update(CircleMember).where(CircleMember.circle_id == circle_id).values(show_pair_totals=False))
 
 
+async def _make_owner(session: AsyncSession, circle_id: uuid.UUID, member_id: uuid.UUID) -> None:
+    """The invite was the old owner's, so it ends. Their row must be gone already: one owner per
+    circle, checked per statement."""
+    await session.execute(update(CircleMember).where(CircleMember.id == member_id).values(role=CircleRole.OWNER.value))
+    await end_invite(session, circle_id)
+
+
 async def _pass_on_ownership(session: AsyncSession, circle_id: uuid.UUID) -> bool:
-    """Make the longest-standing member owner and drop the old owner's invite; False if nobody
-    is left. The old owner's row must be gone already: one owner per circle, per statement."""
+    """Make the longest-standing member owner; False if nobody is left."""
     longest_standing = (
         select(CircleMember.id)
         .where(CircleMember.circle_id == circle_id)
@@ -59,9 +77,38 @@ async def _pass_on_ownership(session: AsyncSession, circle_id: uuid.UUID) -> boo
     successor = await session.scalar(longest_standing)
     if successor is None:
         return False
-    await session.execute(update(CircleMember).where(CircleMember.id == successor).values(role=CircleRole.OWNER.value))
-    await end_invite(session, circle_id)
+    await _make_owner(session, circle_id, successor)
     return True
+
+
+async def leave(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, successor_id: uuid.UUID | None) -> None:
+    """Take the person out. An owner hands the circle to ``successor_id`` (a member reference), or
+    closes it when they're alone. The caller holds the person's lock."""
+    if await get_role(session, circle_id, user_id) is None:
+        raise NotAMember  # without waiting for, or holding up, the circle
+    role = await lock_and_get_role(session, circle_id, user_id)
+    if role is None:
+        raise NotAMember
+    if role == CircleRole.OWNER:
+        others = (
+            await session.scalars(
+                select(CircleMember.id).where(CircleMember.circle_id == circle_id, CircleMember.user_id != user_id)
+            )
+        ).all()
+        # First, so that an owner whose successor just left finds out, instead of closing the circle.
+        if successor_id is not None and successor_id not in others:
+            raise NoSuchSuccessor
+        if not others:
+            await session.execute(delete(Circle).where(Circle.id == circle_id))
+            return
+        if successor_id is None:
+            raise SuccessorRequired
+    await session.execute(
+        delete(CircleMember).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
+    )
+    if role == CircleRole.OWNER:
+        await _make_owner(session, circle_id, successor_id)
+    await member_count_changed(session, circle_id)
 
 
 async def remove_person(session: AsyncSession, user_id: uuid.UUID) -> int:

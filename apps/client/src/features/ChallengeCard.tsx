@@ -3,6 +3,7 @@
 import type { Schemas } from "@ecorise/api-client";
 import { Button, Card, Notice, Sheet, Text } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { circleKeys } from "../api/circles";
 import { unwrap } from "../api/errors";
 import { useSheet } from "../components/useSheet";
@@ -46,7 +47,23 @@ export function ChallengeCard({ circle }: { circle: Circle }) {
   const sheet = useSheet<true>();
   const { challenge } = circle;
   const owner = circle.my_role === "owner";
-  if (!challenge) return null;
+  const start = (
+    <Button
+      variant="secondary"
+      label="New challenge"
+      onPress={() => {
+        router.push({ pathname: "/circles/[id]/challenge", params: { id: circle.id } });
+      }}
+    />
+  );
+  if (!challenge) {
+    return owner ? (
+      <Card testID="challenge-none">
+        <Text variant="body">Pick one thing to do together for a while, with a goal for all of you.</Text>
+        {start}
+      </Card>
+    ) : null;
+  }
   return (
     <Card testID="challenge">
       <Text variant="label" tone="muted">
@@ -66,6 +83,7 @@ export function ChallengeCard({ circle }: { circle: Circle }) {
           }}
         />
       ) : null}
+      {owner && isOver(challenge) ? start : null}
       {sheet.open && owner && !isOver(challenge) ? <CancelSheet circle={circle} challenge={challenge} onClose={sheet.close} /> : null}
     </Card>
   );

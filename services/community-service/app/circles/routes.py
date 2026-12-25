@@ -13,7 +13,7 @@ from eco_common.pagination import Page, PageParams
 from app.api.viewer import living_viewer, viewer_id
 from app.circles import invites, service
 from app.circles.limits import limit_codes
-from app.circles.membership import end_invite, lock_and_get_role
+from app.circles.membership import end_invite, get_role, lock_and_get_role
 from app.circles.models import CircleRole
 from app.circles.names import NamesUnavailable, names
 from app.circles.schemas import CircleCreate, CircleOut, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest
@@ -54,7 +54,10 @@ def _too_many_circles() -> HTTPException:
 
 async def _lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> None:
     """The person's lock, then the circle's, for something only its owner may do."""
-    role = await lock_and_get_role(session, circle_id, await living_viewer(session, payload))
+    viewer = await living_viewer(session, payload)
+    role = await get_role(session, circle_id, viewer)
+    if role == CircleRole.OWNER:  # anyone else is refused without waiting for, or holding up, the circle
+        role = await lock_and_get_role(session, circle_id, viewer)
     if role is None:
         raise _not_found()
     if role != CircleRole.OWNER:

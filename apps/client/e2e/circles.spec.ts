@@ -17,9 +17,20 @@ async function expectNoTrace(page: Page) {
   await expect(page.locator('[href*="circle" i]')).toHaveCount(0);
 }
 
+/** Makes the window as tall as the page, so a screenshot shows all of it. */
+async function showAll(page: Page) {
+  const size = page.viewportSize() ?? { width: 320, height: 640 };
+  const hidden = await page.evaluate(() =>
+    Math.max(0, ...Array.from(document.querySelectorAll("div")).filter((node) => node.checkVisibility() && getComputedStyle(node).overflowY === "auto").map((node) => node.scrollHeight - node.clientHeight)),
+  );
+  await page.setViewportSize({ ...size, height: size.height + hidden });
+  return () => page.setViewportSize(size);
+}
+
 /** Nothing wider than the screen, axe (WCAG 2 AA), and a screenshot in light and dark. */
 async function check(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "overflow in px").toBeLessThanOrEqual(0);
+  const restore = SHOTS ? await showAll(page) : null;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(300);
@@ -28,6 +39,7 @@ async function check(page: Page, name: string) {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${scheme}-${name}.png` });
   }
   await page.emulateMedia({ colorScheme: null });
+  await restore?.();
 }
 
 test("circles off: no trace in the tabs or settings, and a link says they aren't available", async ({ page }) => {
@@ -54,7 +66,7 @@ test("circles off: no trace in the tabs or settings, and a link says they aren't
       if (path === "/settings") expect(await page.locator("body").innerText()).not.toMatch(/circle/i);
       else await expectNoTrace(page);
     }
-    for (const path of ["/circles", "/circles/11111111-1111-4111-8111-111111111111"]) {
+    for (const path of ["/circles", "/circles/join", "/circles/11111111-1111-4111-8111-111111111111"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: "Circles aren't available yet." })).toBeVisible();
       await expect(page.getByTestId("tab-circles")).toHaveCount(0);
@@ -100,6 +112,34 @@ test("my circles: the tab, the list and one circle, by keyboard", async ({ page 
   await page.goto("/circles");
   await expect(page.getByTestId("circles-empty")).toBeVisible();
   await check(page, "empty");
+});
+
+test("join with a code, by keyboard: whose circle it is, and the code kept nowhere", async ({ page }) => {
+  const code = "7K3M-Q9TX-2BVC-8HNR";
+  const seen: string[] = [];
+  page.on("request", (request) => seen.push(request.url()));
+  page.on("framenavigated", (frame) => seen.push(frame.url()));
+  page.on("console", (message) => seen.push(message.text()));
+  const preview = { name: family.name, member_count: 6, owner_name: "Grace Okafor", consent_version: 1, already_member: false };
+  const routes = await serveApi(page, {
+    "GET /v1/circles": ok(pageOf([])),
+    "POST /v1/circles/invites/preview": refused(404, "invite_not_found"),
+  });
+  await page.goto("/circles");
+  await page.getByRole("button", { name: "I have a code" }).focus();
+  await page.keyboard.press("Enter");
+  const join = page.getByTestId("circle-join");
+  await join.getByLabel("Invite code").fill(code);
+  await page.keyboard.press("Enter");
+  await expect(join.getByText(/^This invite doesn't work/)).toBeVisible();
+  await expect(join.getByLabel("Invite code")).toBeFocused();
+  await check(page, "join-refused");
+  routes["POST /v1/circles/invites/preview"] = ok(preview);
+  await page.keyboard.press("Enter");
+  await expect(join.getByText("Grace Okafor's circle · 6 people")).toBeVisible();
+  await check(page, "join-preview");
+  const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state, document.cookie]));
+  expect([...seen, kept].join(" ")).not.toContain(code);
 });
 
 test("a link to a circle: it opens with the list behind it, or isn't available to me", async ({ page }) => {

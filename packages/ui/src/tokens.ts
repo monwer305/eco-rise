@@ -346,6 +346,8 @@ export const sizes = {
   switch: 440,
   /** The narrowest a metric tile gets before tiles wrap to the next row. */
   tile: 150,
+  /** The raised Log button in the phone tab bar (the main action), its border included. */
+  tabAction: 56,
   /** Icons next to a label (tab bar). */
   icon: 22,
   avatarSmall: 32,

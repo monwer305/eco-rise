@@ -4,13 +4,10 @@ import { Icon, Text, useFocusRing, useTheme } from "@ecorise/ui";
 import { Pressable, View } from "react-native";
 import type { Member } from "../api/circles";
 
-/** Someone without a name, or whose name I don't see. */
-export const nameOf = (member: Member) => member.name ?? "A member";
-
-export function MemberRow({ member, onPress }: { member: Member; onPress: () => void }) {
+/** `name`: from distinctNames, so that two rows never read the same. */
+export function MemberRow({ member, name, onPress }: { member: Member; name: string; onPress: () => void }) {
   const ring = useFocusRing();
   const { colors } = useTheme();
-  const name = nameOf(member);
   const notes = [...(member.is_me ? ["You"] : []), ...(member.role === "owner" ? ["Owner"] : [])].join(" · ");
   const text = (
     <View className="min-w-0 flex-1 gap-1">

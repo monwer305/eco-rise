@@ -65,8 +65,8 @@ async def test_from_upcoming_to_finished(seen, session_factory, circle_clock) ->
         ("closing", 10, {"co2_kg": 1.0}, True), ("closing", 12, {"co2_kg": 1.2}, True),
         ("closing", 12, {"co2_kg": 1.2}, True), ("finished", 20, {"co2_kg": 2.0}, True)]
     assert await seen(OWNER, circle_id) == {
-        "id": challenge_id, "activity_id": str(BIKE), "activity_title": "Bike", "target": 10, "starts_on": "2026-12-16",
-        "ends_on": "2026-12-18", "state": "finished", "counted_from": None, "logs": 20, "impact": {"co2_kg": 2.0},
+        "id": challenge_id, "activity_id": str(BIKE), "activity_title": "Bike", "activity_noun": None, "target": 10,
+        "starts_on": "2026-12-16", "ends_on": "2026-12-18", "state": "finished", "counted_from": None, "logs": 20, "impact": {"co2_kg": 2.0},
         "reached": True}
 
 

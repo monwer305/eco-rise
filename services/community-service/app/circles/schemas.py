@@ -10,6 +10,8 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
+from eco_common.nouns import ActivityNoun
+
 from app.circles.models import NAME_LENGTH, ReportReason
 
 # Joiners inside emoji (a family) and in some scripts; every other format character is refused.
@@ -119,6 +121,7 @@ class ChallengeOut(BaseModel):
     id: UUID
     activity_id: UUID
     activity_title: str = Field(description="As it was when the challenge was created")
+    activity_noun: ActivityNoun | None = Field(description="What its logs are called when counted, copied like the title")
     target: int
     starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
     ends_on: date = Field(description="The last day")

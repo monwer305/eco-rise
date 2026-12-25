@@ -1670,6 +1670,8 @@ export interface components {
              * Format: uuid
              */
             activity_id: string;
+            /** @description What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge was created; null: none, say "times" */
+            activity_noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Activity Title
              * @description As it was when the challenge was created
@@ -2894,6 +2896,8 @@ export interface components {
              * Format: uuid
              */
             activity_id: string;
+            /** @description What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge was created; null: none, say "times" */
+            activity_noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Activity Title
              * @description As it was when the challenge was created

@@ -10,6 +10,7 @@ from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import Row, ScalarSelect, func, select
 
 from eco_common.enums import IMPACT_METRICS
+from eco_common.nouns import ActivityNoun
 
 from app.circles.calendar import ONE_DAY, local_day, unsettled_day
 from app.circles.counting import LATE
@@ -26,6 +27,7 @@ class _Challenge(BaseModel):
     id: uuid.UUID
     activity_id: uuid.UUID
     activity_title: str
+    activity_noun: ActivityNoun | None
     target: int
     starts_at: dt.datetime
     ends_at: dt.datetime

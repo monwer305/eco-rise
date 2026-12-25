@@ -9,7 +9,7 @@ from sqlalchemy import (
     Boolean, CheckConstraint, Column, Date, DateTime, ForeignKeyConstraint, Index, Integer, Numeric, String, UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.models import Base, utcnow
 
@@ -93,6 +93,7 @@ class CircleChallenge(Base):
     circle_id = Column(UUID(as_uuid=True), nullable=False)
     activity_id = Column(UUID(as_uuid=True), nullable=False)
     activity_title = Column(String(255), nullable=False)  # as it was then; activity-service's limit
+    activity_noun = Column(JSONB(none_as_null=True), nullable=True)  # {"one", "many"}, as it was then
     target = Column(Integer, nullable=False)  # logs
     starts_at = Column(DateTime(timezone=True), nullable=False)
     ends_at = Column(DateTime(timezone=True), nullable=False)  # the midnight after its last day

@@ -1077,6 +1077,17 @@
             "title": "Activity Id",
             "type": "string"
           },
+          "activity_noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its logs are called when counted (\"38 of 100 bike rides\"), as it was when the challenge was created; null: none, say \"times\""
+          },
           "activity_title": {
             "description": "As it was when the challenge was created",
             "title": "Activity Title",
@@ -3428,6 +3439,17 @@
             "format": "uuid",
             "title": "Activity Id",
             "type": "string"
+          },
+          "activity_noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its logs are called when counted (\"38 of 100 bike rides\"), as it was when the challenge was created; null: none, say \"times\""
           },
           "activity_title": {
             "description": "As it was when the challenge was created",

@@ -69,7 +69,7 @@ def _number(attribute: str, title: str, maximum: float, minimum: float = 0) -> d
 
 # (title, description, category, points, metadata_schema, impact, daily_limit, cooldown_seconds,
 #  a typical attribute value for the seed's logs, and a noun that counts logs where one reads
-#  naturally: "tree plantings", not "trees", because one log can be several trees)
+#  naturally)
 CATALOGUE: list[dict[str, Any]] = [
     {"title": "Cycle instead of driving", "description": "Leave the car at home and ride.", "category": "TRANSPORT",
      "noun": {"one": "bike ride", "many": "bike rides"},
@@ -100,10 +100,11 @@ CATALOGUE: list[dict[str, Any]] = [
      "points": 3, "impact": {"co2_kg": 2}, "daily_limit": 3},
     {"title": "Switch off standby", "description": "Turn devices off at the wall overnight.", "category": "ENERGY",
      "points": 1, "impact": {"co2_kg": 0.3}, "daily_limit": 1},
-    {"title": "Plant a tree", "description": "In your garden, a park or a planting day.", "category": "NATURE",
-     "noun": {"one": "tree planting", "many": "tree plantings"},
-     "points": 20, "metadata_schema": _number("trees", "Trees", 50, 1),
-     "impact": _per("trees", 1, "trees"), "daily_limit": 5, "sample": ("trees", (1, 2))},
+    # One log is one tree: the API takes no trees counted per attribute. The null clears the field
+    # an older seed asked for.
+    {"title": "Plant a tree", "description": "In your garden, a park or a planting day. One log is one tree.", "category": "NATURE",
+     "noun": {"one": "tree", "many": "trees"},
+     "points": 20, "metadata_schema": None, "impact": {"trees": 1}, "daily_limit": 5},
     {"title": "Recycle", "description": "Sort paper, glass, plastic or metal for recycling.", "category": "WASTE",
      "points": 2, "metadata_schema": _number("weight_kg", "Weight (kg)", 50, 0.1),
      "impact": _per("weight_kg", 1, "waste_kg"), "daily_limit": 5, "sample": ("weight_kg", (0.5, 3))},
@@ -133,6 +134,16 @@ def check_local(base_url: str) -> None:
         sys.exit(f"dev_seed: refusing to run against {host!r}: fake data is for the local stack only")
 
 
+def _done_for_today(response: httpx.Response) -> bool:
+    """An activity's own limit (once a day, or not again so soon): waiting a little doesn't help."""
+    if response.status_code != 429:
+        return False
+    try:
+        return response.json()["error"]["code"] in ("daily_limit_reached", "cooldown_active")
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 class Api:
     """The gateway, with a timeout on every call and a capped wait on 429/5xx."""
 
@@ -146,7 +157,7 @@ class Api:
         delay = 0.5
         for attempt in range(6):
             response = self.client.request(method, path, headers=headers, **kwargs)
-            if response.status_code not in (429, 502, 503) or attempt == 5:
+            if response.status_code not in (429, 502, 503) or attempt == 5 or _done_for_today(response):
                 return response
             wait = min(float(response.headers.get("Retry-After") or delay), 30.0)
             time.sleep(wait)

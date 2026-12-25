@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import runpy
+from pathlib import Path
+
 import pytest
 from fastapi import HTTPException
 from httpx import AsyncClient
@@ -9,6 +12,7 @@ from httpx import AsyncClient
 from app.api.deps import get_session as get_session_dep
 from app.config_utils import ConfigMapper
 from app.core.security import AuthenticatedUser, get_current_user
+from app.schemas.activity import ActivityCreate
 from app.services import leaderboard_client, message_bus
 from app.services.impact import MAX_IMPACT_PER_LOG, compute_impact, validate_impact
 from tests.conftest import make_admin_user, make_regular_user
@@ -195,3 +199,13 @@ async def test_rabbitmq_event_carries_activity_and_impact(client: AsyncClient, s
     [event] = published
     assert event["activity_id"] == activity["id"]
     assert event["points"] == 0 and event["impact"] == {"trees": 1.0}
+
+
+def test_the_dev_seed_passes_the_rules():
+    """`make seed` stopped half-way when the rule for trees became stricter."""
+    path = Path(__file__).resolve().parents[3] / "tests" / "blackbox" / "dev_seed.py"
+    seed = runpy.run_path(str(path))
+    assert len(seed["CATALOGUE"]) == 14
+    for activity in seed["CATALOGUE"]:
+        body = ActivityCreate.model_validate({key: value for key, value in activity.items() if key != "sample"})
+        validate_impact(body.impact)

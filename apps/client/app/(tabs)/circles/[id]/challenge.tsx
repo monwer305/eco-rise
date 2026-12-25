@@ -46,7 +46,7 @@ export default function NewChallenge() {
       <>
         <Notice
           title="There's a challenge already"
-          message={`${title}. Our goal: ${counted(target, noun)}. ${whenWords(circle.challenge)} For another one, let it finish or cancel it first.`}
+          message={`${title}. Our goal: ${counted(target, noun)}. ${whenWords(circle.challenge)} For another one, let it finish, or cancel it under People.`}
         />
         {back}
       </>

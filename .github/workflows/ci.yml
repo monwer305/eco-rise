@@ -224,6 +224,32 @@ jobs:
           python3 .github/scripts/contract_filter.py \
             /tmp/specs/base.json /tmp/specs/head.json /tmp/specs/oasdiff.json
 
+  event-contracts:
+    # contracts/events/ is the contract between services: what may change is in docs/events.md.
+    name: Event contracts (no breaking changes)
+    needs: changes
+    if: github.event_name == 'pull_request' && (needs.changes.outputs.all == 'true' || needs.changes.outputs.contracts == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Test the contract scripts
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - name: Compare with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # Separate commands, not a pipe or an `if`: a git failure must fail the step.
+          files=$(git ls-tree -r --name-only "origin/${BASE_REF}" -- contracts/events)
+          if [ -z "$files" ]; then
+            echo "No contracts/events on ${BASE_REF} yet."; exit 0
+          fi
+          base=$(mktemp -d)
+          git archive -o "$base/base.tar" "origin/${BASE_REF}" contracts/events
+          tar -xf "$base/base.tar" -C "$base"
+          python3 .github/scripts/event_contract_check.py "$base/contracts/events" contracts/events
+
   api-client:
     # The typed TypeScript client for the gateway (packages/api-client); the app packages have
     # their own job below. check-generated fails if src/schema.ts is stale against openapi.json: run
@@ -384,7 +410,7 @@ jobs:
     # change); fails if any failed or was cancelled. Add new jobs to `needs`.
     name: ci-ok
     if: always()
-    needs: [changes, lint-and-test, common, migrations, api-contract, api-client, app, monitoring, blackbox]
+    needs: [changes, lint-and-test, common, migrations, api-contract, event-contracts, api-client, app, monitoring, blackbox]
     runs-on: ubuntu-latest
     steps:
       - env:

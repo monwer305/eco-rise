@@ -407,13 +407,16 @@ def delete_me(
 
 @admin_router.get("/users", response_model=Page[UserOut])
 def list_users(
-    _: User = Depends(require_role(UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN)),
+    _: User = Depends(require_role(UserRole.SUPER_ADMIN)),
     db: Session = Depends(get_db_session),
     page: PageParams = Depends(),
     email: str | None = Query(None),
     role: UserRole | None = Query(None),
 ) -> Page[UserOut]:
-    """List all users (org_admin and super_admin only).
+    """List all users (super_admin only).
+
+    It shows everyone's email, anonymous people included, so org_admin is refused until
+    organisations exist and it can be limited to their own (Phase 5).
 
     Args:
         _ (User): Unused dependency ensuring the caller has sufficient role.

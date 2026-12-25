@@ -178,6 +178,8 @@ async def delete_activity(
 
 @router.get("/submissions", response_model=Page[UserActivityOut])
 async def list_submissions(
+    # Everyone's logs and notes: no org_admin until organisations scope them (Phase 5).
+    _: AuthenticatedUser = Depends(require_role(UserRole.SUPER_ADMIN)),
     page: PageParams = Depends(),
     user_id: UUID | None = None,
     activity_id: UUID | None = None,

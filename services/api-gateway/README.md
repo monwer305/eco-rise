@@ -48,7 +48,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/activities/` | POST | activity | admin |
 | `/activities/{id}` | PUT, DELETE | activity | admin |
 | `/activities/{id}/activate?is_active=` | PATCH | activity | admin |
-| `/activities/submissions` | GET | activity | admin |
+| `/activities/submissions` | GET | activity | super admin |
 | `/leaderboard/global`, `/leaderboard/monthly` (`limit`, `offset`) | GET | leaderboard | public |
 | `/leaderboard/me` | GET | leaderboard | user |
 | `/community/impact` (`period`) | GET | leaderboard | public |
@@ -57,7 +57,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/community/goal` | GET | leaderboard (cached about 30 s, below) | public |
 | `/community/recent` (`limit` 1-20, default 10) | GET | leaderboard (+ activity names; cached about 30 s, below) | public; a token is ignored |
-| `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | admin |
+| `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | super admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |
 | `/me/summary` | GET | all three | user |

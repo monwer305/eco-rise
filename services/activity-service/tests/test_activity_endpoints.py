@@ -11,6 +11,7 @@ from app.services import leaderboard_client as leaderboard_client_module
 from app.models.activity import Activity
 from app.models.user_activity import UserActivity
 from app.api.deps import get_session as get_session_dep
+from eco_common.enums import UserRole
 
 from tests.conftest import make_admin_user, make_regular_user
 
@@ -358,6 +359,30 @@ async def test_admin_can_filter_submissions(client: AsyncClient, db_session: Asy
     assert (body["total"], body["limit"], body["offset"]) == (1, 50, 0)
     assert len(body["items"]) == 1
     assert body["items"][0]["activity_id"] == str(activity_uuid)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("role", "submissions_status", "create_status"),
+    [(UserRole.USER, 403, 403), (UserRole.ORG_ADMIN, 403, 201), (UserRole.SUPER_ADMIN, 200, 201)],
+)
+async def test_only_super_admin_reads_submissions(
+    client: AsyncClient, session_factory, role: UserRole, submissions_status: int, create_status: int
+) -> None:
+    app = _get_app(client)
+    caller = AuthenticatedUser(id=str(uuid.uuid4()), email="caller@example.com", roles=[role])
+    app.dependency_overrides[get_current_user] = lambda: caller
+    app.dependency_overrides[get_session_dep] = _session_override(session_factory)
+
+    listed = await client.get("/activities/submissions")
+    # org_admin keeps the catalogue: it shows nobody's data
+    created = await client.post(
+        "/activities/", json={"title": "Role check", "category": "CLEANUP", "points": 1}
+    )
+    app.dependency_overrides.clear()
+
+    assert listed.status_code == submissions_status, listed.text
+    assert created.status_code == create_status, created.text
 
 
 @pytest.mark.asyncio

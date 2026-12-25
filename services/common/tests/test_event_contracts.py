@@ -172,7 +172,7 @@ def test_export_detects_and_fixes_stale_and_extra_files(tmp_path: Path) -> None:
     assert main(["--out", str(tmp_path)]) == 0 and stale_files(tmp_path) == []
     (tmp_path / "activity.logged.v1.example.json").write_text("{}\n")
     (tmp_path / "gone.v1.schema.json").write_text("{}\n")
-    (tmp_path / "notes.json").write_text("{}\n")  # not ours: neither reported nor deleted
+    (tmp_path / "retired.json").write_text("[]\n")  # written by hand: neither reported nor deleted
     assert stale_files(tmp_path) == ["activity.logged.v1.example.json", "gone.v1.schema.json"]
     assert main(["--out", str(tmp_path)]) == 0 and stale_files(tmp_path) == []
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*render(), "notes.json"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*render(), "retired.json"])

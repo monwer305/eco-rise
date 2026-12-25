@@ -91,7 +91,7 @@ app/
 | GET    | `/activities/my/export` | Every log of the caller's with all fields, plus stats and favourites (data export) | User JWT |
 | GET, PUT | `/activities/my/favourites` | The caller's favourite activities in order (PUT replaces: max 12, active ones only) | User JWT |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's logs, favourites and unsent awards, and tombstone the id (auth-service's outbox) | Internal secret |
-| GET    | `/activities/submissions` | Review logged activities (supports `limit`, `offset`, `user_id`, `activity_id` filters) | Admin |
+| GET    | `/activities/submissions` | Review logged activities (supports `limit`, `offset`, `user_id`, `activity_id` filters) | `super_admin` |
 
 ## Future Enhancements
 - Externalised rate limiting (Redis) and request tracing

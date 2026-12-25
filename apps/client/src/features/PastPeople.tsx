@@ -2,8 +2,11 @@
 // are as they were then; some have none.
 import { Button, LoadingRegion, Notice, Skeleton, Text, typeScale } from "@ecorise/ui";
 import type { UseQueryResult } from "@tanstack/react-query";
+import { useState } from "react";
 import { View } from "react-native";
 import { messageFor, type AppError } from "../api/errors";
+import { SheetStep } from "../components/SheetStep";
+import { distinctNames } from "./memberNames";
 import { useAction } from "./useAction";
 
 export interface PastPerson {
@@ -23,13 +26,18 @@ export interface PastPeopleProps {
   empty: string;
   /** The button on each row ("Let them rejoin"). */
   undo: string;
+  /** The question asked before it, saying what it means. */
+  confirm: (name: string) => string;
   onUndo: (person: PastPerson) => Promise<unknown>;
   /** After any try, whatever came of it. */
   onSettled: () => void;
 }
 
-export function PastPeople({ query, people, what, empty, undo, onUndo, onSettled }: PastPeopleProps) {
+export function PastPeople({ query, people, what, empty, undo, confirm, onUndo, onSettled }: PastPeopleProps) {
   const action = useAction();
+  const [asking, setAsking] = useState<string | null>(null);
+
+  const names = distinctNames(people ?? []);
 
   async function press(person: PastPerson) {
     await action.run(async () => {
@@ -62,9 +70,29 @@ export function PastPeople({ query, people, what, empty, undo, onUndo, onSettled
   return (
     <>
       {people.length === 0 ? <Text variant="body">{empty}</Text> : null}
-      {people.map((person) => {
-        const name = person.name ?? "A member";
+      {people.map((person, index) => {
+        const name = names[index] ?? "A member";
         const since = `${what} ${day.format(new Date(person.at))}`;
+        if (asking === person.id) {
+          return (
+            <View key={person.id} testID="past-person">
+              <SheetStep focus>
+                <Text variant="body">{confirm(name)}</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  <Button label={undo} loading={action.busy} onPress={() => void press(person)} />
+                  <Button
+                    variant="quiet"
+                    label="Cancel"
+                    disabled={action.busy}
+                    onPress={() => {
+                      setAsking(null);
+                    }}
+                  />
+                </View>
+              </SheetStep>
+            </View>
+          );
+        }
         return (
           <View key={person.id} testID="past-person" className="flex-row flex-wrap items-center gap-2">
             <View className="min-w-0 flex-1 gap-1">
@@ -73,7 +101,15 @@ export function PastPeople({ query, people, what, empty, undo, onUndo, onSettled
                 {since}
               </Text>
             </View>
-            <Button variant="secondary" label={undo} accessibilityLabel={`${undo}: ${name}, ${since}`} disabled={action.busy} onPress={() => void press(person)} />
+            <Button
+              variant="secondary"
+              label={undo}
+              accessibilityLabel={`${undo}: ${name}, ${since}`}
+              disabled={action.busy}
+              onPress={() => {
+                setAsking(person.id);
+              }}
+            />
           </View>
         );
       })}

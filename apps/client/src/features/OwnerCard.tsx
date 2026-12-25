@@ -24,6 +24,7 @@ function Removed({ circleId }: { circleId: string }) {
         what="Removed"
         empty="Nobody is kept out of this circle."
         undo="Let them rejoin"
+        confirm={(name) => `Let ${name} rejoin? With an invite code, they can join again.`}
         onUndo={({ id }) => unwrap(api.DELETE("/v1/circles/{circle_id}/removals/{removal_id}", { params: { path: { circle_id: circleId, removal_id: id } } }))}
         onSettled={() => void client.invalidateQueries({ queryKey: circleKeys.removals(circleId) })}
       />

@@ -496,13 +496,14 @@ describe("choices", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("Checkbox toggles", async () => {
+  it("Checkbox toggles, with Space too", async () => {
     const onChange = jest.fn();
     await render(withTheme(<Checkbox label="Product news by email" checked={false} onChange={onChange} />));
     const box = screen.getByRole("checkbox", { name: "Product news by email" });
     expect(box).not.toBeChecked();
     await fireEvent.press(box);
-    expect(onChange).toHaveBeenCalledWith(true);
+    await fireEvent(box, "keyDown", { nativeEvent: { key: " " }, preventDefault: jest.fn() });
+    expect(onChange.mock.calls).toEqual([[true], [true]]);
   });
 });
 

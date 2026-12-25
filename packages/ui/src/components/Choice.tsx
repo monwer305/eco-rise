@@ -326,6 +326,12 @@ export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxPro
         onPress={() => {
           onChange(!checked);
         }}
+        // Web: Pressable only answers Enter here, and a checkbox is toggled with Space.
+        onKeyDown={(event) => {
+          if (event.nativeEvent.key !== " ") return;
+          event.preventDefault();
+          onChange(!checked);
+        }}
         className="min-h-touch flex-row items-center gap-3 py-2"
       >
         <View

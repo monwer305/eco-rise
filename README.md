@@ -130,11 +130,12 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh` | public |
 | auth | `POST /auth/forgot-password`, `POST /auth/reset-password` | public |
 | auth | `GET /auth/verify`, `GET/PATCH /users/me` | user |
-| auth | `GET /admin/users`, `PATCH /admin/users/{id}/role(s)` | org_admin / super_admin |
+| auth | `GET /admin/users`, `PATCH /admin/users/{id}/role(s)` | super_admin |
 | auth | `GET /.well-known/jwks.json`, `GET /health`, `GET /health/ready` (`/status` deprecated) | public |
 | activity | `GET /activities/`, `GET /activities/{id}` | public |
 | activity | `POST /activities/log`, `GET /activities/my`, `GET /activities/my/stats` | user |
-| activity | `POST/PUT/DELETE /activities/...`, `PATCH /activities/{id}/activate`, `GET /activities/submissions` | admin |
+| activity | `POST/PUT/DELETE /activities/...`, `PATCH /activities/{id}/activate` | admin |
+| activity | `GET /activities/submissions` | super_admin |
 | leaderboard | `GET /leaderboard/global`, `GET /leaderboard/monthly` | public |
 | leaderboard | `GET /leaderboard/me` | user |
 | leaderboard | `GET /community/impact`, `GET /community/activities[/{id}]` | public |

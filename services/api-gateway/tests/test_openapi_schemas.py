@@ -267,6 +267,20 @@ async def test_me_and_page_bodies_match_their_schemas(client, spec):
     _assert_valid(spec, _response_schema(spec, "/v1/activities/my", "get", 200), mine.json())
 
 
+@pytest.mark.parametrize("noun, valid", [
+    ({"one": "bike ride", "many": "bike rides"}, True), (None, True), ({"one": "bike ride"}, False),
+])
+def test_the_catalogue_describes_an_activitys_noun(spec, noun, valid):
+    activity = {
+        "id": str(uuid.uuid4()), "title": "Bike to work", "description": None, "category": "OTHER", "points": 5,
+        "image_url": None, "metadata_schema": None, "scoring_rule": None, "impact": None, "noun": noun,
+        "daily_limit": None, "cooldown_seconds": None, "is_active": True, "created_at": NOW, "updated_at": NOW,
+    }
+    schema = _response_schema(spec, "/v1/activities/{activity_id}", "get", 200)
+    assert _validator(spec, schema).is_valid(activity) is valid
+    assert all("noun" in spec["components"]["schemas"][body]["properties"] for body in ("ActivityCreate", "ActivityUpdate"))
+
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_gateway_errors_match_the_error_schema(client, spec):

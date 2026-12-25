@@ -1202,6 +1202,8 @@ export interface components {
             metadata_schema: {
                 [key: string]: unknown;
             } | null;
+            /** @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times" */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /** Points */
             points: number;
             /** Scoring Rule */
@@ -1261,6 +1263,11 @@ export interface components {
             metadata_schema?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times"
+             * @default null
+             */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /** Points */
             points: number;
             /**
@@ -1272,6 +1279,22 @@ export interface components {
             } | null;
             /** Title */
             title: string;
+        };
+        /**
+         * ActivityNoun
+         * @description What one log, and several, are called mid-sentence.
+         */
+        ActivityNoun: {
+            /**
+             * Many
+             * @description After any other number, e.g. `bike rides`
+             */
+            many: string;
+            /**
+             * One
+             * @description After 1, e.g. `bike ride`
+             */
+            one: string;
         };
         /**
          * ActivityPage
@@ -1416,6 +1439,11 @@ export interface components {
             metadata_schema?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times"
+             * @default null
+             */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Points
              * @default null

@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
+from eco_common.nouns import ActivityNoun
 from eco_common.pagination import Page
 
 from app.api.schemas.community import ActivityTogether, GoalContribution
@@ -16,6 +17,10 @@ from app.api.schemas.community import ActivityTogether, GoalContribution
 _IMPACT = (
     "Real-world impact of one log, per metric (`co2_kg`, `water_l`, `waste_kg`, `trees`): a number, "
     'or `{"per": "<attribute>", "amount": <per unit>}`'
+)
+_NOUN = (
+    "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): "
+    "1 to 40 characters each, on one line; null: none, say \"times\""
 )
 _DAILY_LIMIT = "Most logs per person per UTC day; null: no limit"
 _COOLDOWN = "Seconds between two logs by one person; null or 0: none"
@@ -34,6 +39,7 @@ class ActivityCreate(BaseModel):
     metadata_schema: dict[str, Any] | None = Field(default=None, description="JSON Schema for a log's `attributes`")
     scoring_rule: dict[str, Any] | None = None
     impact: dict[str, Any] | None = Field(default=None, description=_IMPACT)
+    noun: ActivityNoun | None = Field(default=None, description=_NOUN)
     daily_limit: int | None = Field(default=None, ge=1, le=1000, description=_DAILY_LIMIT)
     cooldown_seconds: int | None = Field(default=None, ge=0, le=604800, description=_COOLDOWN)
 
@@ -50,6 +56,7 @@ class ActivityUpdate(BaseModel):
     metadata_schema: dict[str, Any] | None = None
     scoring_rule: dict[str, Any] | None = None
     impact: dict[str, Any] | None = Field(default=None, description=_IMPACT)
+    noun: ActivityNoun | None = Field(default=None, description=_NOUN)
     daily_limit: int | None = Field(default=None, ge=1, le=1000, description=_DAILY_LIMIT)
     cooldown_seconds: int | None = Field(default=None, ge=0, le=604800, description=_COOLDOWN)
 
@@ -95,6 +102,8 @@ class Activity(BaseModel):
     impact: dict[str, Any] | None = Field(description=_IMPACT)
     daily_limit: int | None = Field(ge=1, le=1000, description=_DAILY_LIMIT)
     cooldown_seconds: int | None = Field(ge=0, le=604800, description=_COOLDOWN)
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    noun: ActivityNoun | None = Field(default=None, description=_NOUN)
     is_active: bool
     created_at: datetime
     updated_at: datetime

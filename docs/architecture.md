@@ -111,6 +111,7 @@
 - Pagination/filtering for admin review endpoint (`/activities/submissions`).
 - Submission stats (`total_points`, `total_logs`, `impact`) per user.
 - Real-world impact per activity (`activities.impact`), computed for each submission when it's logged ([ADR 0005](adr/0005-shared-impact-counters.md)).
+- Optional countable noun per activity (`activities.noun`, `{one, many}`, `eco_common.nouns`), so apps can say "38 of 100 bike rides".
 - Redis-enabled rate limiter (configurable, default in-process).
 - Provenance tracking on activities (`created_by`, `updated_by`).
 

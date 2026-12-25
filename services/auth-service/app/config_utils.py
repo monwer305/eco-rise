@@ -34,6 +34,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
 
     APP_HOST: str
     APP_PORT: int
+    # Largest request body, in bytes; 413 above (eco_common.body_limit).
+    MAX_BODY_BYTES: int = Field(default=1024 * 1024, ge=1)
 
     SMTP_HOST: str
     SMTP_PORT: int

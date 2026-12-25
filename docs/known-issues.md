@@ -228,13 +228,6 @@ an error log) instead of a 401 in `app/api/routes/internal.py` of activity-servi
 community-service. Access is still refused. Fix as in auth-service's `app/internal/routes.py`:
 compare bytes (`given.encode("latin-1")`, `expected.encode()`).
 
-### 51. No service limits the size of a JSON body itself
-
-Only the Kubernetes ingress does (1 MB); the services and the local stack's gateway read a body of
-any size into memory before refusing it. In auth-service, 7.8 MB of ids to `/internal/users/names`
-peaked at about 40 MB before its 422 (that route needs the internal secret first). Fix: a shared
-body-size limit in `eco_common`. Found in the security review of the names lookup.
-
 ### 52. Sentry events and traces still carry some ids
 
 With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's raw path with any
@@ -442,3 +435,9 @@ On `fix/sentry-no-local-variables`:
   `include_local_variables=False`. Traces (off by default) skipped the scrubbing and held the
   request's headers, body and query string; they are scrubbed too, and the query strings of
   outgoing calls (user ids) are dropped from both. No checked-in config has ever set `SENTRY_DSN`.
+
+On `feature/body-size-limit`:
+- **No service limited the size of a request body** (was #51): any size was read into memory before
+  being refused. Every service now refuses a body over `MAX_BODY_BYTES` (1 MiB) with 413
+  `body_too_large`, by its declared length before reading it, or as soon as the bytes received pass
+  the limit (`eco_common.body_limit`). Profile picture uploads keep their own, larger limits.

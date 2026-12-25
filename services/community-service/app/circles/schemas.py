@@ -205,6 +205,7 @@ class CircleExport(BaseModel):
     joined_at: datetime
     consent_version: int
     consented_at: datetime
+    show_pair_totals: bool
 
 
 class CircleRemovalExport(BaseModel):

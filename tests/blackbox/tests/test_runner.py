@@ -50,6 +50,8 @@ def test_resolve_paths():
     assert resolve(data, "$") is data
     assert resolve(data, "results.5") is MISSING
     assert resolve(data, "nope.x") is MISSING
+    assert resolve(data, "results.rank=2.rank") == 2
+    assert resolve(data, "results.rank=9.rank") is MISSING
 
 
 @pytest.mark.parametrize(
@@ -246,6 +248,46 @@ def test_tags_select_suites_and_steps(tmp_path):
     assert [s.outcome for s in only_write.steps] == ["skipped"]
     no_slow = Runner(Config(base_url=BASE, variables={}, exclude_tags={"slow"})).run_suite(path)
     assert [(s.name, s.outcome) for s in no_slow.steps] == [("a", "passed"), ("b", "skipped")]
+
+
+@respx.mock
+def test_a_suite_is_skipped_when_the_feature_is_off_unless_required(tmp_path):
+    path = make_suite(tmp_path, """
+        name: s
+        tags: [extra]
+        setup:
+          - {name: probe, skip_suite_on: 404, request: {path: /extra}, expect: {status: 200}}
+          - {name: more, request: {path: /extra}}
+        tests:
+          - {name: a, request: {path: /extra}}
+        cleanup:
+          - {name: tidy, request: {path: /extra}}
+        """)
+
+    def outcomes(status: int, **config) -> tuple[list[tuple[str, str]], bool]:
+        respx.get(f"{BASE}/extra").mock(return_value=httpx.Response(status))
+        result = Runner(Config(base_url=BASE, variables={}, **config)).run_suite(path)
+        return [(s.name, s.outcome) for s in result.steps], result.failed
+
+    assert outcomes(404) == ([("probe", "skipped"), ("a", "skipped"), ("tidy", "passed")], False)
+    assert outcomes(500)[1]  # only the named status skips
+    assert outcomes(404, require_tags={"extra"})[1]
+    assert outcomes(200, require_tags={"extra"}) == (
+        [("probe", "passed"), ("more", "passed"), ("a", "passed"), ("tidy", "passed")], False)
+    with pytest.raises(SuiteError, match="setup steps only"):
+        run(tmp_path, "name: s\ntests:\n  - {request: {path: /}, skip_suite_on: 404}\n")
+
+
+@respx.mock
+def test_capture_paths_can_pick_an_item_by_a_variable(tmp_path):
+    respx.get(f"{BASE}/x").mock(return_value=httpx.Response(200, json={"items": [{"k": "a", "id": 1}, {"k": "b", "id": 2}]}))
+    steps = run(tmp_path, """
+        name: s
+        tests:
+          - {name: pick, request: {path: /x}, capture: {id: "body.items.k={{wanted}}.id"}}
+          - {name: use, request: {path: /x, query: {id: "{{id}}"}}, expect: {body: {items.1.id: "{{id}}"}}}
+        """, wanted="b")
+    assert [s[2] for s in steps] == ["passed", "passed"]
 
 
 # --- CLI --------------------------------------------------------------------------------------

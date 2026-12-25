@@ -44,6 +44,10 @@ class StepFailure(AssertionError):
     pass
 
 
+class SuiteNotApplicable(Exception):
+    """A setup step's ``skip_suite_on`` status: this environment doesn't have the feature."""
+
+
 class ContractFailure(AssertionError):
     """The answer doesn't match openapi.json. Separate from StepFailure: it fails the step even
     when the step is ``xfail`` (an expected bug in the behaviour doesn't excuse a drifted spec)."""
@@ -116,7 +120,8 @@ def redact(text: str, secrets: list[str]) -> str:
 
 
 def resolve(data: Any, path: str) -> Any:
-    """``a.b.0.c`` into nested dicts/lists. ``$`` is the whole value. Missing -> MISSING."""
+    """``a.b.0.c`` into nested dicts/lists; ``items.key=value.c`` is the first item with that value.
+    ``$`` is the whole value. Missing -> MISSING."""
 
     if path in ("$", ""):
         return data
@@ -126,6 +131,9 @@ def resolve(data: Any, path: str) -> Any:
             current = current[part]
         elif isinstance(current, list) and re.fullmatch(r"-?\d+", part) and -len(current) <= int(part) < len(current):
             current = current[int(part)]
+        elif isinstance(current, list) and "=" in part:
+            key, _, wanted = part.partition("=")
+            current = next((i for i in current if isinstance(i, dict) and str(i.get(key)) == wanted), MISSING)
         else:
             return MISSING
     return current
@@ -271,12 +279,14 @@ class Config:
     verify_tls: bool = True
     include_tags: set[str] = field(default_factory=set)
     exclude_tags: set[str] = field(default_factory=set)
+    # Suites with one of these tags must run: their ``skip_suite_on`` is ignored.
+    require_tags: set[str] = field(default_factory=set)
     verbose: bool = False
     # openapi.json to check every response against (None: no contract check); see bbt/contract.py
     contract: Contract | None = None
 
 
-STEP_KEYS = {"name", "request", "expect", "capture", "retry", "verify", "xfail", "tags", "skip"}
+STEP_KEYS = {"name", "request", "expect", "capture", "retry", "verify", "xfail", "tags", "skip", "skip_suite_on"}
 REQUEST_KEYS = {
     "method", "path", "url", "headers", "query", "json", "body", "form", "files", "auth", "timeout", "cookies",
 }
@@ -294,6 +304,8 @@ def load_suite(path: Path) -> dict[str, Any]:
     for phase in ("setup", "tests", "cleanup"):
         for step in suite.get(phase) or []:
             _validate_step(step, f"{path}:{phase}")
+            if "skip_suite_on" in step and phase != "setup":
+                raise SuiteError(f"{path}:{phase}: skip_suite_on is for setup steps only")
     return suite
 
 
@@ -359,12 +371,19 @@ class Runner:
         for name, value in (suite.get("vars") or {}).items():
             variables.set(name, variables.render(value))
 
-        setup_ok = self._run_phase("setup", suite.get("setup") or [], variables, result, stop_on_failure=True)
+        not_applicable = None
+        setup_ok = False
+        try:
+            setup_ok = self._run_phase(
+                "setup", suite.get("setup") or [], variables, result, stop_on_failure=True, suite_tags=tags
+            )
+        except SuiteNotApplicable as exc:
+            not_applicable = str(exc)
         if setup_ok:
             self._run_phase("tests", suite.get("tests") or [], variables, result, suite_tags=tags)
         else:
             for step in suite.get("tests") or []:
-                result.steps.append(StepResult("tests", step.get("name", "?"), "skipped", message="setup failed"))
+                result.steps.append(StepResult("tests", step.get("name", "?"), "skipped", message=not_applicable or "setup failed"))
         self._run_phase("cleanup", suite.get("cleanup") or [], variables, result, cleanup=True)
         return result
 
@@ -397,10 +416,14 @@ class Runner:
                 continue
             started = time.monotonic()
             try:
-                details = self._run_step(step, variables)
+                may_skip = not self.config.require_tags & (suite_tags or set())
+                details = self._run_step(step, variables, may_skip=may_skip)
                 outcome, message = "passed", ""
                 if step.get("xfail"):
                     outcome, message = "xpassed", f"expected to fail ({step['xfail']}) but passed: remove xfail"
+            except SuiteNotApplicable as exc:
+                result.steps.append(StepResult(phase, name, "skipped", message=str(exc)))
+                raise
             except ContractFailure as exc:
                 details = getattr(exc, "details", "")
                 outcome, message = ("warning" if cleanup else "failed"), str(exc)
@@ -434,12 +457,14 @@ class Runner:
                     break
         return all_ok
 
-    def _run_step(self, step: dict[str, Any], variables: Variables) -> str:
+    def _run_step(self, step: dict[str, Any], variables: Variables, *, may_skip: bool = False) -> str:
         retry = step.get("retry") or {}
         deadline = time.monotonic() + float(retry.get("timeout", 0))
         interval = float(retry.get("interval", 0.5))
         while True:
             response = self._send(step["request"], variables)
+            if may_skip and response.status_code == step.get("skip_suite_on"):
+                raise SuiteNotApplicable(f"not available here (status {response.status_code})")
             problems = self._check_response(step.get("expect") or {}, response, variables)
             if not problems or time.monotonic() >= deadline:
                 break
@@ -455,7 +480,7 @@ class Runner:
         details = self._describe(response)
         if contract:
             for name, path in (step.get("capture") or {}).items():
-                value = self._extract(response, path.lstrip("?"))
+                value = self._extract(response, variables.render(path.lstrip("?")))
                 if value is not MISSING:
                     variables.set(name, value)
             failure = ContractFailure("; ".join(contract + (["and expect: " + "; ".join(problems)] if problems else [])))
@@ -465,7 +490,7 @@ class Runner:
             # Keep what can be captured anyway, so cleanup can remove something a failing
             # (e.g. xfail) step created.
             for name, path in (step.get("capture") or {}).items():
-                value = self._extract(response, path.lstrip("?"))
+                value = self._extract(response, variables.render(path.lstrip("?")))
                 if value is not MISSING:
                     variables.set(name, value)
             failure = StepFailure("; ".join(problems))
@@ -474,7 +499,7 @@ class Runner:
 
         for name, path in (step.get("capture") or {}).items():
             optional = path.startswith("?")
-            value = self._extract(response, path.lstrip("?"))
+            value = self._extract(response, variables.render(path.lstrip("?")))
             if value is MISSING:
                 if optional:
                     continue

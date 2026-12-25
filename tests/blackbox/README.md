@@ -42,6 +42,7 @@ Or directly: `cd tests/blackbox && poetry run python -m bbt --help`.
 | `--email-domain` | `BBT_EMAIL_DOMAIN` | domain of the test users a run registers (default `example.com`) |
 | `-k TEXT` | | only suites whose file name contains TEXT |
 | `--tags`, `--skip-tags` | `BBT_TAGS`, `BBT_SKIP_TAGS` | select suites/steps by tag |
+| `--require-tags` | `BBT_REQUIRE_TAGS` | suites with these tags must run: where `skip_suite_on` would skip them, they fail (CI: `circles`) |
 | `--var NAME=VALUE` | | extra variables for the suites |
 | `--junit FILE` | `BBT_JUNIT` | JUnit XML report (CI uploads it) |
 | `--timeout`, `--insecure`, `-v`, `--list` | | per-request timeout, skip TLS checks, verbose, list steps |
@@ -90,6 +91,7 @@ the rule, never the value (bodies carry tokens and passwords); formats include `
 | `scoring`, `leaderboard` | every scoring rule, submission validation, points reaching stats, leaderboards and `/me/summary` | 1 user, 4 activities (deactivated afterwards), submissions, points |
 | `rate-limit` | forgot-password limit and `Retry-After` | uses one throwaway email |
 | `goal` | community goal: set for today by the super admin, shown to everyone, a log's `goal_contribution`, overlap 409, a user's 403; then moved to a random day in 1000-1999 (goals can't be deleted) | 1 user, 1 activity (deactivated), 1 goal (parked in the past); needs no goal covering today |
+| `circles` | circles: create, invite, preview, join, remove, block, report, hand over, close; skipped where they are switched off (`CIRCLES_ENABLED`) | 3 users, 2 circles (closed afterwards), 1 report (handled) |
 | `account`, `privacy` | data export, account deletion with password re-confirm, the person's data gone from every service while shared counts stay | 1 user (deletes itself), 1 activity (deactivated) |
 
 A password reset link arrives only by email, which the suites can't read, so "a link works
@@ -175,7 +177,11 @@ it optional (`"?body.id"`): useful to remember something a rejected request migh
 created, so cleanup can remove it. A cleanup step that uses a variable no step captured is
 skipped.
 
-**Paths:** dotted, with list indexes: `results.0.rank`, `results.-1`; `$` is the whole body
+**Optional features:** a setup step with `skip_suite_on: 404` skips the whole suite when its answer
+has that status (cleanup still runs). `--require-tags` turns that into a failure.
+
+**Paths:** dotted, with list indexes: `results.0.rank`, `results.-1`, or the first item with a
+value: `items.circle_id={{circle_id}}.id`; `$` is the whole body
 (`body: {$: {len: 2}}` for a list response).
 
 **Matchers** (a dict whose keys are all matchers; anything else must be equal):

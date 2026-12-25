@@ -10,7 +10,7 @@ import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, t
 const CODE = "7K3MQ9TX2BVC8HNR";
 const SHOWN = "7K3M-Q9TX-2BVC-8HNR";
 const ENDS = "2027-01-01T10:00:00Z";
-const circle = { id: "c1", name: "The Okafor family", member_count: 6, my_role: "owner", invite_expires_at: null as string | null };
+const circle = { id: "c1", name: "The Okafor family", member_count: 6, my_role: "owner", invite_expires_at: null as string | null, time_zone: "UTC", created_at: "2026-12-20T10:00:00Z", numbers: { state: "too_few_members" }, challenge: null };
 const live = { ...circle, invite_expires_at: ENDS };
 const ONE = "GET /v1/circles/c1";
 const MAKE = "PUT /v1/circles/c1/invite";

@@ -170,6 +170,60 @@ export interface paths {
         patch: operations["activate_activity_v1_activities__activity_id__activate_patch"];
         trace?: never;
     };
+    "/v1/admin/circles/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports about circles, open ones first (super admin; limit, offset) */
+        get: operations["circle_reports_v1_admin_circles_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/circles/reports/{report_id}/handled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a report handled (super admin)
+         * @description Clears for good who reported and who was reported; the rest of the report stays.
+         */
+        post: operations["handle_circle_report_v1_admin_circles_reports__report_id__handled_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/circles/{circle_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Close any circle (super admin); reports about it stay */
+        delete: operations["close_any_circle_v1_admin_circles__circle_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/community/goals": {
         parameters: {
             query?: never;
@@ -666,6 +720,26 @@ export interface paths {
         post?: never;
         /** Let someone who was removed join again (the owner) */
         delete: operations["lift_removal_v1_circles__circle_id__removals__removal_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/circles/{circle_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report the circle, or a member of it, to the operators
+         * @description Nobody in the circle is told.
+         */
+        post: operations["report_v1_circles__circle_id__reports_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1702,6 +1776,66 @@ export interface components {
             name: string;
         };
         /**
+         * CircleReport
+         * @description For operators only: the one circles answer with user ids.
+         */
+        CircleReport: {
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /** Circle Name */
+            circle_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Handled At */
+            handled_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "harassment" | "hate" | "sexual_content" | "spam" | "other";
+            /**
+             * Reported User Id
+             * @description The same; always null for a report about the circle
+             */
+            reported_user_id: string | null;
+            /**
+             * Reporter User Id
+             * @description Null once handled, or if they deleted their account
+             */
+            reporter_user_id: string | null;
+            /**
+             * Target Ref
+             * Format: uuid
+             * @description The membership it's about, or the circle's own id
+             */
+            target_ref: string;
+        };
+        /** CircleReportCreate */
+        CircleReportCreate: {
+            /**
+             * Member Id
+             * @description The member it's about; without one, the circle
+             * @default null
+             */
+            member_id?: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "harassment" | "hate" | "sexual_content" | "spam" | "other";
+        };
+        /**
          * CircleReportExport
          * @description An open report the person made; not whom it was about, as that is the other person's data.
          */
@@ -1718,6 +1852,20 @@ export interface components {
              * @description `harassment`, `hate`, `sexual_content`, `spam` or `other`
              */
             reason: string;
+        };
+        /**
+         * CircleReportPage
+         * @description Open reports first, the oldest first.
+         */
+        CircleReportPage: {
+            /** Items */
+            items: components["schemas"]["CircleReport"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /**
          * CommunityActivity
@@ -3896,6 +4044,243 @@ export interface operations {
                 };
             };
             /** @description `is_active` missing or not a boolean */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    circle_reports_v1_admin_circles_reports_get: {
+        parameters: {
+            query?: {
+                /** @description Items per page */
+                limit?: number;
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
+                offset?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports; never cached (`Cache-Control: no-store`) */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircleReportPage"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller's role may not do this (`forbidden`) */
+            403: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    handle_circle_report_v1_admin_circles_reports__report_id__handled_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handled (also when it already was) */
+            204: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller's role may not do this (`forbidden`) */
+            403: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `report_not_found` */
+            404: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_any_circle_v1_admin_circles__circle_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed */
+            204: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller's role may not do this (`forbidden`) */
+            403: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such circle (`not_found`) */
+            404: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
             422: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -6391,6 +6776,104 @@ export interface operations {
             /** @description The request is invalid (`validation_error`, with `fields`) */
             422: {
                 headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    report_v1_circles__circle_id__reports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                circle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CircleReportCreate"];
+            };
+        };
+        responses: {
+            /** @description Reported (also when the caller has an open report about the same) */
+            204: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found`, or `member_not_found`: that person isn't in this circle any more */
+            404: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_yourself`, or `too_many_open_reports` (20) */
+            409: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests (`rate_limited`); try again later */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;
                     [name: string]: unknown;

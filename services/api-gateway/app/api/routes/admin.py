@@ -1,4 +1,4 @@
-"""Admin endpoints of auth and leaderboard (roles are checked by those services)."""
+"""Admin endpoints of auth and community-service (roles are checked by those services)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from app.api.deps import require_bearer
 from app.api.schemas import FORBIDDEN, UNAUTHORIZED, VALIDATION, error, json_body, responses
 from app.api.schemas.auth import RoleUpdate, UserPage
+from app.api.schemas.circles import CircleReportPage
 from app.api.schemas.common import Message
 from app.api.schemas.community import CommunityGoal, CommunityGoalCreate, CommunityGoalUpdate, RecalculateResult
 from app.api.schemas.params import EMAIL_FILTER, PAGE, ROLE_FILTER
@@ -116,3 +117,43 @@ async def update_goal(
     goals: GoalCache = Depends(get_goal_cache),
 ) -> Response:
     return await _goal_write(request, f"/admin/community/goals/{goal_id}", svc, goals)
+
+
+# Reports about circles (ADR 0013). These work whether or not circles are switched on.
+@router.get(
+    "/circles/reports",
+    openapi_extra={"parameters": PAGE},
+    responses=responses(
+        200, CircleReportPage, "The reports; never cached (`Cache-Control: no-store`)", {**ADMIN, **VALIDATION}
+    ),
+    summary="Reports about circles, open ones first (super admin; limit, offset)",
+)
+async def circle_reports(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
+    return await svc.forward(request, "/admin/circles/reports")
+
+
+@router.post(
+    "/circles/reports/{report_id}/handled",
+    status_code=204,
+    responses=responses(
+        204, None, "Handled (also when it already was)", {**ADMIN, 404: error("`report_not_found`"), **VALIDATION}
+    ),
+    summary="Mark a report handled (super admin)",
+    description="Clears for good who reported and who was reported; the rest of the report stays.",
+)
+async def handle_circle_report(
+    report_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/admin/circles/reports/{report_id}/handled")
+
+
+@router.delete(
+    "/circles/{circle_id}",
+    status_code=204,
+    responses=responses(204, None, "Closed", {**ADMIN, 404: error("No such circle (`not_found`)"), **VALIDATION}),
+    summary="Close any circle (super admin); reports about it stay",
+)
+async def close_any_circle(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/admin/circles/{circle_id}")

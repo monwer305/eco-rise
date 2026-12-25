@@ -38,6 +38,10 @@ ROUTES = [
     ("POST", f"/circles/{CIRCLE}/members/{OTHER}/block", None, 204),
     ("GET", "/blocks", None, 200),
     ("DELETE", f"/blocks/{OTHER}", None, 204),
+    ("POST", f"/circles/{CIRCLE}/reports", {"reason": "spam", "member_id": OTHER}, 204),
+    ("GET", "/admin/circles/reports", None, 200),
+    ("POST", f"/admin/circles/reports/{OTHER}/handled", None, 204),
+    ("DELETE", f"/admin/circles/{CIRCLE}", None, 204),
 ]
 every_route = pytest.mark.parametrize(("method", "path", "body", "status"), ROUTES)
 
@@ -96,10 +100,11 @@ async def test_only_a_deliberate_503_passes_through(client):
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_invites_are_never_cached(client):
-    _mock("PUT", f"/circles/{CIRCLE}/invite", Response(200, json={}, headers={"Cache-Control": "no-store"}))
-    replaced = await client.put(f"/v1/circles/{CIRCLE}/invite", headers=BEARER)
-    assert replaced.headers["Cache-Control"] == "no-store"
+async def test_invites_and_reports_are_never_cached(client):
+    for method, path in (("PUT", f"/circles/{CIRCLE}/invite"), ("GET", "/admin/circles/reports")):
+        _mock(method, path, Response(200, json={}, headers={"Cache-Control": "no-store"}))
+        response = await client.request(method, f"/v1{path}", headers=BEARER)
+        assert response.headers["Cache-Control"] == "no-store"
     for status in (200, 404):
         _mock("POST", "/circles/invites/preview", Response(status, json={}))  # the service doesn't say so
         preview = await client.post("/v1/circles/invites/preview", headers=BEARER, json={"code": "X"})
@@ -136,7 +141,7 @@ def _properties(schemas: dict, name: str, seen: set[str]) -> set[str]:
     return found
 
 
-def test_no_documented_answer_has_a_user_id(app):
+def test_only_the_operators_answer_has_user_ids(app):
     spec = app.openapi()
     checked = 0
     for path, item in spec["paths"].items():
@@ -146,3 +151,5 @@ def test_no_documented_answer_has_a_user_id(app):
                 assert properties and not [p for p in properties if "user" in p], path
                 checked += 1
     assert checked
+    report = spec["components"]["schemas"]["CircleReport"]["properties"]
+    assert {p for p in report if "user" in p} == {"reporter_user_id", "reported_user_id"}

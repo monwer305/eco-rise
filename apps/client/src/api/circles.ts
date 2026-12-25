@@ -98,3 +98,14 @@ export function useRemovals(id: string) {
     queryFn: async () => (await unwrap(api.GET("/v1/circles/{circle_id}/removals", { params: { path: { circle_id: id }, query: { limit: 200 } } }))).items,
   });
 }
+
+export const blocksKey = ["blocks"] as const;
+
+/** People I blocked, newest first. */
+export function useBlocks() {
+  const api = useApi();
+  return useQuery({
+    queryKey: blocksKey,
+    queryFn: async () => (await unwrap(api.GET("/v1/blocks", { params: { query: { limit: 200 } } }))).items,
+  });
+}

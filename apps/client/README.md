@@ -26,7 +26,7 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |
 | `/favourites` | Change your favourites (up to 12) | signed in |
 | `/me` (tab) | Profile, your part (impact in your units, your share of everyone's, latest logs), cheers for you (counts, never who), email confirmation, the way to privacy and settings, sign out (everywhere) | signed in |
-| `/settings` | Privacy and settings: named or counted (the onboarding words), name, units, time zone (this device's or a searchable list), language (English only, said so), notification choices (none are sent yet, said so), product email (off by default), download data, delete account | signed in |
+| `/settings` | Privacy and settings: named or counted (the onboarding words), name, units, time zone (this device's or a searchable list), language (English only, said so), notification choices (none are sent yet, said so), product email (off by default), people I blocked (only while circles are on), download data, delete account | signed in |
 | `/delete-account` | Deletion with the password | signed in |
 
 Which screens exist depends on the session (`Stack.Protected` in `app/_layout.tsx`): a signed-out

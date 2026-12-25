@@ -122,3 +122,31 @@ class Block(BaseModel):
 
 class BlockPage(Page[Block]):
     """Who the caller blocked, newest first."""
+
+
+ReportReason = Literal["harassment", "hate", "sexual_content", "spam", "other"]
+
+
+class CircleReportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: ReportReason
+    member_id: UUID | None = Field(default=None, description="The member it's about; without one, the circle")
+
+
+class CircleReport(BaseModel):
+    """For operators only: the one circles answer with user ids."""
+
+    id: UUID
+    circle_id: UUID
+    circle_name: str
+    target_ref: UUID = Field(description="The membership it's about, or the circle's own id")
+    reason: ReportReason
+    reporter_user_id: UUID | None = Field(description="Null once handled, or if they deleted their account")
+    reported_user_id: UUID | None = Field(description="The same; always null for a report about the circle")
+    created_at: datetime
+    handled_at: datetime | None
+
+
+class CircleReportPage(Page[CircleReport]):
+    """Open reports first, the oldest first."""

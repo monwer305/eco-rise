@@ -21,6 +21,7 @@ from app.api.schemas.circles import (
     CircleLeave,
     CircleMemberPage,
     CirclePage,
+    CircleReportCreate,
     CircleRemovalPage,
     CircleRename,
     InviteCode,
@@ -279,3 +280,27 @@ async def unblock(
     block_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
 ) -> Response:
     return await svc.forward(request, f"/blocks/{block_id}")
+
+
+@router.post(
+    "/circles/{circle_id}/reports",
+    status_code=204,
+    openapi_extra=json_body(CircleReportCreate),
+    responses=responses(
+        204,
+        None,
+        "Reported (also when the caller has an open report about the same)",
+        {
+            **_ERRORS,
+            **_NO_MEMBER,
+            409: error("`not_yourself`, or `too_many_open_reports` (20)"),
+            **RATE_LIMITED,
+        },
+    ),
+    summary="Report the circle, or a member of it, to the operators",
+    description="Nobody in the circle is told.",
+)
+async def report(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/reports")

@@ -224,8 +224,8 @@ the personal-data conformance tests (ADR 0012).
 ### 49. A non-ASCII `X-Internal-Secret` is a 500 outside auth-service
 
 `hmac.compare_digest` raises `TypeError` on a non-ASCII `str`, so such a header gives a 500 (and
-an error log) instead of a 401 in `app/api/routes/internal.py` of the other two services with
-internal routes. Access is still refused. Fix as in auth-service's `app/internal/routes.py`:
+an error log) instead of a 401 in `app/api/routes/internal.py` of activity-service and
+community-service. Access is still refused. Fix as in auth-service's `app/internal/routes.py`:
 compare bytes (`given.encode("latin-1")`, `expected.encode()`).
 
 ### 50. Sentry events may carry personal data in local variables
@@ -234,6 +234,13 @@ compare bytes (`given.encode("latin-1")`, `expected.encode()`).
 `include_local_variables` at its default (on), so with `SENTRY_DSN` set an unhandled error also
 sends the values of local variables in each stack frame (ids, names, emails). Fix:
 `include_local_variables=False`, with a test. Off today: every checked-in config leaves `SENTRY_DSN` null.
+
+### 51. No service limits the size of a JSON body itself
+
+Only the Kubernetes ingress does (1 MB); the services and the local stack's gateway read a body of
+any size into memory before refusing it. In auth-service, 7.8 MB of ids to `/internal/users/names`
+peaked at about 40 MB before its 422 (that route needs the internal secret first). Fix: a shared
+body-size limit in `eco_common`. Found in the security review of the names lookup.
 
 ## Tech debt
 

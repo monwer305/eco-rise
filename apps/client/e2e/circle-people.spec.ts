@@ -120,8 +120,11 @@ test("two people: the warning and my tick, by keyboard", async ({ page }) => {
   await expect(page.getByText("We couldn't check whether that was saved.")).toBeVisible();
   await check(page, "pair-unsure");
   page.off("request", down);
+  // The button is off while the app itself still retries; Enter would then land on the tick, which has the focus.
+  const again = page.getByRole("button", { name: "Check again" });
+  await expect(again).toBeEnabled({ timeout: 15_000 });
   routes[`GET ${base}`] = ok(pair);
-  await page.getByRole("button", { name: "Check again" }).press("Enter");
+  await again.press("Enter");
   await expect(box).not.toBeChecked();
   routes[`PUT ${base}/pair-totals`] = ok(agreed);
   page.on("request", (request) => {

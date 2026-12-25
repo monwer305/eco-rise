@@ -149,7 +149,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   under AA). The switch's track is opaque, so its labels never meet them.
 - **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
   repeat (there are only three), the icons tell them apart.
-- **One shared goal, no other targets:** the only progress bar is the **community goal** card on
+- **One shared goal, no other targets:** the only progress bars are one per **circle challenge** (its
+  card on the circle's page, for everyone in it together) and the **community goal** card on
   Together, under the band (on wide screens, at the top of the numbers' column; hidden when there's
   no goal): one flat `goalFill` bar in a `goalTrack` well (`ProgressBar`: a progressbar with min,
   max, now and the amounts as its value text). What we did leads ("6.4 t CO₂ saved together",
@@ -166,6 +167,12 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   (the number is right above it); screen readers hear one sentence ("481 people took part so far,
   shown as a meadow. Each sprout is 10 people."). The hill's crest is near the top of its box
   (no empty sky above it): 112 px plus the caption (140 px at most) on phones, 160 px wide.
+- **A circle's meadow:** the same hill, but a sprout is a number of what the challenge counts ("Each
+  sprout is 5 bike rides"), never a person. The unit comes from the target, not the count
+  (`fieldUnit(target, 40)`), so a sprout never changes its worth. With fewer than 7 sprouts, tufts
+  of grass (`tufts`: `bandAccent` at 40%, blades without leaves, 10-14 px) stand where the next ones will grow,
+  two each; a sprout takes the place of its own and nothing else moves. They are decoration: never
+  explained, never read out, never "to go". No number to show: only grass, no caption. Together has no tufts.
 - **The hero band** is as tall as its content (no minimum height, nothing stretches in it). On
   Together: the title at heading 22, a one-line intro at small 13, the period switch, the number
   at the `hero` step (60/64, phones 52/56, tracking -1.8/-1.5; ExtraBold, lime, tabular; it grows

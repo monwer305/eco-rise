@@ -10,7 +10,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-nativ
 import { useReducedMotion } from "../motion";
 import { useTheme } from "../theme";
 import { bandLeaves, sizes } from "../tokens";
-import { SeedMark, SproutMark } from "./Icons";
+import { SeedMark, SproutMark, TuftMark } from "./Icons";
 import { fieldUnit } from "./Illustrations";
 import { decorative } from "./SoftField";
 import { Text } from "./Text";
@@ -125,8 +125,45 @@ export function sproutSpot(index: number): SproutSpot {
   return { x, y, size: Math.round(18 + next() * 10), tilt: Math.round((next() * 2 - 1) * 6) };
 }
 
+/** With `tufts`, a meadow with fewer sprouts than this has grass where the next ones will grow. */
+export const MEADOW_FULL = 7;
+
+export interface TuftSpot {
+  key: string;
+  /** The sprout spot it stands at, with its distance from it in px. */
+  spot: SproutSpot;
+  dx: number;
+  dy: number;
+  size: number;
+}
+
+/** Two tufts for each sprout missing from the first MEADOW_FULL, by its spot: a sprout only ever replaces its own. */
+export function tuftSpots(sprouts: number): TuftSpot[] {
+  return Array.from({ length: Math.max(0, MEADOW_FULL - sprouts) }, (_, missing) => {
+    const index = sprouts + missing;
+    const spot = sproutSpot(index);
+    const next = random(0x7f1 + index * 6151);
+    return [-1, 1].map((side) => ({
+      key: `${String(index)}${side < 0 ? "a" : "b"}`,
+      spot,
+      dx: side * (7 + next() * 3),
+      dy: Math.round(next() * 5) - 2,
+      size: Math.round(10 + next() * 4),
+    }));
+  }).flat();
+}
+
+const PEOPLE = { one: "person", many: "people" };
+
 export interface MeadowProps {
-  people: number;
+  /** How many people, or whatever `noun` counts. Null: no count to show, a bare picture (no legend, not read out). */
+  people: number | null;
+  /** What a sprout stands for, when it isn't people. */
+  noun?: { one: string; many: string };
+  /** How many one sprout stands for, when something else than the count decides it (a goal): it then never changes. */
+  unit?: number;
+  /** Grass where the next sprouts will grow, while there are few (tuftSpots). Decoration: never explained. */
+  tufts?: boolean;
   /** "481 people". */
   peopleLabel: string;
   /** "so far", "today"… */
@@ -139,23 +176,24 @@ export interface MeadowProps {
 }
 
 /**
- * The collective picture: a hill with one sprout per `unit` people and a small seed for the
+ * The collective picture: a hill with one sprout per `unit` and a small seed for the
  * rest. It only grows, has no empty or "to go" part, and is read as one sentence.
  */
 const grouped = (value: number) => new Intl.NumberFormat("en").format(value);
 
-export function Meadow({ people, peopleLabel, phrase, height, formatCount = grouped, testID }: MeadowProps) {
+export function Meadow({ people, noun = PEOPLE, unit: fixedUnit, tufts = false, peopleLabel, phrase, height, formatCount = grouped, testID }: MeadowProps) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   // A count that isn't a positive finite number draws an empty hill (never an endless one).
-  const count = Number.isFinite(people) && people > 0 ? Math.floor(people) : 0;
-  const unit = fieldUnit(count, MEADOW_MAX);
+  const count = people !== null && Number.isFinite(people) && people > 0 ? Math.floor(people) : 0;
+  const unit = fixedUnit ?? fieldUnit(count, MEADOW_MAX);
   const whole = Math.min(Math.floor(count / unit), MEADOW_MAX);
-  const rest = count - whole * unit;
-  const each = unit === 1 ? "Each sprout is one person" : `Each sprout is ${formatCount(unit)} people`;
+  // With a fixed unit, a full meadow stays full: nothing is added past MEADOW_MAX.
+  const rest = whole < MEADOW_MAX ? count - whole * unit : 0;
+  const each = unit === 1 ? `Each sprout is one ${noun.one}` : `Each sprout is ${formatCount(unit)} ${noun.many}`;
   // Read out in full digits: "50M" can be read as "50 metres".
-  const spoken = unit === 1 ? each : `Each sprout is ${grouped(unit)} people`;
+  const spoken = unit === 1 ? each : `Each sprout is ${grouped(unit)} ${noun.many}`;
   const spots = Array.from({ length: whole + (rest > 0 ? 1 : 0) }, (_, index) => ({ index, ...sproutSpot(index), seed: index === whole }));
   // Farther up the hill first, so nearer sprouts are drawn over them.
   const drawn = [...spots].sort((a, b) => a.y - b.y);
@@ -173,7 +211,13 @@ export function Meadow({ people, peopleLabel, phrase, height, formatCount = grou
     };
   }, [growth, reduced]);
   return (
-    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={`${peopleLabel} ${phrase}, shown as a meadow. ${spoken}.`} className="w-full">
+    <View
+      testID={testID}
+      {...(people === null
+        ? decorative
+        : { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: `${peopleLabel} ${phrase}, shown as a meadow. ${spoken}.` })}
+      className="w-full"
+    >
       <View
         {...decorative}
         style={{ height }}
@@ -184,6 +228,13 @@ export function Meadow({ people, peopleLabel, phrase, height, formatCount = grou
         <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
           <Path d="M0 30 C 20 0, 80 0, 100 30 L 100 100 L 0 100 Z" fill={colors.meadow} />
         </Svg>
+        {width > 0 && tufts
+          ? tuftSpots(whole).map(({ key, spot, dx, dy, size }) => (
+              <View key={key} testID="meadow-tuft" className="absolute opacity-40" style={{ left: spot.x * width + dx - size / 2, top: spot.y * height + dy - size }}>
+                <TuftMark size={size} color={colors.bandAccent} />
+              </View>
+            ))
+          : null}
         {width > 0
           ? drawn.map((spot) => {
               const style = {
@@ -215,11 +266,13 @@ export function Meadow({ people, peopleLabel, phrase, height, formatCount = grou
           : null}
       </View>
       {/* The legend on the hill's own colour, under the sprouts: the number is right above it. */}
-      <View {...decorative} className="items-center bg-meadow px-4 pb-3">
-        <Text variant="caption" tone="onBand" numeric className="text-center font-semibold">
-          {each}
-        </Text>
-      </View>
+      {people === null ? null : (
+        <View {...decorative} className="items-center bg-meadow px-4 pb-3">
+          <Text variant="caption" tone="onBand" numeric className="text-center font-semibold">
+            {each}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }

@@ -96,7 +96,9 @@ function BottomItem({ name, title, focused, onPress }: ItemProps) {
       >
         {primary ? (
           <View
-            className="-mt-6 h-14 w-14 items-center justify-center rounded-full border-4 border-surface-elevated bg-primary"
+            testID="tab-action"
+            style={{ width: sizes.tabAction, height: sizes.tabAction }}
+            className="-mt-6 items-center justify-center rounded-full border-4 border-surface-elevated bg-primary"
           >
             <Ionicons name="add" size={30} color={colors.onPrimary} />
           </View>

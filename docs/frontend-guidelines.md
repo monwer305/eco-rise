@@ -204,8 +204,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
 - **Depth and shape:** cards are a white (night: forest green) layer with a 1 px hairline and a
   quiet two-part shadow. Radius scale 8, 14, 20, 28 and full; buttons, segmented
   controls and chips are pills.
-- **Layout:** phones get a bottom tab bar with Log as a raised green button in the middle (the
-  main action; Together stays the landing tab). From 900 px wide, a side navigation with the
+- **Layout:** phones get a bottom tab bar with Log as a raised 56 px green button (`sizes.tabAction`)
+  in the middle (the main action; Together stays the landing tab). From 900 px wide, a side navigation with the
   EcoRise mark and Log first, and pages up to 1080 px with two columns where it helps. Never a
   phone column in the middle of a desktop screen.
 - **Motion:** eases in and settles, never bounces, shakes or sparkles. A slight scale on press,

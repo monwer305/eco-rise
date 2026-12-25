@@ -27,6 +27,7 @@ ROUTES = [
     ("GET", f"/circles/{CIRCLE}/members", None, 200),
     ("POST", f"/circles/{CIRCLE}/leave", {"successor_id": OTHER}, 204),
     ("POST", f"/circles/{CIRCLE}/leave", None, 204),
+    ("PUT", f"/circles/{CIRCLE}/pair-totals", {"show": True}, 200),
     ("PUT", f"/circles/{CIRCLE}/invite", None, 200),
     ("DELETE", f"/circles/{CIRCLE}/invite", None, 204),
     ("POST", "/circles/invites/preview", {"code": "ABCD"}, 200),

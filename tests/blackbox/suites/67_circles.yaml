@@ -62,6 +62,9 @@ tests:
   - name: she renames it
     request: {method: PATCH, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}", json: {name: "BBT {{run_id}} walkers"}}
     expect: {status: 200, body: {name: "BBT {{run_id}} walkers"}}
+  - name: alone, there is no pair to agree
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{alice_token}}", json: {show: true}}
+    expect: {status: 409, body: {error.code: not_a_pair}}
   - name: to someone outside it doesn't exist
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
     expect: {status: 404, body: {error.code: not_found}}
@@ -86,10 +89,26 @@ tests:
   - name: joining again changes nothing
     request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
     expect: {status: 200, body: {my_member_id: "{{bob_member}}", member_count: 2}}
+  - name: a pair may agree to show its numbers
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
+    expect: {status: 200, body: {show_pair_totals: true, member_count: 2}}
+    verify:
+      - name: alice isn't told
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}"}
+        expect: {status: 200, body: {show_pair_totals: false}}
+      - name: his export says so
+        request: {method: GET, path: /v1/me/export, auth: "{{bob_token}}"}
+        expect: {status: 200, body: {community.circles.0.show_pair_totals: true}}
+  - name: and withdraw
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: false}}
+    expect: {status: 200, body: {show_pair_totals: false}}
   - name: carol joins
     request: {method: POST, path: /v1/circles/join, auth: "{{carol_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
     expect: {status: 201, body: {member_count: 3}}
     capture: {carol_member: body.my_member_id}
+  - name: three are no pair
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
+    expect: {status: 409, body: {error.code: not_a_pair}}
   - name: members see names and member references, never user ids
     request: {method: GET, path: "/v1/circles/{{circle_id}}/members", auth: "{{bob_token}}"}
     expect:

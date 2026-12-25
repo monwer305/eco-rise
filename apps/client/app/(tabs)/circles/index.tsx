@@ -7,6 +7,7 @@ import { messageFor } from "../../../src/api/errors";
 import { useCircles } from "../../../src/api/circles";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
 import { CircleRow } from "../../../src/features/CircleRow";
+import { ReportableCircles } from "../../../src/features/ReportableCircles";
 
 const start = () => {
   router.push("/circles/new");
@@ -79,6 +80,7 @@ export default function MyCircles() {
           <Button variant="secondary" label="I have a code" onPress={enterCode} />
         </Card>
       )}
+      <ReportableCircles />
     </Screen>
   );
 }

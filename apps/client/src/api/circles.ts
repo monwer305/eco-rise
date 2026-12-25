@@ -4,6 +4,7 @@
 // here is ever written to the device.
 import type { Schemas } from "@ecorise/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useApi } from "../session/SessionProvider";
 import { AppError, unwrap } from "./errors";
 
@@ -11,6 +12,7 @@ export type Circle = Schemas["Circle"];
 
 export const circleKeys = {
   list: ["circles", "list"] as const,
+  reportable: ["circles", "reportable"] as const,
   /** Its own key: a yes needs the version of today, not the one the list came with. */
   consent: ["circles", "consent"] as const,
   one: (id: string) => ["circles", "one", id] as const,
@@ -45,6 +47,48 @@ export function useCircles() {
  */
 export function useCirclesOn(): boolean {
   return Array.isArray(useCircles().data);
+}
+
+export type ReportableCircle = Schemas["ReportableCircle"];
+
+/**
+ * Circles I'm no longer in and can still report, the latest first. Asked only once the list has
+ * said that circles are on, and again each time the list has a newer answer.
+ */
+export function useReportableCircles() {
+  const api = useApi();
+  const client = useQueryClient();
+  const circles = useCircles();
+  const on = Array.isArray(circles.data);
+  const listAt = circles.dataUpdatedAt;
+  const query = useQuery({
+    queryKey: circleKeys.reportable,
+    enabled: on,
+    // The effect below says when: following the list and also the clock would ask twice.
+    staleTime: Infinity,
+    queryFn: async (): Promise<ReportableCircle[]> => {
+      const found = new Map<string, ReportableCircle>();
+      try {
+        for (let offset = 0; ; ) {
+          const page = await unwrap(api.GET("/v1/circles/reportable", { params: { query: { limit: MAX_CIRCLES, offset } } }));
+          // By id: the pages can shift between two requests.
+          for (const circle of page.items) found.set(circle.circle_id, circle);
+          offset += page.items.length;
+          if (page.items.length === 0 || offset >= page.total) return [...found.values()];
+        }
+      } catch (error) {
+        if (!(error instanceof AppError) || error.kind !== "not_found") throw error;
+        // Circles have just been switched off: the list will say so.
+        void client.invalidateQueries({ queryKey: circleKeys.list });
+        return [];
+      }
+    },
+  });
+  useEffect(() => {
+    const at = client.getQueryState(circleKeys.reportable)?.dataUpdatedAt ?? 0;
+    if (on && at < listAt) void client.refetchQueries({ queryKey: circleKeys.reportable }, { cancelRefetch: false });
+  }, [client, on, listAt]);
+  return query;
 }
 
 /** The version of the agreement that starting a circle needs now. */

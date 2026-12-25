@@ -252,14 +252,6 @@ may have started and to look in My circles first (`apps/client/src/features/useS
 someone who tries again anyway gets a second one. API done: `POST /v1/circles` takes an `Idempotency-Key`,
 as for logging an activity. App still to come: send one, made once per circle and reused on retries.
 
-### 57. Someone removed from a circle can hardly find where to report it
-
-They may report the circle for 30 days (ADR 0013), but it disappears from their list. The app offers the
-report only on the circle's own page, which they reach only if it is still open or they have its address.
-Fix before `CIRCLES_ENABLED` is on for real users. API done: `GET /v1/circles/reportable` lists the circles
-they were removed from in the last 30 days. App still to come: show that list. Circles someone left aren't
-in it: we keep no record of who left (ADR 0013), so they report while leaving.
-
 ### 58. Clearing the display name in the app does nothing
 
 The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `NameSection`), which
@@ -278,6 +270,9 @@ Fix: send `""`, or let an explicit null clear it.
 
 ## Fixed
 
+- **Someone removed from a circle could hardly find where to report it** (was #57): My circles lists the
+  circles they're no longer in and can still report, for 30 days (`GET /v1/circles/reportable`). Circles
+  someone left aren't in it: we keep no record of who left (ADR 0013), so they report while leaving.
 - **Sentry events and traces carried some ids** (was #52): log `extra`, raw paths, exception messages,
   log parameters and the URLs of internal calls. Events are now rebuilt from an allow-list
   (`eco_common/observability.py`; docs/operations.md, "Error tracking"). Sentry is still off everywhere.

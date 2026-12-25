@@ -33,12 +33,20 @@ export function ReasonPicker({ value, onChange }: { value: Reason | undefined; o
   );
 }
 
-/** Without `memberId`, the report is about the circle. */
-export function ReportForm({ circleId, memberId }: { circleId: string; memberId?: string }) {
+export interface ReportFormProps {
+  circleId: string;
+  /** Without it, the report is about the circle. */
+  memberId?: string;
+  /** For a circle I'm no longer in: it can't be reported any more, and this says so instead of the form. */
+  onTooLate?: () => void;
+}
+
+export function ReportForm({ circleId, memberId, onTooLate }: ReportFormProps) {
   const api = useApi();
   const action = useAction();
   const [reason, setReason] = useState<Reason | undefined>();
   const [sent, setSent] = useState(false);
+  const [tooLate, setTooLate] = useState(false);
 
   async function send() {
     if (!reason) return;
@@ -48,6 +56,11 @@ export function ReportForm({ circleId, memberId }: { circleId: string; memberId?
       () => unwrap(api.POST("/v1/circles/{circle_id}/reports", { ...path, body })),
       (error) => {
         if (error.kind !== "not_found") return tooManyReports(error);
+        if (onTooLate) {
+          setTooLate(true);
+          onTooLate();
+          return "";
+        }
         return memberId ? "This person can't be reported from here any more. You can report the circle instead." : "This circle can't be reported from here.";
       },
     );
@@ -55,9 +68,11 @@ export function ReportForm({ circleId, memberId }: { circleId: string; memberId?
   }
 
   return (
-    <SheetStep step={sent ? "sent" : "form"}>
+    <SheetStep step={sent ? "sent" : tooLate ? "too-late" : "form"}>
       {sent ? (
         <Text variant="body">Thanks. EcoRise will look at it.</Text>
+      ) : tooLate ? (
+        <Text variant="body">It's too late to report this circle, so your report wasn't sent.</Text>
       ) : (
         <>
           <ReasonPicker value={reason} onChange={setReason} />

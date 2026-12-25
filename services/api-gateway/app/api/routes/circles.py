@@ -11,8 +11,21 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.deps import require_bearer
-from app.api.schemas import UNAUTHORIZED, VALIDATION, error, json_body, responses
-from app.api.schemas.circles import Circle, CircleCreate, CircleLeave, CircleMemberPage, CirclePage, CircleRename
+from app.api.schemas import RATE_LIMITED, UNAUTHORIZED, VALIDATION, error, json_body, responses
+from app.api.schemas.circles import (
+    BlockPage,
+    Circle,
+    CircleCreate,
+    CircleInvite,
+    CircleJoin,
+    CircleLeave,
+    CircleMemberPage,
+    CirclePage,
+    CircleRemovalPage,
+    CircleRename,
+    InviteCode,
+    InvitePreview,
+)
 from app.api.schemas.params import PAGE
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import get_leaderboard_client
@@ -27,6 +40,9 @@ _ERRORS = {**UNAUTHORIZED, **VALIDATION}
 _OFF = {404: error("`not_found`: circles are switched off")}
 _NOT_FOUND = {404: error("`not_found`: no such circle, or the caller isn't in it (or circles are switched off)")}
 _MEMBER = {**_ERRORS, **_NOT_FOUND}
+_NO_INVITE = {404: error("`invite_not_found`: any code that doesn't work, whatever the reason (or circles are off)")}
+_NOT_YOURSELF = {409: error("`not_yourself`")}
+_NO_MEMBER = {404: error("`not_found`, or `member_not_found`: that person isn't in this circle any more")}
 _OWNER = {**_MEMBER, 403: error("`owner_only`: the caller is a member, but not the owner")}
 
 
@@ -131,3 +147,135 @@ async def leave_circle(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
 ) -> Response:
     return await svc.forward(request, f"/circles/{circle_id}/leave")
+
+
+@router.put(
+    "/circles/{circle_id}/invite",
+    responses=responses(200, CircleInvite, "The new invite; never cached (`Cache-Control: no-store`)", _OWNER),
+    summary="A new invite code (the owner); the one before stops working",
+)
+async def replace_invite(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/invite")
+
+
+@router.delete(
+    "/circles/{circle_id}/invite",
+    status_code=204,
+    responses=responses(204, None, "No invite works any more", _OWNER),
+    summary="End the invite (the owner)",
+)
+async def revoke_invite(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/invite")
+
+
+@router.post(
+    "/circles/invites/preview",
+    openapi_extra=json_body(InviteCode),
+    responses=responses(
+        200, InvitePreview, "Whose circle it is", {**_ERRORS, **_NO_INVITE, **RATE_LIMITED, **_NAMES_UNAVAILABLE}
+    ),
+    summary="See whose circle a code opens, before joining",
+)
+async def preview_invite(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
+    response = await svc.forward(request, "/circles/invites/preview", pass_through_503=NAMES_503)
+    response.headers["Cache-Control"] = "no-store"  # names of people, shown to someone outside the circle
+    return response
+
+
+@router.post(
+    "/circles/join",
+    status_code=201,
+    openapi_extra=json_body(CircleJoin),
+    responses=responses(
+        201,
+        Circle,
+        "Joined",
+        {
+            **_ERRORS,
+            **_NO_INVITE,
+            409: error(
+                "`consent_outdated`, `display_name_required`, `too_many_circles` (10) or `circle_full` (50 members)"
+            ),
+            **RATE_LIMITED,
+            **_NAMES_UNAVAILABLE,
+        },
+        also={200: {"model": Circle, "description": "Already a member; nothing changed"}},
+    ),
+    summary="Join the circle a code opens",
+)
+async def join_circle(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
+    return await svc.forward(request, "/circles/join", pass_through_503=NAMES_503)
+
+
+@router.delete(
+    "/circles/{circle_id}/members/{member_id}",
+    status_code=204,
+    responses=responses(204, None, "Removed", {**_OWNER, **_NO_MEMBER, **_NOT_YOURSELF}),
+    summary="Remove a member (the owner); they can't join again until it is lifted",
+)
+async def remove_member(
+    circle_id: UUID, member_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/members/{member_id}")
+
+
+@router.get(
+    "/circles/{circle_id}/removals",
+    openapi_extra={"parameters": PAGE},
+    responses=responses(200, CircleRemovalPage, "The removals", _OWNER),
+    summary="Who was removed (the owner; limit, offset)",
+)
+async def list_removals(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/removals")
+
+
+@router.delete(
+    "/circles/{circle_id}/removals/{removal_id}",
+    status_code=204,
+    responses=responses(204, None, "Lifted", {**_OWNER, 404: error("`not_found` or `removal_not_found`")}),
+    summary="Let someone who was removed join again (the owner)",
+)
+async def lift_removal(
+    circle_id: UUID, removal_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/removals/{removal_id}")
+
+
+@router.post(
+    "/circles/{circle_id}/members/{member_id}/block",
+    status_code=204,
+    responses=responses(204, None, "Blocked (also when they already were)", {**_ERRORS, **_NO_MEMBER, **_NOT_YOURSELF}),
+    summary="Block a member: neither sees the other's name, in any circle",
+)
+async def block_member(
+    circle_id: UUID, member_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/members/{member_id}/block")
+
+
+@router.get(
+    "/blocks",
+    openapi_extra={"parameters": PAGE},
+    responses=responses(200, BlockPage, "The caller's blocks", {**_ERRORS, **_OFF}),
+    summary="People I blocked (limit, offset)",
+)
+async def list_blocks(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
+    return await svc.forward(request, "/blocks")
+
+
+@router.delete(
+    "/blocks/{block_id}",
+    status_code=204,
+    responses=responses(204, None, "Unblocked", {**_ERRORS, 404: error("`block_not_found` (or circles are off)")}),
+    summary="Take a block back",
+)
+async def unblock(
+    block_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/blocks/{block_id}")

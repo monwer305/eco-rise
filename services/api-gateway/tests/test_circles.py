@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 
+import httpx
 import pytest
 import respx
 from httpx import Response
 
+from eco_common.logging import ConsoleFormatter
 from tests.conftest import LEADERBOARD
 
 BEARER = {"Authorization": "Bearer token-abc"}
@@ -24,6 +27,17 @@ ROUTES = [
     ("GET", f"/circles/{CIRCLE}/members", None, 200),
     ("POST", f"/circles/{CIRCLE}/leave", {"successor_id": OTHER}, 204),
     ("POST", f"/circles/{CIRCLE}/leave", None, 204),
+    ("PUT", f"/circles/{CIRCLE}/invite", None, 200),
+    ("DELETE", f"/circles/{CIRCLE}/invite", None, 204),
+    ("POST", "/circles/invites/preview", {"code": "ABCD"}, 200),
+    ("POST", "/circles/join", {"code": "ABCD", "consent_version": 1}, 201),
+    ("POST", "/circles/join", {"code": "ABCD", "consent_version": 1}, 200),
+    ("DELETE", f"/circles/{CIRCLE}/members/{OTHER}", None, 204),
+    ("GET", f"/circles/{CIRCLE}/removals", None, 200),
+    ("DELETE", f"/circles/{CIRCLE}/removals/{OTHER}", None, 204),
+    ("POST", f"/circles/{CIRCLE}/members/{OTHER}/block", None, 204),
+    ("GET", "/blocks", None, 200),
+    ("DELETE", f"/blocks/{OTHER}", None, 204),
 ]
 every_route = pytest.mark.parametrize(("method", "path", "body", "status"), ROUTES)
 
@@ -72,11 +86,43 @@ async def test_no_token_or_a_bad_id_never_reaches_the_service(client, method, pa
 @pytest.mark.asyncio
 @respx.mock
 async def test_only_a_deliberate_503_passes_through(client):
-    for code, status in (("names_unavailable", 503), ("service_unavailable", 502)):
-        _mock("POST", "/circles", Response(503, json={"error": {"code": code, "message": "Later"}}))
-        response = await client.post("/v1/circles", headers=BEARER, json={})
-        assert response.status_code == status
-        assert (response.json()["error"]["code"] == code) == (status == 503)
+    for path in ("/circles", "/circles/invites/preview", "/circles/join"):
+        for code, status in (("names_unavailable", 503), ("service_unavailable", 502)):
+            _mock("POST", path, Response(503, json={"error": {"code": code, "message": "Later"}}))
+            response = await client.post(f"/v1{path}", headers=BEARER, json={})
+            assert response.status_code == status
+            assert (response.json()["error"]["code"] == code) == (status == 503)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_invites_are_never_cached(client):
+    _mock("PUT", f"/circles/{CIRCLE}/invite", Response(200, json={}, headers={"Cache-Control": "no-store"}))
+    replaced = await client.put(f"/v1/circles/{CIRCLE}/invite", headers=BEARER)
+    assert replaced.headers["Cache-Control"] == "no-store"
+    for status in (200, 404):
+        _mock("POST", "/circles/invites/preview", Response(status, json={}))  # the service doesn't say so
+        preview = await client.post("/v1/circles/invites/preview", headers=BEARER, json={"code": "X"})
+        assert preview.headers["Cache-Control"] == "no-store"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_the_invite_code_stays_out_of_logs_and_errors(client, app, caplog):
+    code = "SECRETC0DE234567"
+    caplog.set_level(logging.DEBUG)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(caplog.handler, "formatter", ConsoleFormatter())  # shows the extras too
+        for path in ("/circles/invites/preview", "/circles/join"):
+            for answer in (Response(404, json={}), Response(500, text="boom"), httpx.ConnectError("down")):
+                respx.post(f"{LEADERBOARD}{path}").mock(side_effect=[answer, answer])
+                response = await client.post(f"/v1{path}", headers=BEARER, json={"code": code})
+                assert response.status_code in (404, 502, 503) and code not in response.text
+    assert "Request handled" in caplog.text and code not in caplog.text
+    # And no route takes one anywhere but in a body.
+    for path, item in app.openapi()["paths"].items():
+        for operation in item.values():
+            assert "code" not in [p["name"] for p in operation.get("parameters", [])], path
 
 
 def _properties(schemas: dict, name: str, seen: set[str]) -> set[str]:

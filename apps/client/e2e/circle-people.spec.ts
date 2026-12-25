@@ -32,3 +32,41 @@ test("people, by keyboard: names, and a report", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(tom).toBeFocused();
 });
+
+test("an owner leaves, by keyboard: who takes over, or close it", async ({ page }) => {
+  const owned = { ...mine, my_role: "owner" };
+  const routes = await serveApi(page, {
+    "GET /v1/circles": ok(pageOf([owned])),
+    [`GET ${base}`]: ok(owned),
+    [`GET ${base}/members`]: ok(pageOf([...members, member("m6", null)])),
+    [`POST ${base}/members/m3/block`]: { status: 204 },
+    [`POST ${base}/leave`]: { status: 204 },
+  });
+  await page.goto(`/circles/${mine.id}/people`);
+  await page.getByRole("button", { name: "Tom" }).press("Enter");
+  await page.getByTestId("member-sheet").getByRole("button", { name: "Block" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Block Tom?" })).toBeVisible();
+  await check(page, "block");
+  await page.keyboard.press("Escape");
+  const opener = page.getByRole("button", { name: "Leave this circle" });
+  await opener.press("Enter");
+  const sheet = page.getByTestId("leave-sheet");
+  await expect(sheet.getByRole("heading", { name: "Leave this circle?" })).toBeFocused();
+  await expect(sheet.getByRole("radio", { name: "A member (2)" })).toBeVisible();
+  await sheet.getByRole("checkbox").press("Space");
+  await check(page, "leave-owner");
+  await sheet.getByRole("button", { name: "Close it for everyone instead" }).press("Enter");
+  await check(page, "close-circle");
+  await sheet.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(opener).toBeFocused();
+  await opener.press("Enter");
+  await sheet.getByRole("radio", { name: "Tom" }).click();
+  routes["GET /v1/circles"] = ok(pageOf([]));
+  await sheet.getByRole("button", { name: "Leave", exact: true }).press("Enter");
+  await expect(sheet.getByRole("heading", { name: "Hand over to Tom?" })).toBeVisible();
+  await check(page, "hand-over");
+  await sheet.getByRole("button", { name: "Hand over and leave" }).press("Enter");
+  await expect(page).toHaveURL("/circles");
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("circles-empty")).toBeVisible();
+});

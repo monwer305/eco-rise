@@ -17,6 +17,8 @@ export interface SheetProps {
   visible: boolean;
   title: string;
   onClose: () => void;
+  /** Another word for "Close" where that could mean something else ("Close this circle?"). */
+  closeLabel?: string;
   children: ReactNode;
   testID?: string;
 }
@@ -24,7 +26,7 @@ export interface SheetProps {
 // Web only: the heading can take focus from code (tabindex -1), not from Tab. Not in RN's types.
 const focusableFromCode = (Platform.OS === "web" ? { tabIndex: -1 } : {}) as Partial<TextProps>;
 
-export function Sheet({ visible, title, onClose, children, testID }: SheetProps) {
+export function Sheet({ visible, title, onClose, closeLabel = "Close", children, testID }: SheetProps) {
   const reduced = useReducedMotion();
   const { scheme, shadows } = useTheme();
   const insets = useSafeAreaInsets();
@@ -66,7 +68,7 @@ export function Sheet({ visible, title, onClose, children, testID }: SheetProps)
               {title}
             </Text>
             {children}
-            <Button block variant="secondary" label="Close" onPress={onClose} />
+            <Button block variant="secondary" label={closeLabel} onPress={onClose} />
           </ScrollView>
         </View>
       </View>

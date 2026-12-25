@@ -100,7 +100,8 @@ What this does **not** protect against, and the consent text must say: in a circ
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes
 can be noted down. An account whose deletion is in progress counts as a member until it's done.
 **Two circles with nearly the same people:** someone in both can subtract one total from the other and
-get the daily number of logs of a person who is only in one. They can even
+get the daily number of logs of a person who is only in one. With a challenge for the same activity
+in both, they also get which activity it was, and its impact. They can even
 create the second circle themselves, on purpose. It takes no extra accounts, and that person may not
 know the other circle exists. The consent text must say this too (known issue 54).
 
@@ -173,6 +174,8 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   circle lock.
 - "Unfinished" means before its end. So the next one can be created while late logs
   still count in the last: their days never overlap. Only an unfinished one can be cancelled.
+- The week and the challenge each apply rule 3 on their own: a log can arrive too late for its week and
+  still count in a challenge that goes on.
 - Cancelling deletes the challenge and its totals: nobody would see them again, and marked rows could
   pile up without end. Creating is limited to 10 a minute per person, like joining, counted apart.
 - At creation, before taking locks, the community service asks activity-service for the activity:

@@ -238,7 +238,8 @@ ids in it (traces too) and exception messages. Fix, before turning Sentry on: dr
 
 Someone in two circles with nearly the same people can subtract one circle's total from the other's
 and get how many logs the person who is only in one made each day (community-service, ADR 0013, "Small
-circles and differencing"). They can create the second circle themselves, so on purpose. That person can't see it coming: they may not know the other circle
+circles and differencing"). With a challenge for the same activity running in both, the subtraction also
+gives which activity it was and its impact. They can create the second circle themselves, so on purpose. That person can't see it coming: they may not know the other circle
 exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
 consent text is enough. Found in the security review of counting.
 

@@ -104,7 +104,7 @@ async def test_a_log_committed_after_midnight_moves_nothing_shown(numbers, sessi
     await add(session_factory, circle_id, {(21, 24): 3, (21, 25): 4})
     circle_clock(at(25, 23))
     async with session_factory() as slow:
-        await count_log(slow, ME, done_at=at(25, 23), occurred_at=at(25, 23))
+        await count_log(slow, ME, activity_id=None, impact={}, done_at=at(25, 23), occurred_at=at(25, 23))
         circle_clock(at(26, 0, 0) + dt.timedelta(seconds=1))
         before = await numbers(OWNER, circle_id)
         await slow.commit()

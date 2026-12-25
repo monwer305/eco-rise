@@ -103,7 +103,9 @@ async def record_score_event(
 
     # Before the shared counters: waiting for a circle must not hold up everyone's.
     if ConfigMapper.get().CIRCLES_ENABLED:
-        await count_log(session, user_id, done_at=done_at, occurred_at=occurred)
+        await count_log(
+            session, user_id, activity_id=activity_id, impact=impact or {}, done_at=done_at, occurred_at=occurred
+        )
     if activity_id is not None:
         await count_activity(
             session, day=occurred.astimezone(dt.UTC).date(), activity_id=activity_id,

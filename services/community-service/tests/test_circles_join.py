@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
 
 from app.circles import invites
 from app.circles.membership import lock_circle
@@ -43,6 +43,26 @@ async def circle_locked(session_factory, circle_id, *waiting):
         await until_waiting(session_factory, len(tasks))
         yield session, tasks
         await session.commit()
+
+
+async def assert_locked_in_id_order(session_factory, model, rows: list, person: uuid.UUID) -> None:
+    """Deleting ``person`` locks ``rows`` (all about them, stored highest id first) lowest id first:
+    stuck on that one, it holds none of the others, so two deletions can't wait for each other."""
+    async with session_factory() as session:
+        for row in rows:
+            session.add(row)
+            await session.flush()
+        await session.commit()
+    ids = sorted(row.id for row in rows)
+    async with session_factory() as holder, session_factory() as other:
+        await holder.execute(select(model.id).where(model.id == ids[0]).with_for_update())
+        deleting = asyncio.ensure_future(delete_person(session_factory, person))
+        await until_waiting(session_factory, 1)
+        free = (await other.scalars(select(model.id).with_for_update(skip_locked=True))).all()
+        await other.rollback()
+        await holder.rollback()
+        await deleting
+    assert sorted(free) == ids[1:]
 
 
 @pytest.mark.asyncio

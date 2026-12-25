@@ -30,7 +30,7 @@ activity-service the catalogue and the time an activity was done.
 | `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
 | `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`, `lifted_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
-| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at`, `cancelled_at` |
+| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at` |
 | `circle_week_totals` | PK (`circle_id`, `week_start`, `added_on`); `logs` only |
 | `circle_challenge_totals` | PK (`challenge_id`, `added_on`); `logs` and one column per impact metric |
 | `circle_reports` | `id`, `circle_id` (no FK), `circle_name`, `target_ref` (the membership's or circle's id), `reporter_user_id`, `reported_user_id`, `reason` (enum), `created_at`, `handled_at` |
@@ -171,8 +171,10 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
 - Created by the owner: catalogue activity, target (1 to 100,000 logs), length. It starts at the
   circle's next midnight, so days are whole. One unfinished challenge per circle, checked under the
   circle lock.
-- "Unfinished" means not cancelled and before its end. So the next one can be created while late logs
+- "Unfinished" means before its end. So the next one can be created while late logs
   still count in the last: their days never overlap. Only an unfinished one can be cancelled.
+- Cancelling deletes the challenge and its totals: nobody would see them again, and marked rows could
+  pile up without end. Creating is limited to 10 a minute per person, like joining, counted apart.
 - At creation, before taking locks, the community service asks activity-service for the activity:
   retired or unknown is a 422, no answer a 503. This is the only call to activity-service.
 - **Retired mid-challenge:** activity-service refuses new logs of it, including queued ones. The

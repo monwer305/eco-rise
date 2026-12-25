@@ -1,6 +1,6 @@
 // A circle's challenge on its (temporary) page: in words, never a count; its owner can cancel it.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import CirclePage from "../app/(tabs)/circles/[id]";
 import { type Challenge, counted, dayIn, daysAfter, whenWords } from "../src/features/challengeWords";
 import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, tokens, type Handler } from "./helpers";
@@ -87,4 +87,12 @@ it("doesn't offer to cancel one that is over", async () => {
   await show(circle("owner", { ...challenge, state: "closing" }));
   expect(await screen.findByText("Our last challenge")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel the challenge" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "New challenge" }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/circles/[id]/challenge", params: { id: "c1" } });
+});
+
+it("offers a first one to the owner only", async () => {
+  await show(circle("member", null));
+  await screen.findByRole("button", { name: "See who's here" });
+  expect(screen.queryByRole("button", { name: "New challenge" })).toBeNull();
 });

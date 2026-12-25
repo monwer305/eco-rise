@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import type { Activity } from "../api/queries";
 import { categoryLabel } from "./catalogueFilter";
 
-export function ActivityRow({ activity, onPress, testID }: { activity: Activity; onPress: () => void; testID?: string }) {
+export function ActivityRow({ activity, onPress, testID, hint = "Opens the form to log it" }: { activity: Activity; onPress: () => void; testID?: string; hint?: string }) {
   const ring = useFocusRing();
   const { colors } = useTheme();
   const category = categoryLabel(activity.category);
@@ -18,7 +18,7 @@ export function ActivityRow({ activity, onPress, testID }: { activity: Activity;
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={`${activity.title}. ${category}`}
-        accessibilityHint="Opens the form to log it"
+        accessibilityHint={hint}
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={onPress}

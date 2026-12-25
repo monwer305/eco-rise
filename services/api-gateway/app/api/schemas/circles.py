@@ -40,6 +40,12 @@ class CircleLeave(BaseModel):
     successor_id: UUID | None = Field(default=None, description="The member reference of who takes over")
 
 
+class CirclePairTotals(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    show: bool = Field(description="True to agree, false to withdraw")
+
+
 class Circle(BaseModel):
     """A circle as one of its members sees it."""
 

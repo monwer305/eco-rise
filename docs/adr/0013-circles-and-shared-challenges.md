@@ -194,11 +194,9 @@ made. Export and account deletion don't depend on it either.
 
 ### Export, deletion and reports
 - The registry entry (step `leaderboard`, ADR 0012) stays. The export's `community` part gains my
-  circles (name, role, join date, consent), blocks I made (date only), removals of me (the
+  circles (name, role, join date, consent, my own `show_pair_totals`), blocks I made (date only), removals of me (the
   circle's name then, and the date; without `name_then`, whose absence would tell me that the owner had
   blocked me) and open reports I made (circle name, reason, date): no one else's data, and not that someone blocked me.
-  My `show_pair_totals` isn't in it yet: it goes in with the gateway's circles routes, which change
-  the same schema, before circles are switched on.
 - Deletion removes memberships, removals and blocks in both directions, names included, and clears
   both ids on reports. Every person column goes in `PERSONAL_DATA_TABLES`.
 - One open report per reporter and `target_ref` (partial unique index where `handled_at` is null and

@@ -22,6 +22,7 @@ from app.api.schemas.circles import (
     CircleLeave,
     CircleMemberPage,
     CirclePage,
+    CirclePairTotals,
     CircleReportCreate,
     CircleRemovalPage,
     CircleRename,
@@ -149,6 +150,25 @@ async def leave_circle(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
 ) -> Response:
     return await svc.forward(request, f"/circles/{circle_id}/leave")
+
+
+@router.put(
+    "/circles/{circle_id}/pair-totals",
+    openapi_extra=json_body(CirclePairTotals),
+    responses=responses(
+        200,
+        Circle,
+        "The circle, with the caller's own answer",
+        {**_MEMBER, 409: error("`not_a_pair`: only a circle of two people needs this")},
+    ),
+    summary="In a circle of two: agree to show its numbers, or withdraw",
+    description="They show once both agreed; the answer never says what the other person chose. "
+    "Both agreements end when anyone joins or leaves.",
+)
+async def show_pair_totals(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/pair-totals")
 
 
 @router.put(

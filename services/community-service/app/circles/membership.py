@@ -194,6 +194,7 @@ async def export_person(session: AsyncSession, user_id: uuid.UUID) -> dict[str, 
             CircleMember.joined_at,
             CircleMember.consent_version,
             CircleMember.consented_at,
+            CircleMember.show_pair_totals,
         )
         .join(CircleMember, CircleMember.circle_id == Circle.id)
         .where(CircleMember.user_id == user_id)

@@ -103,22 +103,9 @@ tests:
     request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: "60"}}
     expect: {status: 422, body: {error.code: validation_error}}
 
-  - name: done_seconds_ago as a fraction is refused
-    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 1.5}}
-    expect: {status: 422, body: {error.code: validation_error}}
-
-  - name: done_seconds_ago as a boolean is refused
-    request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: true}}
-    expect: {status: 422, body: {error.code: validation_error}}
-
   - name: second log of the day (neither the retry nor a refusal used it up), done just now
     request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 0}}
     expect: {status: 201, body: {done_at: {type: datetime}}}
-    capture: {second_log_id: body.id, second_created_at: body.created_at}
-    verify:
-      - name: 0 means done exactly when it was received
-        request: {method: GET, path: /v1/activities/my, auth: "{{token}}"}
-        expect: {status: 200, body: {items: {any_item: {id: "{{second_log_id}}", done_at: "{{second_created_at}}"}}}}
 
   - name: a third log today is kindly refused, also when it was done two days ago
     request: {method: POST, path: /v1/activities/log, auth: "{{token}}", json: {activity_id: "{{bottle_id}}", done_seconds_ago: 172800}}

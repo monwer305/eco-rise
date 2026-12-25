@@ -24,7 +24,9 @@ class UserActivityCreate(BaseModel):
     done_seconds_ago: StrictInt | None = Field(default=None, ge=0, le=MAX_DONE_SECONDS_AGO)
 
 
-class UserActivityOut(BaseModel):
+class SubmissionOut(BaseModel):
+    """A log as the admin list shows it: without done_at, which only its person sees."""
+
     id: UUID
     user_id: UUID
     activity_id: UUID
@@ -33,11 +35,14 @@ class UserActivityOut(BaseModel):
     proof_url: HttpUrl | None
     notes: str | None
     created_at: datetime
-    done_at: datetime | None = None  # when it was done; null when the client didn't say
     attributes: dict[str, Any] | None = None
 
     class Config:
         from_attributes = True
+
+
+class UserActivityOut(SubmissionOut):
+    done_at: datetime | None = None  # when it was done; null when the client didn't say
 
 
 class MyDayForActivity(BaseModel):

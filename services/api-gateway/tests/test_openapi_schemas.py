@@ -132,7 +132,11 @@ def test_when_a_log_was_done_is_documented_as_optional(spec):
     ago = schemas["LogRequest"]["properties"]["done_seconds_ago"]
     assert {"type": "integer", "minimum": 0, "maximum": 3024000} in ago["anyOf"]
     # Added after /v1 was published: optional, so clients built against the old spec still fit.
-    assert "done_at" not in schemas["Submission"]["required"]
+    assert "done_at" not in schemas["MySubmission"]["required"]
+    # The admin list doesn't have it (org_admin sees everyone there).
+    admin = _response_schema(spec, "/v1/activities/submissions", "get", 200)
+    assert admin == {"$ref": "#/components/schemas/SubmissionPage"}
+    assert "done_at" not in schemas["Submission"]["properties"]
 
 
 def test_query_parameters_are_documented_not_validated(spec):

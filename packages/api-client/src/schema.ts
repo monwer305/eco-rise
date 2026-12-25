@@ -1642,7 +1642,6 @@ export interface components {
             /**
              * Created At
              * Format: date-time
-             * @description When the log was received
              */
             created_at: string;
             /**
@@ -1816,6 +1815,68 @@ export interface components {
             total_logs: number;
             /** Total Points */
             total_points: number;
+        };
+        /**
+         * MySubmission
+         * @description One of the caller's own logs. Only they see `done_at`: the admin list leaves it out.
+         */
+        MySubmission: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /** Attributes */
+            attributes: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Done At
+             * @description When it was done (`done_seconds_ago`); null when the app didn't say
+             */
+            done_at?: string | null;
+            /** Earned Points */
+            earned_points: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Impact
+             * @description What this log added, e.g. `{"co2_kg": 2.52}`
+             */
+            impact: {
+                [key: string]: number;
+            } | null;
+            /** Notes */
+            notes: string | null;
+            /** Proof Url */
+            proof_url: string | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * MySubmissionPage
+         * @description A page of the caller's logs, newest first.
+         */
+        MySubmissionPage: {
+            /** Items */
+            items: components["schemas"]["MySubmission"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /** NotificationSettings */
         NotificationSettings: {
@@ -2182,14 +2243,8 @@ export interface components {
             /**
              * Created At
              * Format: date-time
-             * @description When the log was received
              */
             created_at: string;
-            /**
-             * Done At
-             * @description When it was done (`done_seconds_ago`); null when the app didn't say
-             */
-            done_at?: string | null;
             /** Earned Points */
             earned_points: number | null;
             /**
@@ -2233,7 +2288,6 @@ export interface components {
             /**
              * Created At
              * Format: date-time
-             * @description When the log was received
              */
             created_at: string;
             /**
@@ -2806,7 +2860,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SubmissionPage"];
+                    "application/json": components["schemas"]["MySubmissionPage"];
                 };
             };
             /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */

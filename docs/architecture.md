@@ -312,7 +312,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | gateway | in-memory activity names cache | none | none | n/a | n/a |
-| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, times) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
+| RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
 
 ## 4. Shared Components (`common/eco_common`)
 - **Configuration**: `SettingsManager` supporting layered config (YAML, env vars, optional AWS SSM).

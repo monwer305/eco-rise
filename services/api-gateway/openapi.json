@@ -1676,7 +1676,6 @@
             "title": "Attributes"
           },
           "created_at": {
-            "description": "When the log was received",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
@@ -2050,6 +2049,152 @@
           "impact"
         ],
         "title": "MyStats",
+        "type": "object"
+      },
+      "MySubmission": {
+        "description": "One of the caller's own logs. Only they see `done_at`: the admin list leaves it out.",
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was done (`done_seconds_ago`); null when the app didn't say",
+            "title": "Done At"
+          },
+          "earned_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earned Points"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this log added, e.g. `{\"co2_kg\": 2.52}`",
+            "title": "Impact"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "proof_url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "maxLength": 2083,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proof Url"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "activity_id",
+          "earned_points",
+          "impact",
+          "proof_url",
+          "notes",
+          "created_at",
+          "attributes"
+        ],
+        "title": "MySubmission",
+        "type": "object"
+      },
+      "MySubmissionPage": {
+        "description": "A page of the caller's logs, newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MySubmission"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "MySubmissionPage",
         "type": "object"
       },
       "NotificationSettings": {
@@ -2775,23 +2920,9 @@
             "title": "Attributes"
           },
           "created_at": {
-            "description": "When the log was received",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
-          },
-          "done_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When it was done (`done_seconds_ago`); null when the app didn't say",
-            "title": "Done At"
           },
           "earned_points": {
             "anyOf": [
@@ -2901,7 +3032,6 @@
             "title": "Attributes"
           },
           "created_at": {
-            "description": "When the log was received",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
@@ -4030,7 +4160,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmissionPage"
+                  "$ref": "#/components/schemas/MySubmissionPage"
                 }
               }
             },

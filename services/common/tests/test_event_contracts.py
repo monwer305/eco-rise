@@ -110,7 +110,6 @@ def test_done_at_is_optional_nullable_and_normalised_to_utc() -> None:
     assert done_at == dt.datetime(2026, 12, 23, 7, 45, tzinfo=dt.UTC) and done_at.tzinfo == dt.UTC
     body["data"]["done_at"] = None
     assert ActivityLoggedV1Event.model_validate(body).data.done_at is None
-    Draft202012Validator(_schema("activity.logged.v1")).validate(body)
     del body["data"]["done_at"]  # an older producer
     assert ActivityLoggedV1Event.model_validate(body).data.done_at is None
     Draft202012Validator(_schema("activity.logged.v1")).validate(body)

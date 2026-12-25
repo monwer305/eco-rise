@@ -81,7 +81,8 @@ Bearer token from `org_admin` or `super_admin` is required.
   - `user_id` (filter)
   - `activity_id` (filter)
 - Returns a page: `{items, total, limit, offset}` (`total` = records matching the filters).
-- Body: array of user activity logs ordered by `created_at DESC`.
+- Body: array of user activity logs ordered by `created_at DESC`, without `done_at` (only the
+  person sees that).
 
 ---
 
@@ -118,8 +119,8 @@ Require bearer token for the end user.
     "impact": {"trees": 1.0},
     "proof_url": "https://example.com/proof.jpg",
     "notes": "Planted on Saturday",
-    "created_at": "2025-10-11T22:40:58.455768Z",
-    "done_at": "2025-10-11T21:10:58.455768Z",
+    "created_at": "2025-10-11T22:40:58.455768",
+    "done_at": "2025-10-11T21:10:58.455768",
     "attributes": {},
     "today": {"day": "2025-10-11", "logs": 2, "impact": {"trees": 2.0}}
   }
@@ -128,7 +129,8 @@ Require bearer token for the end user.
 - `done_seconds_ago` (optional): how long before this request the activity was done, for a log
   that waited in the app's offline queue. A JSON integer from 0 to 3024000 (35 days); anything
   else (a string, float or boolean too) is a **422**. `done_at` = `created_at` minus that, so 0
-  gives exactly `created_at`. Absent or `null` means unknown: `done_at` is `null`, never "now".
+  gives exactly `created_at`. Clients must leave it out when it is over 35 days or negative (a
+  changed device clock): otherwise the log is refused with **422** on every retry. Absent or `null` means unknown: `done_at` is `null`, never "now".
   Only a record: limits, cooldowns, points and `today` go by `created_at`.
 - `today`: the caller's own logs of this activity on the log's UTC day, this one included, and
   what they add up to. Read under the per-user lock, so it is exact at once; the gateway adds it

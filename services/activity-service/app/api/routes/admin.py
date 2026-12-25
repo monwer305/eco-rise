@@ -21,7 +21,7 @@ from app.schemas.activity import ActivityCreate, ActivityOut, ActivityUpdate
 from app.services.impact import validate_impact
 from app.services.metadata_schema import validate_metadata_schema
 from app.services.scoring import validate_scoring_rule
-from app.schemas.submission import UserActivityOut
+from app.schemas.submission import SubmissionOut
 
 log = get_logger(__name__)
 router = APIRouter(
@@ -176,13 +176,13 @@ async def delete_activity(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/submissions", response_model=Page[UserActivityOut])
+@router.get("/submissions", response_model=Page[SubmissionOut])
 async def list_submissions(
     page: PageParams = Depends(),
     user_id: UUID | None = None,
     activity_id: UUID | None = None,
     session: AsyncSession = Depends(get_session),
-) -> Page[UserActivityOut]:
+) -> Page[SubmissionOut]:
     filters = []
     if user_id:
         filters.append(UserActivity.user_id == user_id)
@@ -201,4 +201,4 @@ async def list_submissions(
 
     result = await session.execute(query)
     submissions: Sequence[UserActivity] = result.scalars().all()
-    return Page.of([UserActivityOut.model_validate(s, from_attributes=True) for s in submissions], total or 0, page)
+    return Page.of([SubmissionOut.model_validate(s, from_attributes=True) for s in submissions], total or 0, page)

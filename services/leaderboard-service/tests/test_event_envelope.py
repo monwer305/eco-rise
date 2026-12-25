@@ -162,13 +162,11 @@ async def test_envelope_is_counted(session_factory) -> None:
 
 @pytest.mark.asyncio
 async def test_done_at_is_accepted_and_changes_nothing(session_factory) -> None:
-    """The log is counted on the day it was accepted (occurred_at), not the day it was done."""
-    user_id, plain = uuid.uuid4(), _envelope(uuid.uuid4(), uuid.uuid4())
+    user_id = uuid.uuid4()
+    plain = _envelope(uuid.uuid4(), user_id)
     late = copy.deepcopy(plain)
     late["data"]["done_at"] = "2026-11-20T08:30:00Z"
     assert parse_message(json.dumps(late).encode()) == parse_message(json.dumps(plain).encode())
-
-    late["data"]["user_id"] = str(user_id)
     assert await _deliver(late) == "ack"
     assert await _state(session_factory, user_id) == (1, 10)
     async with session_factory() as session:

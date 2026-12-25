@@ -114,16 +114,25 @@ class Submission(BaseModel):
     impact: dict[str, float] | None = Field(description='What this log added, e.g. `{"co2_kg": 2.52}`')
     proof_url: HttpUrl | None
     notes: str | None
-    created_at: datetime = Field(description="When the log was received")
-    # Optional in the spec (added after /v1 was published), always sent by current services.
-    done_at: datetime | None = Field(
-        default=None, description="When it was done (`done_seconds_ago`); null when the app didn't say"
-    )
+    created_at: datetime
     attributes: dict[str, Any] | None
 
 
 class SubmissionPage(Page[Submission]):
     """A page of submissions, newest first."""
+
+
+class MySubmission(Submission):
+    """One of the caller's own logs. Only they see `done_at`: the admin list leaves it out."""
+
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    done_at: datetime | None = Field(
+        default=None, description="When it was done (`done_seconds_ago`); null when the app didn't say"
+    )
+
+
+class MySubmissionPage(Page[MySubmission]):
+    """A page of the caller's logs, newest first."""
 
 
 class MyDayForActivity(BaseModel):
@@ -134,7 +143,7 @@ class MyDayForActivity(BaseModel):
     impact: dict[str, float] = Field(description="What they added up to, per metric")
 
 
-class LoggedSubmission(Submission):
+class LoggedSubmission(MySubmission):
     """The new log, plus who else did the same today."""
 
     # Optional in the spec (added after /v1 was published), always sent by current services.
@@ -164,7 +173,7 @@ class MyStats(BaseModel):
     impact: dict[str, float] = Field(description="Per metric, e.g. `co2_kg`")
 
 
-class SubmissionExport(Submission):
+class SubmissionExport(MySubmission):
     """One log in a data export, with the activity's title."""
 
     activity_title: str | None

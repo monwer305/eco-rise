@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
-from app.circles import service
+from app.circles import invites, service
+from app.circles.limits import limit_codes
+from app.circles.membership import end_invite, get_role, lock_and_get_role
+from app.circles.models import CircleRole
 from app.circles.names import NamesUnavailable, names
-from app.circles.schemas import CircleCreate, CircleOut
+from app.circles.schemas import CircleCreate, CircleOut, InviteOut, InvitePreview, InvitePreviewRequest
 from app.core.security import get_token_payload
 from app.db import get_session
 
@@ -29,6 +32,32 @@ async def _require_name(user_id: uuid.UUID) -> None:
         raise api_error(503, "names_unavailable", "We couldn't check your name just now. Please try again") from exc
     if user_id not in found:
         raise api_error(409, "display_name_required", "Choose a display name first: members see each other's names")
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Circle not found")
+
+
+def _no_such_invite() -> HTTPException:
+    """One answer for every code that doesn't work."""
+    return api_error(404, "invite_not_found", "This invite doesn't work. Ask for a new one")
+
+
+async def _lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> None:
+    """The person's lock, then the circle's, for something only its owner may do."""
+    viewer = await living_viewer(session, payload)
+    role = await get_role(session, circle_id, viewer)
+    if role == CircleRole.OWNER:  # anyone else is refused without waiting for, or holding up, the circle
+        role = await lock_and_get_role(session, circle_id, viewer)
+    if role is None:
+        raise _not_found()
+    if role != CircleRole.OWNER:
+        raise api_error(403, "owner_only", "Only the circle's owner can do this")
+
+
+async def _limited_payload(payload: dict = Depends(get_token_payload)) -> dict:
+    await limit_codes(viewer_id(payload))
+    return payload
 
 
 @router.post("", response_model=CircleOut, status_code=status.HTTP_201_CREATED)
@@ -73,5 +102,56 @@ async def one_circle(
     """A circle the caller is in; the same 404 for one they aren't in and one that doesn't exist."""
     found = await service.get_circle(session, circle_id, viewer_id(payload))
     if found is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Circle not found")
+        raise _not_found()
     return CircleOut.model_validate(found)
+
+
+@router.put("/{circle_id}/invite", response_model=InviteOut)
+async def replace_invite(
+    circle_id: uuid.UUID,
+    response: Response,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> InviteOut:
+    """A new invite code, for the owner; the one before stops working."""
+    await _lock_as_owner(session, circle_id, payload)
+    code, expires_at = await invites.replace_invite(session, circle_id)
+    await session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return InviteOut(code=code, expires_at=expires_at)
+
+
+@router.delete("/{circle_id}/invite", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def revoke_invite(
+    circle_id: uuid.UUID,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """End the invite, if there is one."""
+    await _lock_as_owner(session, circle_id, payload)
+    await end_invite(session, circle_id)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/invites/preview", response_model=InvitePreview)
+async def preview_invite(
+    body: InvitePreviewRequest,
+    payload: dict = Depends(_limited_payload),
+    session: AsyncSession = Depends(get_session),
+) -> InvitePreview:
+    """Whose circle a code opens, before agreeing to join it."""
+    viewer = await living_viewer(session, payload)
+    try:
+        found = await invites.preview(session, invites.code_hash(body.code), viewer)
+    except invites.NoSuchInvite as exc:
+        raise _no_such_invite() from exc
+    await session.commit()  # no lock or connection held during the network call
+    try:
+        owner = await names([found.owner_id])
+    except NamesUnavailable as exc:
+        raise api_error(503, "names_unavailable", "We couldn't load this invite just now. Please try again") from exc
+    return InvitePreview(
+        name=found.name, member_count=found.member_count, owner_name=owner.get(found.owner_id),
+        consent_version=service.CONSENT_VERSION, already_member=found.already_member,
+    )

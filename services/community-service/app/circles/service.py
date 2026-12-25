@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Row, Select, func, select
+from sqlalchemy import Row, Select, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.models import Circle, CircleMember, CircleRole
@@ -38,6 +38,9 @@ def _my_circles(user_id: uuid.UUID) -> Select:
         select(
             Circle.id, Circle.name, Circle.time_zone, Circle.created_at,
             mine.c.role.label("my_role"), mine.c.id.label("my_member_id"), member_count.label("member_count"),
+            case(
+                ((mine.c.role == CircleRole.OWNER.value) & (Circle.invite_expires_at > utcnow()), Circle.invite_expires_at)
+            ).label("invite_expires_at"),
         )
         .join(mine, mine.c.circle_id == Circle.id)
         .order_by(mine.c.joined_at, mine.c.id)

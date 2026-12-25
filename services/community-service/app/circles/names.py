@@ -1,6 +1,7 @@
 """Names of people who share a circle, whatever their visibility (ADR 0013).
 
-Only for the caller and people they share a circle with now. Leaderboards use
+Only for the caller and people they share a circle with now, with one exception: the invite
+preview shows a circle's owner to someone holding a live code. Leaderboards use
 ``services/profiles.py``, which names public people only; the two never share a cache. Ids and
 names are never logged, so a failure is logged by its type alone: an exception's text can quote
 what it choked on.

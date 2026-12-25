@@ -21,9 +21,29 @@ async def lock_circle(session: AsyncSession, circle_id: uuid.UUID) -> bool:
     return await session.scalar(query) is not None
 
 
+async def get_role(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
+    """The person's role in the circle; None if they aren't in it."""
+    query = select(CircleMember.role).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
+    return await session.scalar(query)
+
+
+async def lock_and_get_role(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
+    """Lock the circle and read the person's role in it; None if they aren't in it or it's gone."""
+    if not await lock_circle(session, circle_id):
+        return None
+    return await get_role(session, circle_id, user_id)
+
+
+async def end_invite(session: AsyncSession, circle_id: uuid.UUID) -> None:
+    await session.execute(
+        update(Circle).where(Circle.id == circle_id).values(invite_hash=None, invite_expires_at=None)
+    )
+
+
 async def member_count_changed(session: AsyncSession, circle_id: uuid.UUID) -> None:
     """Everything that follows from a circle gaining or losing a member (its lock held): an
     agreement to show a pair's numbers was given for the people there at the time, so it ends."""
+    # Not yet: starting or stopping counting_since comes with the counting PR (and a backfill).
     await session.execute(update(CircleMember).where(CircleMember.circle_id == circle_id).values(show_pair_totals=False))
 
 
@@ -40,9 +60,7 @@ async def _pass_on_ownership(session: AsyncSession, circle_id: uuid.UUID) -> boo
     if successor is None:
         return False
     await session.execute(update(CircleMember).where(CircleMember.id == successor).values(role=CircleRole.OWNER.value))
-    await session.execute(
-        update(Circle).where(Circle.id == circle_id).values(invite_hash=None, invite_expires_at=None)
-    )
+    await end_invite(session, circle_id)
     return True
 
 

@@ -7,6 +7,7 @@ import httpx
 import pytest
 import pytest_asyncio
 import respx
+from fastapi import Request
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -107,3 +108,24 @@ def auth_names(monkeypatch):
     with respx.mock(assert_all_called=False) as router:
         yield router.post("http://auth-service:8000/internal/users/names").mock(side_effect=everyone)
     names.clear_cache()
+
+
+@pytest_asyncio.fixture
+async def circles_as(client, auth_names):
+    """``await circles_as(user_id, method, path, json)`` calls as that person, so many
+    people can call at the same moment."""
+    from app.circles import limits
+    from app.core.security import get_token_payload
+
+    def caller(request: Request) -> dict:
+        return {"sub": request.headers["X-Test-User"], "roles": ["user"], "type": "access"}
+
+    client.app.dependency_overrides[get_token_payload] = caller
+    limits.reset()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test") as http:
+
+        async def call(user_id, method: str, path: str, json=None) -> httpx.Response:
+            return await http.request(method, f"/circles{path}", json=json, headers={"X-Test-User": str(user_id)})
+
+        yield call
+    limits.reset()

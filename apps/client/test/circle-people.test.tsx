@@ -1,5 +1,5 @@
 // People in a circle: names and nothing else. Reporting works without names too; blocking and leaving.
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import CirclePeople from "../app/(tabs)/circles/[id]/people";
 import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, tokens, type Handler } from "./helpers";
@@ -164,7 +164,7 @@ describe("leaving", () => {
     await press("Close it for everyone instead");
     expect(screen.getByText("Nobody can open it any more, and it can't be undone.")).toBeOnTheScreen();
     expect(gateway.callsTo(CLOSE)).toHaveLength(0);
-    await press("Close the circle");
+    await fireEvent.press(within(screen.getByTestId("leave-sheet")).getByRole("button", { name: "Close the circle" }));
     await waitFor(() => {
       expect(router.dismissTo).toHaveBeenCalledWith("/circles");
     });

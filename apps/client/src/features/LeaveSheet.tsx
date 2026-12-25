@@ -16,6 +16,8 @@ import { useAction } from "./useAction";
 export interface LeaveSheetProps {
   circle: Circle;
   members: Member[] | undefined;
+  /** Straight to closing it for everyone. */
+  close?: boolean;
   onClose: () => void;
 }
 
@@ -29,11 +31,11 @@ function successors(members: Member[]) {
   }));
 }
 
-export function LeaveSheet({ circle, members, onClose }: LeaveSheetProps) {
+export function LeaveSheet({ circle, members, close: closeOnly = false, onClose }: LeaveSheetProps) {
   const api = useApi();
   const client = useQueryClient();
   const action = useAction();
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState(closeOnly);
   const [successor, setSuccessor] = useState<string | undefined>();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState<Reason | undefined>();

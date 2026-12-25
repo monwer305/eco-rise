@@ -5,14 +5,23 @@ import type { Member } from "../api/circles";
 import { SheetStep } from "../components/SheetStep";
 import { BlockForm } from "./BlockForm";
 import { nameOf } from "./MemberRow";
+import { RemoveForm } from "./RemoveForm";
 import { ReportForm } from "./ReportForm";
 
-type Step = "menu" | "report" | "block";
+type Step = "menu" | "report" | "block" | "remove";
 
-export function MemberSheet({ circleId, member, onClose }: { circleId: string; member: Member; onClose: () => void }) {
+export interface MemberSheetProps {
+  circleId: string;
+  member: Member;
+  /** I own the circle, so I can also take them out. */
+  owner: boolean;
+  onClose: () => void;
+}
+
+export function MemberSheet({ circleId, member, owner, onClose }: MemberSheetProps) {
   const [step, setStep] = useState<Step>("menu");
   const them = member.name ?? "this person";
-  const titles: Record<Step, string> = { menu: nameOf(member), report: `Report ${them}`, block: `Block ${them}?` };
+  const titles: Record<Step, string> = { menu: nameOf(member), report: `Report ${them}`, block: `Block ${them}?`, remove: `Remove ${them}?` };
   const go = (next: Step) => () => {
     setStep(next);
   };
@@ -21,10 +30,12 @@ export function MemberSheet({ circleId, member, onClose }: { circleId: string; m
       <SheetStep step={step}>
         {step === "report" ? <ReportForm circleId={circleId} memberId={member.id} /> : null}
         {step === "block" ? <BlockForm circleId={circleId} member={member} onReport={go("report")} /> : null}
+        {step === "remove" ? <RemoveForm circleId={circleId} member={member} onDone={onClose} /> : null}
         {step === "menu" ? (
           <>
             <Button block variant="secondary" label="Report to EcoRise" onPress={go("report")} />
             <Button block variant="secondary" label="Block" onPress={go("block")} />
+            {owner ? <Button block variant="secondary" label="Remove from the circle" onPress={go("remove")} /> : null}
           </>
         ) : null}
       </SheetStep>

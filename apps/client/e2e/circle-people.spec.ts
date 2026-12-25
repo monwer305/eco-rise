@@ -67,3 +67,32 @@ test("an owner leaves, by keyboard: who takes over, or close it", async ({ page 
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId("circles-empty")).toBeVisible();
 });
+
+test("the owner renames, removes and lets rejoin, by keyboard", async ({ page }) => {
+  const owned = { ...mine, my_role: "owner" };
+  const removed = [{ id: "r1", name_then: "W".repeat(40), removed_at: "2026-12-20T10:00:00Z" }, { id: "r2", name_then: null, removed_at: "2026-12-19T10:00:00Z" }];
+  await serveApi(page, {
+    "GET /v1/circles": ok(pageOf([owned])),
+    [`GET ${base}`]: ok(owned),
+    [`GET ${base}/members`]: ok(pageOf(members)),
+    [`GET ${base}/removals`]: ok(pageOf(removed)),
+  });
+  await page.goto(`/circles/${mine.id}/people`);
+  await expect(page.getByText("Tom")).toBeVisible();
+  await check(page, "people-owner");
+  await page.getByRole("button", { name: "Tom" }).press("Enter");
+  await page.getByRole("button", { name: "Remove from the circle" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Remove Tom?" })).toBeVisible();
+  await check(page, "remove");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Rename the circle" }).press("Enter");
+  await expect(page.getByTestId("rename-sheet").getByLabel("Circle name")).toHaveValue(mine.name);
+  await check(page, "rename");
+  await page.keyboard.press("Escape");
+  const opener = page.getByRole("button", { name: "Removed people" });
+  await opener.press("Enter");
+  await expect(page.getByRole("button", { name: /^Let them rejoin: A member/ })).toBeVisible();
+  await check(page, "removed-people");
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+});

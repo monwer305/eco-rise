@@ -221,6 +221,20 @@ deleted account". Declared `keep` in each service's `PERSONAL_DATA_TABLES`. Fix 
 product call): replace the id with the nil uuid or a per-account stand-in on deletion. Found by
 the personal-data conformance tests (ADR 0012).
 
+### 49. A non-ASCII `X-Internal-Secret` is a 500 outside auth-service
+
+`hmac.compare_digest` raises `TypeError` on a non-ASCII `str`, so such a header gives a 500 (and
+an error log) instead of a 401 in `app/api/routes/internal.py` of the other two services with
+internal routes. Access is still refused. Fix as in auth-service's `app/internal/routes.py`:
+compare bytes (`given.encode("latin-1")`, `expected.encode()`).
+
+### 50. Sentry events may carry personal data in local variables
+
+`eco_common.observability` drops the request's body and headers from events, but leaves Sentry's
+`include_local_variables` at its default (on), so with `SENTRY_DSN` set an unhandled error also
+sends the values of local variables in each stack frame (ids, names, emails). Fix:
+`include_local_variables=False`, with a test. Off today: every checked-in config leaves `SENTRY_DSN` null.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

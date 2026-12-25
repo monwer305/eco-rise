@@ -78,6 +78,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | DELETE | `/users/me/avatar` | Remove the profile picture, 204 | Bearer access token |
 | GET | `/admin/users` | List all users | `super_admin` |
 | PATCH | `/admin/users/{user_id}/roles` | Change a user's role; 409 `last_super_admin` when demoting the only super admin | `super_admin` |
+| POST | `/internal/users/names` | Names of active people whatever their visibility, only for people who share a circle (ADR 0013) | `X-Internal-Secret` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
 | GET | `/health` | Liveness: the process is up (no dependency checked) | Public |
 | GET | `/health/ready` | Readiness: 200 `{"status": "ok", "checks": {"database": "ok"}}`, 503 `degraded` when the database doesn't answer within `HEALTH_DB_TIMEOUT_SECONDS` (2 s) | Public |

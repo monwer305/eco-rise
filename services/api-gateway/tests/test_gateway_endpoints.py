@@ -747,3 +747,11 @@ async def test_account_deletion_with_a_wrong_password_is_401(client):
 async def test_internal_user_deletion_is_not_exposed(client):
     for path in (f"/v1/internal/users/{uuid.uuid4()}", f"/internal/users/{uuid.uuid4()}"):
         assert (await client.delete(path, headers={"X-Internal-Secret": "x"})).status_code in (404, 405)
+
+
+@pytest.mark.asyncio
+async def test_internal_name_lookup_is_not_exposed(client):
+    body = {"ids": [str(uuid.uuid4())]}
+    for path in ("/v1/internal/users/names", "/internal/users/names", "/v1/users/names", "/users/names"):
+        response = await client.post(path, headers={"X-Internal-Secret": "x"}, json=body)
+        assert response.status_code == 404, path

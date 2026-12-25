@@ -260,6 +260,21 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
   only the people who are public and active (`avatar_url` may be `null`). Anyone not listed must
   be shown anonymously, without name or picture. See ADR 0006 and 0009.
 
+### `POST /internal/users/names` (internal)
+```json
+{ "ids": ["UUID", "UUID"] }
+```
+- Names for people who share a circle (ADR 0013). It **ignores `visibility`**, so use it only for
+  the caller and people they share a circle with now; leaderboards must keep using
+  `/internal/users/profiles`.
+- Requires `X-Internal-Secret` (**401** without it, checked before the body is read), never
+  exposed by the gateway, not rate limited (like `/internal/users/profiles`).
+- 1-200 ids, duplicates allowed (they count towards the 200). None, more, a bad id or an unknown
+  field is a **422**.
+- **200 OK** – `{"items": [{"id": "UUID", "name": "Mira"}]}`, each person once, in no particular
+  order. Unknown, inactive, disabled and unnamed (null or blank) people are left out alike.
+- Ids and names are never logged; they are in the body, not the URL, to stay out of access logs.
+
 ---
 
 ### `POST /auth/logout-all`

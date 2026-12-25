@@ -32,6 +32,11 @@ Identity provider for EcoRise. Read the root `CLAUDE.md` first.
   whether or not the email exists.
 - `/internal/users/profiles` returns only public, active people: never add anonymous people's names or
   emails to it.
+- `POST /internal/users/names` ignores `visibility`: only for people who share a circle (ADR 0013).
+  Leaderboards must keep using `/internal/users/profiles`. Never add emails, pictures, visibility
+  or roles to it, never log its ids or names, and don't tell why someone was left out.
+- `/internal` routes get the secret check from the router's route class (`_SecretFirstRoute`), not
+  `Depends`: FastAPI reads the body before dependencies, so bad JSON would skip the 401.
 - Refresh tokens are stored hashed and rotated on use; never store or log a raw token.
 - Every table holding a person's data must be covered by account deletion (deleted, or kept
   with the personal fields cleared like `audit_events`) and by `GET /users/me/export` (without

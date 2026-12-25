@@ -96,6 +96,9 @@
   from `AVATAR_PUBLIC_BASE_URL` directly, never through the gateway.
 - `/internal/users/profiles` returns `display_name` and `avatar_url` of public people for
   leaderboard entries.
+- `/internal/users/names` returns names of active people whatever their visibility, only for
+  people who share a circle ([ADR 0013](adr/0013-circles-and-shared-challenges.md)). Leaderboards
+  must keep using `/internal/users/profiles`.
 
 ### 3.2 Activity Service (`services/activity-service`)
 **Purpose**: Activity catalogue and logging API. Admins curate activities; end users log completions to earn points. Awards reported to leaderboard client asynchronously.

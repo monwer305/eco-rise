@@ -15,6 +15,7 @@ from app.api.schemas import RATE_LIMITED, UNAUTHORIZED, VALIDATION, error, json_
 from app.api.schemas.circles import (
     BlockPage,
     Circle,
+    CircleChallengeCreate,
     CircleCreate,
     CircleInvite,
     CircleJoin,
@@ -28,6 +29,7 @@ from app.api.schemas.circles import (
     CircleRename,
     InviteCode,
     InvitePreview,
+    NewCircleChallenge,
 )
 from app.api.schemas.params import PAGE
 from app.services.leaderboard import LeaderboardClient
@@ -35,8 +37,9 @@ from app.services.registry import get_leaderboard_client
 
 router = APIRouter(tags=["circles"], dependencies=[Depends(require_bearer)])
 
-# A deliberate "try again later" from the service, passed through as it is (other 5xx: the usual 502).
+# Deliberate "try again later"s from the service, passed through as they are (other 5xx: the usual 502).
 NAMES_503 = frozenset({"names_unavailable"})
+ACTIVITIES_503 = frozenset({"activities_unavailable"})
 _NAMES_UNAVAILABLE = {503: error("`names_unavailable`: names can't be looked up just now; try again later")}
 
 _ERRORS = {**UNAUTHORIZED, **VALIDATION}
@@ -333,3 +336,44 @@ async def report(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
 ) -> Response:
     return await svc.forward(request, f"/circles/{circle_id}/reports")
+
+
+@router.post(
+    "/circles/{circle_id}/challenges",
+    status_code=201,
+    openapi_extra=json_body(CircleChallengeCreate),
+    responses=responses(
+        201,
+        NewCircleChallenge,
+        "The new challenge",
+        {
+            **_OWNER,
+            409: error("`challenge_running`: the circle has one that isn't over"),
+            422: error("`validation_error`, or `activity_unavailable`: no such activity, or a retired one"),
+            **RATE_LIMITED,
+            503: error("`activities_unavailable`: the activity can't be looked up just now; try again later"),
+        },
+    ),
+    summary="Start a shared challenge at the circle's next midnight (its owner; 10 tries a minute)",
+)
+async def create_challenge(
+    circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/challenges", pass_through_503=ACTIVITIES_503)
+
+
+@router.delete(
+    "/circles/{circle_id}/challenges/{challenge_id}",
+    status_code=204,
+    responses=responses(
+        204,
+        None,
+        "Cancelled, and deleted with what was counted",
+        {**_OWNER, 404: error("`not_found`, or `challenge_not_found`: also when it is over or cancelled already")},
+    ),
+    summary="Call a challenge off (the owner)",
+)
+async def cancel_challenge(
+    circle_id: UUID, challenge_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)
+) -> Response:
+    return await svc.forward(request, f"/circles/{circle_id}/challenges/{challenge_id}")

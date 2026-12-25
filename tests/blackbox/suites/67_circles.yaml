@@ -2,7 +2,7 @@ name: Circles (small private groups)
 description: >
   ADR 0013. Alice starts a circle and invites Bob and Carol. Covers the invite, joining, names and
   member references (never a user id), blocking, reporting (and the operators' side), removing,
-  handing over and closing. Skipped where circles are switched off (CIRCLES_ENABLED); there every
+  shared challenges, handing over and closing. Skipped where circles are switched off (CIRCLES_ENABLED); there every
   route answers 404. Preview and join allow 10 tries a minute per person: Bob uses 7.
 tags: [circles]
 
@@ -20,6 +20,10 @@ setup:
     skip_suite_on: 404
     request: {method: GET, path: /v1/circles, auth: "{{admin_token}}"}
     expect: {status: 200}
+  - name: an activity just for this run
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Bike to work", category: OTHER, points: 1}}
+    expect: {status: 201}
+    capture: {activity_id: body.id}
   - name: register alice
     request: {method: POST, path: /v1/auth/register, json: {email: "{{alice}}", password: "{{user_password}}", display_name: Alice}}
     expect: {status: 201}
@@ -127,6 +131,47 @@ tests:
   - name: only the owner invites
     request: {method: PUT, path: "/v1/circles/{{circle_id}}/invite", auth: "{{bob_token}}"}
     expect: {status: 403, body: {error.code: owner_only}}
+
+  - name: only the owner starts a challenge
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{bob_token}}", json: {activity_id: "{{activity_id}}", target: 100, days: 7}}
+    expect: {status: 403, body: {error.code: owner_only}}
+  - name: two days are too few
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{activity_id}}", target: 100, days: 2}}
+    expect: {status: 422, body: {error.code: validation_error}}
+  - name: an activity nobody knows is refused
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{uuid()}}", target: 100, days: 7}}
+    expect: {status: 422, body: {error.code: activity_unavailable}}
+  - name: alice starts a challenge
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{activity_id}}", target: 100, days: 7}}
+    expect: {status: 201, body: {activity_id: "{{activity_id}}", activity_title: "BBT {{run_id}} Bike to work", target: 100, starts_on: {type: str}, ends_on: {type: str}}}
+    capture: {challenge_id: body.id}
+    verify:
+      - name: bob sees it coming, without numbers as they don't show yet
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+        expect: {status: 200, body: {challenge: {subset: {id: "{{challenge_id}}", state: upcoming, logs: null, impact: null, reached: null}}, previous_challenge: null}}
+  - name: one at a time
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{activity_id}}", target: 5, days: 3}}
+    expect: {status: 409, body: {error.code: challenge_running}}
+  - name: only the owner calls it off
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}/challenges/{{challenge_id}}", auth: "{{bob_token}}"}
+    expect: {status: 403, body: {error.code: owner_only}}
+  - name: she does
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}/challenges/{{challenge_id}}", auth: "{{alice_token}}"}
+    expect: {status: 204}
+    verify:
+      - name: it is gone
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+        expect: {status: 200, body: {challenge: null}}
+  - name: once only
+    request: {method: DELETE, path: "/v1/circles/{{circle_id}}/challenges/{{challenge_id}}", auth: "{{alice_token}}"}
+    expect: {status: 404, body: {error.code: challenge_not_found}}
+  - name: nobody can start one with a retired activity
+    request: {method: PATCH, path: "/v1/activities/{{activity_id}}/activate", auth: "{{admin_token}}", query: {is_active: false}}
+    expect: {status: 200}
+    verify:
+      - name: refused
+        request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{activity_id}}", target: 5, days: 3}}
+        expect: {status: 422, body: {error.code: activity_unavailable}}
 
   - name: bob blocks carol
     request: {method: POST, path: "/v1/circles/{{circle_id}}/members/{{carol_member}}/block", auth: "{{bob_token}}"}
@@ -247,6 +292,9 @@ tests:
     expect: {status: 204}
 
 cleanup:
+  - name: retire the activity
+    request: {method: PATCH, path: "/v1/activities/{{activity_id}}/activate", auth: "{{admin_token}}", query: {is_active: false}}
+    expect: {status: 200}
   - name: close the first circle
     request: {method: DELETE, path: "/v1/admin/circles/{{circle_id}}", auth: "{{admin_token}}"}
     expect: {status: [204, 404]}

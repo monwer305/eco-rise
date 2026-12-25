@@ -104,6 +104,14 @@ class CircleNumbers(BaseModel):
     )
 
 
+class CircleChallengeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    activity_id: UUID
+    target: int = Field(ge=1, le=100_000, description="Logs, of everyone together")
+    days: int = Field(ge=3, le=31, description="Whole days, from the circle's next midnight")
+
+
 class NewCircleChallenge(BaseModel):
     """A goal the circle works on together: so many logs of one activity. Nothing says who set it."""
 

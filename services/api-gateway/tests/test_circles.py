@@ -41,6 +41,8 @@ ROUTES = [
     ("GET", "/blocks", None, 200),
     ("DELETE", f"/blocks/{OTHER}", None, 204),
     ("POST", f"/circles/{CIRCLE}/reports", {"reason": "spam", "member_id": OTHER}, 204),
+    ("POST", f"/circles/{CIRCLE}/challenges", {"activity_id": OTHER, "target": 100, "days": 31}, 201),
+    ("DELETE", f"/circles/{CIRCLE}/challenges/{OTHER}", None, 204),
     ("GET", "/admin/circles/reports", None, 200),
     ("POST", f"/admin/circles/reports/{OTHER}/handled", None, 204),
     ("DELETE", f"/admin/circles/{CIRCLE}", None, 204),
@@ -92,8 +94,12 @@ async def test_no_token_or_a_bad_id_never_reaches_the_service(client, method, pa
 @pytest.mark.asyncio
 @respx.mock
 async def test_only_a_deliberate_503_passes_through(client):
-    for path in ("/circles", "/circles/invites/preview", "/circles/join"):
-        for code, status in (("names_unavailable", 503), ("service_unavailable", 502)):
+    names, activities = "names_unavailable", "activities_unavailable"
+    for path, own, others in (
+        ("/circles", names, activities), ("/circles/invites/preview", names, activities),
+        ("/circles/join", names, activities), (f"/circles/{CIRCLE}/challenges", activities, names),
+    ):
+        for code, status in ((own, 503), (others, 502), ("service_unavailable", 502)):
             _mock("POST", path, Response(503, json={"error": {"code": code, "message": "Later"}}))
             response = await client.post(f"/v1{path}", headers=BEARER, json={})
             assert response.status_code == status

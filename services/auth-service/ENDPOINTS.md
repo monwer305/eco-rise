@@ -273,7 +273,7 @@ Unless noted otherwise, requests and responses use JSON, and protected routes re
 
 | Method | Path | Role Requirement | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/admin/users` | `org_admin` or `super_admin` | Paginated user list |
+| `GET` | `/admin/users` | `super_admin` | Paginated user list |
 | `PATCH` | `/admin/users/{user_id}/roles` | `super_admin` | Replace user’s roles |
 
 ### `GET /admin/users`

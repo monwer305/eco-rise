@@ -235,6 +235,7 @@ limit it to `super_admin`. Found in the review of `done_at`.
 
 ## Fixed
 
+- **`org_admin` could read everyone's submissions and emails** (`GET /activities/submissions`, `GET /admin/users`): both are `super_admin` only now; org scoping comes with Phase 5.
 - **A log or favourite saved just as an account was deleted could stay** (was #11, #35): a
   request whose token check passed just before auth-service deleted the account, but which
   reached the per-person lock after activity-service's internal delete, was saved. The delete

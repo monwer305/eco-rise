@@ -1,7 +1,7 @@
 name: Access control
 description: >
-  Who may call what. Anonymous callers get 401, plain users 403 on admin routes, admins get
-  through. Also promotes a test user to org_admin and super_admin and back, and checks that
+  Who may call what. Anonymous callers get 401, plain users 403 on admin routes, super admins get
+  through, and an org_admin can't read other people's data. Also promotes a test user to org_admin and super_admin and back, and checks that
   the only super admin can be neither demoted nor deleted (tag single-super-admin).
 tags: [security]
 
@@ -76,13 +76,22 @@ tests:
       - name: the user list shows the new role
         request: {method: GET, path: /v1/admin/users, auth: "{{admin_token}}", query: {email: "{{email}}"}}
         expect: {status: 200, body: {items: {any_item: {id: "{{user_id}}", roles: [org_admin]}}}}
-  - name: after logging in again the org_admin can review submissions
+  - name: the org_admin logs in again and can't read other people's data
     request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
     expect: {status: 200}
     capture: {org_admin_token: body.access_token}
     verify:
-      - name: submissions review is allowed
+      - name: org_admin can't review submissions
         request: {method: GET, path: /v1/activities/submissions, auth: "{{org_admin_token}}", query: {limit: 1}}
+        expect: {status: 403, body: {error.code: forbidden}}
+      - name: org_admin can't list users
+        request: {method: GET, path: /v1/admin/users, auth: "{{org_admin_token}}", query: {limit: 1}}
+        expect: {status: 403, body: {error.code: forbidden}}
+      - name: super_admin can still review submissions
+        request: {method: GET, path: /v1/activities/submissions, auth: "{{admin_token}}", query: {limit: 1}}
+        expect: {status: 200}
+      - name: super_admin can still list users
+        request: {method: GET, path: /v1/admin/users, auth: "{{admin_token}}", query: {limit: 1}}
         expect: {status: 200}
   - name: an invalid role is rejected
     request: {method: PATCH, path: "/v1/admin/users/{{user_id}}/roles", auth: "{{admin_token}}", json: {roles: [emperor]}}

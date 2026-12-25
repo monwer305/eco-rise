@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { Member } from "../api/circles";
 import { SheetStep } from "../components/SheetStep";
 import { BlockForm } from "./BlockForm";
-import { nameOf } from "./MemberRow";
 import { RemoveForm } from "./RemoveForm";
 import { ReportForm } from "./ReportForm";
 
@@ -13,15 +12,17 @@ type Step = "menu" | "report" | "block" | "remove";
 export interface MemberSheetProps {
   circleId: string;
   member: Member;
+  /** From distinctNames, as in the list. */
+  name: string;
   /** I own the circle, so I can also take them out. */
   owner: boolean;
   onClose: () => void;
 }
 
-export function MemberSheet({ circleId, member, owner, onClose }: MemberSheetProps) {
+export function MemberSheet({ circleId, member, name, owner, onClose }: MemberSheetProps) {
   const [step, setStep] = useState<Step>("menu");
-  const them = member.name ?? "this person";
-  const titles: Record<Step, string> = { menu: nameOf(member), report: `Report ${them}`, block: `Block ${them}?`, remove: `Remove ${them}?` };
+  const them = name === "A member" ? "this person" : name;
+  const titles: Record<Step, string> = { menu: name, report: `Report ${them}`, block: `Block ${them}?`, remove: `Remove ${them}?` };
   const go = (next: Step) => () => {
     setStep(next);
   };

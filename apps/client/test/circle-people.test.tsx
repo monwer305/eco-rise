@@ -100,7 +100,7 @@ it("blocks someone after saying what it does, then names are loaded again", asyn
   expect(await screen.findByText(/^Blocked\./)).toBeOnTheScreen();
   expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
   await press("Close");
-  expect(await screen.findAllByRole("button", { name: "A member" })).toHaveLength(2);
+  expect(await screen.findAllByRole("button", { name: /^A member \([12]\)$/ })).toHaveLength(2);
   expect(screen.queryByText("Tom")).toBeNull();
 });
 
@@ -109,7 +109,7 @@ describe("leaving", () => {
   const asOwner = { "GET /v1/circles": page([owned]), "GET /v1/circles/c1": owned };
   const open = async (routes: Record<string, Handler | object> = {}) => {
     const shown = await show({ [LEAVE]: () => json(204), ...routes });
-    await screen.findByText("Tom");
+    await screen.findAllByText(/^Tom/);
     await press("Leave this circle");
     return shown;
   };
@@ -150,11 +150,16 @@ describe("leaving", () => {
     expect(screen.queryByRole("radio", { name: "Ada" })).toBeNull();
     await fireEvent.press(screen.getByRole("radio", { name: "Tom" }));
     await press("Leave");
+    expect(gateway.callsTo(LEAVE)).toHaveLength(0);
+    expect(screen.getByRole("header", { name: "Hand over to Tom?" })).toBeOnTheScreen();
+    expect(screen.getByText("Tom becomes the owner: they can rename the circle, remove people and close it. The invite code you have now stops working.")).toBeOnTheScreen();
+    await press("Hand over and leave");
     expect(await sent(gateway)).toEqual({ successor_id: "m-tom", report: null });
     expect(await screen.findByText("They can't take over now. Choose someone else.")).toBeOnTheScreen();
     gateway.routes[LEAVE] = () => json(204);
     await fireEvent.press(screen.getByRole("radio", { name: "Grace" }));
     await press("Leave");
+    await press("Hand over and leave");
     expect(await sent(gateway, 2)).toEqual({ successor_id: "m-grace", report: null });
   });
 
@@ -162,7 +167,7 @@ describe("leaving", () => {
     const CLOSE = "DELETE /v1/circles/c1";
     const { gateway } = await open({ ...asOwner, [CLOSE]: () => json(204) });
     await press("Close it for everyone instead");
-    expect(screen.getByText("Nobody can open it any more, and it can't be undone.")).toBeOnTheScreen();
+    expect(screen.getByText("Nobody can open it any more. Once it's closed, nobody can report it, and it can't be undone.")).toBeOnTheScreen();
     expect(gateway.callsTo(CLOSE)).toHaveLength(0);
     await fireEvent.press(within(screen.getByTestId("leave-sheet")).getByRole("button", { name: "Close the circle" }));
     await waitFor(() => {
@@ -170,5 +175,30 @@ describe("leaving", () => {
     });
     expect(gateway.callsTo(CLOSE)).toHaveLength(1);
     expect(gateway.callsTo(LEAVE)).toHaveLength(0);
+  });
+  it("gives people who read the same one number, in the list and in the choice", async () => {
+    await open({ ...asOwner, [MEMBERS]: page([...everyone, member("m-y", null), member("m-tom2", "Tom")]) });
+    const listed = screen.getAllByTestId("member-row").map((row) => row.props.accessibilityLabel as string | undefined);
+    expect(listed).toEqual([undefined, "Grace, Owner", "Tom (1)", "Tom (2)", "A member (1)", "A member (2)"]);
+    for (const name of ["Tom (1)", "Tom (2)", "A member (1)", "A member (2)"]) expect(screen.getByRole("radio", { name })).toBeOnTheScreen();
+  });
+
+  it("sends a report before closing, and doesn't close when it's refused", async () => {
+    const CLOSE = "DELETE /v1/circles/c1";
+    const { gateway } = await open({ ...asOwner, [CLOSE]: () => json(204), [REPORT]: () => apiError(409, "too_many_open_reports", "x") });
+    await fireEvent.press(screen.getByRole("checkbox"));
+    await fireEvent.press(screen.getByRole("radio", { name: "Hate" }));
+    await press("Close it for everyone instead");
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    const close = () => fireEvent.press(within(screen.getByTestId("leave-sheet")).getByRole("button", { name: "Close the circle" }));
+    await close();
+    expect(await screen.findByText(/^The circle isn't closed\. You have as many open reports/)).toBeOnTheScreen();
+    expect(gateway.callsTo(CLOSE)).toHaveLength(0);
+    gateway.routes[REPORT] = () => json(204);
+    await close();
+    await waitFor(() => {
+      expect(gateway.callsTo(CLOSE)).toHaveLength(1);
+    });
+    expect(await gateway.callsTo(REPORT)[1]?.json()).toEqual({ reason: "hate" });
   });
 });

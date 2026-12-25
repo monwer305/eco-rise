@@ -63,6 +63,9 @@ test("an owner leaves, by keyboard: who takes over, or close it", async ({ page 
   await sheet.getByRole("radio", { name: "Tom" }).click();
   routes["GET /v1/circles"] = ok(pageOf([]));
   await sheet.getByRole("button", { name: "Leave", exact: true }).press("Enter");
+  await expect(sheet.getByRole("heading", { name: "Hand over to Tom?" })).toBeVisible();
+  await check(page, "hand-over");
+  await sheet.getByRole("button", { name: "Hand over and leave" }).press("Enter");
   await expect(page).toHaveURL("/circles");
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId("circles-empty")).toBeVisible();
@@ -93,6 +96,9 @@ test("the owner renames, removes and lets rejoin, by keyboard", async ({ page })
   await opener.press("Enter");
   await expect(page.getByRole("button", { name: /^Let them rejoin: A member/ })).toBeVisible();
   await check(page, "removed-people");
+  await page.getByRole("button", { name: /^Let them rejoin: A member/ }).press("Enter");
+  await expect(page.getByText(/^Let A member rejoin\?/)).toBeVisible();
+  await check(page, "rejoin");
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
 });

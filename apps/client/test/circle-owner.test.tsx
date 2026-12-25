@@ -84,13 +84,16 @@ it("lists removed people, and lets one rejoin even if that was done before", asy
   const { gateway } = await show({ [REMOVED]: () => apiError(503, "unavailable", "x"), [LIFT]: () => apiError(404, "removal_not_found", "x") });
   await press("Removed people");
   expect(await screen.findByText(/^We couldn't load this list\./)).toBeOnTheScreen();
-  const removed = [{ id: "r1", name_then: "Sam", removed_at: "2026-12-20T10:00:00Z" }, { id: "r2", name_then: null, removed_at: "2026-12-19T10:00:00Z" }];
+  const removed = [{ id: "r1", name_then: "Sam", removed_at: "2026-12-20T10:00:00Z" }, { id: "r2", name_then: null, removed_at: "2026-12-19T10:00:00Z" }, { id: "r3", name_then: null, removed_at: "2026-12-19T10:00:00Z" }];
   gateway.routes[REMOVED] = page(removed);
   await press("Try again");
   expect(await screen.findByText("Sam")).toBeOnTheScreen();
-  expect(screen.getByText("A member")).toBeOnTheScreen();
+  for (const name of ["A member (1)", "A member (2)"]) expect(screen.getByText(name)).toBeOnTheScreen();
   gateway.routes[REMOVED] = page([]);
   await fireEvent.press(screen.getByRole("button", { name: /^Let them rejoin: Sam, Removed .*2026/ }));
+  expect(screen.getByText(/^Let Sam rejoin\? .* they can join again\.$/)).toBeOnTheScreen();
+  expect(gateway.callsTo(LIFT)).toHaveLength(0);
+  await press("Let them rejoin");
   expect(await screen.findByText("Nobody is kept out of this circle.")).toBeOnTheScreen();
   expect(gateway.callsTo(LIFT)).toHaveLength(1);
 });
@@ -98,7 +101,7 @@ it("lists removed people, and lets one rejoin even if that was done before", asy
 it("closes the circle after asking", async () => {
   const { gateway } = await show({ "DELETE /v1/circles/c1": () => json(204) });
   await press("Close the circle");
-  expect(screen.getByText("Nobody can open it any more, and it can't be undone.")).toBeOnTheScreen();
+  expect(screen.getByText("Nobody can open it any more. Once it's closed, nobody can report it, and it can't be undone.")).toBeOnTheScreen();
   await fireEvent.press(within(screen.getByTestId("leave-sheet")).getByRole("button", { name: "Close the circle" }));
   await waitFor(() => {
     expect(router.dismissTo).toHaveBeenCalledWith("/circles");

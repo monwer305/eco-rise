@@ -1,5 +1,6 @@
 // Leaving a circle, with a report if something was wrong: afterwards it's too late for one. An
-// owner first says who takes over, or closes the circle for everyone.
+// owner first says who takes over, or closes the circle for everyone; a report goes before that,
+// and refused, it stops the closing.
 import { Button, Checkbox, ChipGroup, Notice, Sheet, Text } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -8,7 +9,7 @@ import { circleKeys, type Circle, type Member } from "../api/circles";
 import { type AppError, unwrap } from "../api/errors";
 import { SheetStep } from "../components/SheetStep";
 import { useApi } from "../session/SessionProvider";
-import { nameOf } from "./MemberRow";
+import { distinctNames } from "./memberNames";
 import { type Reason, ReasonPicker, tooManyReports } from "./ReportForm";
 import { useAction } from "./useAction";
 
@@ -21,14 +22,10 @@ export interface LeaveSheetProps {
   onClose: () => void;
 }
 
-/** One choice each: several people without a name are numbered. */
+/** Everyone but me, by the same name or number as in the list. */
 function successors(members: Member[]) {
-  const others = members.filter((member) => !member.is_me);
-  const unnamed = others.filter((member) => member.name === null);
-  return others.map((member) => ({
-    value: member.id,
-    label: member.name === null && unnamed.length > 1 ? `${nameOf(member)} (${String(unnamed.indexOf(member) + 1)})` : nameOf(member),
-  }));
+  const names = distinctNames(members);
+  return members.map(({ id, is_me }, index) => ({ value: id, label: names[index] ?? "A member", is_me })).filter((person) => !person.is_me);
 }
 
 export function LeaveSheet({ circle, members, close: closeOnly = false, onClose }: LeaveSheetProps) {
@@ -36,6 +33,7 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
   const client = useQueryClient();
   const action = useAction();
   const [closing, setClosing] = useState(closeOnly);
+  const [confirming, setConfirming] = useState(false);
   const [successor, setSuccessor] = useState<string | undefined>();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState<Reason | undefined>();
@@ -43,13 +41,15 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
   const owner = circle.my_role === "owner";
   const people = members ? successors(members) : [];
   const alone = owner && members !== undefined && people.length === 0;
-  const chosen = people.some((person) => person.value === successor) ? successor : undefined;
+  const chosen = people.find((person) => person.value === successor);
+  const report = reporting && reason ? { reason } : null;
 
   function gone() {
     client.setQueryData<Circle[] | null>(circleKeys.list, (list) => list?.filter((one) => one.id !== circle.id) ?? list);
     router.dismissTo("/circles");
     client.removeQueries({ queryKey: circleKeys.one(circle.id) });
     client.removeQueries({ queryKey: circleKeys.members(circle.id) });
+    client.removeQueries({ queryKey: circleKeys.removals(circle.id) });
     void client.invalidateQueries({ queryKey: circleKeys.list });
   }
 
@@ -57,11 +57,10 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
   const outAlready = (error: AppError) => error.kind === "not_found" && error.code !== "successor_not_found";
 
   async function leave() {
-    const report = reporting && reason ? { reason } : null;
     const worked = await action.run(
       async () => {
         try {
-          await unwrap(api.POST("/v1/circles/{circle_id}/leave", { params, body: { successor_id: chosen ?? null, report } }));
+          await unwrap(api.POST("/v1/circles/{circle_id}/leave", { params, body: { successor_id: chosen?.value ?? null, report } }));
         } catch (thrown) {
           // With a report, the page says the circle isn't available and still offers one.
           if (!report && outAlready(thrown as AppError)) return;
@@ -70,6 +69,7 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
       },
       (error) => {
         void client.invalidateQueries({ queryKey: ["circles"] });
+        setConfirming(false);
         if (error.code === "successor_required") return "Choose who takes over first.";
         if (error.code === "successor_not_found") return "They can't take over now. Choose someone else.";
         const refused = tooManyReports(error);
@@ -80,28 +80,56 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
   }
 
   async function close() {
-    const worked = await action.run(async () => {
-      try {
-        await unwrap(api.DELETE("/v1/circles/{circle_id}", { params }));
-      } catch (thrown) {
-        if (!outAlready(thrown as AppError)) throw thrown;
-      }
-    });
+    let reported = report === null;
+    const worked = await action.run(
+      async () => {
+        // Afterwards there's no circle to report. Sent again after a failure, it stays one report.
+        if (report) await unwrap(api.POST("/v1/circles/{circle_id}/reports", { params, body: report }));
+        reported = true;
+        try {
+          await unwrap(api.DELETE("/v1/circles/{circle_id}", { params }));
+        } catch (thrown) {
+          if (!outAlready(thrown as AppError)) throw thrown;
+        }
+      },
+      (error) => {
+        void client.invalidateQueries({ queryKey: ["circles"] });
+        return reported ? undefined : `The circle isn't closed. ${tooManyReports(error) ?? "We couldn't send your report. Try again."}`;
+      },
+    );
     if (worked) gone();
   }
 
   const problem = action.problem ? <Notice tone="danger" message={action.problem} /> : null;
   const closeForAll = closing || alone;
+  const askReport = (hint: string) => (
+    <>
+      <Checkbox label="Report this circle to EcoRise too" hint={hint} checked={reporting} onChange={setReporting} />
+      {reporting ? <ReasonPicker value={reason} onChange={setReason} /> : null}
+    </>
+  );
+  const unfinished = reporting && !reason;
   let body;
   if (closeForAll) {
     body = (
       <>
         <Text variant="body">
-          {closing ? "Nobody can open it any more, and it can't be undone." : "You're the only one here, so leaving closes it. This can't be undone."}
+          {closing ? "Nobody can open it any more." : "You're the only one here, so leaving closes it."} Once it's closed, nobody can report it, and it can't be undone.
         </Text>
+        {askReport("It goes to EcoRise before the circle closes.")}
         {problem}
         {/* Alone, it's still a "leave": if someone has just joined, the API asks who takes over. */}
-        <Button block variant="danger" label="Close the circle" loading={action.busy} onPress={() => void (closing ? close() : leave())} />
+        <Button block variant="danger" label="Close the circle" disabled={unfinished} loading={action.busy} onPress={() => void (closing ? close() : leave())} />
+      </>
+    );
+  } else if (confirming && chosen) {
+    body = (
+      <>
+        <Text variant="body">
+          {`${chosen.label} becomes the owner: they can rename the circle, remove people and close it. The invite code you have now stops working.`}
+        </Text>
+        {problem}
+        <Button block label="Hand over and leave" loading={action.busy} onPress={() => void leave()} />
       </>
     );
   } else {
@@ -111,19 +139,22 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
         {owner && members ? (
           <>
             <Text variant="label">Who takes over?</Text>
-            <ChipGroup options={people} value={chosen} onChange={setSuccessor} accessibilityLabel="Who takes over?" required />
+            <ChipGroup options={people} value={chosen?.value} onChange={setSuccessor} accessibilityLabel="Who takes over?" required />
           </>
         ) : null}
         {owner && !members ? <Notice message="We couldn't load who's here, so you can't choose who takes over just now." /> : null}
-        <Checkbox
-          label="Report this circle to EcoRise too"
-          hint="Once you've left, you can't report it or anyone in it."
-          checked={reporting}
-          onChange={setReporting}
-        />
-        {reporting ? <ReasonPicker value={reason} onChange={setReason} /> : null}
+        {askReport("Once you've left, you can't report it or anyone in it.")}
         {problem}
-        <Button block label="Leave" disabled={(owner && !chosen) || (reporting && !reason)} loading={action.busy} onPress={() => void leave()} />
+        <Button
+          block
+          label="Leave"
+          disabled={(owner && !chosen) || unfinished}
+          loading={action.busy}
+          onPress={() => {
+            if (owner) setConfirming(true);
+            else void leave();
+          }}
+        />
         {owner ? (
           <Button
             variant="quiet"
@@ -137,9 +168,11 @@ export function LeaveSheet({ circle, members, close: closeOnly = false, onClose 
       </>
     );
   }
+  const step = closeForAll ? "close" : confirming && chosen ? "confirm" : "leave";
+  const title = { close: "Close this circle?", confirm: `Hand over to ${chosen?.label ?? ""}?`, leave: "Leave this circle?" }[step];
   return (
-    <Sheet visible title={closeForAll ? "Close this circle?" : "Leave this circle?"} onClose={onClose} closeLabel="Cancel" testID="leave-sheet">
-      <SheetStep step={closeForAll ? "close" : "leave"}>{body}</SheetStep>
+    <Sheet visible title={title} onClose={onClose} closeLabel="Cancel" testID="leave-sheet">
+      <SheetStep step={step}>{body}</SheetStep>
     </Sheet>
   );
 }

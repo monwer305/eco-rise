@@ -11,6 +11,7 @@ import { useSheet } from "../../../../src/components/useSheet";
 import { CircleGone } from "../../../../src/features/CircleGone";
 import { LeaveSheet } from "../../../../src/features/LeaveSheet";
 import { MemberRow } from "../../../../src/features/MemberRow";
+import { distinctNames } from "../../../../src/features/memberNames";
 import { MemberSheet } from "../../../../src/features/MemberSheet";
 import { OwnerCard } from "../../../../src/features/OwnerCard";
 import { ReportForm } from "../../../../src/features/ReportForm";
@@ -21,8 +22,9 @@ export default function CirclePeople() {
   const one = useCircle(id);
   const listed = useCircles().data?.find((circle) => circle.id === id);
   const circle = one.data ?? listed;
-  const sheet = useSheet<"report" | "leave" | Member>();
+  const sheet = useSheet<"report" | "leave" | { member: Member; name: string }>();
   const people = members.data;
+  const names = distinctNames(people ?? []);
   const retry = { label: "Try again", loading: members.isFetching, onPress: () => void members.refetch() };
 
   if (people === null || one.data === null) {
@@ -52,15 +54,19 @@ export default function CirclePeople() {
       {people ? (
         <Card>
           <View>
-            {people.map((member) => (
-              <MemberRow
-                key={member.id}
-                member={member}
-                onPress={() => {
-                  sheet.show(member);
-                }}
-              />
-            ))}
+            {people.map((member, index) => {
+              const name = names[index] ?? "A member";
+              return (
+                <MemberRow
+                  key={member.id}
+                  member={member}
+                  name={name}
+                  onPress={() => {
+                    sheet.show({ member, name });
+                  }}
+                />
+              );
+            })}
           </View>
         </Card>
       ) : members.isError ? null : (
@@ -95,7 +101,7 @@ export default function CirclePeople() {
       ) : sheet.open === "leave" ? (
         circle ? <LeaveSheet circle={circle} members={people} onClose={sheet.close} /> : null
       ) : sheet.open ? (
-        <MemberSheet circleId={id} member={sheet.open} owner={circle?.my_role === "owner"} onClose={sheet.close} />
+        <MemberSheet circleId={id} {...sheet.open} owner={circle?.my_role === "owner"} onClose={sheet.close} />
       ) : null}
     </Screen>
   );

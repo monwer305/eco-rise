@@ -40,12 +40,15 @@ what to a circle. `added_on` is the circle-local day a log was *counted*; the AP
 
 ### How a log reaches a circle
 - The app sends `done_seconds_ago` with every log: 0 when live, sent time minus `queuedAt` from the
-  queue. An integer from 0 to 3,024,000 (35 days: the longest challenge plus 48 h); anything else is
-  a 422, so the app **omits** it when the age is over the limit or negative (the phone's clock was
-  moved). It is optional and not part of the idempotency fingerprint. activity-service stores
-  `done_at` (its own now minus that) and sends it as a new optional field of `activity.logged` v1
-  (additive, ADR 0010). **Absent never means now:** there is then no `done_at`. `occurred_at` keeps
-  its meaning, and the global counters keep using it.
+  queue. A strict integer (no string, float or boolean) from 0 to 3,024,000 (35 days: the longest
+  challenge plus 48 h); anything else is a 422, so the app **omits** it when the age is over the
+  limit or negative (the phone's clock was moved). It is optional and not part of the idempotency
+  fingerprint. activity-service computes `done_at` (its own now minus that) once, on acceptance, and
+  stores it with the log (nullable column, no default or backfill, in the export), so outbox retries
+  don't move it and an idempotent replay keeps the first value. It is sent as `data.done_at`, a new
+  optional timezone-aware field of `activity.logged` v1 (additive, ADR 0010). **Absent never means
+  now:** there is then no `done_at`. `occurred_at` keeps its meaning, and the global counters keep
+  using it.
 - For a *new* score event, in the same transaction (so a redelivery never gets
   here), a log counts in each circle where all hold:
   1. the person is a member **when it is processed**, and `joined_at <= done_at`;
@@ -63,8 +66,9 @@ what to a circle. `added_on` is the circle-local day a log was *counted*; the AP
 Hiding numbers below 3 members is not enough. If A and B log while hidden and C then joins, showing
 the accumulated total gives A exactly what B did; so does turning consent off and on. Therefore:
 - **While numbers are hidden, nothing is added to them, ever.** When the circle reaches 3 members, or
-  has 2 who both agreed, `counting_since` is set to the **next** circle midnight; it is cleared when
-  neither holds. Any change in the number of members resets both `show_pair_totals`.
+  has 2 who both agreed, `counting_since` is set to the **next** circle midnight, only if it
+  is null (a counting pair that gains a third member keeps its start); it is cleared when neither
+  holds. Any change in the number of members resets both `show_pair_totals`.
 - **When counting stops, today's rows are deleted** in the same transaction (they were never shown).
   With the midnight start, adding or removing someone can't cut a window shorter than a whole day.
 - **Shown totals move once a day**, at the circle's midnight: reads sum only rows with `added_on`
@@ -110,10 +114,12 @@ can be noted down. An account whose deletion is in progress counts as a member u
   it isn't in access logs. Wrong, expired, revoked, removed and blocked all get the same 404.
 
 ### Names and member references
-- New `POST /internal/users/names` on auth-service (`X-Internal-Secret`, at most 200 ids): display
-  names of active people whatever their visibility. It is separate from `/profiles`, with its own
-  client and cache (30 s, in-process), so a leaderboard can't use it by mistake. The circles module
-  asks only for the caller and people they share a circle with now.
+- New `POST /internal/users/names` on auth-service (`X-Internal-Secret`): `{id, name}` pairs of
+  active people whatever their visibility. Unknown, inactive and unnamed ids are left out alike;
+  more than 200 ids is a 422; ids and names aren't logged; the gateway never routes it. It is
+  separate from `/profiles`, with its own client and cache (30 s, in-process), so a leaderboard
+  can't use it by mistake. The circles module asks only for the caller and people they share a
+  circle with now.
 - **A display name is required** to create or join (409 without one, 503 if auth-service doesn't
   answer), looked up before any lock.
 - The removals and blocks lists show a date and `name_then`, the name as the viewer saw it at that
@@ -207,6 +213,7 @@ two layouts for a while, against a large move-only diff that delays circles and 
 Accepted risks:
 - The 48 h for late logs lets someone add about two extra days of an activity's daily limit.
 - A block is noticeable: the pair becomes "A member" to each other in every circle they share.
+- Someone who left before being reported can't be reported as a person; the circle still can.
 - An error in the circle code dead-letters the whole event, scores included. Atomic on purpose: an
   alert fires and the event can be replayed, instead of circles silently missing logs.
 

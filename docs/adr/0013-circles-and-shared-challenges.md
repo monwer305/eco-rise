@@ -30,7 +30,7 @@ activity-service the catalogue and the time an activity was done.
 | `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
 | `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`, `lifted_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
-| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at` |
+| `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` and `activity_noun` (`{one, many}` or null; both copied at creation), `target`, `starts_at`, `ends_at` |
 | `circle_week_totals` | PK (`circle_id`, `week_start`, `added_on`); `logs` only |
 | `circle_challenge_totals` | PK (`challenge_id`, `added_on`); `logs` and one column per impact metric |
 | `circle_reports` | `id`, `circle_id` (no FK), `circle_name`, `target_ref` (the membership's or circle's id), `reporter_user_id`, `reported_user_id`, `reason` (enum), `created_at`, `handled_at` |
@@ -97,6 +97,8 @@ the accumulated total gives A exactly what B did; so does turning consent off an
   was over by then is null: it could only hold late logs.
 - Someone in a pair who has agreed can tell from `state` whether the other has: numbers that show, or
   don't, say so. The answer to `PUT .../pair-totals` doesn't.
+- Agreeing names the other person (`other_member_id`, checked under the circle's lock; else 409
+  `pair_changed`), so that an outdated page can't agree with someone who joined since.
 
 What this does **not** protect against, and the consent text must say: in a circle of **any** size,
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes
@@ -201,7 +203,8 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   `DELETE /blocks/{id}`
 - `super_admin`: `GET /admin/circles/reports`, `POST .../{id}/handled`, `DELETE /admin/circles/{id}`
 
-Lists are `Page`. A non-member gets 404, never 403. Create and join carry `consent_version`; one that
+Lists are `Page`. A non-member gets 404, never 403. `GET /circles` and the invite preview say which
+`consent_version` is current; create and join carry it, and one that
 isn't current is a 409. What members see can't widen without a new version and new consent.
 All of it, counting included, is behind `CIRCLES_ENABLED` (default off), except the
 `super_admin` routes and the open-reports metric: switching circles off must not hide reports already

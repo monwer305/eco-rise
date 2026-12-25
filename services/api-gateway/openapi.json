@@ -147,6 +147,17 @@
             "description": "JSON Schema for a log's `attributes`",
             "title": "Metadata Schema"
           },
+          "noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): 1 to 40 characters each, on one line; null: none, say \"times\""
+          },
           "points": {
             "title": "Points",
             "type": "integer"
@@ -284,6 +295,18 @@
             "description": "JSON Schema for a log's `attributes`",
             "title": "Metadata Schema"
           },
+          "noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): 1 to 40 characters each, on one line; null: none, say \"times\""
+          },
           "points": {
             "minimum": 0,
             "title": "Points",
@@ -313,6 +336,32 @@
           "points"
         ],
         "title": "ActivityCreate",
+        "type": "object"
+      },
+      "ActivityNoun": {
+        "additionalProperties": false,
+        "description": "What one log, and several, are called mid-sentence.",
+        "properties": {
+          "many": {
+            "description": "After any other number, e.g. `bike rides`",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Many",
+            "type": "string"
+          },
+          "one": {
+            "description": "After 1, e.g. `bike ride`",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "One",
+            "type": "string"
+          }
+        },
+        "required": [
+          "one",
+          "many"
+        ],
+        "title": "ActivityNoun",
         "type": "object"
       },
       "ActivityPage": {
@@ -613,6 +662,18 @@
             ],
             "default": null,
             "title": "Metadata Schema"
+          },
+          "noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What its logs are called when counted, lower case as in mid-sentence (\"38 of 100 bike rides\"): 1 to 40 characters each, on one line; null: none, say \"times\""
           },
           "points": {
             "anyOf": [
@@ -1015,6 +1076,17 @@
             "format": "uuid",
             "title": "Activity Id",
             "type": "string"
+          },
+          "activity_noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its logs are called when counted (\"38 of 100 bike rides\"), as it was when the challenge was created; null: none, say \"times\""
           },
           "activity_title": {
             "description": "As it was when the challenge was created",
@@ -1557,6 +1629,18 @@
       "CirclePage": {
         "description": "The caller's circles, in the order they joined.",
         "properties": {
+          "consent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version to agree to when starting a circle; also there without any circles",
+            "title": "Consent Version"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Circle"
@@ -1589,6 +1673,12 @@
       "CirclePairTotals": {
         "additionalProperties": false,
         "properties": {
+          "other_member_id": {
+            "description": "The other person's member reference, as the app showed them when the caller agreed. Apps should always send it: without it, the caller agrees with whoever is the other member by now. Ignored when withdrawing",
+            "format": "uuid",
+            "title": "Other Member Id",
+            "type": "string"
+          },
           "show": {
             "description": "True to agree, false to withdraw",
             "title": "Show",
@@ -3367,6 +3457,17 @@
             "format": "uuid",
             "title": "Activity Id",
             "type": "string"
+          },
+          "activity_noun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNoun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its logs are called when counted (\"38 of 100 bike rides\"), as it was when the challenge was created; null: none, say \"times\""
           },
           "activity_title": {
             "description": "As it was when the challenge was created",
@@ -11698,7 +11799,7 @@
                 }
               }
             },
-            "description": "`not_a_pair`: only a circle of two people needs this",
+            "description": "`pair_changed`: `other_member_id` isn't the only other member, so nothing changed: show who is in the circle now and ask again; `not_a_pair`: only a circle of two people needs this",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",

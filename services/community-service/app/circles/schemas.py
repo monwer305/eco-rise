@@ -5,10 +5,13 @@ import zoneinfo
 from datetime import date, datetime
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
+
+from eco_common.nouns import ActivityNoun
+from eco_common.pagination import Page
 
 from app.circles.models import NAME_LENGTH, ReportReason
 
@@ -77,6 +80,12 @@ class CircleOut(BaseModel):
     invite_expires_at: datetime | None = Field(description="When the invite ends; null without a live one, and always for non-owners")
 
 
+class CirclePage(Page[CircleOut]):
+    """The caller's circles, and what they need to start one."""
+
+    consent_version: int = Field(description="The version to agree to when starting a circle")
+
+
 class NumbersState(StrEnum):
     TOO_FEW_MEMBERS = "too_few_members"  # the caller is alone
     PAIR_NOT_AGREED = "pair_not_agreed"  # two, who haven't both agreed
@@ -119,6 +128,7 @@ class ChallengeOut(BaseModel):
     id: UUID
     activity_id: UUID
     activity_title: str = Field(description="As it was when the challenge was created")
+    activity_noun: ActivityNoun | None = Field(description="What its logs are called when counted, copied like the title")
     target: int
     starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
     ends_on: date = Field(description="The last day")
@@ -215,6 +225,16 @@ class PairTotalsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     show: StrictBool
+    # Null is refused, so an app that lost track of who it is about doesn't agree with just anyone.
+    other_member_id: UUID = Field(default=None, description="Whom they agree with; left out, whoever it is now")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _withdrawing_ignores_whom(cls, body: Any) -> Any:
+        """Whatever it holds: nobody may be stopped from withdrawing."""
+        if isinstance(body, dict) and body.get("show") is False:
+            return {key: value for key, value in body.items() if key != "other_member_id"}
+        return body
 
 
 class InviteOut(BaseModel):

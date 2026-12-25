@@ -9,6 +9,7 @@ import uuid
 import httpx
 import pytest
 import respx
+from sqlalchemy import func, select
 
 from app.circles import membership, service
 from app.circles.models import CircleChallenge, CircleChallengeTotal
@@ -50,7 +51,7 @@ async def test_one_at_a_time_from_the_next_midnight(create, circles_as, session_
     made = await create(circle_id)
     first = made.json()
     assert (made.status_code, first) == (201, {
-        "id": first["id"], "activity_id": str(BIKE), "activity_title": "Bike to work", "target": 100,
+        "id": first["id"], "activity_id": str(BIKE), "activity_title": "Bike to work", "activity_noun": None, "target": 100,
         "starts_on": "2026-12-26", "ends_on": "2026-12-28"})
     (row,) = await rows_of(session_factory, CircleChallenge)
     assert (row.starts_at, row.ends_at) == (END - dt.timedelta(days=3), END)
@@ -144,3 +145,22 @@ async def test_what_changes_while_creating_waits(create, session_factory, circle
         assert answer.json()["starts_on"] == "2026-12-27"
     else:
         assert outcome(answer) == (404, "not_found") and await rows_of(session_factory, CircleChallenge) == []
+
+
+@pytest.mark.asyncio
+async def test_the_noun_stays_as_it_was(create, circles_as, catalogue, session_factory, circle_clock) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0), (MEMBER, 1)])
+    ride = {"one": "bike ride", "many": "bike rides"}
+    catalogue.respond(200, json={"title": "Bike to work", "is_active": True, "noun": ride})
+    assert (await create(circle_id)).json()["activity_noun"] == ride
+    circle_clock(END)
+    # A noun that can't be used doesn't stop the next one
+    catalogue.respond(200, json={"title": "Bike to work", "is_active": True, "noun": {"one": "trip"}})
+    second = await create(circle_id)
+    assert (second.status_code, second.json()["activity_noun"]) == (201, None)
+    catalogue.respond(404)  # retired
+    seen = (await circles_as(MEMBER, "GET", f"/{circle_id}")).json()
+    assert (seen["challenge"]["activity_noun"], seen["previous_challenge"]["activity_noun"]) == (None, ride)
+    async with session_factory() as session:  # SQL NULL, not a JSON null
+        without = select(func.count()).select_from(CircleChallenge).where(CircleChallenge.activity_noun.is_(None))
+        assert await session.scalar(without) == 1

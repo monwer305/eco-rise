@@ -1202,6 +1202,8 @@ export interface components {
             metadata_schema: {
                 [key: string]: unknown;
             } | null;
+            /** @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times" */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /** Points */
             points: number;
             /** Scoring Rule */
@@ -1261,6 +1263,11 @@ export interface components {
             metadata_schema?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times"
+             * @default null
+             */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /** Points */
             points: number;
             /**
@@ -1272,6 +1279,22 @@ export interface components {
             } | null;
             /** Title */
             title: string;
+        };
+        /**
+         * ActivityNoun
+         * @description What one log, and several, are called mid-sentence.
+         */
+        ActivityNoun: {
+            /**
+             * Many
+             * @description After any other number, e.g. `bike rides`
+             */
+            many: string;
+            /**
+             * One
+             * @description After 1, e.g. `bike ride`
+             */
+            one: string;
         };
         /**
          * ActivityPage
@@ -1416,6 +1439,11 @@ export interface components {
             metadata_schema?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times"
+             * @default null
+             */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Points
              * @default null
@@ -1642,6 +1670,8 @@ export interface components {
              * Format: uuid
              */
             activity_id: string;
+            /** @description What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge was created; null: none, say "times" */
+            activity_noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Activity Title
              * @description As it was when the challenge was created
@@ -1935,6 +1965,11 @@ export interface components {
          * @description The caller's circles, in the order they joined.
          */
         CirclePage: {
+            /**
+             * Consent Version
+             * @description The version to agree to when starting a circle; also there without any circles
+             */
+            consent_version?: number | null;
             /** Items */
             items: components["schemas"]["Circle"][];
             /** Limit */
@@ -1946,6 +1981,12 @@ export interface components {
         };
         /** CirclePairTotals */
         CirclePairTotals: {
+            /**
+             * Other Member Id
+             * Format: uuid
+             * @description The other person's member reference, as the app showed them when the caller agreed. Apps should always send it: without it, the caller agrees with whoever is the other member by now. Ignored when withdrawing
+             */
+            other_member_id?: string;
             /**
              * Show
              * @description True to agree, false to withdraw
@@ -2866,6 +2907,8 @@ export interface components {
              * Format: uuid
              */
             activity_id: string;
+            /** @description What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge was created; null: none, say "times" */
+            activity_noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Activity Title
              * @description As it was when the challenge was created
@@ -7194,7 +7237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_a_pair`: only a circle of two people needs this */
+            /** @description `pair_changed`: `other_member_id` isn't the only other member, so nothing changed: show who is in the circle now and ask again; `not_a_pair`: only a circle of two people needs this */
             409: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

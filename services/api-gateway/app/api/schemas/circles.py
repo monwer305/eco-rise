@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from eco_common.nouns import ActivityNoun
 from eco_common.pagination import Page
 
 Role = Literal["owner", "member"]
@@ -58,6 +59,13 @@ class CirclePairTotals(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     show: bool = Field(description="True to agree, false to withdraw")
+    other_member_id: UUID = Field(
+        default=None,
+        json_schema_extra=lambda schema: schema.pop("default"),  # may be left out, but not null
+        description="The other person's member reference, as the app showed them when the caller agreed. Apps "
+        "should always send it: without it, the caller agrees with whoever is the other member by now. Ignored "
+        "when withdrawing",
+    )
 
 
 class Circle(BaseModel):
@@ -118,6 +126,12 @@ class NewCircleChallenge(BaseModel):
     id: UUID
     activity_id: UUID
     activity_title: str = Field(description="As it was when the challenge was created")
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    activity_noun: ActivityNoun | None = Field(
+        default=None,
+        description='What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge '
+        'was created; null: none, say "times"',
+    )
     target: int = Field(description="Logs, of everyone together")
     starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
     ends_on: date = Field(description="The last day")
@@ -156,6 +170,11 @@ class CircleDetail(Circle):
 
 class CirclePage(Page[Circle]):
     """The caller's circles, in the order they joined."""
+
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    consent_version: int | None = Field(
+        default=None, description="The version to agree to when starting a circle; also there without any circles"
+    )
 
 
 class CircleMember(BaseModel):

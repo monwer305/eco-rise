@@ -6,7 +6,7 @@ import uuid
 from enum import StrEnum
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint, text,
+    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint, text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -59,6 +59,21 @@ class CircleMember(Base):
     consent_version = Column(Integer, nullable=False)
     consented_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     show_pair_totals = Column(Boolean, nullable=False, default=False)
+
+
+class CircleWeekTotal(Base):
+    """Logs added to one of the circle's weeks on one day. ``added_on`` is never returned."""
+
+    __tablename__ = "circle_week_totals"
+    __table_args__ = (
+        ForeignKeyConstraint(["circle_id"], ["circles.id"], name="fk_circle_week_totals_circle_id", ondelete="CASCADE"),
+        CheckConstraint("logs >= 0", name="ck_circle_week_totals_logs"),
+    )
+
+    circle_id = Column(UUID(as_uuid=True), primary_key=True)
+    week_start = Column(Date, primary_key=True)  # a Monday, in the circle's time zone
+    added_on = Column(Date, primary_key=True)  # the circle's day when it was counted
+    logs = Column(Integer, nullable=False)
 
 
 class CircleRemoval(Base):

@@ -37,7 +37,8 @@ def _my_circles(user_id: uuid.UUID) -> Select:
     return (
         select(
             Circle.id, Circle.name, Circle.time_zone, Circle.created_at,
-            mine.c.role.label("my_role"), mine.c.id.label("my_member_id"), member_count.label("member_count"),
+            mine.c.role.label("my_role"), mine.c.id.label("my_member_id"),
+            mine.c.show_pair_totals, member_count.label("member_count"),
             case(
                 ((mine.c.role == CircleRole.OWNER.value) & (Circle.invite_expires_at > utcnow()), Circle.invite_expires_at)
             ).label("invite_expires_at"),

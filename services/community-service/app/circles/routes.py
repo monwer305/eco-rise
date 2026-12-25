@@ -18,7 +18,7 @@ from app.circles.moderation import hidden_from
 from app.circles.names import NamesUnavailable, names
 from app.circles.schemas import (
     CircleCreate, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
-    LeaveRequest, MemberOut,
+    LeaveRequest, MemberOut, PairTotalsRequest,
 )
 from app.core.security import get_token_payload
 from app.db import get_session
@@ -196,6 +196,27 @@ async def leave_circle(
         raise api_error(404, "successor_not_found", "That person isn't in this circle any more") from exc
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{circle_id}/pair-totals", response_model=CircleOut)
+async def show_pair_totals(
+    circle_id: uuid.UUID,
+    body: PairTotalsRequest,
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> CircleOut:
+    """In a circle of two: agree to show its numbers, or withdraw. They show once both agreed. The
+    answer is the same whatever the other person chose."""
+    viewer = await living_viewer(session, payload)
+    try:
+        await membership.show_pair_totals(session, circle_id, viewer, body.show)
+    except membership.NotAMember as exc:
+        raise not_found() from exc
+    except membership.NotAPair as exc:
+        raise api_error(409, "not_a_pair", "Only a circle of two people needs this") from exc
+    circle = CircleOut.model_validate(await service.get_circle(session, circle_id, viewer))
+    await session.commit()
+    return circle
 
 
 @router.put("/{circle_id}/invite", response_model=InviteOut)

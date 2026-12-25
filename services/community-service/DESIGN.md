@@ -93,6 +93,10 @@ Leaving, renaming and closing also take the person's lock, then the circle's, an
 a member. Account deletion clears removals after taking each circle's lock, and blocks and
 reports after the last one, so one made at the same moment can't outlive the account.
 
+`circles.counting_since` says whether logs count: `app/circles/counting.py` sets it to the next local
+midnight at three members or a pair that agreed, and clears it, with today's `circle_week_totals`
+rows, when neither holds. It runs after every change of members or agreement, under the circle's lock.
+
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 
 ---

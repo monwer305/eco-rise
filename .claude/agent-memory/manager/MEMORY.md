@@ -27,6 +27,6 @@
   recreated Postgres on `make test` and killed other agents' runs (fixed in PR #36; check the fix is merged).
 - [Speed and colours](feedback_speed_and_colours.md) — owner 2026-12-24: too slow (rework + stack waits, not CI); colours: owner picked A Forest & Lime from screenshots
 - [Approved screenshot is the spec](feedback_approved_screenshot_is_the_spec.md) — owner noticed a deviation; page background change waits for their pick
-- [Push needs the owner's key](project_push_needs_owner_key.md) — check `ssh-add -l` first; empty after a restart
+- [Git profile before commit or push](project_push_needs_owner_key.md) — switch to `personal` in every Bash call that commits, pushes or uses `gh`
 - [Phase 4 plan](project_phase4_plan.md) — circles first (ADR 0013); open owner decisions; review privacy designs before coding
 - [Isolated stack](reference_isolated_stack.md) — test a branch with a migration on :18080 without touching the owner's stack

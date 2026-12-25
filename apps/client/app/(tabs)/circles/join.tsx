@@ -8,6 +8,7 @@ import { BackButton } from "../../../src/components/BackButton";
 import { moveFocus, type FocusTarget } from "../../../src/components/focus";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
 import { CircleAgreement } from "../../../src/features/CircleAgreement";
+import { CircleNameField } from "../../../src/features/CircleNameField";
 import { useJoinCircle } from "../../../src/features/useJoinCircle";
 import { people } from "../../../src/format";
 
@@ -20,18 +21,15 @@ export default function JoinCircle() {
   const { preview, joined } = form;
   const result = useRef<FocusTarget>(null);
   const codeField = useRef<TextFieldRef>(null);
-  const nameField = useRef<TextFieldRef>(null);
   const codeError = form.problem("code");
-  const nameError = form.problem("name");
 
-  // To what just appeared: the circle, "You're in", or the field to put right.
+  // To what just appeared: the circle, "You're in", or the code to put right.
   useEffect(() => {
     if (preview || joined) moveFocus(result.current);
   }, [preview, joined]);
   useEffect(() => {
     if (codeError && !form.busy) codeField.current?.focus();
-    else if (nameError && !form.busy) nameField.current?.focus();
-  }, [codeError, nameError, form.busy]);
+  }, [codeError, form.busy]);
 
   if (joined) {
     return (
@@ -93,22 +91,7 @@ export default function JoinCircle() {
       {preview && !preview.already_member && form.canAgree ? (
         <>
           <CircleAgreement />
-          {form.needsName ? (
-            <TextField
-              ref={nameField}
-              label="Your name"
-              hint={`Members of the circle see it. It's also saved in Me.${form.isPublic ? " Your profile is public, so everyone on EcoRise will see this name too." : ""}`}
-              value={form.name}
-              onChangeText={form.changeName}
-              error={nameError}
-              editable={!form.busy}
-              required
-              autoComplete="name"
-              maxLength={120}
-            />
-          ) : form.savedName ? (
-            <Text variant="body">{`Members will see you as ${form.savedName}.`}</Text>
-          ) : null}
+          <CircleNameField me={form.me} busy={form.busy} />
           <Checkbox label="I understand and want to join" checked={form.agreed} onChange={form.setAgreed} />
         </>
       ) : null}

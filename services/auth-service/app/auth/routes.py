@@ -182,7 +182,7 @@ def register(
     user = User(
         email=canonical_email,
         password_hash=hash_password(payload.password),
-        display_name=payload.display_name,
+        display_name=payload.display_name or None,
         role=UserRole.USER,
     )
     db.add(user)

@@ -2006,7 +2006,7 @@ export interface components {
             /**
              * Other Member Id
              * Format: uuid
-             * @description The other person's member reference, as the app showed them when the caller agreed. Apps should always send it: without it, the caller agrees with whoever is the other member by now. Ignored when withdrawing
+             * @description The other person's member reference, as the app showed them when the caller agreed. Needed with `show: true`: a 422 without it. Ignored when withdrawing
              */
             other_member_id?: string;
             /**
@@ -3077,6 +3077,7 @@ export interface components {
         ProfileUpdate: {
             /**
              * Display Name
+             * @description Trimmed, with something visible and no control or format characters (emoji and joiners are fine), else a 422; `""` clears it
              * @default null
              */
             display_name?: string | null;
@@ -3196,6 +3197,7 @@ export interface components {
         RegisterRequest: {
             /**
              * Display Name
+             * @description At most 255 characters. Trimmed, with something visible and no control or format characters (emoji and joiners are fine), else a 422
              * @default null
              */
             display_name?: string | null;

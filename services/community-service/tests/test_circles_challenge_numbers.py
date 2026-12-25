@@ -6,6 +6,7 @@ import datetime as dt
 import uuid
 
 import pytest
+from sqlalchemy import update
 
 from app.circles.models import CircleChallenge, CircleChallengeTotal
 from tests.test_circles_challenge_counting import BIKE, biked
@@ -168,3 +169,15 @@ async def test_the_last_two(seen, session_factory, circle_clock) -> None:
     upcoming = await add_challenge(session_factory, circle_id, 26, 28)
     assert await both() == [upcoming, older]
     assert await seen(OWNER, circle_id, "logs", "state", which="previous_challenge") == (1, "finished")
+
+
+@pytest.mark.asyncio
+async def test_a_blank_noun_from_before_the_rule_can_still_be_read(circles_as, session_factory, circle_clock) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0)])
+    await add_challenge(session_factory, circle_id, 21, 27)
+    old = {"one": "\u3164", "many": "\u2800"}
+    async with session_factory() as session:
+        await session.execute(update(CircleChallenge).values(activity_noun=old))
+        await session.commit()
+    answer = await circles_as(OWNER, "GET", f"/{circle_id}")
+    assert (answer.status_code, answer.json()["challenge"]["activity_noun"]) == (200, old)

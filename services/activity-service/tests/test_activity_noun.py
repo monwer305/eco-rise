@@ -68,6 +68,7 @@ async def test_without_one_it_is_null(admin, db_session):
 @pytest.mark.parametrize("noun", [
     {}, "ride", {"one": "ride"}, {"one": "ride", "many": None}, {"one": "ride", "many": "  "},
     {"one": "ride", "many": "r" * 41}, {"one": "ride", "many": "bike\nrides"}, {"one": "ride", "many": "ri\u200bdes"},
+    {"one": "\u3164", "many": "rides"}, {"one": "ride", "many": "\u0301"},
     {"one": "ride", "many": "rides\ud800"}, {"one": "ride", "many": "rides", "few": "rides"},
 ])
 async def test_a_bad_noun_is_a_422_and_changes_nothing(admin, noun):
@@ -82,3 +83,15 @@ async def test_a_bad_noun_is_a_422_and_changes_nothing(admin, noun):
     assert refused[0].json()["error"]["code"] == "validation_error"
     page = (await admin.get("/activities/")).json()
     assert [a["noun"] for a in page["items"]] == [NOUN]
+
+
+@pytest.mark.asyncio
+async def test_a_blank_noun_from_before_the_rule_can_still_be_read(admin, db_session):
+    created = await _create(admin, noun=NOUN)
+    old = {"one": "\u3164", "many": "\u2800"}
+    await db_session.execute(text("UPDATE activities SET noun = CAST(:noun AS jsonb)"), {"noun": json.dumps(old)})
+    await db_session.commit()
+    url = f"/activities/{created['id']}"
+    assert (await admin.get(url)).json()["noun"] == old
+    assert (await admin.get("/activities/")).json()["items"][0]["noun"] == old
+    assert (await admin.put(url, json={"points": 7})).status_code == 200  # other fields can change

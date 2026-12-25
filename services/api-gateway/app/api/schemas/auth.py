@@ -20,12 +20,17 @@ Language = Literal["en"]
 # --- requests ---
 
 
+_DISPLAY_NAME = (
+    "Trimmed, with something visible and no control or format characters (emoji and joiners are fine), else a 422"
+)
+
+
 class RegisterRequest(BaseModel):
     """A new account; a confirmation link is emailed."""
 
     email: Email
     password: str = Field(description="Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`")
-    display_name: str | None = None
+    display_name: str | None = Field(default=None, description=f"At most 255 characters. {_DISPLAY_NAME}")
 
 
 class LoginRequest(BaseModel):
@@ -84,7 +89,7 @@ class ResendVerificationRequest(BaseModel):
 class ProfileUpdate(BaseModel):
     """Only the fields sent change."""
 
-    display_name: str | None = Field(default=None, max_length=80)
+    display_name: str | None = Field(default=None, max_length=80, description=f"{_DISPLAY_NAME}; `\"\"` clears it")
     visibility: Visibility | None = Field(
         default=None, description="`anonymous`: counted, never named (default); `public`: may be shown by name"
     )

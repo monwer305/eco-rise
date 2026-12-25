@@ -2,6 +2,9 @@
 
 activity-service stores it with the activity; community-service copies it into a circle's challenge.
 Admins write the words as they appear mid-sentence, so their case is never changed.
+
+``ActivityNoun`` is for reading: stored nouns are checked again in every answer, so making it stricter
+turns old rows into errors. New rules go in ``NewActivityNoun``, for writing in the catalogue.
 """
 
 from __future__ import annotations
@@ -10,6 +13,8 @@ import unicodedata
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+
+from eco_common.names import visible_name
 
 MAX_NOUN_LENGTH = 40
 
@@ -35,3 +40,13 @@ class ActivityNoun(BaseModel):
 
     one: NounWord = Field(description="After 1, e.g. `bike ride`")
     many: NounWord = Field(description="After any other number, e.g. `bike rides`")
+
+
+NewNounWord = Annotated[NounWord, AfterValidator(visible_name)]  # not one that shows as blank
+
+
+class NewActivityNoun(ActivityNoun):
+    """A noun as an admin writes it."""
+
+    one: NewNounWord
+    many: NewNounWord

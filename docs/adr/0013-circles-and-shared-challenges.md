@@ -97,8 +97,8 @@ the accumulated total gives A exactly what B did; so does turning consent off an
   was over by then is null: it could only hold late logs.
 - Someone in a pair who has agreed can tell from `state` whether the other has: numbers that show, or
   don't, say so. The answer to `PUT .../pair-totals` doesn't.
-- Agreeing names the other person (`other_member_id`, checked under the circle's lock; else 409
-  `pair_changed`), so that an outdated page can't agree with someone who joined since.
+- Agreeing names the other person (`other_member_id`: 422 without it, checked under the circle's lock;
+  else 409 `pair_changed`), so that an outdated page can't agree with someone who joined since.
 
 What this does **not** protect against, and the consent text must say: in a circle of **any** size,
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes

@@ -73,15 +73,15 @@ async def show_pair_totals(
     session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, show: bool, other_member_id: uuid.UUID | None = None
 ) -> None:
     """The person agrees that the two of them see the circle's numbers, or withdraws.
-    ``other_member_id``: whom they agree with; it never stands in the way of withdrawing. The
-    caller holds their lock."""
+    ``other_member_id``: whom they agree with, always there with ``show``; it
+    never stands in the way of withdrawing. The caller holds their lock."""
     if await get_role(session, circle_id, user_id) is None:
         raise NotAMember  # without waiting for, or holding up, the circle
     if await lock_and_get_role(session, circle_id, user_id) is None:
         raise NotAMember
     not_them = CircleMember.circle_id == circle_id, CircleMember.user_id != user_id
     others = (await session.scalars(select(CircleMember.id).where(*not_them))).all()
-    if show and other_member_id is not None and others != [other_member_id]:
+    if show and others != [other_member_id]:
         raise PairChanged  # someone else's logs, and theirs to someone else: not what they agreed to
     if len(others) != 1:
         raise NotAPair

@@ -266,6 +266,12 @@ Fix before `CIRCLES_ENABLED` is on for real users. API done: `GET /v1/circles/re
 they were removed from in the last 30 days. App still to come: show that list. Circles someone left aren't
 in it: we keep no record of who left (ADR 0013), so they report while leaving.
 
+### 58. Clearing the display name in the app does nothing
+
+The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `NameSection`), which
+`PATCH /users/me` takes for "not changed"; only `""` clears it. The name comes back after a moment.
+Fix: send `""`, or let an explicit null clear it.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

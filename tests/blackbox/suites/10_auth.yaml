@@ -144,6 +144,12 @@ tests:
       - name: the change is visible
         request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
         expect: {status: 200, body: {display_name: "Renamed {{run_id}}"}}
+  - name: a display name that shows as blank is refused
+    request: {method: PATCH, path: /v1/users/me, auth: "{{access_token}}", json: {display_name: "\u3164"}}
+    expect: {status: 422, body: {error.code: validation_error}}
+  - name: so is one that reorders the text around it, when registering
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}", display_name: "A\u202enn"}}
+    expect: {status: 422, body: {error.code: validation_error}}
 
   - name: refresh gives a new token pair
     request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{refresh_token}}"}}

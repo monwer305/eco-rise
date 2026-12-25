@@ -1,7 +1,7 @@
 // People in a circle, with the API served in place (fakeApi.ts).
 import { expect, test } from "@playwright/test";
 import { check } from "./check";
-import { circle, ok, page as pageOf, serveApi } from "./fakeApi";
+import { circle, ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
 const mine = circle("The Okafor family", 5);
 const base = `/v1/circles/${mine.id}`;
@@ -106,12 +106,27 @@ test("the owner renames, removes and lets rejoin, by keyboard", async ({ page })
 test("two people: the warning and my tick, by keyboard", async ({ page }) => {
   const pair = { ...mine, member_count: 2, numbers: { state: "pair_not_agreed" }, challenge: null, previous_challenge: null };
   const agreed = { ...pair, show_pair_totals: true };
-  const routes = await serveApi(page, { "GET /v1/circles": ok(pageOf([pair])), [`GET ${base}`]: ok(pair), [`PUT ${base}/pair-totals`]: ok(agreed) });
+  const routes = await serveApi(page, { "GET /v1/circles": ok(pageOf([pair])), [`GET ${base}`]: ok(pair), [`GET ${base}/members`]: ok(pageOf([members[0] ?? {}, members[2] ?? {}])) });
   await page.goto(`/circles/${mine.id}`);
   const box = page.getByRole("checkbox", { name: "Show our numbers" });
   await expect(box).not.toBeChecked();
   await check(page, "pair");
-  routes[`GET ${base}`] = ok(agreed);
+  // No answer to the first try (fakeApi's 503), and none to checking on it.
+  const down = (request: { method: () => string }) => {
+    if (request.method() === "PUT") routes[`GET ${base}`] = refused(503, "unavailable");
+  };
+  page.on("request", down);
+  await box.press("Space");
+  await expect(page.getByText("We couldn't check whether that was saved.")).toBeVisible();
+  await check(page, "pair-unsure");
+  page.off("request", down);
+  routes[`GET ${base}`] = ok(pair);
+  await page.getByRole("button", { name: "Check again" }).press("Enter");
+  await expect(box).not.toBeChecked();
+  routes[`PUT ${base}/pair-totals`] = ok(agreed);
+  page.on("request", (request) => {
+    if (request.method() === "PUT") routes[`GET ${base}`] = ok(agreed);
+  });
   await box.press("Space");
   await expect(box).toBeChecked();
   await expect(page.getByText("You've agreed. Numbers show once you both have.")).toBeVisible();

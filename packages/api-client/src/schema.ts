@@ -1216,6 +1216,22 @@ export interface components {
             role: string;
         };
         /**
+         * CircleRemovalExport
+         * @description The person was removed from a circle.
+         */
+        CircleRemovalExport: {
+            /**
+             * Circle Name
+             * @description The circle's name when it happened
+             */
+            circle_name: string;
+            /**
+             * Removed At
+             * Format: date-time
+             */
+            removed_at: string;
+        };
+        /**
          * CommunityActivity
          * @description One activity's counters in the community feed, with what it is.
          */
@@ -1295,6 +1311,8 @@ export interface components {
         CommunityExport: {
             /** Cheers */
             cheers: components["schemas"]["CheerExport"][];
+            /** Circle Removals */
+            circle_removals?: components["schemas"]["CircleRemovalExport"][];
             /** Circles */
             circles?: components["schemas"]["CircleExport"][];
             /** Counted In */

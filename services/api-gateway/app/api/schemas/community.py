@@ -226,6 +226,13 @@ class CircleExport(BaseModel):
     consented_at: datetime
 
 
+class CircleRemovalExport(BaseModel):
+    """The person was removed from a circle."""
+
+    circle_name: str = Field(description="The circle's name when it happened")
+    removed_at: datetime
+
+
 class CommunityExport(BaseModel):
     """The person's points, ranking snapshots, the days they were counted in, their cheers and circles."""
 
@@ -236,6 +243,7 @@ class CommunityExport(BaseModel):
     cheers: list[CheerExport]
     leaderboard_snapshots: list[SnapshotEntryExport]
     circles: list[CircleExport] = Field(default_factory=list)
+    circle_removals: list[CircleRemovalExport] = Field(default_factory=list)
 
 
 class CheersReceived(BaseModel):

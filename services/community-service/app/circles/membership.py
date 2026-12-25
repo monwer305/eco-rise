@@ -9,10 +9,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.circles.models import Circle, CircleMember, CircleRole
+from app.circles.models import Circle, CircleMember, CircleRemoval, CircleRole
 
 
 class NotAMember(Exception):
@@ -60,10 +60,11 @@ async def member_count_changed(session: AsyncSession, circle_id: uuid.UUID) -> N
 
 
 async def _make_owner(session: AsyncSession, circle_id: uuid.UUID, member_id: uuid.UUID) -> None:
-    """The invite was the old owner's, so it ends. Their row must be gone already: one owner per
-    circle, checked per statement."""
+    """The invite was the old owner's, so it ends, and so were the names in the removals list. Their
+    row must be gone already: one owner per circle, checked per statement."""
     await session.execute(update(CircleMember).where(CircleMember.id == member_id).values(role=CircleRole.OWNER.value))
     await end_invite(session, circle_id)
+    await session.execute(update(CircleRemoval).where(CircleRemoval.circle_id == circle_id).values(name_then=None))
 
 
 async def _pass_on_ownership(session: AsyncSession, circle_id: uuid.UUID) -> bool:
@@ -113,17 +114,26 @@ async def leave(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID,
 
 async def remove_person(session: AsyncSession, user_id: uuid.UUID) -> int:
     """Account deletion: take the person out of all their circles, passing on the ones they own
-    and closing the ones left empty. Returns how many they were in. The caller holds the
-    person's lock and has written the tombstone, so they can't join another meanwhile."""
+    and closing the ones left empty, and clear removals of them. Returns
+    how many circles they were in. The caller holds the person's lock and has written the
+    tombstone, so they can't join another meanwhile."""
+    # Circles they were removed from too: their removals change under those locks, taken in order.
     circle_ids = (
         await session.scalars(
-            select(CircleMember.circle_id).where(CircleMember.user_id == user_id).order_by(CircleMember.circle_id)
+            union(
+                select(CircleMember.circle_id).where(CircleMember.user_id == user_id),
+                select(CircleRemoval.circle_id).where(CircleRemoval.user_id == user_id),
+            ).order_by("circle_id")
         )
     ).all()
     removed = 0
     for circle_id in circle_ids:
         if not await lock_circle(session, circle_id):
             continue
+        # Under the lock, so including a removal its owner was writing while we waited.
+        await session.execute(
+            delete(CircleRemoval).where(CircleRemoval.circle_id == circle_id, CircleRemoval.user_id == user_id)
+        )
         # The role as it is now: the owner may have left while we waited, making this person owner.
         role = await session.scalar(
             delete(CircleMember)
@@ -140,9 +150,10 @@ async def remove_person(session: AsyncSession, user_id: uuid.UUID) -> int:
     return removed
 
 
-async def export_person(session: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
-    """The person's circles for their data export: their own membership, nothing about others."""
-    rows = await session.execute(
+async def export_person(session: AsyncSession, user_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]:
+    """The circles part of the person's data export: their own memberships, and
+    where they were removed. Nothing about others."""
+    circles = await session.execute(
         select(
             Circle.name,
             CircleMember.role,
@@ -154,4 +165,11 @@ async def export_person(session: AsyncSession, user_id: uuid.UUID) -> list[dict[
         .where(CircleMember.user_id == user_id)
         .order_by(CircleMember.joined_at, CircleMember.id)
     )
-    return [dict(row) for row in rows.mappings()]
+    removals = await session.execute(
+        # Not name_then: missing, it would tell them that the owner had blocked them.
+        select(CircleRemoval.circle_name, CircleRemoval.removed_at)
+        .where(CircleRemoval.user_id == user_id)
+        .order_by(CircleRemoval.removed_at, CircleRemoval.id)
+    )
+    parts = {"circles": circles, "circle_removals": removals}
+    return {key: [dict(row) for row in rows.mappings()] for key, rows in parts.items()}

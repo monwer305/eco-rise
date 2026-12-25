@@ -11,11 +11,12 @@ import hashlib
 import secrets
 import uuid
 
-from sqlalchemy import Row, func, select, update
+from sqlalchemy import ColumnElement, Row, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.circles.membership import lock_circle, member_count_changed
-from app.circles.models import Circle, CircleMember, CircleRole
+from app.circles.models import Circle, CircleMember, CircleRemoval, CircleRole
 from app.circles.service import CONSENT_VERSION, MAX_CIRCLES, TooManyCircles
 from app.models import utcnow
 
@@ -27,7 +28,8 @@ _READ_AS = str.maketrans("OIL", "011")
 
 
 class NoSuchInvite(Exception):
-    """The code is wrong, malformed, expired, revoked or replaced: callers can't tell which."""
+    """The code is wrong, malformed, expired, revoked or replaced, or the person was
+    removed: callers can't tell which."""
 
 
 class CircleFull(Exception):
@@ -51,6 +53,20 @@ async def replace_invite(session: AsyncSession, circle_id: uuid.UUID) -> tuple[s
     return code, expires_at
 
 
+def _opens_for(hashed: str, user_id: uuid.UUID) -> ColumnElement[bool]:
+    """This code opens ``Circle`` for this person: live, and unless they're in it already, not
+    removed from it. In the query
+    that looks the code up, so a refused person's code costs what a wrong one does."""
+    member = aliased(CircleMember)
+    inside = select(member.id).where(member.circle_id == Circle.id, member.user_id == user_id)
+    removed = select(CircleRemoval.id).where(CircleRemoval.circle_id == Circle.id, CircleRemoval.user_id == user_id)
+    return and_(
+        Circle.invite_hash == hashed,
+        Circle.invite_expires_at > utcnow(),
+        or_(inside.correlate(Circle).exists(), ~removed.correlate(Circle).exists()),
+    )
+
+
 async def preview(session: AsyncSession, hashed: str, user_id: uuid.UUID) -> Row:
     """What someone sees before they join: name, member_count, owner_id, already_member."""
     owner_id = (
@@ -67,7 +83,7 @@ async def preview(session: AsyncSession, hashed: str, user_id: uuid.UUID) -> Row
             func.bool_or(CircleMember.user_id == user_id).label("already_member"),
         )
         .join(CircleMember, CircleMember.circle_id == Circle.id)
-        .where(Circle.invite_hash == hashed, Circle.invite_expires_at > utcnow())
+        .where(_opens_for(hashed, user_id))
         .group_by(Circle.id)
     )
     row = found.one_or_none()
@@ -79,17 +95,13 @@ async def preview(session: AsyncSession, hashed: str, user_id: uuid.UUID) -> Row
 async def join(session: AsyncSession, hashed: str, user_id: uuid.UUID) -> tuple[uuid.UUID, bool]:
     """(circle, whether they joined now: False if they were in it already, and nothing changes).
     The caller holds the person's lock and has checked their name and consent."""
-    # The expiry here too: a code that ran out then costs the same as a wrong one, and takes no lock.
-    found = select(Circle.id).where(Circle.invite_hash == hashed, Circle.invite_expires_at > utcnow())
-    circle_id = await session.scalar(found)
+    # Every reason to refuse is checked here already: refused, a code takes no lock.
+    circle_id = await session.scalar(select(Circle.id).where(_opens_for(hashed, user_id)))
     if circle_id is None or not await lock_circle(session, circle_id):
         raise NoSuchInvite
-    # Again, under the lock: the invite may have been replaced, revoked or run out while we waited.
-    live = select(Circle.id).where(
-        Circle.id == circle_id, Circle.invite_hash == hashed, Circle.invite_expires_at > utcnow()
-    )
-    # People who were removed or blocked will be refused here too, with the same exception.
-    if await session.scalar(live) is None:
+    # Again, under the lock: the invite may have ended, or the person been removed, while we waited.
+    still = select(Circle.id).where(Circle.id == circle_id, _opens_for(hashed, user_id))
+    if await session.scalar(still) is None:
         raise NoSuchInvite
 
     members = (await session.scalars(select(CircleMember.user_id).where(CircleMember.circle_id == circle_id))).all()

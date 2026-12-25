@@ -113,7 +113,7 @@ async def export_user_data(session: AsyncSession, user_id: uuid.UUID) -> dict[st
         "counted_in": list(days),
         "cheers": list(cheers),
         "leaderboard_snapshots": await _snapshot_entries(session, user_id),
-        "circles": await circles.export_person(session, user_id),
+        **await circles.export_person(session, user_id),
     }
 
 

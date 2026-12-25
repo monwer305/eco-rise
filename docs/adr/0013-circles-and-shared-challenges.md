@@ -28,7 +28,7 @@ activity-service the catalogue and the time an activity was done.
 | --- | --- |
 | `circles` | `id`, `name` (40), `time_zone` (IANA, fixed), `counting_since` (null = numbers hidden), `invite_hash` (unique), `invite_expires_at` |
 | `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
-| `circle_removals` | `id`, `circle_id`, `user_id`, `name_then`, `removed_at`: can't rejoin until the owner lifts it |
+| `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
 | `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at`, `cancelled_at` |
 | `circle_week_totals` | PK (`circle_id`, `week_start`, `added_on`); `logs` only |
@@ -100,6 +100,11 @@ can be noted down. An account whose deletion is in progress counts as a member u
   empty circle. If the successor is being deleted too, their deletion waits for the lock, finds
   itself owner, and passes it on. The circle's name stays, even one with its creator's name in it
   ("Ann Smith's family"): it is shared group content, and the new owner can change it.
+- **Removals** are written under the circle's lock while the person is a member. Deletion also locks
+  the circles they were removed from and clears the removals under each lock, so none can outlive the
+  account. An account that is already deleted has no membership left, so nobody can remove it.
+- **Leaving first avoids a removal:** someone who leaves before the owner removes them has no removal,
+  so the same code lets them back in. The owner replaces the invite to stop that.
 - Handover and succession clear the invite and the names in the removals list (dates stay).
 - Every member, challenge and removal id is looked up **together with** the circle in the path; an id
   from another circle is a 404.
@@ -165,8 +170,9 @@ All of it, counting included, is behind `CIRCLES_ENABLED` (default off).
 
 ### Export, deletion and reports
 - The registry entry (step `leaderboard`, ADR 0012) stays. The export's `community` part gains my
-  circles (name, role, join date, consent), blocks I made (date only), removals of me (with
-  `name_then`) and open reports I made: no one else's data, and not that someone blocked me.
+  circles (name, role, join date, consent), blocks I made (date only), removals of me (the
+  circle's name then, and the date; without `name_then`, whose absence would tell me that the owner had
+  blocked me) and open reports I made: no one else's data, and not that someone blocked me.
 - Deletion removes memberships, removals and blocks in both directions, names included, and clears
   both ids on reports. Every person column goes in `PERSONAL_DATA_TABLES`.
 - One open report per reporter and `target_ref` (partial unique index where `handled_at` is null and

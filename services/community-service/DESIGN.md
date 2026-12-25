@@ -89,6 +89,9 @@ then takes their lock, checks the tombstone and the limits, and inserts.
 An invite is the hash and expiry on `circles`; joining finds the circle by hash, locks it, then checks
 the hash, the expiry and the limits again, as any of them may have changed while it waited.
 Leaving, renaming and closing also take the person's lock, then the circle's, and read the role under it.
+A `circle_removals` row is written under the circle's lock while the person is still a member. Account
+deletion clears removals after taking each circle's lock, so one made at the same moment can't
+outlive the account.
 
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 

@@ -84,6 +84,14 @@ class MemberOut(BaseModel):
     is_me: bool
 
 
+class RemovalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name_then: str | None = Field(description="Their name as the owner saw it then; null after a change of owner")
+    removed_at: datetime
+
+
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -123,3 +131,10 @@ class CircleExport(BaseModel):
     joined_at: datetime
     consent_version: int
     consented_at: datetime
+
+
+class CircleRemovalExport(BaseModel):
+    """The person was removed from a circle."""
+
+    circle_name: str
+    removed_at: datetime

@@ -24,6 +24,15 @@ async def _join(call, person, code):
     return await call(person, "POST", "/join", {"code": code, "consent_version": 1})
 
 
+async def until_waiting(session_factory, calls: int) -> None:
+    """Return once this many calls are stuck on a lock in the database."""
+    stuck = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+    async with session_factory() as session, asyncio.timeout(10):
+        while await session.scalar(stuck) < calls:
+            await session.rollback()  # pg_stat_activity is a snapshot per transaction
+            await asyncio.sleep(0.01)
+
+
 @asynccontextmanager
 async def circle_locked(session_factory, circle_id, *waiting):
     """Hold the circle's lock until every call in ``waiting`` is stuck on it; yields the session
@@ -31,13 +40,7 @@ async def circle_locked(session_factory, circle_id, *waiting):
     async with session_factory() as session:
         await lock_circle(session, circle_id)
         tasks = [asyncio.ensure_future(w) for w in waiting]
-        async with session_factory() as other:
-            stuck = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                         "AND wait_event_type = 'Lock'")
-            async with asyncio.timeout(10):
-                while await other.scalar(stuck) < len(tasks):
-                    await other.rollback()  # pg_stat_activity is a snapshot per transaction
-                    await asyncio.sleep(0.01)
+        await until_waiting(session_factory, len(tasks))
         yield session, tasks
         await session.commit()
 
@@ -113,7 +116,7 @@ async def test_joining_while_my_account_is_deleted(circles_as, session_factory) 
     code = await new_code(circles_as, circle_id)
     async with circle_locked(session_factory, circle_id, _join(circles_as, ME, code)) as (_, (joining,)):
         deleting = asyncio.ensure_future(delete_person(session_factory, ME))
-        await asyncio.wait([deleting], timeout=0.5)
+        await until_waiting(session_factory, 2)
     assert ((await joining).status_code, await deleting) == (201, 1)
     assert await members(session_factory, circle_id) == {OWNER: "owner"}
 

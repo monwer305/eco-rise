@@ -243,6 +243,13 @@ gives which activity it was and its impact. They can create the second circle th
 exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
 consent text is enough. Found in the security review of counting.
 
+### 55. The app's Log button is smaller than designed
+
+The raised Log button in the tab bar should be a 56 px circle, but uses `h-14 w-14`, which isn't a step
+of our spacing scale (`packages/ui/src/tokens.ts`), so Tailwind drops both classes and the button shrinks
+to its icon (about 38 px; `apps/client/src/components/AppTabBar.tsx`). The whole tab is still a large
+enough touch target. Fix: a size token for it, compared with the approved screenshot.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

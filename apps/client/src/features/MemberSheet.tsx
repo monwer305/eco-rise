@@ -4,15 +4,14 @@ import { useState } from "react";
 import type { Member } from "../api/circles";
 import { SheetStep } from "../components/SheetStep";
 import { BlockForm } from "./BlockForm";
-import { nameOf } from "./MemberRow";
 import { ReportForm } from "./ReportForm";
 
 type Step = "menu" | "report" | "block";
 
-export function MemberSheet({ circleId, member, onClose }: { circleId: string; member: Member; onClose: () => void }) {
+export function MemberSheet({ circleId, member, name, onClose }: { circleId: string; member: Member; name: string; onClose: () => void }) {
   const [step, setStep] = useState<Step>("menu");
-  const them = member.name ?? "this person";
-  const titles: Record<Step, string> = { menu: nameOf(member), report: `Report ${them}`, block: `Block ${them}?` };
+  const them = name === "A member" ? "this person" : name;
+  const titles: Record<Step, string> = { menu: name, report: `Report ${them}`, block: `Block ${them}?` };
   const go = (next: Step) => () => {
     setStep(next);
   };

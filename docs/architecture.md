@@ -197,7 +197,7 @@
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
 - Privacy: asks auth-service `GET /internal/users/profiles` which people on a board page are public (cached 30 s); only they get a `user_id`, `display_name` and `avatar_url` ([ADR 0009](adr/0009-profile-pictures.md)), everyone else is `anonymous` (all three null). If auth-service can't answer, everyone is shown anonymously ([ADR 0006](adr/0006-privacy-visibility.md)).
 - Circles: asks auth-service `POST /internal/users/names` for names of people who share a circle, whatever their visibility (own client and 30 s cache, `app/circles/names.py`; never used by leaderboards). Without an answer, creating, previewing and joining are a 503. The preview shows the owner's name to someone holding a live code: the one lookup for a person who isn't a member yet.
-- Challenges: asks activity-service `GET /activities/{id}` once, when one is created, before any lock (`ACTIVITY_SERVICE_URL`, 2 s); without an answer that is a 503.
+- Challenges: asks activity-service `GET /activities/{id}` once, when one is created, before any lock (`ACTIVITY_SERVICE_URL`, 2 s; `app/circles/activities.py`); without an answer that is a 503.
 - Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`. The consumer reconnects on any failure, including a refused first connection; `/health` reports its state.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.
@@ -342,7 +342,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | leaderboard | in-process circle names cache | names of people in circles, whatever their visibility | none | n/a | expires in 30 s |
-| leaderboard | Redis `circle_codes:*`, `circle_reports:*` (or in-process windows) | hashed user id, times of the last invite tries and reports | none | no | expire after a minute; in-process at most 10,000 people |
+| leaderboard | Redis `circle_codes:*`, `circle_reports:*`, `circle_challenges:*` (or in-process windows) | hashed user id, times of the last invite tries, reports and new challenges | none | no | expire after a minute; in-process at most 10,000 people |
 | gateway | in-memory activity names cache | none | none | n/a | n/a |
 | RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.calendar import ONE_DAY, local_day, start_of_day
@@ -25,7 +25,7 @@ async def create(
     the one before: that one is over, so it isn't in the way."""
     now = utcnow()  # under the lock: midnight may have passed while we waited
     unfinished = select(CircleChallenge.id).where(
-        CircleChallenge.circle_id == circle_id, CircleChallenge.cancelled_at.is_(None), CircleChallenge.ends_at > now
+        CircleChallenge.circle_id == circle_id, CircleChallenge.ends_at > now
     )
     if await session.scalar(unfinished.limit(1)) is not None:
         raise ChallengeRunning
@@ -46,15 +46,13 @@ async def create(
 
 
 async def cancel(session: AsyncSession, circle_id: uuid.UUID, challenge_id: uuid.UUID) -> bool:
-    """End it now, for good; False when this circle has no such challenge, or it is over already."""
-    now = utcnow()
+    """Delete it, with what was counted: nobody sees a cancelled one again. False when this circle
+    has no such challenge, or it is over already."""
     query = (
-        update(CircleChallenge)
+        delete(CircleChallenge)
         .where(
-            CircleChallenge.id == challenge_id, CircleChallenge.circle_id == circle_id,
-            CircleChallenge.cancelled_at.is_(None), CircleChallenge.ends_at > now,
+            CircleChallenge.id == challenge_id, CircleChallenge.circle_id == circle_id, CircleChallenge.ends_at > utcnow()
         )
-        .values(cancelled_at=now)
         .returning(CircleChallenge.id)
     )
     return await session.scalar(query) is not None

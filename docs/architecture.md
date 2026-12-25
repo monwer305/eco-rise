@@ -165,12 +165,12 @@
 | POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles; one with its logs this week and last (`CIRCLES_ENABLED`, off by default; not in the gateway yet) | Bearer |
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
 | GET | `/circles/{id}/members` | Members' names (null without auth-service), roles and member references | Bearer |
-| POST | `/circles/{id}/leave` | Leave; an owner names a successor | Bearer |
+| POST | `/circles/{id}/leave` | Leave; an owner names a successor; optionally report the circle or a member | Bearer |
 | DELETE | `/circles/{id}/members/{member_id}` | The owner removes a member, who can't rejoin | Bearer |
 | GET, DELETE | `/circles/{id}/removals[/{removal_id}]` | The owner's list of removed people; lift one | Bearer |
 | POST | `/circles/{id}/members/{member_id}/block` | Hide each other's names, everywhere | Bearer |
 | PUT | `/circles/{id}/pair-totals` | In a circle of two: agree to show its numbers, or withdraw | Bearer |
-| POST | `/circles/{id}/reports` | Report the circle or a member to the operators | Bearer |
+| POST | `/circles/{id}/reports` | Report the circle or a member to the operators; for 30 days also someone removed, the circle only | Bearer |
 | GET, DELETE | `/blocks[/{id}]` | The caller's blocks; take one back | Bearer |
 | PUT, DELETE | `/circles/{id}/invite` | The owner's invite code: replace, end | Bearer |
 | POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |

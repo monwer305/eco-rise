@@ -11,7 +11,7 @@ from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
-from app.circles import invites, limits, membership, service
+from app.circles import invites, limits, membership, reports, service
 from app.circles.membership import end_invite, get_role, lock_and_get_role
 from app.circles.models import CircleRole
 from app.circles.moderation import hidden_from
@@ -186,8 +186,14 @@ async def leave_circle(
     payload: dict = Depends(get_token_payload),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Leave. An owner names who takes over; an owner who is alone closes the circle."""
+    """Leave, and report the circle or a member while at it. An owner names who takes over; an
+    owner who is alone closes the circle."""
+    report = body.report if body else None
+    if report:  # before the lock: it may ask Redis
+        await limits.reports.check(viewer_id(payload))
     viewer = await living_viewer(session, payload)
+    if report and not await reports.report_as_member(session, circle_id, viewer, report.reason, report.member_id):
+        raise not_found()
     try:
         await membership.leave(session, circle_id, viewer, body.successor_id if body else None)
     except membership.NotAMember as exc:

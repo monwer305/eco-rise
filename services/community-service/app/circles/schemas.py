@@ -161,6 +161,9 @@ class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     successor_id: UUID | None = Field(default=None, description="An owner with others: the member who takes over")
+    report: ReportRequest | None = Field(
+        default=None, description="Also report the circle or a member; if that is refused, the caller hasn't left"
+    )
 
 
 class PairTotalsRequest(BaseModel):

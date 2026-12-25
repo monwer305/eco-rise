@@ -12,8 +12,7 @@ from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
 from app.circles import limits, reports, service
-from app.circles.membership import get_role, lock_and_get_role, lock_circle
-from app.circles.moderation_routes import target_member
+from app.circles.membership import lock_circle
 from app.circles.routes import not_found
 from app.circles.schemas import ReportOut, ReportRequest
 from app.core.security import get_token_payload, require_super_admin
@@ -37,19 +36,12 @@ async def report(
     payload: dict = Depends(_limited_payload),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Tell the operators about the circle, or a member of it. Nobody in the circle is told."""
+    """Tell the operators about the circle, or a member of it; someone who was removed, about the
+    circle only, for 30 days. Nobody in the circle is told."""
     viewer = await living_viewer(session, payload)
-    if await get_role(session, circle_id, viewer) is None:  # without waiting for the circle's lock
+    about = (session, circle_id, viewer, body.reason, body.member_id)
+    if not await reports.report_as_member(*about) and not await reports.report_as_removed(*about):
         raise not_found()
-    if await lock_and_get_role(session, circle_id, viewer) is None:
-        raise not_found()
-    member = None
-    if body.member_id is not None:
-        member = (body.member_id, await target_member(session, circle_id, viewer, body.member_id))
-    try:
-        await reports.report(session, circle_id, viewer, body.reason, member)
-    except reports.TooManyOpenReports as exc:
-        raise api_error(409, "too_many_open_reports", "We're still looking at your other reports") from exc
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

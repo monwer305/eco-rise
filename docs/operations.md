@@ -111,7 +111,8 @@ us to look; the alert stays until every report is handled. Switching `CIRCLES_EN
 people's own routes, but neither this alert nor the operator routes below.
 1. As a `super_admin`: `GET /admin/circles/reports` on community-service (not in the gateway yet).
    Open ones come first. `target_ref` is the membership, or the circle itself when it equals
-   `circle_id`; `reported_user_id` is empty when it's about the circle or the account is gone.
+   `circle_id`; `reported_user_id` is empty when it's about the circle or the account is gone. The
+   reporter may have left or been removed since, so `circle_name` can be an older name.
 2. Decide. To close the circle for everyone: `DELETE /admin/circles/{circle_id}`.
 3. `POST /admin/circles/reports/{id}/handled`. This clears who reported and who was reported for
    good, so note what you need first, outside the logs and tickets that others can read.

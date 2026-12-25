@@ -16,8 +16,9 @@ from app.circles.membership import end_invite, get_role, lock_and_get_role
 from app.circles.models import CircleRole
 from app.circles.moderation import hidden_from
 from app.circles.names import NamesUnavailable, names
+from app.circles.numbers import get_circle_with_numbers
 from app.circles.schemas import (
-    CircleCreate, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
+    CircleCreate, CircleDetail, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
     LeaveRequest, MemberOut, PairTotalsRequest,
 )
 from app.core.security import get_token_payload
@@ -109,17 +110,18 @@ async def my_circles(
     return Page.of([CircleOut.model_validate(row) for row in rows], total, page)
 
 
-@router.get("/{circle_id}", response_model=CircleOut)
+@router.get("/{circle_id}", response_model=CircleDetail)
 async def one_circle(
     circle_id: uuid.UUID,
     payload: dict = Depends(get_token_payload),
     session: AsyncSession = Depends(get_session),
-) -> CircleOut:
-    """A circle the caller is in; the same 404 for one they aren't in and one that doesn't exist."""
-    found = await service.get_circle(session, circle_id, viewer_id(payload))
+) -> CircleDetail:
+    """A circle the caller is in, with its numbers; the same 404 for one they aren't in and one
+    that doesn't exist."""
+    found = await get_circle_with_numbers(session, circle_id, viewer_id(payload))
     if found is None:
         raise not_found()
-    return CircleOut.model_validate(found)
+    return found
 
 
 @router.patch("/{circle_id}", response_model=CircleOut)

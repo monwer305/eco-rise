@@ -18,6 +18,7 @@ from app.api.schemas.circles import (
     CircleCreate,
     CircleInvite,
     CircleJoin,
+    CircleDetail,
     CircleLeave,
     CircleMemberPage,
     CirclePage,
@@ -83,8 +84,8 @@ async def my_circles(request: Request, svc: LeaderboardClient = Depends(get_lead
 
 @router.get(
     "/circles/{circle_id}",
-    responses=responses(200, Circle, "The circle", _MEMBER),
-    summary="One of my circles",
+    responses=responses(200, CircleDetail, "The circle and its numbers", _MEMBER),
+    summary="One of my circles, with what it did this week and last",
 )
 async def one_circle(
     circle_id: UUID, request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)

@@ -590,7 +590,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One of my circles */
+        /** One of my circles, with what it did this week and last */
         get: operations["one_circle_v1_circles__circle_id__get"];
         put?: never;
         post?: never;
@@ -1620,6 +1620,50 @@ export interface components {
             time_zone: string;
         };
         /**
+         * CircleDetail
+         * @description One circle, with its numbers.
+         */
+        CircleDetail: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invite Expires At
+             * @description When the invite ends; null without a live one, and always for non-owners
+             */
+            invite_expires_at: string | null;
+            /** Member Count */
+            member_count: number;
+            /**
+             * My Member Id
+             * Format: uuid
+             * @description The caller's member reference in this circle, new for every membership
+             */
+            my_member_id: string;
+            /**
+             * My Role
+             * @enum {string}
+             */
+            my_role: "owner" | "member";
+            /** Name */
+            name: string;
+            numbers: components["schemas"]["CircleNumbers"];
+            /**
+             * Show Pair Totals
+             * @description The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves
+             */
+            show_pair_totals: boolean;
+            /** Time Zone */
+            time_zone: string;
+        };
+        /**
          * CircleExport
          * @description A circle the person is in: their own membership, nothing about the other members.
          */
@@ -1731,6 +1775,33 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /**
+         * CircleNumbers
+         * @description What the circle did together, as far as the caller may see it. Moves once a day, 5 minutes
+         *     after the circle's midnight.
+         */
+        CircleNumbers: {
+            /**
+             * First Shown On
+             * @description Only while `starting`
+             */
+            first_shown_on: string | null;
+            /** @description Null unless `shown`, and when it was over by the day after the caller joined */
+            last_week: components["schemas"]["CircleWeek"] | null;
+            /**
+             * State
+             * @description `pair_not_agreed`: two members who haven't both agreed; `starting`: shown on `first_shown_on`
+             * @enum {string}
+             */
+            state: "too_few_members" | "pair_not_agreed" | "starting" | "shown";
+            /** @description Null unless `shown` */
+            this_week: components["schemas"]["CircleWeek"] | null;
+            /**
+             * Updated On
+             * @description Only when `shown`: the circle's today; logs count up to the day before
+             */
+            updated_on: string | null;
         };
         /**
          * CirclePage
@@ -1904,6 +1975,30 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /**
+         * CircleWeek
+         * @description One of the circle's weeks. Logs of everyone together, never whose they were.
+         */
+        CircleWeek: {
+            /**
+             * Counted From
+             * @description Set when the caller joined during this week: the day after, the first they see logs from
+             */
+            counted_from: string | null;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Logs */
+            logs: number;
+            /**
+             * Starts On
+             * Format: date
+             * @description A Monday, in the circle's time zone
+             */
+            starts_on: string;
         };
         /**
          * CommunityActivity
@@ -5937,7 +6032,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The circle */
+            /** @description The circle and its numbers */
             200: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -5945,7 +6040,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Circle"];
+                    "application/json": components["schemas"]["CircleDetail"];
                 };
             };
             /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */

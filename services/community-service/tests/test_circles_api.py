@@ -62,7 +62,8 @@ def test_create_list_and_read(client: TestClient, auth, session_factory, caplog)
     second = client.get("/circles", params={"limit": 1, "offset": 1}).json()
     assert (second["total"], second["items"]) == (2, [circle])
     read = client.get(f"/circles/{joined}")
-    assert read.json() == page["items"][0]
+    assert read.json() == page["items"][0] | {"numbers": {
+        "state": "pair_not_agreed", "first_shown_on": None, "updated_on": None, "this_week": None, "last_week": None}}
     assert not any(str(person) in created.text + read.text + json.dumps(page) for person in (ME, OTHER))
 
 

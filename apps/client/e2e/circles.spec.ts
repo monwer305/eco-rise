@@ -131,6 +131,46 @@ test("join with a code, by keyboard: the circle, the agreement, a name, and the 
   expect([...seen, kept].join(" ")).not.toContain(code);
 });
 
+test("start a circle, by keyboard: its name, the agreement, then the invite", async ({ page }) => {
+  const mine = circle("Maple Street neighbours", 1, { my_role: "owner" });
+  const routes = await serveApi(page, {
+    "GET /v1/circles": ok({ ...pageOf([]), consent_version: 1 }),
+    "POST /v1/circles": refused(503, "names_unavailable"),
+    [`GET /v1/circles/${mine.id}`]: ok(mine),
+  });
+  await page.goto("/circles");
+  await page.getByRole("button", { name: "Start a circle" }).press("Enter");
+  await expect(page).toHaveURL("/circles/new");
+  const form = page.getByTestId("circle-new");
+  await expect(form.getByText("Draft wording, not final")).toBeVisible();
+  await check(page, "start");
+  await form.getByRole("checkbox").press("Space");
+  await form.getByRole("button", { name: "Start the circle" }).press("Enter");
+  await expect(form.getByLabel("Circle name")).toBeFocused();
+  await page.keyboard.type(mine.name);
+  await form.getByRole("button", { name: "Start the circle" }).press("Enter");
+  await expect(form.getByText(/^We can't look up names just now/)).toBeVisible();
+  await check(page, "start-names-down");
+  routes["POST /v1/circles"] = refused(409, "display_name_required");
+  await form.getByRole("button", { name: "Start the circle" }).press("Enter");
+  await expect(form.getByLabel("Your name")).toBeFocused();
+  await check(page, "start-name");
+  routes["PATCH /v1/users/me"] = ok({ message: "Saved" });
+  routes["POST /v1/circles"] = { status: 201, body: mine };
+  await page.keyboard.type("Ada");
+  await form.getByRole("button", { name: "Start the circle" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Your circle is here" })).toBeVisible();
+  await check(page, "started");
+  await page.getByRole("button", { name: "Invite people" }).press("Enter");
+  await expect(page.getByTestId("invite-sheet").getByRole("button", { name: "Make a code" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(`/circles/${mine.id}`);
+  routes["GET /v1/circles"] = ok({ ...pageOf([1, 2, 3].map((people) => ({ ...mine, id: String(people) }))), consent_version: 2 });
+  await page.goto("/circles/new");
+  await expect(page.getByText(/doesn't have the new words/)).toBeVisible();
+  await check(page, "start-limit-and-new-words");
+});
+
 test("the owner's invite, by keyboard: a code to copy, gone once the sheet closes", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const mine = circle(family.name, 1, { my_role: "owner" });

@@ -11,6 +11,8 @@ export type Circle = Schemas["Circle"];
 
 export const circleKeys = {
   list: ["circles", "list"] as const,
+  /** Its own key: a yes needs the version of today, not the one the list came with. */
+  consent: ["circles", "consent"] as const,
   one: (id: string) => ["circles", "one", id] as const,
   members: (id: string) => ["circles", "members", id] as const,
   removals: (id: string) => ["circles", "removals", id] as const,
@@ -43,6 +45,19 @@ export function useCircles() {
  */
 export function useCirclesOn(): boolean {
   return Array.isArray(useCircles().data);
+}
+
+/** The version of the agreement that starting a circle needs now. */
+export function useConsentVersion() {
+  const api = useApi();
+  return useQuery({
+    queryKey: circleKeys.consent,
+    queryFn: async () => {
+      const { consent_version: version } = await unwrap(api.GET("/v1/circles", { params: { query: { limit: 1 } } }));
+      if (typeof version !== "number") throw new AppError({ kind: "server" });
+      return version;
+    },
+  });
 }
 
 /**

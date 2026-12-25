@@ -120,6 +120,8 @@ describe("My circles", () => {
     await show(<MyCircles />, { [LIST]: list() });
     expect(await screen.findByTestId("circles-empty")).toBeOnTheScreen();
     expect(screen.queryByTestId("circle-row")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Start a circle" }));
+    expect(router.push).toHaveBeenCalledWith("/circles/new");
   });
 
   it("keeps the list when a refresh fails, and says so", async () => {

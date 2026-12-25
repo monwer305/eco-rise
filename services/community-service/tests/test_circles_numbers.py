@@ -6,9 +6,10 @@ import datetime as dt
 
 import pytest
 
+from app.circles.counting import count_log
 from app.circles.models import CircleWeekTotal
 from tests.test_circles_counting import logged
-from tests.test_circles_counting_window import agree, count_since_before
+from tests.test_circles_counting_window import agree, count_since_before, days
 from tests.test_circles_invites import ME, MEMBER, OWNER, new_code
 from tests.test_circles_membership import make_circle, member_ref
 from tests.test_event_envelope import _deliver
@@ -18,9 +19,9 @@ pytestmark = pytest.mark.usefixtures("circles_on")
 HIDDEN = {"first_shown_on": None, "updated_on": None, "this_week": None, "last_week": None}
 
 
-def at(day: int, hour: int = 12) -> dt.datetime:
+def at(day: int, hour: int = 12, minute: int = 59) -> dt.datetime:
     """December 2026 in Berlin: Fridays are the 18th and the 25th."""
-    return dt.datetime(2026, 12, day, hour, 59, tzinfo=dt.timezone(dt.timedelta(hours=1))).astimezone(dt.UTC)
+    return dt.datetime(2026, 12, day, hour, minute, tzinfo=dt.timezone(dt.timedelta(hours=1))).astimezone(dt.UTC)
 
 
 @pytest.fixture
@@ -94,6 +95,37 @@ async def test_numbers_move_only_at_midnight(numbers, circles_as, session_factor
     circle_clock(at(28, 0))  # Monday
     turned = await numbers(OWNER, circle_id)
     assert (turned["this_week"], turned["last_week"]) == (week(28, 0), week(21, 6))
+
+
+@pytest.mark.asyncio
+async def test_a_log_committed_after_midnight_moves_nothing_shown(numbers, session_factory, circle_clock) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0), (MEMBER, 1), (ME, 2)])
+    await count_since_before(session_factory, circle_id)
+    await add(session_factory, circle_id, {(21, 24): 3, (21, 25): 4})
+    circle_clock(at(25, 23))
+    async with session_factory() as slow:
+        await count_log(slow, ME, done_at=at(25, 23), occurred_at=at(25, 23))
+        circle_clock(at(26, 0, 0) + dt.timedelta(seconds=1))
+        before = await numbers(OWNER, circle_id)
+        await slow.commit()
+    assert await numbers(OWNER, circle_id) == before
+    circle_clock(at(26, 0, 4))
+    assert await numbers(OWNER, circle_id) == before
+    assert (before["updated_on"], before["this_week"]) == ("2026-12-25", week(21, 3))
+    circle_clock(at(26, 0, 6))
+    settled = await numbers(OWNER, circle_id)
+    assert (settled["updated_on"], settled["this_week"]) == ("2026-12-26", week(21, 8))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("minute", "left"), [(2, [24]), (6, [24, 25])])
+async def test_stopping_removes_what_was_not_shown_yet(circles_as, session_factory, circle_clock, minute, left) -> None:
+    circle_id = await make_circle(session_factory, [(OWNER, 0), (MEMBER, 1), (ME, 2)])
+    await count_since_before(session_factory, circle_id)
+    await add(session_factory, circle_id, {(21, 24): 3, (21, 25): 4, (21, 26): 5})
+    circle_clock(at(26, 0, minute))
+    assert (await circles_as(ME, "POST", f"/{circle_id}/leave")).status_code == 204
+    assert [day.day for day in await days(session_factory)] == left
 
 
 @pytest.mark.asyncio

@@ -6,11 +6,19 @@ import datetime as dt
 from zoneinfo import ZoneInfo
 
 ONE_DAY = dt.timedelta(days=1)
+# A log is given its day before it is committed, and our servers' clocks differ a little.
+SETTLING = dt.timedelta(minutes=5)
 
 
 def local_day(at: dt.datetime, time_zone: str) -> dt.date:
     """The date on the circle's calendar at this instant."""
     return at.astimezone(ZoneInfo(time_zone)).date()
+
+
+def unsettled_day(at: dt.datetime, time_zone: str) -> dt.date:
+    """The first day whose logs can still change, so aren't shown: today, and for SETTLING after
+    midnight yesterday too."""
+    return local_day(at - SETTLING, time_zone)
 
 
 def start_of_day(day: dt.date, time_zone: str) -> dt.datetime:

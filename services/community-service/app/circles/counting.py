@@ -13,7 +13,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.circles.calendar import local_day, next_midnight, start_of_day, week_start
+from app.circles.calendar import local_day, next_midnight, start_of_day, unsettled_day, week_start
 from app.circles.models import Circle, CircleMember, CircleWeekTotal
 from app.models import utcnow
 
@@ -34,10 +34,10 @@ async def start_or_stop(session: AsyncSession, circle_id: uuid.UUID) -> None:
     now = utcnow()
     since = next_midnight(now, circle.time_zone) if counts else None
     await session.execute(update(Circle).where(Circle.id == circle_id).values(counting_since=since))
-    if not counts:  # today's were never shown, and part of a day would say more than a whole one
-        today = local_day(now, circle.time_zone)
+    if not counts:  # these were never shown, and part of a day would say more than a whole one
+        unshown = unsettled_day(now, circle.time_zone)
         await session.execute(
-            delete(CircleWeekTotal).where(CircleWeekTotal.circle_id == circle_id, CircleWeekTotal.added_on >= today)
+            delete(CircleWeekTotal).where(CircleWeekTotal.circle_id == circle_id, CircleWeekTotal.added_on >= unshown)
         )
 
 

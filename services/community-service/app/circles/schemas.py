@@ -98,7 +98,7 @@ class CircleNumbers(BaseModel):
 
     state: NumbersState
     first_shown_on: date | None = Field(default=None, description="While `starting`: when the numbers show")
-    updated_on: date | None = Field(default=None, description="The circle's today: numbers move once a day, at its midnight")
+    updated_on: date | None = Field(default=None, description="The circle's today: numbers move once a day, 5 minutes after its midnight")
     this_week: CircleWeek | None = Field(default=None, description="Null unless `shown`")
     last_week: CircleWeek | None = Field(
         default=None, description="Null unless `shown`, and when it was over by the day after the caller joined"

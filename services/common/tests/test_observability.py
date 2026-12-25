@@ -240,8 +240,10 @@ def test_an_event_that_cannot_be_scrubbed_is_dropped(sentry_events, monkeypatch)
 def test_log_messages_are_literals():
     """The template of a log message is sent to Sentry: an f-string would put ids in it."""
     built = []
-    for path in Path(__file__).parents[2].glob("*/**/*.py"):
-        if "tests" in path.parts or any(part.startswith(".") for part in path.parts[-4:]):
+    services = Path(__file__).parents[2]
+    for path in services.glob("*/**/*.py"):
+        parts = path.relative_to(services).parts
+        if "tests" in parts or any(part.startswith(".") for part in parts):  # .venv holds the libraries' code
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args):

@@ -125,6 +125,9 @@ def init_error_tracking(service: str, settings: Any) -> bool:
         environment=getattr(settings, "ENVIRONMENT", None) or "local",
         server_name=service,
         send_default_pii=False,
+        # Frames hold secrets and personal data (headers, settings, DATABASE_URL, payloads), and a
+        # handled 5xx is captured too, not only a crash.
+        include_local_variables=False,
         traces_sample_rate=float(getattr(settings, "SENTRY_TRACES_SAMPLE_RATE", 0.0) or 0.0),
         before_send=_scrub,
     )

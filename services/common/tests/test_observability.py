@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
+import logging
+import uuid
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
@@ -79,6 +82,56 @@ def test_error_tracking_sends_no_personal_data(monkeypatch):
     event = {"request": {"url": "/v1/x", "headers": {"authorization": "Bearer t"}, "data": {"password": "p"}, "cookies": {}}}
     scrubbed = calls["before_send"](event, {})
     assert scrubbed["request"] == {"url": "/v1/x"}
+
+
+@pytest.fixture
+def sentry_events(monkeypatch):
+    """The real Sentry SDK, started by init_error_tracking, with events kept instead of sent."""
+    import sentry_sdk
+    from sentry_sdk.transport import Transport
+
+    events: list[dict] = []
+
+    class KeepEvents(Transport):
+        def capture_envelope(self, envelope):
+            events.extend(json.loads(i.payload.get_bytes()) for i in envelope.items if i.type == "event")
+
+    real_init = sentry_sdk.init
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kwargs: real_init(transport=KeepEvents, **kwargs))
+    init_error_tracking("svc", SimpleNamespace(SENTRY_DSN="https://key@example.invalid/1"))
+    yield events
+    sentry_sdk.get_client().close()
+    sentry_sdk.get_global_scope().set_client(None)
+
+
+@pytest.mark.parametrize(("path", "status"), [("/crash", 500), ("/handled", 503)])
+def test_events_never_carry_local_variables(sentry_events, path, status):
+    app = FastAPI()
+
+    def call_downstream(payload: dict):
+        headers = {"X-Internal-Secret": payload["secret"]}
+        logging.getLogger("downstream").info("Calling downstream")  # becomes a breadcrumb
+        raise ConnectionError(f"no answer to {len(headers)} header(s)")
+
+    @app.post("/crash")
+    def crash(payload: dict):
+        call_downstream(payload)
+
+    @app.post("/handled")
+    def handled(payload: dict):
+        try:
+            call_downstream(payload)
+        except ConnectionError as exc:
+            raise HTTPException(503, "Try again later") from exc
+
+    secret = uuid.uuid4().hex  # not a literal: events quote source lines
+    client = TestClient(app, raise_server_exceptions=False)
+    response = client.post(f"{path}?q={secret}", json={"secret": secret}, headers={"X-Internal-Secret": secret})
+    assert response.status_code == status
+    assert sentry_events, "a handled 5xx is captured too"
+    frames = [f for e in sentry_events for x in e["exception"]["values"] for f in x["stacktrace"]["frames"]]
+    assert frames and not [f for f in frames if "vars" in f]
+    assert secret not in json.dumps(sentry_events)  # request, breadcrumbs, extra and messages too
 
 
 @pytest.fixture(autouse=True)

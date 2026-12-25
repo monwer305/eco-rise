@@ -35,6 +35,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   still dedupe; totals are never touched; scores and cheers are deleted. The tombstone
   (`deleted_users`) must keep being checked, under `lock_user()`, by every write for a person
   (`record_score_event`, cheers): a deleted person must never come back.
+- Names in circles come from `app/circles/names.py`, never `profiles.py` (or the reverse): it knows
+  people who aren't public. Look names up before taking a lock; never log ids or names.
 - Circle changes lock the person (`lock_user`), then the circle rows by id (`lock_circle`), and
   re-read the membership under that lock. Anything that changes who is in a circle calls
   `member_count_changed()`. `user_id` never appears in a circle response: `circle_members.id` does.

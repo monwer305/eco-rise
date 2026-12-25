@@ -1,9 +1,12 @@
 import asyncio
+import json
 import os
 from pathlib import Path
 
+import httpx
 import pytest
 import pytest_asyncio
+import respx
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -82,3 +85,19 @@ def clear_profile_cache():
     profiles.clear_cache()
     yield
     profiles.clear_cache()
+
+
+@pytest.fixture
+def auth_names(monkeypatch):
+    """An auth-service that answers /internal/users/names: everyone is called Zoe."""
+    from app.circles import names
+
+    monkeypatch.setattr(ConfigMapper.get(), "AUTH_SERVICE_URL", "http://auth-service:8000/")
+
+    def everyone(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"items": [{"id": i, "name": "Zoe"} for i in json.loads(request.content)["ids"]]})
+
+    names.clear_cache()
+    with respx.mock(assert_all_called=False) as router:
+        yield router.post("http://auth-service:8000/internal/users/names").mock(side_effect=everyone)
+    names.clear_cache()

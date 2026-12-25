@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.pagination import Page, PageParams
 
 from eco_common.errors import api_error
 
-from app.core.security import GENERIC_AUTH_ERROR, get_optional_token_payload, get_token_payload
+from app.api.viewer import living_viewer, viewer_id
+from app.core.security import get_optional_token_payload, get_token_payload
 from app.db import get_session
 from app.schemas import (
     ActivityTogetherOut, CheersReceivedOut, CheersReceivedPage, CommunityGoalOut, RecentGroupOut, TogetherOut,
 )
 from app.services import recent
 from app.services.goals import current_goal, goal_out
-from app.services.user_data import is_deleted, lock_user
 from app.services.community import (
     DEFAULT_CHEERS_DAYS,
     MAX_CHEERS_DAYS,
@@ -99,7 +99,7 @@ async def community_activities(
 ) -> Page[ActivityTogetherOut]:
     """Per activity done in the period, most people first. With a token, each item's `others`
     leaves the caller out and `cheered` says whether they cheered it today."""
-    viewer = _user_id(payload) if payload is not None else None
+    viewer = viewer_id(payload) if payload is not None else None
     items, total = await together_by_activity(session, period, page.limit, page.offset, viewer)
     return Page.of([_as_out(i, ActivityTogetherOut) for i in items], total, page)
 
@@ -112,26 +112,9 @@ async def community_activity(
     session: AsyncSession = Depends(get_session),
 ) -> ActivityTogetherOut:
     """One activity. With a token, `others` counts everyone but the caller: "you and 213 others"."""
-    viewer = _user_id(payload) if payload is not None else None
+    viewer = viewer_id(payload) if payload is not None else None
     item = await together_for_activity(session, activity_id, period, viewer)
     return _as_out(item, ActivityTogetherOut)
-
-
-def _user_id(payload: dict) -> uuid.UUID:
-    try:
-        return uuid.UUID(str(payload.get("sub")))
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR) from exc
-
-
-async def _living_viewer(session: AsyncSession, payload: dict) -> uuid.UUID:
-    """The caller, unless their account was deleted (ADR 0007): their access token stays valid
-    here until it expires, but a deleted person can't add cheers. Generic 401, like a bad token."""
-    viewer = _user_id(payload)
-    await lock_user(session, viewer)  # a deletion running now finishes first, or waits for us
-    if await is_deleted(session, viewer):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
-    return viewer
 
 
 @router.post("/activities/{activity_id}/cheers", response_model=ActivityTogetherOut)
@@ -144,7 +127,7 @@ async def cheer_activity(
 
     Returns today's counters for the activity, with `cheered: true`.
     """
-    viewer = await _living_viewer(session, payload)
+    viewer = await living_viewer(session, payload)
     try:
         await cheer(session, activity_id, viewer)
     except NothingToCheer as exc:
@@ -162,7 +145,7 @@ async def uncheer_activity(
     session: AsyncSession = Depends(get_session),
 ) -> ActivityTogetherOut:
     """Take back today's cheer (for a mis-tap). A no-op if there wasn't one."""
-    viewer = await _living_viewer(session, payload)
+    viewer = await living_viewer(session, payload)
     await uncheer(session, activity_id, viewer)
     await session.commit()
     return _as_out(await together_for_activity(session, activity_id, Period.TODAY, viewer), ActivityTogetherOut)
@@ -179,7 +162,7 @@ async def my_cheers(
 ) -> CheersReceivedPage:
     """Cheers the caller's logs received: per UTC day and activity they logged, how many other
     people cheered it. Counts only, never who."""
-    viewer = _user_id(payload)
+    viewer = viewer_id(payload)
     found = await cheers_received(session, viewer, days, page.limit, page.offset)
     return CheersReceivedPage(
         items=[CheersReceivedOut(day=d, activity_id=a, cheers=c) for d, a, c in found.items],

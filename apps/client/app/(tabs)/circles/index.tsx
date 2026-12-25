@@ -59,7 +59,7 @@ export default function MyCircles() {
           <Text variant="heading">Good things are better together</Text>
           <Text variant="body">You're not in a circle yet. Friends, family, neighbours, a club: any small group can be one.</Text>
           <Button label="Start a circle" onPress={start} />
-          <Button variant="secondary" label="I have a code" onPress={enterCode} />
+          <Button variant="quiet" label="I have a code" onPress={enterCode} />
           <SproutScene height={120} className="-mx-5 -mb-5" />
         </Card>
       ) : (

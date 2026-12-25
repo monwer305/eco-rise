@@ -18,8 +18,8 @@ from app.circles.moderation import hidden_from
 from app.circles.names import NamesUnavailable, names
 from app.circles.numbers import get_circle_with_numbers
 from app.circles.schemas import (
-    CircleCreate, CircleDetail, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
-    LeaveRequest, MemberOut, PairTotalsRequest,
+    CircleCreate, CircleDetail, CircleOut, CirclePage, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest,
+    JoinRequest, LeaveRequest, MemberOut, PairTotalsRequest,
 )
 from app.core.security import get_token_payload
 from app.db import get_session
@@ -99,15 +99,18 @@ async def create_circle(
     return created
 
 
-@router.get("", response_model=Page[CircleOut])
+@router.get("", response_model=CirclePage)
 async def my_circles(
     page: PageParams = Depends(),
     payload: dict = Depends(get_token_payload),
     session: AsyncSession = Depends(get_session),
-) -> Page[CircleOut]:
-    """The circles the caller is in, in the order they joined."""
+) -> CirclePage:
+    """The circles the caller is in, in the order they joined, and the consent version to start one."""
     rows, total = await service.list_circles(session, viewer_id(payload), page.limit, page.offset)
-    return Page.of([CircleOut.model_validate(row) for row in rows], total, page)
+    return CirclePage(
+        items=[CircleOut.model_validate(row) for row in rows], total=total, limit=page.limit, offset=page.offset,
+        consent_version=service.CONSENT_VERSION,
+    )
 
 
 @router.get("/{circle_id}", response_model=CircleDetail)

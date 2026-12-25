@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 
-from pydantic import HttpUrl, field_validator
+from pydantic import Field, HttpUrl, field_validator
 
 from eco_common.config import SettingsManager
 from eco_common.observability import ObservabilitySettings
@@ -19,6 +19,8 @@ _ORIGIN = re.compile(r"https?://[a-z0-9.-]+(:[0-9]{1,5})?|https?://\[[0-9a-f:.]+
 class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.observability)
     APP_NAME: str = "EcoRise API Gateway"
     DEBUG: bool = False
+    # Largest request body, in bytes; 413 above (eco_common.body_limit).
+    MAX_BODY_BYTES: int = Field(default=1024 * 1024, ge=1)
 
     AUTH_SERVICE_URL: HttpUrl
     ACTIVITY_SERVICE_URL: HttpUrl

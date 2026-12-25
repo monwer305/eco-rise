@@ -233,6 +233,12 @@ class CircleRemovalExport(BaseModel):
     removed_at: datetime
 
 
+class CircleBlockExport(BaseModel):
+    """The person blocked someone: only when, as who it was is the other person's data."""
+
+    created_at: datetime
+
+
 class CommunityExport(BaseModel):
     """The person's points, ranking snapshots, the days they were counted in, their cheers and circles."""
 
@@ -244,6 +250,7 @@ class CommunityExport(BaseModel):
     leaderboard_snapshots: list[SnapshotEntryExport]
     circles: list[CircleExport] = Field(default_factory=list)
     circle_removals: list[CircleRemovalExport] = Field(default_factory=list)
+    circle_blocks: list[CircleBlockExport] = Field(default_factory=list)
 
 
 class CheersReceived(BaseModel):

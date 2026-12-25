@@ -125,7 +125,8 @@ async def circles_as(client, auth_names):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test") as http:
 
         async def call(user_id, method: str, path: str, json=None) -> httpx.Response:
-            return await http.request(method, f"/circles{path}", json=json, headers={"X-Test-User": str(user_id)})
+            url = path if path.startswith("/blocks") else f"/circles{path}"
+            return await http.request(method, url, json=json, headers={"X-Test-User": str(user_id)})
 
         yield call
     limits.reset()

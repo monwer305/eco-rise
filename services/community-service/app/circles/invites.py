@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.circles.membership import lock_circle, member_count_changed
-from app.circles.models import Circle, CircleMember, CircleRemoval, CircleRole
+from app.circles.models import Circle, CircleMember, CircleRemoval, CircleRole, UserBlock
 from app.circles.service import CONSENT_VERSION, MAX_CIRCLES, TooManyCircles
 from app.models import utcnow
 
@@ -28,8 +28,8 @@ _READ_AS = str.maketrans("OIL", "011")
 
 
 class NoSuchInvite(Exception):
-    """The code is wrong, malformed, expired, revoked or replaced, or the person was
-    removed: callers can't tell which."""
+    """The code is wrong, malformed, expired, revoked or replaced, or the person was removed or is
+    blocked: callers can't tell which."""
 
 
 class CircleFull(Exception):
@@ -55,15 +55,29 @@ async def replace_invite(session: AsyncSession, circle_id: uuid.UUID) -> tuple[s
 
 def _opens_for(hashed: str, user_id: uuid.UUID) -> ColumnElement[bool]:
     """This code opens ``Circle`` for this person: live, and unless they're in it already, not
-    removed from it. In the query
+    removed from it and without a block, either way, between them and its owner. In the query
     that looks the code up, so a refused person's code costs what a wrong one does."""
-    member = aliased(CircleMember)
+    member, owner = aliased(CircleMember), aliased(CircleMember)
     inside = select(member.id).where(member.circle_id == Circle.id, member.user_id == user_id)
     removed = select(CircleRemoval.id).where(CircleRemoval.circle_id == Circle.id, CircleRemoval.user_id == user_id)
+    blocked = (
+        select(UserBlock.id)
+        .join(
+            owner,
+            or_(
+                and_(UserBlock.blocker_user_id == user_id, UserBlock.blocked_user_id == owner.user_id),
+                and_(UserBlock.blocker_user_id == owner.user_id, UserBlock.blocked_user_id == user_id),
+            ),
+        )
+        .where(owner.circle_id == Circle.id, owner.role == CircleRole.OWNER.value)
+    )
     return and_(
         Circle.invite_hash == hashed,
         Circle.invite_expires_at > utcnow(),
-        or_(inside.correlate(Circle).exists(), ~removed.correlate(Circle).exists()),
+        or_(
+            inside.correlate(Circle).exists(),
+            and_(~removed.correlate(Circle).exists(), ~blocked.correlate(Circle).exists()),
+        ),
     )
 
 

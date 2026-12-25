@@ -1188,6 +1188,17 @@ export interface components {
             total: number;
         };
         /**
+         * CircleBlockExport
+         * @description The person blocked someone: only when, as who it was is the other person's data.
+         */
+        CircleBlockExport: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * CircleExport
          * @description A circle the person is in: their own membership, nothing about the other members.
          */
@@ -1311,6 +1322,8 @@ export interface components {
         CommunityExport: {
             /** Cheers */
             cheers: components["schemas"]["CheerExport"][];
+            /** Circle Blocks */
+            circle_blocks?: components["schemas"]["CircleBlockExport"][];
             /** Circle Removals */
             circle_removals?: components["schemas"]["CircleRemovalExport"][];
             /** Circles */

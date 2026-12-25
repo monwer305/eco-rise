@@ -855,6 +855,21 @@
         "title": "CheersReceivedPage",
         "type": "object"
       },
+      "CircleBlockExport": {
+        "description": "The person blocked someone: only when, as who it was is the other person's data.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at"
+        ],
+        "title": "CircleBlockExport",
+        "type": "object"
+      },
       "CircleExport": {
         "description": "A circle the person is in: their own membership, nothing about the other members.",
         "properties": {
@@ -1072,6 +1087,13 @@
               "$ref": "#/components/schemas/CheerExport"
             },
             "title": "Cheers",
+            "type": "array"
+          },
+          "circle_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CircleBlockExport"
+            },
+            "title": "Circle Blocks",
             "type": "array"
           },
           "circle_removals": {

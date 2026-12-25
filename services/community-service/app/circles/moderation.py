@@ -1,21 +1,22 @@
-"""Removing someone from a circle (ADR 0013).
+"""Removing someone from a circle, and blocking someone (ADR 0013).
 
-A removal is written under a circle's lock while the target is still a member there. An account
-deletion takes the same lock and clears removals after it (``membership.remove_person``),
+Both are written under a circle's lock while the target is still a member there. An account
+deletion takes the same lock and clears removals and blocks after it (``membership.remove_person``),
 so it sees every such row; once it is done the membership is gone and there is nobody to name.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from typing import Any
 
-from sqlalchemy import Row, delete, func, select
+from sqlalchemy import Row, and_, case, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.membership import member_count_changed
-from app.circles.models import Circle, CircleMember, CircleRemoval
+from app.circles.models import Circle, CircleMember, CircleRemoval, UserBlock
 from app.models import utcnow
 
 
@@ -23,6 +24,15 @@ async def find_member(session: AsyncSession, circle_id: uuid.UUID, member_id: uu
     """Whose membership this is, if it is one of this circle."""
     query = select(CircleMember.user_id).where(CircleMember.id == member_id, CircleMember.circle_id == circle_id)
     return await session.scalar(query)
+
+
+async def hidden_from(session: AsyncSession, viewer: uuid.UUID, people: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of ``people`` whose name the viewer doesn't see: a block between them, either way."""
+    mine, theirs = UserBlock.blocker_user_id == viewer, UserBlock.blocked_user_id == viewer
+    query = select(case((mine, UserBlock.blocked_user_id), else_=UserBlock.blocker_user_id)).where(
+        or_(and_(mine, UserBlock.blocked_user_id.in_(people)), and_(theirs, UserBlock.blocker_user_id.in_(people)))
+    )
+    return set((await session.scalars(query)).all())
 
 
 async def remove_member(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, name: str | None) -> None:
@@ -37,18 +47,36 @@ async def remove_member(session: AsyncSession, circle_id: uuid.UUID, user_id: uu
     await member_count_changed(session, circle_id)
 
 
+async def block(session: AsyncSession, blocker: uuid.UUID, blocked: uuid.UUID, name: str | None) -> None:
+    """Again is a no-op. The caller holds the lock of a circle both are in, read under it."""
+    row = pg_insert(UserBlock).values(
+        id=uuid.uuid4(), blocker_user_id=blocker, blocked_user_id=blocked, name_then=name, created_at=utcnow()
+    )
+    await session.execute(row.on_conflict_do_nothing(index_elements=["blocker_user_id", "blocked_user_id"]))
+
+
+async def _page(session: AsyncSession, model: Any, mine: Any, newest: Any, limit: int, offset: int) -> tuple[Sequence[Row], int]:
+    total = await session.scalar(select(func.count()).select_from(model).where(mine))  # pylint: disable=not-callable
+    query = select(model.id, model.name_then, newest).where(mine).order_by(newest.desc(), model.id)
+    return (await session.execute(query.limit(limit).offset(offset))).all(), total or 0
+
+
 async def list_removals(session: AsyncSession, circle_id: uuid.UUID, limit: int, offset: int) -> tuple[Sequence[Row], int]:
     mine = CircleRemoval.circle_id == circle_id
-    total = await session.scalar(select(func.count()).select_from(CircleRemoval).where(mine))  # pylint: disable=not-callable
-    query = (
-        select(CircleRemoval.id, CircleRemoval.name_then, CircleRemoval.removed_at)
-        .where(mine)
-        .order_by(CircleRemoval.removed_at.desc(), CircleRemoval.id)
-    )
-    return (await session.execute(query.limit(limit).offset(offset))).all(), total or 0
+    return await _page(session, CircleRemoval, mine, CircleRemoval.removed_at, limit, offset)
+
+
+async def list_blocks(session: AsyncSession, blocker: uuid.UUID, limit: int, offset: int) -> tuple[Sequence[Row], int]:
+    return await _page(session, UserBlock, UserBlock.blocker_user_id == blocker, UserBlock.created_at, limit, offset)
 
 
 async def lift_removal(session: AsyncSession, circle_id: uuid.UUID, removal_id: uuid.UUID) -> bool:
     """False if this circle has no such removal."""
     query = delete(CircleRemoval).where(CircleRemoval.id == removal_id, CircleRemoval.circle_id == circle_id)
+    return (await session.execute(query)).rowcount > 0
+
+
+async def unblock(session: AsyncSession, blocker: uuid.UUID, block_id: uuid.UUID) -> bool:
+    """False if the person has no such block."""
+    query = delete(UserBlock).where(UserBlock.id == block_id, UserBlock.blocker_user_id == blocker)
     return (await session.execute(query)).rowcount > 0

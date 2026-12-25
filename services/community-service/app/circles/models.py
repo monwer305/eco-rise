@@ -77,3 +77,22 @@ class CircleRemoval(Base):
     user_id = Column(UUID(as_uuid=True), nullable=False)
     name_then = Column(String(255), nullable=True)  # as the owner saw it; cleared for a new owner
     removed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class UserBlock(Base):
+    """One person blocked another: neither sees the other's name in a circle any more."""
+
+    __tablename__ = "user_blocks"
+    __table_args__ = (
+        UniqueConstraint(
+            "blocker_user_id", "blocked_user_id", name="uq_user_blocks_blocker_user_id_blocked_user_id"
+        ),
+        CheckConstraint("blocker_user_id <> blocked_user_id", name="ck_user_blocks_two_people"),
+        Index("ix_user_blocks_blocked_user_id", "blocked_user_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    blocker_user_id = Column(UUID(as_uuid=True), nullable=False)
+    blocked_user_id = Column(UUID(as_uuid=True), nullable=False)
+    name_then = Column(String(255), nullable=True)  # as the blocker saw it
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

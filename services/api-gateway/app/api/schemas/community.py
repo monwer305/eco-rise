@@ -224,6 +224,7 @@ class CircleExport(BaseModel):
     joined_at: datetime
     consent_version: int = Field(description="The version of the consent text they agreed to")
     consented_at: datetime
+    show_pair_totals: bool = Field(description="Whether they agreed to show the numbers of a circle of two")
 
 
 class CircleRemovalExport(BaseModel):

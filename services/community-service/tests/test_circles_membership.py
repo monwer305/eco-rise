@@ -130,7 +130,7 @@ def test_export_lists_my_circles_and_nobody_else(client: TestClient, session_fac
     joined = (JOINED + dt.timedelta(days=1)).isoformat().replace("+00:00", "Z")
     assert response.json()["circles"] == [
         {"name": "Family", "role": "member", "joined_at": joined, "consent_version": 1,
-         "consented_at": JOINED.isoformat().replace("+00:00", "Z")}
+         "consented_at": JOINED.isoformat().replace("+00:00", "Z"), "show_pair_totals": True}
     ]
     assert str(A) not in response.text
     assert _delete(client, B).status_code == 204

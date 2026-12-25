@@ -23,6 +23,18 @@ export function recentWords(group: Pick<Group, "people" | "window" | "title">): 
   return { title, detail: `${who} · ${when}`, label: `${title}: ${who}, ${when}` };
 }
 
+const MAX_ROWS = 5;
+
+/**
+ * The rows to show, in the API's order: activities no longer listed (no title) are left out, as
+ * the gateway may not filter them (ADR 0011). When none has a title (names unavailable, or all
+ * retired) they stay as "Something green": people did take part, so the card mustn't say it's quiet.
+ */
+export function recentRows(groups: readonly Group[]): Group[] {
+  const listed = groups.filter((group) => group.title !== null);
+  return (listed.length > 0 ? listed : groups).slice(0, MAX_ROWS);
+}
+
 function RowBody({ group }: { group: Group }) {
   const words = recentWords(group);
   return (
@@ -140,7 +152,7 @@ export function LatelyTogether({ wide }: { wide: boolean }) {
   } else {
     content = (
       <View role="list">
-        {query.data.items.map((group, index) => (
+        {recentRows(query.data.items).map((group, index) => (
           <RecentRow key={`${group.window}-${group.activity_id}`} group={group} first={index === 0} />
         ))}
       </View>

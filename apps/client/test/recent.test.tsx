@@ -4,12 +4,12 @@ import type { Schemas } from "@ecorise/api-client";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import Together from "../app/(tabs)/together";
-import { recentWords } from "../src/features/LatelyTogether";
+import { recentRows, recentWords } from "../src/features/LatelyTogether";
 import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderWithApp, together, tokens, type Handler } from "./helpers";
 
 type Group = Schemas["RecentGroup"];
 
-const page = (items: Group[]) => ({ items, total: items.length, limit: 5, offset: 0 });
+const page = (items: Group[]) => ({ items, total: items.length, limit: 20, offset: 0 });
 const cycle: Group = { activity_id: "a-1", people: 4, window: "last_hour", title: "Cycle instead of driving", category: "TRANSPORT" };
 const unlisted: Group = { activity_id: "a-2", people: 1204, window: "earlier", title: null, category: null };
 const tree: Group = { activity_id: "a-3", people: 3, window: "earlier", title: "Plant a tree", category: "NATURE" };
@@ -36,6 +36,25 @@ describe("a recent row's words", () => {
   });
 });
 
+describe("which recent rows show", () => {
+  const many = (count: number, from: Group) => Array.from({ length: count }, (_, index) => ({ ...from, activity_id: `${from.activity_id}-${String(index)}` }));
+
+  it("leaves out unlisted groups, keeping the API's order", () => {
+    expect(recentRows([unlisted, tree, unlisted, cycle])).toEqual([tree, cycle]);
+  });
+
+  it("finds listed groups beyond the 5th slot, and shows 5 at most", () => {
+    expect(recentRows([...many(6, unlisted), tree, cycle])).toEqual([tree, cycle]);
+    const listed = many(7, tree);
+    expect(recentRows([...many(6, unlisted), ...listed])).toEqual(listed.slice(0, 5));
+  });
+
+  it("all unlisted: keeps them, 5 at most; none: none", () => {
+    expect(recentRows(many(7, unlisted))).toEqual(many(5, unlisted));
+    expect(recentRows([])).toEqual([]);
+  });
+});
+
 describe("Lately, together", () => {
   it("loading: the header at once, then a quiet loading region", async () => {
     await shown(() => new Promise<Response>(() => undefined));
@@ -47,27 +66,33 @@ describe("Lately, together", () => {
   it("empty: an invitation to log, never an error", async () => {
     const { gateway } = await shown(page([]));
     expect(await screen.findByText("It's quiet right now. Log something and be part of today.")).toBeOnTheScreen();
-    expect(gateway.callsTo("GET /v1/community/recent")[0]?.url).toMatch(/\?limit=5$/);
+    expect(gateway.callsTo("GET /v1/community/recent")[0]?.url).toMatch(/\?limit=20$/);
     await fireEvent.press(screen.getByRole("button", { name: "Log something good" }));
     expect(router.navigate).toHaveBeenCalledWith("/log");
   });
 
-  it("rows in the API's order: a known title opens it, an unknown one is just words", async () => {
+  it("rows in the API's order: a title opens the activity, unlisted ones are left out", async () => {
     await shown(page([cycle, unlisted, { ...tree, people: 1 }]));
     const link = await screen.findByRole("link", { name: "Cycle instead of driving: 4 people, in the last hour" });
     expect(link.props).toMatchObject({ accessibilityHint: "Opens the form to log it" });
     expect(screen.getAllByTestId("recent-row").map((row) => row.props.accessibilityLabel as string)).toEqual([
       "Cycle instead of driving: 4 people, in the last hour",
-      "Something green: 1,204 people, earlier today",
       "Plant a tree: 1 person, earlier today",
     ]);
     expect(screen.getByText("4 people · in the last hour")).toBeOnTheScreen();
     expect(screen.getByText("1 person · earlier today")).toBeOnTheScreen();
-    expect(screen.queryByRole("link", { name: /^Something green/ })).toBeNull();
+    expect(screen.queryByText("Something green")).toBeNull();
     expect(screen.getAllByRole("link", { name: /people|person/ })).toHaveLength(2);
     expect(screen.queryByText(/#1|most|top|popular|trending|just now|ago/i)).toBeNull();
     await fireEvent.press(link);
     expect(router.push).toHaveBeenCalledWith({ pathname: "/log/[id]", params: { id: "a-1" } });
+  });
+
+  it("every group unlisted: something green, just words, never \"quiet\"", async () => {
+    await shown(page([unlisted]));
+    expect(await screen.findByLabelText("Something green: 1,204 people, earlier today")).toBeOnTheScreen();
+    expect(screen.queryByRole("link", { name: /^Something green/ })).toBeNull();
+    expect(screen.queryByTestId("recent-empty")).toBeNull();
   });
 
   it("can't load, with nothing to show: a quiet line and Try again, the other cards still there", async () => {

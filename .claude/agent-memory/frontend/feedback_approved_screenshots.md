@@ -10,7 +10,7 @@ screen with them side by side, and take any deviation back to the owner instead 
 
 **Why:** PR #54 (2026-12-24) turned the approved white side navigation green, and the owner
 noticed that the live app didn't look like the picture they chose. They also dislike the green
-page background (`#E0EDC8`) in the live app.
+page background (`#E0EDC8`) in the live app; decided 2026-12-25: option 1, warm off-white `#F6F7F2`.
 
 **How to apply:** sample pixels as well as looking: the logo's swapped leaf and stem colours were
 only visible that way. Related: [[palette-forest-lime]].

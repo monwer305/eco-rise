@@ -1,5 +1,6 @@
 // A layer one step up from the page: white (forest green at night), rounded, with a 1 px hairline
-// and a quiet shadow. `soft` is a green-washed card for a highlight; `field` sits on the
+// and a quiet shadow: in light mode those two are what set it apart from the page, so keep both
+// (`layerPairs` in tokens.ts). `soft` is a green-washed card for a highlight; `field` sits on the
 // soft colour field used for the big moments.
 import { View, type ViewProps } from "react-native";
 import { useTheme } from "../theme";

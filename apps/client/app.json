@@ -28,7 +28,7 @@
       "lang": "en",
       "favicon": "./assets/favicon.png",
       "themeColor": "#163300",
-      "backgroundColor": "#E0EDC8"
+      "backgroundColor": "#F6F7F2"
     },
     "plugins": ["expo-router", "expo-secure-store", "expo-font"],
     "experiments": {

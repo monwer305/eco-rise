@@ -73,6 +73,9 @@ One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Mono
 
 ## Phase 4: Belonging
 
+Order: circles with one shared challenge each ([ADR 0013](adr/0013-circles-and-shared-challenges.md)),
+milestones and streaks, weekly story, push notifications, local view.
+
 - [ ] Circles: friends, family, a neighbourhood or club
 - [ ] Shared challenges: one progress bar the whole circle fills ("100 bike rides in May")
 - [ ] Local view, opt-in and coarse: "37 people near you recycled this week"

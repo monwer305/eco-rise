@@ -74,6 +74,8 @@ together. The gateway, meant to be thin, already composes (`/me/summary`, `/me/e
 
 ## Consequences
 - leaderboard-service is renamed and split into modules before Phase 4 (its own ADR and change).
+  **Amended by [ADR 0013](0013-circles-and-shared-challenges.md):** the rename comes first; new
+  features start as modules, and existing files move when next changed.
 - Phase 4 adds one deployable, Phase 6 one, environment data one; reviews check new features
   against the target table and the triggers, and this ADR is amended when they change.
 - The gateway's `CLAUDE.md` gets the six rules above.

@@ -36,3 +36,6 @@ leaderboard-service ask auth-service, per page, who on it is public.
 - A page view makes one extra internal call when the cache is cold. Fine at this size; if it
   isn't, the setting can be copied into leaderboard-service with an outbox later.
 - Groups (Phase 4) add a third value; the internal endpoint will then need to know the viewer.
+  **Amended by [ADR 0013](0013-circles-and-shared-challenges.md):** no third value.
+  Being named in a circle is consent given per circle on joining; `visibility` stays anonymous or
+  public and governs everything outside circles.

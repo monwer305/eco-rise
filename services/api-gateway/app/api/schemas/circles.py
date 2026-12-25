@@ -1,0 +1,72 @@
+"""Circles bodies (mirror community-service's ``app/circles/schemas.py``, ADR 0013).
+
+People appear only by member reference, random per membership. Never a user id: that would link a
+member to a leaderboard or to another circle.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from eco_common.pagination import Page
+
+Role = Literal["owner", "member"]
+_NAME = "Trimmed; something visible, no control or format characters except emoji joiners"
+_CONSENT = "The version of the consent text the person agreed to"
+
+
+class CircleRename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=40, description=_NAME)
+
+
+class CircleCreate(CircleRename):
+    """A new circle; the caller becomes its owner."""
+
+    time_zone: str = Field(max_length=64, description="IANA name, like `Europe/Berlin`; never changes")
+    consent_version: int = Field(description=_CONSENT)
+
+
+class CircleLeave(BaseModel):
+    """Only an owner with other members needs it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    successor_id: UUID | None = Field(default=None, description="The member reference of who takes over")
+
+
+class Circle(BaseModel):
+    """A circle as one of its members sees it."""
+
+    id: UUID
+    name: str
+    time_zone: str
+    created_at: datetime
+    member_count: int
+    my_role: Role
+    my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
+    invite_expires_at: datetime | None = Field(
+        description="When the invite ends; null without a live one, and always for non-owners"
+    )
+
+
+class CirclePage(Page[Circle]):
+    """The caller's circles, in the order they joined."""
+
+
+class CircleMember(BaseModel):
+    """A member as the others see them."""
+
+    id: UUID = Field(description="The member reference, new for every membership")
+    name: str | None = Field(description='Null when it can\'t be shown: say "A member"')
+    role: Role
+    is_me: bool
+
+
+class CircleMemberPage(Page[CircleMember]):
+    """Who is in the circle, longest-standing first."""

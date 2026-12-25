@@ -57,6 +57,9 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/community/goal` | GET | leaderboard (cached about 30 s, below) | public |
 | `/community/recent` (`limit` 1-20, default 10) | GET | leaderboard (+ activity names; cached about 30 s, below) | public; a token is ignored |
+| `/circles` | POST, GET (`limit`, `offset`) | leaderboard (503 `names_unavailable` passes through) | user; 404 while circles are off (`CIRCLES_ENABLED`), like every route of theirs |
+| `/circles/{id}` | GET, PATCH, DELETE | leaderboard | a member; PATCH and DELETE its owner |
+| `/circles/{id}/members` (`limit`, `offset`), `/circles/{id}/leave` | GET, POST | leaderboard | a member |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | super admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |

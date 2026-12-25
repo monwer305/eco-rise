@@ -1,5 +1,5 @@
 // My circles: the small groups I'm in, by name. Tapping one opens it.
-import { Card, Notice, Screen, SproutScene, Text, useTheme } from "@ecorise/ui";
+import { Button, Card, Notice, Screen, SproutScene, Text, useTheme } from "@ecorise/ui";
 import { router } from "expo-router";
 import { useState } from "react";
 import { RefreshControl, View } from "react-native";
@@ -7,6 +7,10 @@ import { messageFor } from "../../../src/api/errors";
 import { useCircles } from "../../../src/api/circles";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
 import { CircleRow } from "../../../src/features/CircleRow";
+
+const enterCode = () => {
+  router.push("/circles/join");
+};
 
 export default function MyCircles() {
   const circles = useCircles();
@@ -51,6 +55,7 @@ export default function MyCircles() {
         <Card tone="field" testID="circles-empty">
           <Text variant="heading">Good things are better together</Text>
           <Text variant="body">You're not in a circle yet. Friends, family, neighbours, a club: any small group can be one.</Text>
+          <Button label="I have a code" onPress={enterCode} />
           <SproutScene height={120} className="-mx-5 -mb-5" />
         </Card>
       ) : (
@@ -66,6 +71,7 @@ export default function MyCircles() {
               />
             ))}
           </View>
+          <Button variant="secondary" label="I have a code" onPress={enterCode} />
         </Card>
       )}
     </Screen>

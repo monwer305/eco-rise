@@ -70,6 +70,9 @@ class BodyLimitMiddleware:
         limit = self.max_bytes if route_limit is None else route_limit
         received = 0
         refused = started = False
+        # An HTTPException: FastAPI passes it on while parsing a body (any other error would
+        # become a 400), and error tracking doesn't report a 4xx.
+        cut_off = api_error(413, CODE, MESSAGE)
 
         def log_refusal(**size: int) -> None:
             extra = {"method": scope["method"], "route": _route_template(scope), "limit_bytes": limit, **size}
@@ -94,9 +97,7 @@ class BodyLimitMiddleware:
                     return message
                 refused = True
                 log_refusal(received_bytes=received)
-            # An HTTPException: FastAPI passes it on while parsing a body (any other error would
-            # become a 400), and error tracking doesn't report a 4xx.
-            raise api_error(413, CODE, MESSAGE)
+            raise cut_off
 
         async def guarded_send(message: Message) -> None:
             nonlocal started
@@ -107,9 +108,15 @@ class BodyLimitMiddleware:
 
         try:
             await self.app(scope, limited_receive, guarded_send)
-        except Exception:  # pylint: disable=broad-except
+        except Exception as exc:  # pylint: disable=broad-except
             if not refused:
                 raise
-            # The cut-off itself (or its consequence), already logged: not a crash.
+            # The cut-off itself is already logged, also as Starlette's RuntimeError from it once a
+            # response had started. Anything else is a fault the caller's 413 would hide; only its
+            # type, as a message can quote the body.
+            late = started and type(exc) is RuntimeError and exc.__cause__ is cut_off
+            if exc is not cut_off and not late:
+                extra = {"error_type": type(exc).__name__, "route": _route_template(scope)}
+                log.error("Error after a request body was cut off", extra=extra)
         if refused and not started:
             await refuse()

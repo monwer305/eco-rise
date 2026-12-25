@@ -7,7 +7,7 @@ import logging
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import Response
 
 from eco_common.body_limit import BodyLimitMiddleware
@@ -53,6 +53,16 @@ def _app() -> FastAPI:
                     await send({"type": "http.response.body", "body": body, "more_body": True})
 
         return Echo()
+
+    async def broken_cleanup():
+        try:
+            yield
+        finally:
+            raise KeyError("private detail")
+
+    @app.post("/cleanup/{item_id}", dependencies=[Depends(broken_cleanup)])
+    async def cleanup(request: Request) -> int:
+        return len(await request.body())
 
     @app.post("/bug")
     async def bug() -> None:
@@ -147,6 +157,17 @@ def test_a_route_limit_is_for_that_exact_method_and_path() -> None:
     _assert_refused(_call(_app(), "/big", [b"x" * 301], method="PUT")[0])
     for method, path in (("POST", "/big"), ("PUT", "/big/"), ("PUT", "/big/more")):
         _assert_refused(_call(_app(), path, big, b"250", method=method)[0])
+
+
+def test_a_fault_after_the_cut_off_is_logged_by_type_only(caplog) -> None:
+    with caplog.at_level(logging.ERROR, logger="eco_common.body_limit"):
+        for path in ("/json/x", "/swallows", "/started"):  # the cut-off itself is no fault
+            _call(_app(), path, [b"x" * 60, b"y" * 60])
+        assert caplog.records == []
+        _assert_refused(_call(_app(), "/cleanup/some-id", [b"x" * 101])[0])
+    [record] = caplog.records
+    assert (record.error_type, record.route, record.exc_info) == ("KeyError", "/cleanup/{item_id}", None)
+    assert "private detail" not in str(vars(record)) and "some-id" not in str(vars(record))
 
 
 def test_other_errors_are_not_hidden() -> None:

@@ -1,7 +1,8 @@
-// What only the owner can do: call off the challenge, rename the circle, let removed people
-// rejoin, close it.
-import { Button, Card, Sheet, Text } from "@ecorise/ui";
+// What only the owner can do: rename the circle, let removed people rejoin, close it, and call
+// off the challenge.
+import { Button, Card, Notice, Sheet, Text } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { View } from "react-native";
 import { circleKeys, useRemovals, type Circle, type Member } from "../api/circles";
 import { unwrap } from "../api/errors";
 import { useSheet } from "../components/useSheet";
@@ -35,7 +36,16 @@ function Removed({ circleId }: { circleId: string }) {
   );
 }
 
-export function OwnerCard({ circle, challenge, members }: { circle: Circle; challenge: Challenge | null | undefined; members: Member[] | undefined }) {
+interface OwnerCardProps {
+  circle: Circle;
+  /** Undefined until it's known; null when there is none. */
+  challenge: Challenge | null | undefined;
+  /** When the challenge couldn't be loaded: loads it again. */
+  retry?: { label: string; loading: boolean; onPress: () => void } | undefined;
+  members: Member[] | undefined;
+}
+
+export function OwnerCard({ circle, challenge, retry, members }: OwnerCardProps) {
   const sheet = useSheet<"cancel" | "rename" | "removed" | "close">();
   const show = (which: "cancel" | "rename" | "removed" | "close") => () => {
     sheet.show(which);
@@ -47,7 +57,16 @@ export function OwnerCard({ circle, challenge, members }: { circle: Circle; chal
       <Button variant="secondary" label="Rename the circle" onPress={show("rename")} />
       <Button variant="secondary" label="Removed people" onPress={show("removed")} />
       <Button variant="secondary" label="Close the circle" onPress={show("close")} />
-      {current ? <Button variant="secondary" label="Cancel the challenge" onPress={show("cancel")} /> : null}
+      {current ? (
+        <View testID="owner-challenge" className="gap-3 border-t border-border-subtle pt-4">
+          <View className="gap-1">
+            <Text variant="heading">Our challenge</Text>
+            <Text variant="body">{current.activity_title}</Text>
+          </View>
+          <Button variant="secondary" label="Cancel the challenge" onPress={show("cancel")} />
+        </View>
+      ) : null}
+      {challenge === undefined && retry ? <Notice message="We couldn't check for a challenge." action={retry} /> : null}
       {sheet.open === "cancel" && current ? <CancelChallenge circleId={circle.id} challenge={current} onClose={sheet.close} /> : null}
       {sheet.open === "rename" ? (
         <Sheet visible title="Rename the circle" onClose={sheet.close} testID="rename-sheet">

@@ -1,5 +1,5 @@
 // A circle's challenge, with the API served in place (fakeApi.ts).
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { check } from "./check";
 import { circle, ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
@@ -15,6 +15,13 @@ const activities = [
 const detail = (state: string, challenge: object | null = null) => ok({ ...mine, numbers: { state }, challenge, previous_challenge: null });
 const set = { id: "ch1", activity_id: "a1", activity_title: "Eat a meat-free meal", activity_noun: noun, target: 100, starts_on: "2026-12-26", ends_on: "2027-01-22" };
 const as = (state: string) => ({ ...set, state, counted_from: null, logs: null, impact: null, reached: null });
+
+/** Presses Tab until the control has the focus, as someone without a mouse gets there. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  const focused = () => target.evaluate((node) => node === document.activeElement);
+  for (let press = 0; press < 12 && !(await focused()); press += 1) await page.keyboard.press("Tab");
+  await expect(target).toBeFocused();
+}
 
 test("the owner sets a challenge and calls it off, by keyboard", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-25T10:00:00Z"));
@@ -72,8 +79,16 @@ test("the owner sets a challenge and calls it off, by keyboard", async ({ page }
   await check(page, "challenge-already");
   await page.getByRole("button", { name: "See the circle" }).press("Enter");
   await expect(page).toHaveURL(`/circles/${mine.id}`);
-  await page.getByRole("button", { name: "6 people" }).press("Enter");
-  await page.getByTestId("owner-card").getByRole("button", { name: "Cancel the challenge" }).press("Enter");
+  await page.getByTestId("circle").getByRole("button", { name: "Back" }).focus();
+  await tabTo(page, page.getByRole("button", { name: "6 people" }));
+  await page.keyboard.press("Enter");
+  const people = page.getByTestId("circle-people");
+  await expect(people.getByRole("heading", { name: "Our challenge" })).toBeVisible();
+  await expect(people.getByTestId("owner-challenge").getByText("Eat a meat-free meal")).toBeVisible();
+  await check(page, "people-challenge");
+  await people.getByRole("button", { name: "Back" }).focus();
+  await tabTo(page, people.getByRole("button", { name: "Cancel the challenge" }));
+  await page.keyboard.press("Enter");
   const sheet = page.getByTestId("cancel-challenge");
   await expect(sheet.getByRole("heading", { name: "Cancel this challenge?" })).toBeFocused();
   await check(page, "challenge-cancel");

@@ -127,7 +127,10 @@ it("offers a new one to the owner once there's none or it's over", async () => {
 
 it("cancels it for its owner, only after asking", async () => {
   const gateway = await show(circle("owner", challenge), { [CANCEL]: () => apiError(503, "unavailable", "x") }, <CirclePeople />);
-  await fireEvent.press(await screen.findByRole("button", { name: "Cancel the challenge" }));
+  const section = within(await screen.findByTestId("owner-challenge"));
+  expect(section.getByRole("header", { name: "Our challenge" })).toBeOnTheScreen();
+  expect(section.getByText("Eat a meat-free meal")).toBeOnTheScreen();
+  await fireEvent.press(section.getByRole("button", { name: "Cancel the challenge" }));
   expect(screen.getByRole("header", { name: "Cancel this challenge?" })).toBeOnTheScreen();
   expect(gateway.callsTo(CANCEL)).toHaveLength(0);
   const confirm = () => fireEvent.press(within(screen.getByTestId("cancel-challenge")).getByRole("button", { name: "Cancel the challenge" }));
@@ -150,6 +153,16 @@ it.each([
   await fireEvent.press(await screen.findByRole("button", { name: "Cancel the challenge" }));
   await fireEvent.press(within(screen.getByTestId("cancel-challenge")).getByRole("button", { name: "Cancel the challenge" }));
   expect(await screen.findByText(message)).toBeOnTheScreen();
+});
+
+it("says when the challenge can't be checked, and tries again", async () => {
+  const gateway = await show(circle("owner", challenge), { [ONE]: () => apiError(503, "unavailable", "x") }, <CirclePeople />);
+  const notice = await screen.findByText("We couldn't check for a challenge.");
+  expect(screen.queryByRole("button", { name: "Cancel the challenge" })).toBeNull();
+  gateway.routes[ONE] = circle("owner", challenge);
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("button", { name: "Cancel the challenge" })).toBeOnTheScreen();
+  expect(notice).not.toBeOnTheScreen();
 });
 
 it("isn't offered for one that is over", async () => {

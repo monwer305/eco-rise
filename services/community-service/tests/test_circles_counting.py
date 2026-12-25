@@ -16,7 +16,7 @@ from app.config_utils import ConfigMapper
 from app.services.user_data import delete_user_data, lock_user
 from tests.test_circles_counting_window import BEFORE, count_since_before
 from tests.test_circles_invites import ME, MEMBER, OWNER
-from tests.test_circles_join import until_waiting
+from tests.test_circles_join import circle_locked, until_waiting
 from tests.test_circles_membership import delete_person, make_circle, rows_of
 from tests.test_event_envelope import _deliver, _envelope, _legacy, _state
 
@@ -149,6 +149,15 @@ async def test_a_log_and_a_change_at_the_same_moment(session_factory, circle, wh
     # Counted before they left, it stays in the sum; today's rows go when counting stops.
     stays = first == "log" and what in ("leave", "removal", "deletion")
     assert list((await totals(session_factory)).values()) == ([1] if stays else [])
+
+
+@pytest.mark.asyncio
+async def test_the_day_is_read_after_waiting_for_the_circle(session_factory, circle, circle_clock) -> None:
+    circle_id = await circle()
+    async with circle_locked(session_factory, circle_id, _deliver(logged(ME, NOW))) as (_, (delivering,)):
+        circle_clock(NOW + dt.timedelta(hours=1))
+    assert await asyncio.wait_for(delivering, 10) == "ack"
+    assert await totals(session_factory) == {(circle_id, WEEKS[21], dt.date(2026, 12, 26)): 1}
 
 
 @pytest.mark.asyncio

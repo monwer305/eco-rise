@@ -40,3 +40,7 @@
 - oasdiff without a local binary: `docker run --rm --name coder-oasdiff -v <dir>:/s <OASDIFF_IMAGE from
   .github/workflows> breaking /s/base.json /s/new.json` (base from `git show origin/develop:...`).
 - A fresh worktree has no venv: `make install SERVICE=<svc>` before `make openapi`/`make test`.
+- One statement for a parent plus several child lists: `func.jsonb_agg(Table.__table__.table_valued())`
+  in correlated scalar subqueries (one row, no cross product), parsed with a pydantic `TypeAdapter`.
+- `make api-client-check` reads openapi.json/schema.ts first and then tests for ~10 min: don't run
+  `make openapi`/`make api-client` until its generate, typecheck and lint stages are over.

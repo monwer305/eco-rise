@@ -261,8 +261,9 @@ someone who tries again anyway gets a second one. Fix: an `Idempotency-Key`, as 
 
 They may report the circle for 30 days (ADR 0013), but it disappears from their list. The app offers the
 report only on the circle's own page, which they reach only if it is still open or they have its address.
-Fix before `CIRCLES_ENABLED` is on for real users: a list of circles the person left or was removed from
-in the last 30 days, without saying which of the two.
+Fix before `CIRCLES_ENABLED` is on for real users. API done: `GET /v1/circles/reportable` lists the circles
+they were removed from in the last 30 days. App still to come: show that list. Circles someone left aren't
+in it: we keep no record of who left (ADR 0013), so they report while leaving.
 
 ## Tech debt
 

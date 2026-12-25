@@ -212,6 +212,14 @@ class ReportOut(BaseModel):
     handled_at: datetime | None
 
 
+class ReportableOut(BaseModel):
+    """A circle the caller was removed from and can still report. Not whether they may join again."""
+
+    circle_id: UUID
+    name: str = Field(description="The circle's name when they were removed")
+    report_until: datetime
+
+
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

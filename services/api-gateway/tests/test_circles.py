@@ -21,6 +21,7 @@ CIRCLE, OTHER = str(uuid.uuid4()), str(uuid.uuid4())
 ROUTES = [
     ("POST", "/circles", {"name": "Us", "time_zone": "Europe/Berlin", "consent_version": 1}, 201),
     ("GET", "/circles", None, 200),
+    ("GET", "/circles/reportable", None, 200),
     ("GET", f"/circles/{CIRCLE}", None, 200),
     ("PATCH", f"/circles/{CIRCLE}", {"name": "We"}, 200),
     ("DELETE", f"/circles/{CIRCLE}", None, 204),

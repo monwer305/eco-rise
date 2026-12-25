@@ -58,6 +58,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/community/goal` | GET | leaderboard (cached about 30 s, below) | public |
 | `/community/recent` (`limit` 1-20, default 10) | GET | leaderboard (+ activity names; cached about 30 s, below) | public; a token is ignored |
 | `/circles` | POST, GET (`limit`, `offset`) | leaderboard (503 `names_unavailable` passes through) | user; 404 while circles are off (`CIRCLES_ENABLED`), like every route of theirs |
+| `/circles/reportable` (`limit`, `offset`) | GET | leaderboard (`Cache-Control: no-store` passes through) | user: circles they were removed from in the last 30 days |
 | `/circles/{id}` | GET, PATCH, DELETE | leaderboard | a member; PATCH and DELETE its owner |
 | `/circles/{id}/members` (`limit`, `offset`), `/circles/{id}/leave` | GET, POST | leaderboard | a member |
 | `/circles/{id}/pair-totals` (`{show, other_member_id}`) | PUT | leaderboard (409 `pair_changed` if that isn't the only other member, `not_a_pair` unless two are in it) | a member |

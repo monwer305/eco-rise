@@ -232,6 +232,15 @@ tests:
       - name: he can't find out who is still in by reporting them
         request: {method: POST, path: "/v1/circles/{{circle_id}}/reports", auth: "{{bob_token}}", json: {reason: spam, member_id: "{{carol_member}}"}}
         expect: {status: 404, body: {error.code: member_not_found}}
+      - name: he finds the circle where he can still report it
+        request: {method: GET, path: /v1/circles/reportable, auth: "{{bob_token}}"}
+        expect:
+          status: 200
+          headers: {Cache-Control: no-store}
+          body: {total: 1, items.0.circle_id: "{{circle_id}}", items.0.name: {type: str}, items.0.report_until: {type: datetime}, items.0.lifted_at: {absent: true}}
+      - name: carol, who wasn't removed, has none
+        request: {method: GET, path: /v1/circles/reportable, auth: "{{carol_token}}"}
+        expect: {status: 200, body: {total: 0}}
   - name: her list of removals
     request: {method: GET, path: "/v1/circles/{{circle_id}}/removals", auth: "{{alice_token}}"}
     expect: {status: 200, body: {total: 1, items.0.name_then: Bob, items.0.user_id: {absent: true}}}
@@ -243,6 +252,9 @@ tests:
       - name: bob is back
         request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
         expect: {status: 201, body: {my_member_id: {ne: "{{bob_member}}"}, member_count: 3}}
+      - name: and can report from inside, so it left that list
+        request: {method: GET, path: /v1/circles/reportable, auth: "{{bob_token}}"}
+        expect: {status: 200, body: {total: 0}}
   - name: alice ends the invite
     request: {method: DELETE, path: "/v1/circles/{{circle_id}}/invite", auth: "{{alice_token}}"}
     expect: {status: 204}

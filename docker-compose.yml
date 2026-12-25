@@ -202,6 +202,7 @@ services:
       REDIS_URL: redis://redis:6379/1
       AUTH_PUBLIC_KEY_PATH: /app/keys/public.pem
       AUTH_SERVICE_URL: http://auth-service:8000  # who on a board is public (privacy settings)
+      CIRCLES_ENABLED: ${CIRCLES_ENABLED:-false}  # ADR 0013
       INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret}
       RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672/
     volumes: ["./services/community-service/keys:/app/keys:ro"]

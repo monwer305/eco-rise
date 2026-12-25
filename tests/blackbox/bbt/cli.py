@@ -43,6 +43,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("-k", "--filter", default=None, help="Only suites whose file name or name contains this")
     p.add_argument("--tags", default=env("BBT_TAGS", ""), help="Only suites/steps with one of these tags (comma-separated)")
     p.add_argument("--skip-tags", default=env("BBT_SKIP_TAGS", ""), help="Leave out suites/steps with these tags")
+    p.add_argument("--require-tags", default=env("BBT_REQUIRE_TAGS", ""),
+                   help="Suites with these tags must run: fail instead of skipping when the feature is off")
     p.add_argument("--timeout", type=float, default=float(env("BBT_TIMEOUT", "15")), help="Per request, seconds")
     p.add_argument("--insecure", action="store_true", help="Don't verify TLS certificates")
     p.add_argument("--junit", default=env("BBT_JUNIT"), help="Write a JUnit XML report here")
@@ -155,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         verify_tls=not args.insecure,
         include_tags={t.strip() for t in args.tags.split(",") if t.strip()},
         exclude_tags={t.strip() for t in args.skip_tags.split(",") if t.strip()},
+        require_tags={t.strip() for t in args.require_tags.split(",") if t.strip()},
         verbose=args.verbose,
         contract=contract,
     )

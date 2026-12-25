@@ -6,9 +6,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from eco_common.body_limit import BodyLimitMiddleware
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
-from app.api.routes import activities, admin, auth, community, gateway, health, leaderboard
+from app.api.routes import activities, admin, auth, circles, community, gateway, health, leaderboard
 from app.api.schemas import install_openapi
 from app.api.session_cookie import SESSION_MODE_HEADER
 from app.config_utils import ConfigMapper
@@ -34,6 +35,14 @@ def create_app() -> FastAPI:
     init_error_tracking("api-gateway", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title=settings.APP_NAME, debug=settings.DEBUG, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
+    app.add_middleware(  # added first: innermost, so the 413 is counted and has the id and CORS headers
+        BodyLimitMiddleware,
+        max_bytes=settings.MAX_BODY_BYTES,
+        # Refuses larger pictures itself (put_my_avatar); this is only a backstop above its limit.
+        route_limits={
+            ("PUT", f"{API_PREFIX}/users/me/avatar"): settings.AVATAR_UPLOAD_MAX_BYTES + settings.MAX_BODY_BYTES
+        },
+    )
     install_metrics(app, "api-gateway", ConfigMapper.get())  # Prometheus, on METRICS_PORT
 
     app.add_middleware(RequestContextMiddleware)
@@ -57,7 +66,7 @@ def create_app() -> FastAPI:
     # Health stays unversioned (probes, load balancers); the public API is versioned, so a
     # breaking change can ship as /v2 while apps still on /v1 keep working.
     app.include_router(health.router)
-    for module in (auth, activities, leaderboard, community, gateway, admin):
+    for module in (auth, activities, leaderboard, community, circles, gateway, admin):
         app.include_router(module.router, prefix=API_PREFIX)
 
     install_openapi(app)  # docs-only request/response schemas (app/api/schemas)

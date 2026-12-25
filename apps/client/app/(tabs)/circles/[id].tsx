@@ -9,6 +9,7 @@ import { BackButton } from "../../../src/components/BackButton";
 import { OfflineNotice } from "../../../src/components/OfflineNotice";
 import { CircleGone } from "../../../src/features/CircleGone";
 import { InviteSheet } from "../../../src/features/InviteSheet";
+import { PairNumbers } from "../../../src/features/PairNumbers";
 import { people } from "../../../src/format";
 
 export default function CirclePage() {
@@ -69,6 +70,7 @@ export default function CirclePage() {
             </>
           ) : null}
         </Card>
+        {query.data ? <PairNumbers circle={query.data} /> : null}
         {inviting && circle.my_role === "owner" ? (
           <InviteSheet
             circle={circle}

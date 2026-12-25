@@ -1,4 +1,4 @@
-"""HTTP award path to leaderboard-service (used when RabbitMQ is not configured)."""
+"""HTTP award path to community-service (used when RabbitMQ is not configured)."""
 
 import json
 
@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from app.services.leaderboard_client import LeaderboardServiceClient
 
-UPDATE_URL = "http://leaderboard-service/internal/leaderboard/update"
+UPDATE_URL = "http://community-service/internal/leaderboard/update"
 AWARD = {
     "event_id": "11111111-1111-4111-8111-111111111111",
     "user_id": "22222222-2222-4222-8222-222222222222",

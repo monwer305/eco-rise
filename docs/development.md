@@ -26,7 +26,7 @@ The Postgres container creates one database and one login per service on its fir
 | --- | --- | --- | --- |
 | auth-service | `auth_service_db` | `auth_service_test` | `auth_user1` / `Auth123` |
 | activity-service | `activity_service_db` | `activity_service_test` | `activity_user` / `activity_pass` |
-| leaderboard-service | `leaderboard` | `leaderboard_test` | `leaderboard_user` / `leaderboard_pass` |
+| community-service | `leaderboard` | `leaderboard_test` | `leaderboard_user` / `leaderboard_pass` |
 
 If a port is already taken on your machine, override it: `POSTGRES_PORT=55432 make deps-up`
 (and pass the same variable to `make migrate`/`make test`). `make deps-reset` deletes the data
@@ -61,9 +61,9 @@ Flyway runs from its Docker image, so there is nothing to install. The Makefile,
 all mount `db/` at `/flyway/project` and run Flyway there, so they share this one config:
 
 ```bash
-make migrate SERVICE=leaderboard-service   # apply pending migrations to the dev database
-make migrate-info SERVICE=leaderboard-service   # what's applied, what's pending
-make test-db SERVICE=leaderboard-service   # clean + migrate the test database
+make migrate SERVICE=community-service   # apply pending migrations to the dev database
+make migrate-info SERVICE=community-service   # what's applied, what's pending
+make test-db SERVICE=community-service   # clean + migrate the test database
 ```
 
 To change the schema: add `V<next>__<what_changed>.sql`, update the SQLAlchemy model to match,
@@ -86,16 +86,46 @@ docker run --rm --network host -v "$PWD/services/auth-service/db:/flyway/project
 
 ### JWT keys
 
-auth-service signs tokens with `services/auth-service/keys/private.pem`; leaderboard-service
-verifies them with a copy of the public key at `services/leaderboard-service/keys/public.pem`.
+auth-service signs tokens with `services/auth-service/keys/private.pem`; community-service
+verifies them with a copy of the public key at `services/community-service/keys/public.pem`.
 `make keys` generates a fresh pair and copies the public key (it refuses to overwrite existing keys).
+
+## After the rename to community-service
+
+leaderboard-service is now community-service ([ADR 0013](adr/0013-circles-and-shared-challenges.md)).
+Its database, queue, metrics, API paths, port and `LEADERBOARD_SERVICE_URL` keep their names. With a
+checkout or stack from before the rename:
+
+1. `git pull`
+2. `make stack-up`. Before starting, it copies auth-service's public key to
+   `services/community-service/keys/` if it's missing, and removes the old `leaderboard-service`
+   container, which would otherwise keep taking events from the same queue. Data is untouched.
+3. `make install SERVICE=community-service`: Poetry's virtualenv depends on the folder's path. Make
+   targets now take `SERVICE=community-service`.
+4. If monitoring runs: `make monitoring-up`, then `docker compose --profile monitoring restart prometheus`.
+   The first alone isn't enough: Compose doesn't recreate a container when only a mounted file changed.
+5. Once the stack works, delete the leftover `services/leaderboard-service/` by hand. It holds only
+   ignored files (the old key copy, caches); check for a `.env` of your own first.
+
+- **Without `make stack-up`** (`docker compose up`, or `make run` on the host): first run
+  `infra/local/community-rename.sh keys container` (`keys` alone if you have no Docker stack). If
+  Docker already created `services/community-service/keys` as root, `sudo chown "$USER"` it first.
+- **Minikube:** `make k8s-up`; its deploy step deletes the old Deployment and Service.
+- **Back on a branch from before the rename**, community-service is the leftover container. Remove it
+  before that branch's `make stack-up`. That branch needs `services/leaderboard-service/keys/public.pem`:
+  if you deleted the folder, copy auth-service's `public.pem` there again.
+
+  ```bash
+  docker rm -f $(docker ps -aq --filter label=com.docker.compose.project=eco-rise \
+    --filter label=com.docker.compose.service=community-service)
+  ```
 
 ## Running
 
 ```bash
 make run SERVICE=auth-service         # :8000
 make run SERVICE=activity-service     # :8004
-make run SERVICE=leaderboard-service  # :8005
+make run SERVICE=community-service    # :8005
 make run SERVICE=api-gateway          # :8080
 ```
 

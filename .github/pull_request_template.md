@@ -26,7 +26,7 @@ plus up to 3 other risky spots. -->
 
 - [ ] auth-service
 - [ ] activity-service
-- [ ] leaderboard-service
+- [ ] community-service
 - [ ] api-gateway
 - [ ] common (eco_common), so all services' tests were run
 - [ ] docs / infra / CI only

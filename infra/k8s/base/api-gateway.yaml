@@ -36,7 +36,7 @@ spec:
             - {name: FORWARDED_ALLOW_IPS, value: "*"}
             - {name: AUTH_SERVICE_URL, value: "http://auth-service:8000"}
             - {name: ACTIVITY_SERVICE_URL, value: "http://activity-service:8000"}
-            - {name: LEADERBOARD_SERVICE_URL, value: "http://leaderboard-service:8000"}
+            - {name: LEADERBOARD_SERVICE_URL, value: "http://community-service:8000"}
             # Web session cookie (ADR 0008): https only. Set CORS_ALLOW_ORIGINS to the web app's
             # exact origin(s) (never "*") in an overlay when the web app is deployed.
             - {name: REFRESH_COOKIE_SECURE, value: "true"}

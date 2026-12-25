@@ -12,11 +12,11 @@ resources:
 images:
   - {name: ecorise/auth-service, newTag: dev}
   - {name: ecorise/activity-service, newTag: dev}
-  - {name: ecorise/leaderboard-service, newTag: dev}
+  - {name: ecorise/community-service, newTag: dev}
   - {name: ecorise/api-gateway, newTag: dev}
   - {name: ecorise/auth-service-migrations, newTag: dev}
   - {name: ecorise/activity-service-migrations, newTag: dev}
-  - {name: ecorise/leaderboard-service-migrations, newTag: dev}
+  - {name: ecorise/community-service-migrations, newTag: dev}
 
 patches:
   # Images exist only inside minikube: fail fast instead of trying a registry.

@@ -1,6 +1,6 @@
 """Titles and categories of the listed activities, for the community feed.
 
-leaderboard-service's counters know activities only by id. Rather than the app asking for each
+community-service's counters know activities only by id. Rather than the app asking for each
 row's activity, the gateway adds ``title`` and ``category`` to ``/v1/community/activities``
 (and ``/{id}``) from activity-service's public catalogue, kept here for a short while:
 

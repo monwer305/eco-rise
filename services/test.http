@@ -1,5 +1,5 @@
 ### EcoRise Service Journey
-# Full-stack integration checks across Auth, Activity, and Leaderboard services.
+# Full-stack integration checks across Auth, Activity, and Community services.
 # -----------------------------------------------------------
 # Prerequisites:
 #   1. Start Postgres, Redis, RabbitMQ, and all three FastAPI apps.
@@ -141,7 +141,7 @@ Accept: application/json
 
 
 
-### 13️⃣ Leaderboard service healthcheck
+### 13️⃣ Community service healthcheck
 GET {{LEADERBOARD_BASE_URL}}/health
 Accept: application/json
 

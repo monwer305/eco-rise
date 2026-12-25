@@ -1,4 +1,4 @@
-"""Leaderboards, passed through to leaderboard-service (its /internal routes are never exposed)."""
+"""Leaderboards, passed through to community-service (its /internal routes are never exposed)."""
 
 from __future__ import annotations
 

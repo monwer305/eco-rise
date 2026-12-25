@@ -1,4 +1,4 @@
-"""Leaderboard and community bodies (mirror leaderboard-service's ``app/schemas.py``)."""
+"""Leaderboard and community bodies (mirror community-service's ``app/schemas.py``)."""
 
 from __future__ import annotations
 

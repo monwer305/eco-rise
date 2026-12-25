@@ -68,7 +68,7 @@ spec:
             - {name: REQUIRE_VERIFIED_EMAIL, value: "false"}
             # Account deletion (ADR 0007): where a deleted person's data is deleted (/internal/users/{id})
             - {name: ACTIVITY_SERVICE_URL, value: "http://activity-service:8000"}
-            - {name: LEADERBOARD_SERVICE_URL, value: "http://leaderboard-service:8000"}
+            - {name: LEADERBOARD_SERVICE_URL, value: "http://community-service:8000"}
             # Profile pictures (ADR 0009): SeaweedFS S3 (seaweedfs.yaml). The public URL is what browsers load:
             # the ingress routes /ecorise-avatars/avatars/ to SeaweedFS (ingress.yaml); set the real
             # host per environment (the minikube overlay uses the port-forward's localhost:8090).

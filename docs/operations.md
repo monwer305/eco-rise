@@ -72,11 +72,11 @@ That person's points are missing until someone acts.
 An award has waited more than 10 minutes in activity-service's outbox. Nothing is lost (it's
 retried, with backoff up to `OUTBOX_RETRY_MAX_SECONDS`), but people don't see their points.
 Look for `Award not delivered, will retry` in the activity-service logs: usually RabbitMQ or
-leaderboard-service is down, or `INTERNAL_SECRET` differs between the two services.
+community-service is down, or `INTERNAL_SECRET` differs between the two services.
 
 ### AccountDeletionsStuck (warning)
 Someone deleted their account more than an hour ago (10 minutes in a row), but activity-service
-or leaderboard-service still has their data (their logs, points or cheers), or object storage
+or community-service still has their data (their logs, points or cheers), or object storage
 still has their profile pictures. The account itself
 is gone; this is a privacy promise (and GDPR) we're late on, not an outage. auth-service keeps
 retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
@@ -101,7 +101,7 @@ retrying (backoff up to `ACCOUNT_DELETION_RETRY_MAX_SECONDS`).
    version); it is a failure, never "nothing to delete".
 
 ### LeaderboardConsumerDown (page)
-leaderboard-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`
+community-service is meant to consume (`RABBITMQ_URL` set) but isn't connected; `/health`
 shows `"consumer": "reconnecting"`. It retries by itself; events wait in the queue. Check RabbitMQ.
 
 ### ServiceDown (page)

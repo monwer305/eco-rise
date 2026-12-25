@@ -1,4 +1,4 @@
-"""Shared "together" counters (public), passed through to leaderboard-service's /community.
+"""Shared "together" counters (public), passed through to community-service's /community.
 
 People appear only as counts. An optional bearer token makes `others` leave the caller out;
 cheering needs one.

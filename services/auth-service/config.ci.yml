@@ -48,7 +48,7 @@ METRICS_PORT: null
 SENTRY_DSN: null
 SENTRY_TRACES_SAMPLE_RATE: 0.0
 
-# Shared with leaderboard-service (it asks /internal/users/profiles for public names)
+# Shared with community-service (it asks /internal/users/profiles for public names)
 INTERNAL_SECRET: "ci-secret"
 
 # Email verification (Phase 2): links point at the app; REQUIRE_VERIFIED_EMAIL makes login need it

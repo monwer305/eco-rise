@@ -47,7 +47,7 @@ it, so the version number isn't reused. The envelope can't be retired.
 
 | Event | Version | Producer | Consumers (queue, dead letters) | `event_id` is | Personal data | Schema, example |
 | --- | --- | --- | --- | --- | --- | --- |
-| `activity.logged` | 1 | activity-service (award outbox) | leaderboard-service (`leaderboard_queue`, `leaderboard_queue.dead`) | the submission id | `user_id` | [schema](../contracts/events/activity.logged.v1.schema.json), [example](../contracts/events/activity.logged.v1.example.json) |
+| `activity.logged` | 1 | activity-service (award outbox) | leaderboard-service (`leaderboard_queue`, `leaderboard_queue.dead`) | the submission id | `user_id`, `done_at` | [schema](../contracts/events/activity.logged.v1.schema.json), [example](../contracts/events/activity.logged.v1.example.json) |
 
 ### `activity.logged` v1
 
@@ -60,6 +60,11 @@ counters are built from them ([ADR 0005](adr/0005-shared-impact-counters.md)).
 | `activity_id` | UUID | yes | The catalogue activity |
 | `points` | integer >= 0 | yes | Points awarded |
 | `impact` | object of metric -> number >= 0 | no (`{}`) | This log's impact per `eco_common.enums.ImpactMetric`; unknown metrics are ignored by consumers |
+| `done_at` | RFC 3339 with a zone, or null | no (`null`) | When the person did it, in UTC, from what their app reported (`done_seconds_ago` on the log). Null or absent means unknown: don't assume `occurred_at` |
+
+The envelope's `occurred_at` is when activity-service accepted the log; limits and the shared
+day counters go by it. `done_at` can be up to 35 days earlier, and equals it for a log reported as
+done just now. leaderboard-service ignores it.
 
 **Status: migrating.** ADR 0010's steps move the legacy flat body below to this envelope (consumer
 first, then producer, then dropping the flat fields and the old binding).
@@ -79,7 +84,7 @@ first, then producer, then dropping the flat fields and the old binding).
   `correlation_id` is the request id (`X-Request-ID`, `eco_common.request_id`) of the submission
   that logged the activity: the award outbox stores it with the award (`award_outbox.correlation_id`)
   and the worker sends it later; it is `null` for an award written outside a request. The flat
-  fields and the HTTP fallback body (frozen) don't carry it. The
+  fields and the HTTP fallback body (frozen) carry neither it nor `done_at`. The
   `activity.completed` binding stays until step 3, so rolling step 2 back is safe.
 - Step 3 (drop the flat fields, unbind `activity.completed`) is still to come.
 
@@ -93,7 +98,7 @@ queues may still hold older messages, so consumers keep reading it.
  "activity_id": "...", "points": 10, "impact": {"co2_kg": 0.8}, "timestamp": "<ISO 8601>"}
 ```
 
-Its `user_id`, `activity_id`, `points` and `impact` are exactly `activity.logged` v1's `data`, so
+Its `user_id`, `activity_id`, `points` and `impact` are the same as in `activity.logged` v1's `data`, so
 `ActivityLoggedV1.model_validate(flat_body)` reads what the producer sent before step 2. Older flat bodies
 may lack `activity_id` (before ADR 0005) or carry impact the strict model rejects, so until the
 flat body is retired a consumer keeps its lenient legacy parser for flat bodies

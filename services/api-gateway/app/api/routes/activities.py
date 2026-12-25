@@ -21,6 +21,7 @@ from app.api.schemas.activities import (
     LoggedSubmission,
     LogRequest,
     MyStats,
+    MySubmissionPage,
     SubmissionPage,
 )
 from app.api.schemas.params import ACTIVITY_FILTER, IS_ACTIVE, PAGE, USER_FILTER
@@ -129,7 +130,7 @@ async def log_activity(
     "/my",
     dependencies=authed,
     openapi_extra={"parameters": PAGE},
-    responses=responses(200, SubmissionPage, "The caller's logs, newest first", {**UNAUTHORIZED, **VALIDATION}),
+    responses=responses(200, MySubmissionPage, "The caller's logs, newest first", {**UNAUTHORIZED, **VALIDATION}),
     summary="My submissions",
 )
 async def my_submissions(request: Request, svc: ActivityClient = Depends(get_activity_client)) -> Response:

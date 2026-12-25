@@ -296,7 +296,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar` step) |
 | auth | Redis rate-limit keys | hashed identifiers | none | no | expire with their window |
 | activity | `activities` | `created_by`/`updated_by`: an admin's id | public catalogue `GET /activities/` (gateway names cache) | no | kept (provenance; ADR 0007) |
-| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
+| activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key, when it was logged and done | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
 | activity | `favourite_activities` | a person's favourites and order | none | yes | deleted |
 | activity | `award_outbox` | user id, activity, points, impact until delivered | sent as `activity.logged` | no (transient) | pending rows deleted |
 | activity | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |

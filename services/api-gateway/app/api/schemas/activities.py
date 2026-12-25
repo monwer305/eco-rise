@@ -65,6 +65,17 @@ class LogRequest(BaseModel):
     attributes: dict[str, Any] | None = Field(
         default=None, description="Details the activity asks for (its `metadata_schema`), e.g. a distance"
     )
+    done_seconds_ago: int | None = Field(
+        default=None,
+        ge=0,
+        le=3_024_000,
+        description=(
+            "How many seconds before this request it was done (0 = just now, at most 35 days), e.g. "
+            "for a log that waited offline. A whole number, else a 422. Leave it out when unknown: "
+            "`done_at` is then null. Limits, points and today's counters go by when the log is "
+            "received. A retry with the same `Idempotency-Key` keeps the first value"
+        ),
+    )
 
 
 # --- responses ---
@@ -111,6 +122,19 @@ class SubmissionPage(Page[Submission]):
     """A page of submissions, newest first."""
 
 
+class MySubmission(Submission):
+    """One of the caller's own logs. Only they see `done_at`: the admin list leaves it out."""
+
+    # Optional in the spec (added after /v1 was published), always sent by current services.
+    done_at: datetime | None = Field(
+        default=None, description="When it was done (`done_seconds_ago`); null when the app didn't say"
+    )
+
+
+class MySubmissionPage(Page[MySubmission]):
+    """A page of the caller's logs, newest first."""
+
+
 class MyDayForActivity(BaseModel):
     """The caller's own logs of one activity on one UTC day, the new one included."""
 
@@ -119,7 +143,7 @@ class MyDayForActivity(BaseModel):
     impact: dict[str, float] = Field(description="What they added up to, per metric")
 
 
-class LoggedSubmission(Submission):
+class LoggedSubmission(MySubmission):
     """The new log, plus who else did the same today."""
 
     # Optional in the spec (added after /v1 was published), always sent by current services.
@@ -149,7 +173,7 @@ class MyStats(BaseModel):
     impact: dict[str, float] = Field(description="Per metric, e.g. `co2_kg`")
 
 
-class SubmissionExport(Submission):
+class SubmissionExport(MySubmission):
     """One log in a data export, with the activity's title."""
 
     activity_title: str | None

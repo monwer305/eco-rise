@@ -38,5 +38,7 @@ class UserActivity(Base):
     attributes = Column(JSONB, nullable=True)
     idempotency_key = Column(String(255), nullable=True)  # Idempotency-Key header, unique per user
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    # When it was actually done, as far as the client told us; null = unknown, never "at created_at".
+    done_at = Column(DateTime(timezone=True), nullable=True)
 
     activity = relationship("Activity", backref="submissions")

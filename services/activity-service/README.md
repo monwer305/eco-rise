@@ -56,6 +56,7 @@ The service exposes a health endpoint at `GET /health` and the activity API unde
   - `impact`: what one log is worth per metric (see `ENDPOINTS.md`). Trees are whole: `trees` must be a whole number fixed per log, never fractional or per attribute (422 on save).
 - Submissions must include an `attributes` object that satisfies the activity schema. Validation errors are returned with `422` responses.
 - Calculated points (never negative) are persisted per submission and forwarded to the leaderboard service with `event_id` = the submission id, so a re-send can't count twice.
+- A log may say how long ago it was done (`done_seconds_ago`, at most 35 days); it's stored as `done_at` (null when unknown) and sent with the event. Limits, points and daily counters use the time the log was accepted.
 - Users may log the same activity repeatedly, limited by `RATE_LIMIT_SUBMISSION_PER_MINUTE`.
 
 ## Project Structure

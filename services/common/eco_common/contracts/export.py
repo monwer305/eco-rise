@@ -41,6 +41,7 @@ EXAMPLES: dict[tuple[str, int], BaseModel] = {
             activity_id=UUID("c3a1b2d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"),
             points=10,
             impact={"co2_kg": 0.8},
+            done_at=dt.datetime(2026, 12, 23, 7, 45, tzinfo=dt.UTC),
         ),
     ),
 }

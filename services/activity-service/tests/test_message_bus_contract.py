@@ -68,7 +68,7 @@ async def test_published_body_is_an_activity_logged_v1_envelope(exchange: FakeEx
     assert body["producer"] == "activity-service"
     assert body["correlation_id"] is None
     assert body["occurred_at"] == "2026-12-24T08:30:00Z"
-    assert body["data"] == {"user_id": USER_ID, "activity_id": ACTIVITY_ID, "points": 10, "impact": {"co2_kg": 0.8}}
+    assert body["data"] == {"user_id": USER_ID, "activity_id": ACTIVITY_ID, "points": 10, "impact": {"co2_kg": 0.8}, "done_at": None}
     # Same envelope keys as the committed example the consumers test against.
     example = json.loads((DEFAULT_OUT / "activity.logged.v1.example.json").read_text())
     assert set(example) <= set(body)
@@ -107,6 +107,17 @@ async def test_correlation_id_is_the_request_id_the_outbox_kept(exchange: FakeEx
 
 
 @pytest.mark.asyncio
+async def test_done_at_is_sent_in_utc_and_only_in_data(exchange: FakeExchange) -> None:
+    await _publish()
+    await _publish(done_at=OCCURRED_AT - dt.timedelta(hours=2))
+
+    without, body = (json.loads(message.body) for message, _ in exchange.published)
+    assert body["data"].pop("done_at") == "2026-12-24T06:30:00Z"
+    assert without["data"].pop("done_at") is None
+    assert body == without  # occurred_at and every flat field are as before
+
+
+@pytest.mark.asyncio
 async def test_zero_points_without_impact_is_still_published(exchange: FakeExchange) -> None:
     await _publish(points=0, impact=None)
 
@@ -122,6 +133,7 @@ async def test_zero_points_without_impact_is_still_published(exchange: FakeExcha
         ({"user_id": "not-a-uuid-secret"}, "data.user_id"),
         ({"impact": {"co2_kg": -1.5}}, "data.impact.co2_kg"),
         ({"occurred_at": dt.datetime(2026, 12, 24, 9, 30)}, "occurred_at"),
+        ({"done_at": dt.datetime(2026, 12, 24, 9, 30)}, "data.done_at"),
     ],
 )
 @pytest.mark.asyncio

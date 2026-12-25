@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 import pytest
@@ -92,6 +93,7 @@ async def test_export_has_every_log_with_all_fields_and_the_totals(client, db_se
         impact={"co2_kg": 2.52},
         proof_url="https://example.com/proof.jpg",
         idempotency_key="k-1",
+        done_at=dt.datetime(2026, 12, 20, 7, 45, tzinfo=dt.UTC),
     )
     for _ in range(60):  # more than one page of /my: the export isn't paginated
         await _submission(db_session, bike, me)
@@ -115,6 +117,8 @@ async def test_export_has_every_log_with_all_fields_and_the_totals(client, db_se
     assert first["idempotency_key"] == "k-1"
     assert first["activity_title"] == bike.title and first["activity_id"] == str(bike.id)
     assert first["created_at"]
+    assert first["done_at"] == "2026-12-20T07:45:00Z"
+    assert all(s["done_at"] is None for s in body["submissions"] if s is not first)
     assert {s["user_id"] for s in body["submissions"]} == {user.id}
     assert "someone else's" not in response.text
 

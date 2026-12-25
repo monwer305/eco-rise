@@ -19,7 +19,7 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/onboarding` | Two skippable steps: "You're counted, not named" (anonymous preselected, or shown by name), then a few favourite activities from the catalogue | just signed up |
 | `/together` (tab) | Shared counters with a period switch, what people did (counts only); today, a cheer for everyone who did each one | signed in |
 | `/circles` (tab) | My circles (ADR 0013), and below them the ones you're no longer in but can still report. The tab exists only once `GET /v1/circles` has answered; while circles are switched off (a 404) nothing in the app mentions them, and this address says they aren't available yet | signed in |
-| `/circles/new` | "Start a circle": its name, what everyone in one agrees to, a display name if there's none, then the invite. The circle's day follows this device's time zone | signed in |
+| `/circles/new` | "Start a circle": its name, what everyone in one agrees to, a display name if there's none, then the invite. One `Idempotency-Key` until it has started, so a retry never makes a second. The circle's day follows this device's time zone | signed in |
 | `/circles/join` | "I have a code": whose circle it is, what joining means, join. The code is typed, never in an address, a log or the query cache | signed in |
 | `/circles/:id` | One circle: its name and how many people, for now; its owner makes, shares and turns off the invite code (shown once); two people each agree to show its numbers; its challenge in a sentence, which its owner can cancel | signed in |
 | `/circles/:id/challenge` | New challenge, for the circle's owner: one activity, a goal for everyone together, for how many days | signed in |
@@ -103,7 +103,8 @@ All in `src/session/`:
   generation; a request that started in an earlier one is never given the new token or retried,
   so nothing sent while one person was signed in is resent as someone else. Signing
   in or out is broadcast to other tabs (events only, never a token). A page load restores the
-  session from the cookie.
+  session from the cookie. If a refresh comes back for another account (someone else logged in
+  in a tab this one didn't hear from), this tab signs out, which clears what it kept.
 - **iOS / Android: the refresh token in `expo-secure-store`** (Keychain / Keystore,
   `refreshStore.ts`), rotated on every refresh. Launch restores the session from it; if the
   server can't be reached the token is kept and the app offers a retry.

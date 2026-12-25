@@ -325,3 +325,37 @@ describe("web (cookie mode)", () => {
     expect(session.getSnapshot()).toEqual({ status: "signed-out", reason: "deleted" });
   });
 });
+
+describe("another account on the shared cookie", () => {
+  const tokenOf = (sub: string, n: number) => `h.${btoa(JSON.stringify({ sub, n })).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}.s`;
+
+  async function refreshedAs(sub: string) {
+    const fresh = tokenOf(sub, 2);
+    const crossTab = fakeCrossTab();
+    const gateway = mockGateway({
+      "POST /v1/auth/login": { access_token: tokenOf("ada", 1), token_type: "bearer" },
+      "POST /v1/auth/refresh": { access_token: fresh, token_type: "bearer" },
+      "GET /v1/users/me": (request: Request) => (request.headers.get("Authorization") === `Bearer ${fresh}` ? json(200, {}) : apiError(401, "unauthorized", "Expired")),
+    });
+    const session = makeSession(gateway, { mode: "cookie", crossTab });
+    await session.logIn("a@b.co", "pw");
+    expect(session.person).toBe("ada");
+    const { response } = await session.api.GET("/v1/users/me");
+    return { gateway, session, crossTab, response };
+  }
+
+  it("signs this tab out, sends nothing as the other person, and leaves their tab alone", async () => {
+    const { gateway, session, crossTab, response } = await refreshedAs("tom");
+    expect(response.status).toBe(401);
+    expect(session.getSnapshot()).toEqual({ status: "signed-out", reason: "other-account" });
+    expect(session.person).toBeNull();
+    expect(gateway.callsTo("GET /v1/users/me")).toHaveLength(1);
+    expect(crossTab.published).toEqual(["signed-in"]);
+  });
+
+  it("carries on for the same person", async () => {
+    const { session, response } = await refreshedAs("ada");
+    expect(response.status).toBe(200);
+    expect(session.getSnapshot().status).toBe("signed-in");
+  });
+});

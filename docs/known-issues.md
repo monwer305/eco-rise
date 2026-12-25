@@ -245,13 +245,6 @@ to its icon (about 38 px; `apps/client/src/components/AppTabBar.tsx`). The whole
 enough touch target. The screenshots the owner approved show the small button too, so the owner decides.
 The fix is ready on the branch `fix/log-button-size` (not merged).
 
-### 56. Starting a circle twice after a lost answer makes two circles
-
-`POST /v1/circles` can't recognise a repeated request. When no answer comes, the app says that the circle
-may have started and to look in My circles first (`apps/client/src/features/useStartCircle.ts`), but
-someone who tries again anyway gets a second one. API done: `POST /v1/circles` takes an `Idempotency-Key`,
-as for logging an activity. App still to come: send one, made once per circle and reused on retries.
-
 ### 58. Clearing the display name in the app does nothing
 
 The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `NameSection`), which
@@ -270,6 +263,11 @@ Fix: send `""`, or let an explicit null clear it.
 
 ## Fixed
 
+- **Starting a circle twice after a lost answer made two circles** (was #56): the app sends one
+  `Idempotency-Key` until it knows that the circle started (`apps/client/src/features/startKey.ts`). Accepted: the key is
+  in memory only, so after an app restart or page reload a retry can still start a second circle.
+- **A web tab could carry on as another account with the first one's data on screen**: if someone else logged in in
+  another tab and this one missed it, its next refresh took the new cookie. It now signs out here instead (`session.ts`).
 - **Someone removed from a circle could hardly find where to report it** (was #57): My circles lists the
   circles they're no longer in and can still report, for 30 days (`GET /v1/circles/reportable`). Circles
   someone left aren't in it: we keep no record of who left (ADR 0013), so they report while leaving.

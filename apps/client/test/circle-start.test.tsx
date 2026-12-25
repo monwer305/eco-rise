@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import StartCircle from "../app/(tabs)/circles/new";
+import { clearStartKey, startKeyFor } from "../src/features/startKey";
 import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderWithApp, tokens, type Handler } from "./helpers";
 
 const LIST = "GET /v1/circles";
@@ -26,6 +27,7 @@ async function fill(name = " Maple Street ") {
 const navigation = jest.requireMock<{ mockBlur: () => void }>("expo-router");
 
 afterEach(() => {
+  clearStartKey();
   jest.clearAllMocks();
 });
 
@@ -41,7 +43,7 @@ it("starts one, once, in this device's time zone, and offers the invite", async 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   expect(screen.getByText(new RegExp(`starts at midnight in this device's time zone, ${zone.replace(/_/g, " ")}, for everyone`))).toBeOnTheScreen();
   expect(await screen.findByText("Draft wording, not final")).toBeOnTheScreen();
-  expect(await screen.findByText("Members will see you as Ada.")).toBeOnTheScreen();
+  expect(await screen.findByText("Members will see you as Ada. Anyone with the invite code sees your name too.")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Start the circle" })).toBeDisabled();
   await fill();
   await press("Start the circle");
@@ -135,8 +137,8 @@ it("doesn't start one for someone who left while their name was saved", async ()
 it.each([
   ["owns 3", () => apiError(409, "too_many_owned_circles", "x"), /^You look after 3 circles/],
   ["is in 10", () => apiError(409, "too_many_circles", "x"), /^You're in 10 circles/],
-  ["can't be named", () => apiError(503, "names_unavailable", "x"), /^We can't look up names just now, so your circle hasn't started/],
-  ["got no answer", () => Promise.reject(new TypeError("no network")), /^No answer came, so your circle may have started/],
+  ["can't be named", () => apiError(503, "names_unavailable", "x"), /^We can't look up names just now\. Please try again/],
+  ["got no answer", () => Promise.reject(new TypeError("no network")), /^No answer came, so your circle may have started\. Try again: you won't get a second one\.$/],
   ["has a refused name", () => apiError(422, "validation_error", "x", { fields: [{ field: "name", message: "Choose another name" }] }), /^Choose another name$/],
   ["has no name by now", () => apiError(409, "display_name_required", "x"), /^Add your name:/],
 ])("explains when someone %s, and keeps what they typed", async (_name, refuse, message) => {
@@ -151,4 +153,77 @@ it.each([
 it("says at the start when there's no room for another", async () => {
   await show({ [LIST]: list(1, ...["a", "b", "c"].map((id) => ({ ...circle, id }))) });
   expect(await screen.findByText(/^You look after 3 circles, the most one person can\./)).toBeOnTheScreen();
+});
+
+describe("one key per circle", () => {
+  const lost = () => Promise.reject(new TypeError("no network"));
+  const keys = (gateway: ReturnType<typeof mockGateway>) => gateway.callsTo(START).map((request) => request.headers.get("Idempotency-Key"));
+
+  it("sends the same one after a lost answer, a refusal, another name and another visit, and gets the circle", async () => {
+    const { gateway, unmount } = await show({ [START]: lost });
+    await fill();
+    await press("Start the circle");
+    await screen.findByText(/^No answer came/);
+    gateway.routes[START] = () => apiError(503, "names_unavailable", "x");
+    await press("Start the circle");
+    await screen.findByText(/^We can't look up names/);
+    // Refused before the server looked at the key: the first try may still have started one.
+    gateway.routes[START] = () => apiError(409, "consent_outdated", "x");
+    await press("Start the circle");
+    await screen.findByText(/has just changed/);
+    await unmount();
+    const again = await show({ [START]: () => json(200, circle, { "Idempotent-Replayed": "true" }) });
+    await fill("Maple Road");
+    await press("Start the circle");
+    expect(await screen.findByText("Your circle is here")).toBeOnTheScreen();
+    const sent = [...keys(gateway), ...keys(again.gateway)];
+    expect(sent).toHaveLength(4);
+    expect(sent[0]).toBeTruthy();
+    expect(new Set(sent).size).toBe(1);
+  });
+
+  it("says the circle already started when the name changed meanwhile; the next start is another circle", async () => {
+    const { gateway } = await show({ [START]: lost });
+    await fill();
+    await press("Start the circle");
+    await screen.findByText(/^No answer came/);
+    await fireEvent.changeText(screen.getByLabelText("Circle name"), "Maple Road");
+    gateway.routes[START] = () => apiError(409, "idempotency_key_reused", "x");
+    const listed = gateway.callsTo(LIST).length;
+    await press("Start the circle");
+    expect(await screen.findByText("Your circle already started. You'll find it in My circles.")).toBeOnTheScreen();
+    await waitFor(() => {
+      expect(gateway.callsTo(LIST).length).toBeGreaterThan(listed);
+    });
+    gateway.routes[START] = () => json(201, circle);
+    await press("Start the circle");
+    expect(await screen.findByText("Your circle is here")).toBeOnTheScreen();
+    const [first, second, third] = keys(gateway);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it("uses a new one after a success", async () => {
+    const { gateway, unmount } = await show();
+    await fill();
+    await press("Start the circle");
+    await screen.findByText("Your circle is here");
+    await unmount();
+    const next = await show();
+    await fill();
+    await press("Start the circle");
+    await screen.findByText("Your circle is here");
+    expect(keys(next.gateway)[0]).not.toBe(keys(gateway)[0]);
+  });
+
+  it("is never another account's, and is gone after signing out", () => {
+    let n = 0;
+    const make = () => `key-${String((n += 1))}`;
+    expect(startKeyFor("ada", make)).toBe("key-1");
+    expect(startKeyFor("ada", make)).toBe("key-1");
+    expect(startKeyFor("tom", make)).toBe("key-2");
+    expect(startKeyFor("ada", make)).toBe("key-3");
+    clearStartKey();
+    expect(startKeyFor("ada", make)).toBe("key-4");
+  });
 });

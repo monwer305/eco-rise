@@ -1,12 +1,14 @@
 // Starting a circle: its name, what I agree to, my own name if it's missing, and then it's there.
+import { randomUUID } from "expo-crypto";
 import { useFocusEffect } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { circleKeys, useCircles, useConsentVersion, type Circle } from "../api/circles";
 import { type AppError, unwrap } from "../api/errors";
-import { useApi } from "../session/SessionProvider";
+import { useApi, useSession } from "../session/SessionProvider";
 import { AGREEMENT_VERSION } from "./CircleAgreement";
 import { deviceTimeZone } from "./SettingsSections";
+import { settleStartKey, startKeyFor } from "./startKey";
 import { useAction } from "./useAction";
 import { useCircleName } from "./useCircleName";
 import { NEWER_TEXT } from "./useJoinCircle";
@@ -27,14 +29,16 @@ function explain(error: AppError): string | undefined {
   if (error.code === "consent_outdated") return "What you agree to has just changed. Please read it again.";
   if (error.code === "too_many_owned_circles") return OWNS_MOST;
   if (error.code === "too_many_circles") return IN_MOST;
-  if (error.code === "names_unavailable") return "We can't look up names just now, so your circle hasn't started. Please try again in a few minutes.";
-  // A second try would start a second circle: there's no telling them apart.
-  if (error.transient && error.kind !== "offline") return "No answer came, so your circle may have started. Look in My circles before you try again.";
+  if (error.code === "names_unavailable") return "We can't look up names just now. Please try again in a few minutes.";
+  // An earlier try, whose answer was lost, got through; the name has changed since.
+  if (error.code === "idempotency_key_reused") return "Your circle already started. You'll find it in My circles.";
+  if (error.transient && error.kind !== "offline") return "No answer came, so your circle may have started. Try again: you won't get a second one.";
   return error.fields.time_zone ? "We couldn't use this device's time zone. Check its date and time settings, then try again." : undefined;
 }
 
 export function useStartCircle() {
   const api = useApi();
+  const session = useSession();
   const client = useQueryClient();
   const me = useCircleName();
   const consent = useConsentVersion();
@@ -66,7 +70,15 @@ export function useStartCircle() {
         named = await me.save();
         // Someone who left while their name was being saved has changed their mind.
         if (!named || away.current) return;
-        setStarted(await unwrap(api.POST("/v1/circles", { body: { name: name.trim(), time_zone: zone, consent_version: version } })));
+        const key = startKeyFor(session.person, randomUUID);
+        const params = { header: { "Idempotency-Key": key } };
+        try {
+          setStarted(await unwrap(api.POST("/v1/circles", { params, body: { name: name.trim(), time_zone: zone, consent_version: version } })));
+          settleStartKey(key);
+        } catch (thrown) {
+          if ((thrown as AppError).code === "idempotency_key_reused") settleStartKey(key);
+          throw thrown;
+        }
       },
       (error) => {
         if (!named) return undefined;

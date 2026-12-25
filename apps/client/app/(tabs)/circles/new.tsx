@@ -77,7 +77,7 @@ export default function StartCircle() {
     agreement = (
       <>
         <CircleAgreement />
-        <CircleNameField me={form.me} busy={form.busy} />
+        <CircleNameField me={form.me} busy={form.busy} owner />
         <Checkbox label="I understand and want to start a circle" checked={form.agreed} onChange={form.setAgreed} />
         {form.problem ? <Notice tone="danger" message={form.problem} /> : null}
         <Button block label="Start the circle" disabled={!form.agreed} loading={form.busy} onPress={form.start} />

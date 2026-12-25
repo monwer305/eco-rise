@@ -171,6 +171,37 @@ test("start a circle, by keyboard: its name, the agreement, then the invite", as
   await check(page, "start-limit-and-new-words");
 });
 
+test("no answer when starting a circle: trying again, by keyboard, sends the same key", async ({ page }) => {
+  const mine = circle("Maple Street neighbours", 1, { my_role: "owner" });
+  const keys: (string | undefined)[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/v1/circles")) keys.push(request.headers()["idempotency-key"]);
+  });
+  // No answer to the first try: fakeApi's 503.
+  const routes = await serveApi(page, { "GET /v1/circles": ok({ ...pageOf([]), consent_version: 1 }) });
+  await page.goto("/circles/new");
+  const form = page.getByTestId("circle-new");
+  await form.getByRole("checkbox").press("Space");
+  await form.getByLabel("Circle name").fill(mine.name);
+  const start = form.getByRole("button", { name: "Start the circle" });
+  await start.press("Enter");
+  await expect(form.getByText(/^No answer came/)).toBeVisible();
+  await check(page, "start-no-answer");
+  routes["POST /v1/circles"] = refused(409, "idempotency_key_reused");
+  await expect(start).toBeEnabled();
+  await start.press("Enter");
+  await expect(form.getByText("Your circle already started. You'll find it in My circles.")).toBeVisible();
+  await check(page, "start-already");
+  routes["POST /v1/circles"] = { status: 201, body: mine };
+  await expect(start).toBeEnabled();
+  await start.press("Enter");
+  await expect(page.getByRole("heading", { name: "Your circle is here" })).toBeVisible();
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 test("the owner's invite, by keyboard: a code to copy, gone once the sheet closes", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const mine = circle(family.name, 1, { my_role: "owner" });

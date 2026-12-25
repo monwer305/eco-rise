@@ -15,6 +15,7 @@ const FAREWELL: Record<SignOutReason, string> = {
   deleted: "Your account is deleted. Thank you for everything you did with EcoRise.",
   "password-changed": "Your password is changed. Log in with the new one.",
   "other-tab": "You signed out in another window.",
+  "other-account": "Another account logged in from another window. Log in to use yours here.",
 };
 
 export default function Welcome() {

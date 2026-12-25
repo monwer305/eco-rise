@@ -23,6 +23,7 @@ import { connectQueryToPlatform, createQueryClient } from "../src/api/queryClien
 import { clearLogAttempts } from "../src/features/logAttempt";
 import { OnboardingProvider, useOnboarding } from "../src/features/onboarding";
 import { removeStaleExports } from "../src/features/saveExport";
+import { clearStartKey } from "../src/features/startKey";
 import { OfflineQueueConnector, useQueueFollowsSession } from "../src/offline/OfflineQueue";
 import { createAppSession, SessionProvider, useSession, useSessionState } from "../src/session/SessionProvider";
 
@@ -78,6 +79,7 @@ function AppNavigator({ ready }: { ready: boolean }) {
     if (status !== "signed-out") return;
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "community" && query.queryKey[0] !== "activity" });
     clearLogAttempts();
+    clearStartKey();
     finishOnboarding();
   }, [status, queryClient, finishOnboarding]);
   useQueueFollowsSession(status, reason);

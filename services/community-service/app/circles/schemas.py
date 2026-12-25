@@ -134,8 +134,7 @@ class CircleExport(BaseModel):
 
 
 class CircleRemovalExport(BaseModel):
-    """The person was removed from a circle; ``name_then`` is their own name, as its owner saw it."""
+    """The person was removed from a circle."""
 
     circle_name: str
-    name_then: str | None = None
     removed_at: datetime

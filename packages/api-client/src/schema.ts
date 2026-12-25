@@ -1220,13 +1220,11 @@ export interface components {
          * @description The person was removed from a circle.
          */
         CircleRemovalExport: {
-            /** Circle Name */
-            circle_name: string;
             /**
-             * Name Then
-             * @description The person's own name, as the circle's owner saw it
+             * Circle Name
+             * @description The circle's name when it happened
              */
-            name_then: string | null;
+            circle_name: string;
             /**
              * Removed At
              * Format: date-time

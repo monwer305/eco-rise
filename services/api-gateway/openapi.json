@@ -897,20 +897,9 @@
         "description": "The person was removed from a circle.",
         "properties": {
           "circle_name": {
+            "description": "The circle's name when it happened",
             "title": "Circle Name",
             "type": "string"
-          },
-          "name_then": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The person's own name, as the circle's owner saw it",
-            "title": "Name Then"
           },
           "removed_at": {
             "format": "date-time",
@@ -920,7 +909,6 @@
         },
         "required": [
           "circle_name",
-          "name_then",
           "removed_at"
         ],
         "title": "CircleRemovalExport",

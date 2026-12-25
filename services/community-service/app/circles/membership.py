@@ -166,8 +166,8 @@ async def export_person(session: AsyncSession, user_id: uuid.UUID) -> dict[str, 
         .order_by(CircleMember.joined_at, CircleMember.id)
     )
     removals = await session.execute(
-        select(Circle.name.label("circle_name"), CircleRemoval.name_then, CircleRemoval.removed_at)
-        .join(CircleRemoval, CircleRemoval.circle_id == Circle.id)
+        # Not name_then: missing, it would tell them that the owner had blocked them.
+        select(CircleRemoval.circle_name, CircleRemoval.removed_at)
         .where(CircleRemoval.user_id == user_id)
         .order_by(CircleRemoval.removed_at, CircleRemoval.id)
     )

@@ -1,8 +1,68 @@
 from __future__ import annotations
 
+import unicodedata
+import zoneinfo
 from datetime import datetime
+from functools import lru_cache
+from typing import Annotated
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints
+
+from app.circles.models import NAME_LENGTH
+
+# Joiners inside emoji (a family) and in some scripts; every other format character is refused.
+_JOINERS = "\u200c\u200d"
+# Letters and symbols by category, but drawn as nothing: Hangul fillers and the blank braille cell.
+_BLANKS = "\u115f\u1160\u3164\uffa0\u2800"
+
+
+def _visible_name(value: str) -> str:
+    categories = [(ch, unicodedata.category(ch)) for ch in value]
+    # Cc control, Cf format (bidi overrides, zero-width space), Cs lone surrogates, Zl/Zp line breaks.
+    if any(cat in ("Cc", "Cf", "Cs", "Zl", "Zp") and ch not in _JOINERS for ch, cat in categories):
+        raise ValueError("can't contain control or format characters")
+    if not any(cat[0] in "LNPS" and ch not in _BLANKS for ch, cat in categories):
+        raise ValueError("needs at least one visible character")
+    return value
+
+
+@lru_cache(maxsize=1)
+def _time_zones() -> frozenset[str]:
+    # Reads the zone files, so once. "localtime" is this machine's own zone, "Factory" a placeholder.
+    return frozenset(zoneinfo.available_timezones() - {"localtime", "Factory"})
+
+
+def _known_time_zone(value: str) -> str:
+    if value not in _time_zones():
+        raise ValueError("must be an IANA time zone, like Europe/Berlin")
+    return value
+
+
+class CircleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LENGTH),
+        AfterValidator(_visible_name),
+    ]
+    time_zone: Annotated[str, AfterValidator(_known_time_zone)] = Field(description="IANA name; never changes")
+    consent_version: StrictInt = Field(description="The version of the consent text the person agreed to")
+
+
+class CircleOut(BaseModel):
+    """A circle as one of its members sees it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    time_zone: str
+    created_at: datetime
+    member_count: int
+    my_role: str
+    my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
 
 
 class CircleExport(BaseModel):

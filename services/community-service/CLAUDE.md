@@ -13,7 +13,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - Community goal: `app/services/goals.py` (`/community/goal`, `/admin/community/goals`); progress
   comes from `community.metric_total()` on read, never stored; periods never overlap (EXCLUDE).
 - Circles (ADR 0013): `app/circles/`, the only code that touches `circles` and `circle_members`;
-  other modules call its functions (`user_data.py`: `export_person`, `remove_person`).
+  other modules call its functions (`user_data.py`: `export_person`, `remove_person`). Its routes exist only with
+  `CIRCLES_ENABLED` (use its flagged router); export and deletion must never check the flag.
 - Score logic: `app/services/leaderboard.py`. Redis cache: `app/cache.py` (optional, `REDIS_URL`).
 - RabbitMQ consumer for `activity.logged` v1 and the legacy flat `activity.completed`
   (ADR 0010 step 1; queue bound to both keys, arguments unchanged: known issue #6): `app/workers/rabbitmq.py`, started at app startup

@@ -83,7 +83,9 @@ the accumulated total gives A exactly what B did; so does turning consent off an
 - **A member sees only rows with `added_on` after the day they joined.** So someone who joined during
   a challenge sees a partial total, marked with its first day. They get `reached: null` until the
   challenge is final (end + 48 h, at the next midnight): "reached" turning true on a given day would
-  give them the total from before they joined; afterwards it only gives a lower bound.
+  give them the total from before they joined; afterwards it says only whether that
+  total was at least the target minus what they saw (`false`: less). One bit per challenge, with a
+  target fixed beforehand: accepted.
 - When hidden, the API returns a reason and no totals, for past weeks and the challenge too.
 - **What it returns:** `GET /circles/{id}` (not the list) has `numbers`: `state`, `first_shown_on`,
   `updated_on` and only two weeks, `this_week` and `last_week`, each `{starts_on, ends_on,
@@ -176,6 +178,11 @@ UTC counters and won't add up to them. A person's own time zone isn't needed.
   still count in the last: their days never overlap. Only an unfinished one can be cancelled.
 - The week and the challenge each apply rule 3 on their own: a log can arrive too late for its week and
   still count in a challenge that goes on.
+- `GET /circles/{id}` returns the last two: `challenge` and `previous_challenge`, each with a `state`: `upcoming`, `running`, `closing` (late logs still count)
+  and `finished`, from the midnight (and its 5 minutes) after end + 48 h: three days after the end.
+- As for a week, someone who joined on its last day or later sees no numbers of it, nor `reached`.
+- A log that reached our API in time but is processed after `finished` (a long RabbitMQ outage) still
+  counts, so `reached` can still turn true, telling a joiner roughly the whole total. A known limit.
 - Cancelling deletes the challenge and its totals: nobody would see them again, and marked rows could
   pile up without end. Creating is limited to 10 a minute per person, like joining, counted apart.
 - At creation, before taking locks, the community service asks activity-service for the activity:

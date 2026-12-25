@@ -162,7 +162,7 @@
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
 | GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers, circles (data export) | Bearer |
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
-| POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles; one with its logs this week and last (`CIRCLES_ENABLED`, off by default) | Bearer |
+| POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles; one with its logs this week and last and its last two challenges (`CIRCLES_ENABLED`, off by default) | Bearer |
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
 | GET | `/circles/{id}/members` | Members' names (null without auth-service), roles and member references | Bearer |
 | POST | `/circles/{id}/leave` | Leave; an owner names a successor; optionally report the circle or a member | Bearer |
@@ -334,7 +334,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `circle_removals` | who was removed from a circle, their name then, when, and when it was lifted | the circle's owner: name then and date | yes (`circle_removals`: the circle's name then and the date) | deleted; names also cleared when the owner changes or lifts it |
 | leaderboard | `user_blocks` | who blocked whom, the blocked person's name then, when | the blocker: name then and date | yes (`circle_blocks`: the date only) | deleted in both directions |
 | leaderboard | `circle_week_totals` | none (a circle's logs per week and day) | `/circles/{id}`: sums per week, to members, only days that ended after the one they joined | n/a | today's rows go when the circle stops counting; all of them when it closes |
-| leaderboard | `circle_challenges`, `circle_challenge_totals` | none (a circle's goal; its logs and impact per day) | not yet returned after creating one | n/a | today's totals go when the circle stops counting; all of it when it closes |
+| leaderboard | `circle_challenges`, `circle_challenge_totals` | none (a circle's goal; its logs and impact per day) | `/circles/{id}`: the goal, and sums to members, only days that ended after the one they joined; `reached` of a finished one is about all days | n/a | today's totals go when the circle stops counting; all of it when it closes |
 | leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | `/admin/circles/reports` (`super_admin`) | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays. Both ids are also cleared once it is handled |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |

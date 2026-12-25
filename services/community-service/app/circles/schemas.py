@@ -105,10 +105,6 @@ class CircleNumbers(BaseModel):
     )
 
 
-class CircleDetail(CircleOut):
-    numbers: CircleNumbers
-
-
 class ChallengeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -126,6 +122,36 @@ class ChallengeOut(BaseModel):
     target: int
     starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
     ends_on: date = Field(description="The last day")
+
+
+class ChallengeState(StrEnum):
+    UPCOMING = "upcoming"
+    RUNNING = "running"
+    CLOSING = "closing"  # over, but late logs still count
+    FINISHED = "finished"  # its numbers don't move any more
+
+
+class ChallengeSeen(ChallengeOut):
+    """A challenge as one member sees it. Its numbers move once a day, with the circle's others."""
+
+    state: ChallengeState
+    counted_from: date | None = Field(
+        default=None, description="Set when the caller joined during it: the day after, the first they see logs from"
+    )
+    logs: int | None = Field(
+        default=None, description="Null unless `numbers.state` is `shown`, and when the caller joined on its last day or later"
+    )
+    impact: dict[str, float] | None = Field(default=None, description="By metric, without zeros; null when `logs` is")
+    reached: bool | None = Field(
+        default=None,
+        description="Null when `logs` is. With `counted_from`, null until `finished`, then about everyone's logs, also earlier ones",
+    )
+
+
+class CircleDetail(CircleOut):
+    numbers: CircleNumbers
+    challenge: ChallengeSeen | None = Field(description="The one that isn't over, else the last one; never a cancelled one")
+    previous_challenge: ChallengeSeen | None = Field(description="The one before it")
 
 
 class MemberOut(BaseModel):

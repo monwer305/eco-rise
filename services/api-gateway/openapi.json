@@ -1008,6 +1008,121 @@
         "title": "CircleBlockExport",
         "type": "object"
       },
+      "CircleChallenge": {
+        "description": "A challenge as the caller may see it. Its numbers move once a day, with the circle's others.",
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "activity_title": {
+            "description": "As it was when the challenge was created",
+            "title": "Activity Title",
+            "type": "string"
+          },
+          "counted_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the caller joined during it: the day after, the first they see logs from",
+            "title": "Counted From"
+          },
+          "ends_on": {
+            "description": "The last day",
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per metric (`co2_kg`, `water_l`, `waste_kg`, `trees`), without zeros; null when `logs` is",
+            "title": "Impact"
+          },
+          "logs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless `numbers.state` is `shown`, and when the caller joined on its last day or later",
+            "title": "Logs"
+          },
+          "reached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when `logs` is. With `counted_from`, null until `finished`, then about everyone's logs, also those from before the caller joined",
+            "title": "Reached"
+          },
+          "starts_on": {
+            "description": "In the circle's time zone, like `ends_on`",
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "state": {
+            "description": "`closing`: over, but late logs still count, for about three days",
+            "enum": [
+              "upcoming",
+              "running",
+              "closing",
+              "finished"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target": {
+            "description": "Logs, of everyone together",
+            "title": "Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "activity_id",
+          "activity_title",
+          "target",
+          "starts_on",
+          "ends_on",
+          "state",
+          "counted_from",
+          "logs",
+          "impact",
+          "reached"
+        ],
+        "title": "CircleChallenge",
+        "type": "object"
+      },
       "CircleCreate": {
         "additionalProperties": false,
         "description": "A new circle; the caller becomes its owner.",
@@ -1042,6 +1157,17 @@
       "CircleDetail": {
         "description": "One circle, with its numbers.",
         "properties": {
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CircleChallenge"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one that isn't over, else the last one; never a cancelled one"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1090,6 +1216,17 @@
           "numbers": {
             "$ref": "#/components/schemas/CircleNumbers"
           },
+          "previous_challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CircleChallenge"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one before it"
+          },
           "show_pair_totals": {
             "description": "The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves",
             "title": "Show Pair Totals",
@@ -1110,7 +1247,9 @@
           "my_member_id",
           "show_pair_totals",
           "invite_expires_at",
-          "numbers"
+          "numbers",
+          "challenge",
+          "previous_challenge"
         ],
         "title": "CircleDetail",
         "type": "object"
@@ -9795,7 +9934,7 @@
             }
           }
         },
-        "summary": "One of my circles, with what it did this week and last",
+        "summary": "One of my circles, with what it did this week and last, and its challenges",
         "tags": [
           "circles"
         ]

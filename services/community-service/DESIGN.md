@@ -107,7 +107,9 @@ The same `count_log` then adds the log and its impact to each circle's challenge
 (done within its days, arrived by 48 hours after). All week rows come first, then all challenge rows,
 both in circle order: two people's logs take shared rows in one order, so they can't deadlock.
 `app/circles/numbers.py` decides what one member sees of the rows, from a single statement, so that
-the numbers, the member count and `counting_since` belong together.
+the numbers, the member count and `counting_since` belong together. The challenges
+(`app/circles/challenge_numbers.py`) come in that statement too, as one JSON column: read apart, a
+total from after someone joined could meet a membership from before.
 
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 

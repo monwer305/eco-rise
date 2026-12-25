@@ -1,4 +1,4 @@
-"""How often one person may try invite codes, and report: 10 a minute each (ADR 0013).
+"""How often one person may try invite codes, report, and create challenges: 10 a minute each (ADR 0013).
 
 Only to limit load: a code's 80 random bits are what stops guessing. So Redis is used when it's
 there and answers, and otherwise a window in this process, which may forget people under pressure.
@@ -82,8 +82,10 @@ class PerPerson:
 
 codes = PerPerson("circle_codes")  # preview and join together
 reports = PerPerson("circle_reports")  # its own, so reporting never uses up someone's join tries
+challenges = PerPerson("circle_challenges")  # created, or tried to: each asks activity-service
 
 
 def reset() -> None:
     codes.reset()
     reports.reset()
+    challenges.reset()

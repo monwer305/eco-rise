@@ -109,7 +109,6 @@ async def _count_in_challenges(
         .where(
             CircleChallenge.circle_id.in_(today),
             CircleChallenge.activity_id == activity_id,
-            CircleChallenge.cancelled_at.is_(None),
             CircleChallenge.starts_at <= done_at,
             CircleChallenge.ends_at > done_at,
             CircleChallenge.ends_at > occurred_at - LATE,

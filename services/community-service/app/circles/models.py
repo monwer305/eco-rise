@@ -78,7 +78,8 @@ class CircleWeekTotal(Base):
 
 
 class CircleChallenge(Base):
-    """So many logs of one activity between two of the circle's midnights. Not who set it."""
+    """So many logs of one activity between two of the circle's midnights. Not who set it.
+    A cancelled one is deleted."""
 
     __tablename__ = "circle_challenges"
     __table_args__ = (
@@ -95,7 +96,6 @@ class CircleChallenge(Base):
     target = Column(Integer, nullable=False)  # logs
     starts_at = Column(DateTime(timezone=True), nullable=False)
     ends_at = Column(DateTime(timezone=True), nullable=False)  # the midnight after its last day
-    cancelled_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 

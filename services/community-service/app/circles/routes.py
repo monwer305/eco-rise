@@ -1,14 +1,11 @@
-"""Circles API (ADR 0013). Everything is behind CIRCLES_ENABLED."""
+"""Circles API (ADR 0013). Added to the app only when CIRCLES_ENABLED is on (app/main.py)."""
 
 from __future__ import annotations
 
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.routing import Match
-from starlette.types import Scope
 
 from eco_common.errors import api_error
 from eco_common.pagination import Page, PageParams
@@ -17,20 +14,11 @@ from app.api.viewer import living_viewer, viewer_id
 from app.circles import service
 from app.circles.names import NamesUnavailable, names
 from app.circles.schemas import CircleCreate, CircleOut
-from app.config_utils import ConfigMapper
 from app.core.security import get_token_payload
 from app.db import get_session
 
 
-class _FlaggedRoute(APIRoute):
-    """Matches nothing while circles are off, so a request gets exactly what an unknown route
-    gives: no 401, 405, 422 or redirect that would show the route exists."""
-
-    def matches(self, scope: Scope) -> tuple[Match, Scope]:
-        return super().matches(scope) if ConfigMapper.get().CIRCLES_ENABLED else (Match.NONE, {})
-
-
-router = APIRouter(tags=["circles"], route_class=_FlaggedRoute)
+router = APIRouter(tags=["circles"])
 
 
 async def _require_name(user_id: uuid.UUID) -> None:

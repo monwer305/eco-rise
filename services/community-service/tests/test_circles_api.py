@@ -13,18 +13,19 @@ from fastapi.testclient import TestClient
 
 from app.circles.models import Circle, CircleMember
 from app.circles.service import list_circles
-from app.config_utils import ConfigMapper
+from app.main import create_app
 from tests.test_circles_membership import make_circle
 from tests.test_user_data import _delete, _login, _rows
+
+pytestmark = pytest.mark.usefixtures("circles_on")
 
 ME, OTHER = uuid.uuid4(), uuid.uuid4()
 BODY = {"name": "  Family \U0001f468\u200d\U0001f469\u200d\U0001f467 ", "time_zone": "Europe/Berlin", "consent_version": 1}
 
 
 @pytest.fixture
-def auth(client: TestClient, monkeypatch, auth_names):
-    """Circles on, logged in as ME, and an auth-service where everyone is called Zoe."""
-    monkeypatch.setattr(ConfigMapper.get(), "CIRCLES_ENABLED", True)
+def auth(client: TestClient, auth_names):
+    """Logged in as ME, and an auth-service where everyone is called Zoe."""
     _login(client, ME)
     return auth_names
 
@@ -73,7 +74,7 @@ def test_a_circle_im_not_in_looks_like_no_circle(client: TestClient, auth, sessi
 @pytest.mark.parametrize(
     "change",
     [
-        *({"name": n} for n in ("", "  \t", "a" * 41, "a\x00b", "a\nb", "a\u202eb", "a\u200bb", "\ud800", "a\u2028b", 7)),
+        *({"name": n} for n in ("", "  \t", "a" * 41, "a\x00b", "a\nb", "a\u202eb", "a\u200bb", "\ud800", "a\u2028b", "a\u0378b", "a\uffffb", 7)),
         *({"name": n} for n in ("\u200d", "\u3164", "\u2800", "\u0301\ufe0f")),  # nothing to see
         *({"time_zone": z} for z in ("Mars/Olympus", "", "localtime", "../etc/passwd", None)),
         *({"consent_version": v} for v in ("1", True, 1.0, None)),
@@ -123,10 +124,16 @@ async def test_limits_hold_for_parallel_requests(client, auth, session_factory, 
 
 
 def test_off_every_route_is_unknown_but_export_and_deletion_work(
-    client: TestClient, auth, session_factory, monkeypatch
+    client: TestClient, session_factory, monkeypatch
 ) -> None:
+    assert "/circles" in client.get("/openapi.json").json()["paths"]
+    monkeypatch.setenv("CIRCLES_ENABLED", "false")
+    client = TestClient(create_app())
+    _login(client, ME)
+    spec = client.get("/openapi.json").json()
+    assert not any("circles" in path for path in spec["paths"])
+    assert not {"CircleCreate", "CircleOut", "Page_CircleOut_"} & set(spec["components"]["schemas"])
     circle_id = asyncio.run(make_circle(session_factory, [(ME, 0)]))
-    monkeypatch.setattr(ConfigMapper.get(), "CIRCLES_ENABLED", False)
     unknown = client.get("/no-such-route")
     for method, path in (("GET", "/circles"), ("POST", "/circles"), ("PUT", "/circles"), ("GET", "/circles/"),
                          ("GET", f"/circles/{circle_id}"), ("GET", "/circles/not-an-id")):

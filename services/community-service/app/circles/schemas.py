@@ -19,9 +19,10 @@ _BLANKS = "\u115f\u1160\u3164\uffa0\u2800"
 
 def _visible_name(value: str) -> str:
     categories = [(ch, unicodedata.category(ch)) for ch in value]
-    # Cc control, Cf format (bidi overrides, zero-width space), Cs lone surrogates, Zl/Zp line breaks.
-    if any(cat in ("Cc", "Cf", "Cs", "Zl", "Zp") and ch not in _JOINERS for ch, cat in categories):
-        raise ValueError("can't contain control or format characters")
+    # Cc control, Cf format (bidi overrides, zero-width space), Cs lone surrogates,
+    # Cn unassigned and noncharacters, Zl/Zp line breaks.
+    if any(cat in ("Cc", "Cf", "Cs", "Cn", "Zl", "Zp") and ch not in _JOINERS for ch, cat in categories):
+        raise ValueError("can't contain control, format or unassigned characters")
     if not any(cat[0] in "LNPS" and ch not in _BLANKS for ch, cat in categories):
         raise ValueError("needs at least one visible character")
     return value

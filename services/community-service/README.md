@@ -70,7 +70,7 @@ CONFIG_FILE=config.yml poetry run uvicorn app.main:app --host 0.0.0.0 --port 800
 | PATCH | `/admin/community/goals/{id}` | Change some fields (none may be null); the result is checked like a new goal; once a goal has ended only `title` may change (else `409 goal_ended`). 200 with the goal, 404, 409 `goal_overlap`, 422 (titles with control or format characters too: bidi overrides, zero-width space/joiners, BOM; so emoji joined with ZWJ are refused, accepted since admins write titles) | `super_admin` |
 
 Circles (ADR 0013) are off by default: with `CIRCLES_ENABLED: false` every `/circles` route answers
-like an unknown one. The export and account deletion cover circles either way.
+like an unknown one and is absent from `/openapi.json`. The export and account deletion cover circles either way.
 
 Public (token optional) routes: a token that is sent but invalid (expired, wrong type) is a **401**
 `unauthorized`, never an anonymous answer, so the app knows to refresh it; send none to read

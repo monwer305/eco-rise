@@ -88,6 +88,12 @@ def clear_profile_cache():
 
 
 @pytest.fixture
+def circles_on(monkeypatch):
+    """CIRCLES_ENABLED for the ``client`` made after this: ``pytest.mark.usefixtures("circles_on")``."""
+    monkeypatch.setenv("CIRCLES_ENABLED", "true")
+
+
+@pytest.fixture
 def auth_names(monkeypatch):
     """An auth-service that answers /internal/users/names: everyone is called Zoe."""
     from app.circles import names

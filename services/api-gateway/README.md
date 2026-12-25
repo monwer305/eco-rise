@@ -60,6 +60,10 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/circles` | POST, GET (`limit`, `offset`) | leaderboard (503 `names_unavailable` passes through) | user; 404 while circles are off (`CIRCLES_ENABLED`), like every route of theirs |
 | `/circles/{id}` | GET, PATCH, DELETE | leaderboard | a member; PATCH and DELETE its owner |
 | `/circles/{id}/members` (`limit`, `offset`), `/circles/{id}/leave` | GET, POST | leaderboard | a member |
+| `/circles/{id}/invite` | PUT, DELETE | leaderboard (`Cache-Control: no-store` passes through) | its owner |
+| `/circles/invites/preview`, `/circles/join` (the code only in the body) | POST | leaderboard (503 `names_unavailable` passes through; previews are sent `no-store`) | user, 10 tries a minute |
+| `/circles/{id}/members/{member_id}`, `/circles/{id}/removals[/{removal_id}]` | DELETE; GET, DELETE | leaderboard | its owner |
+| `/circles/{id}/members/{member_id}/block`, `/blocks`, `/blocks/{id}` | POST; GET; DELETE | leaderboard | a member; user |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | super admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |

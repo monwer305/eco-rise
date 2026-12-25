@@ -32,7 +32,7 @@ log = get_gateway_logger(__name__)
 # the client's own X-Forwarded-For) is dropped.
 _FORWARDED_REQUEST_HEADERS = ("authorization", "content-type", "accept", "accept-language", "idempotency-key")
 # Downstream response headers the caller needs; the rest (server, date, content-length) are rebuilt.
-_FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location", "idempotent-replayed")
+_FORWARDED_RESPONSE_HEADERS = ("retry-after", "www-authenticate", "location", "idempotent-replayed", "cache-control")
 
 
 # Part of httpcore's RemoteProtocolError message when the server closed the connection before

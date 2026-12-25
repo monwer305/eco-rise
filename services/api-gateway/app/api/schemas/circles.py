@@ -70,3 +70,55 @@ class CircleMember(BaseModel):
 
 class CircleMemberPage(Page[CircleMember]):
     """Who is in the circle, longest-standing first."""
+
+
+class CircleInvite(BaseModel):
+    """A new invite. The code is shown this once (only its hash is kept): send it in a body or a
+    link's fragment, never in a path or query."""
+
+    code: str = Field(description="16 characters, usable as a link or typed")
+    expires_at: datetime
+
+
+class InviteCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(max_length=64, description="Any case, with or without spaces and hyphens")
+
+
+class CircleJoin(InviteCode):
+    consent_version: int = Field(description=_CONSENT)
+
+
+class InvitePreview(BaseModel):
+    """What someone sees before they agree to join."""
+
+    name: str
+    member_count: int
+    owner_name: str | None = Field(description="Null if the owner has no name now")
+    consent_version: int = Field(description="The version to agree to when joining")
+    already_member: bool
+
+
+class CircleRemoval(BaseModel):
+    """Someone the owner removed: they can't join again until it is lifted."""
+
+    id: UUID
+    name_then: str | None = Field(description="Their name as the owner saw it then; null after a change of owner")
+    removed_at: datetime
+
+
+class CircleRemovalPage(Page[CircleRemoval]):
+    """Who was removed, newest first."""
+
+
+class Block(BaseModel):
+    """Someone the caller blocked."""
+
+    id: UUID
+    name_then: str | None = Field(description="Their name as the caller saw it then")
+    created_at: datetime
+
+
+class BlockPage(Page[Block]):
+    """Who the caller blocked, newest first."""

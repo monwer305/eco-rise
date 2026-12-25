@@ -70,7 +70,7 @@ export default function CirclePage() {
             </>
           ) : null}
         </Card>
-        {query.data?.member_count === 2 ? <PairNumbers circle={query.data} /> : null}
+        {query.data ? <PairNumbers circle={query.data} /> : null}
         {inviting && circle.my_role === "owner" ? (
           <InviteSheet
             circle={circle}

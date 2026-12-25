@@ -70,11 +70,12 @@ export function useCircle(id: string) {
 export type Member = Schemas["CircleMember"];
 
 /** Who is in a circle, by name, those without one last; `null` when the circle isn't available to me. */
-export function useMembers(id: string) {
+export function useMembers(id: string, enabled = true) {
   const api = useApi();
   const client = useQueryClient();
   return useQuery({
     queryKey: circleKeys.members(id),
+    enabled,
     queryFn: async (): Promise<Member[] | null> => {
       try {
         const params = { path: { circle_id: id }, query: { limit: 200 } }; // a circle has at most 50

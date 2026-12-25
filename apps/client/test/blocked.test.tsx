@@ -37,6 +37,7 @@ it("lists them as I knew them, and unblocks after asking", async () => {
   expect(screen.getByText("A member")).toBeOnTheScreen();
   await press(/^Unblock: Tom, Blocked .*2026/);
   expect(screen.getByText(/^Unblock Tom\? You may see each other's names again\./)).toBeOnTheScreen();
+  expect(screen.getByText(/With a code, they can join circles you own, and you can join theirs\./)).toBeOnTheScreen();
   await press("Cancel");
   expect(gateway.callsTo(UNBLOCK)).toHaveLength(0);
   await press(/^Unblock: Tom/);

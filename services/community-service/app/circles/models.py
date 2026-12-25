@@ -6,7 +6,8 @@ import uuid
 from enum import StrEnum
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint, text,
+    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKeyConstraint, Index, Integer, Numeric, String, UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -74,6 +75,52 @@ class CircleWeekTotal(Base):
     week_start = Column(Date, primary_key=True)  # a Monday, in the circle's time zone
     added_on = Column(Date, primary_key=True)  # the circle's day when it was counted
     logs = Column(Integer, nullable=False)
+
+
+class CircleChallenge(Base):
+    """So many logs of one activity between two of the circle's midnights. Not who set it."""
+
+    __tablename__ = "circle_challenges"
+    __table_args__ = (
+        ForeignKeyConstraint(["circle_id"], ["circles.id"], name="fk_circle_challenges_circle_id", ondelete="CASCADE"),
+        CheckConstraint("target BETWEEN 1 AND 100000", name="ck_circle_challenges_target"),
+        CheckConstraint("ends_at > starts_at", name="ck_circle_challenges_dates"),
+        Index("ix_circle_challenges_circle_id_starts_at", "circle_id", "starts_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    circle_id = Column(UUID(as_uuid=True), nullable=False)
+    activity_id = Column(UUID(as_uuid=True), nullable=False)
+    activity_title = Column(String(255), nullable=False)  # as it was then; activity-service's limit
+    target = Column(Integer, nullable=False)  # logs
+    starts_at = Column(DateTime(timezone=True), nullable=False)
+    ends_at = Column(DateTime(timezone=True), nullable=False)  # the midnight after its last day
+    cancelled_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class CircleChallengeTotal(Base):
+    """What was added to a challenge on one day. ``added_on`` is never returned."""
+
+    __tablename__ = "circle_challenge_totals"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["challenge_id"], ["circle_challenges.id"], name="fk_circle_challenge_totals_challenge_id", ondelete="CASCADE"
+        ),
+        CheckConstraint(
+            "logs >= 0 AND co2_kg >= 0 AND water_l >= 0 AND waste_kg >= 0 AND trees >= 0",
+            name="ck_circle_challenge_totals_non_negative",
+        ),
+    )
+
+    challenge_id = Column(UUID(as_uuid=True), primary_key=True)
+    added_on = Column(Date, primary_key=True)  # the circle's day when it was counted
+    logs = Column(Integer, nullable=False)
+    # One column per eco_common ImpactMetric
+    co2_kg = Column(Numeric(16, 3), nullable=False, default=0)
+    water_l = Column(Numeric(16, 3), nullable=False, default=0)
+    waste_kg = Column(Numeric(16, 3), nullable=False, default=0)
+    trees = Column(Numeric(16, 3), nullable=False, default=0)
 
 
 class CircleRemoval(Base):

@@ -11,6 +11,7 @@ from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
 from eco_common.request_id import RequestIdMiddleware
 from app.api import router
+from app.circles.challenge_routes import router as challenges_router
 from app.circles.routes import router as circles_router
 from app.circles.metrics import serve_open_reports, stop_serving
 from app.circles.moderation_routes import router as moderation_router
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
         app.include_router(circles_router, prefix="/circles")
         app.include_router(moderation_router)  # /circles/{id}/..., /blocks
         app.include_router(reports_router)
+        app.include_router(challenges_router)
 
     logger.info("Community service configured")
     return app

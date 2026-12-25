@@ -100,6 +100,9 @@ A new score event that says when it was done (`done_at`, only in the v1 envelope
 the person's circles that may count it (`count_log`), with `CIRCLES_ENABLED` on: it locks them
 `FOR SHARE` in id order, then reads the memberships and the date again. This comes before the shared
 counters, so waiting for a circle whose members are changing holds up nobody else.
+A challenge (`circle_challenges`) is created and cancelled under the circle's lock, which also makes
+"one that isn't over per circle" exact: that depends on the time, so no index can say it. The
+activity is looked up before any lock, and the ownership read again under it.
 `app/circles/numbers.py` decides what one member sees of the rows, from a single statement, so that
 the numbers, the member count and `counting_since` belong together.
 

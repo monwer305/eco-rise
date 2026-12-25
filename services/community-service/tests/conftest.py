@@ -100,10 +100,10 @@ def circles_on(monkeypatch):
 @pytest.fixture
 def circle_clock(monkeypatch):
     """The time circles count, show numbers and join at: 25 December 2026, 23:30 in Berlin; ``circle_clock(at)`` moves it."""
-    from app.circles import counting, invites, numbers
+    from app.circles import challenges, counting, invites, numbers
 
     def set_to(at: dt.datetime) -> None:
-        for module in (counting, invites, numbers):
+        for module in (challenges, counting, invites, numbers):
             monkeypatch.setattr(module, "utcnow", lambda: at)
 
     set_to(dt.datetime(2026, 12, 25, 22, 30, tzinfo=dt.UTC))

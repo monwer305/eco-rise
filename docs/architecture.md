@@ -172,6 +172,7 @@
 | PUT | `/circles/{id}/pair-totals` | In a circle of two: agree to show its numbers, or withdraw | Bearer |
 | POST | `/circles/{id}/reports` | Report the circle or a member to the operators; for 30 days also someone removed, the circle only | Bearer |
 | GET, DELETE | `/blocks[/{id}]` | The caller's blocks; take one back | Bearer |
+| POST, DELETE | `/circles/{id}/challenges[/{challenge_id}]` | The owner starts a shared challenge at the circle's next midnight; calls it off | Bearer |
 | PUT, DELETE | `/circles/{id}/invite` | The owner's invite code: replace, end | Bearer |
 | POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
@@ -183,6 +184,7 @@
 **Persistence**
 - `score_events`: one row per applied award, keyed by `event_id`, with its `activity_id` and `impact`. Replays are no-ops ([ADR 0004](adr/0004-idempotent-score-ledger.md)).
 - `circle_week_totals`: logs per circle, week and day counted, from new events with a `done_at` ([ADR 0013](adr/0013-circles-and-shared-challenges.md)).
+- `circle_challenges` / `circle_challenge_totals`: a circle's shared challenges, and logs and impact per challenge and day counted. Neither says who set one or whose logs they are.
 - `activity_daily_totals` / `activity_daily_people`: the shared "together" counters (logs, impact and people per activity per UTC day), updated in the same transaction as a new event ([ADR 0005](adr/0005-shared-impact-counters.md)). Read through the public `/community/impact` and `/community/activities[/{id}]` (`period` = today, week, month, all). With a token, `/community/activities/{id}` also gives everyone-but-the-caller (`others`, `others_logs`, `others_impact`: counters minus the caller's own `score_events`, in one statement); the gateway adds the caller's own day from activity-service to make a new log's `together` exact at once (services/api-gateway/README.md).
 - `activity_daily_cheers`: one row per person cheering an activity on a day; counted as `cheers` in those views (`POST`/`DELETE /community/activities/{id}/cheers`). Joined with `activity_daily_people` it also gives the cheers a person received (`GET /community/me/cheers`, gateway `/v1/me/cheers`): counts per day and activity they logged, never who cheered; nothing extra is stored.
 - `deleted_users`: tombstones of deleted accounts (bare id); their score events are ignored and they can't cheer ([ADR 0007](adr/0007-account-deletion.md)).
@@ -195,6 +197,7 @@
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
 - Privacy: asks auth-service `GET /internal/users/profiles` which people on a board page are public (cached 30 s); only they get a `user_id`, `display_name` and `avatar_url` ([ADR 0009](adr/0009-profile-pictures.md)), everyone else is `anonymous` (all three null). If auth-service can't answer, everyone is shown anonymously ([ADR 0006](adr/0006-privacy-visibility.md)).
 - Circles: asks auth-service `POST /internal/users/names` for names of people who share a circle, whatever their visibility (own client and 30 s cache, `app/circles/names.py`; never used by leaderboards). Without an answer, creating, previewing and joining are a 503. The preview shows the owner's name to someone holding a live code: the one lookup for a person who isn't a member yet.
+- Challenges: asks activity-service `GET /activities/{id}` once, when one is created, before any lock (`ACTIVITY_SERVICE_URL`, 2 s); without an answer that is a 503.
 - Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`. The consumer reconnects on any failure, including a refused first connection; `/health` reports its state.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.
@@ -331,6 +334,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `circle_removals` | who was removed from a circle, their name then, when, and when it was lifted | the circle's owner: name then and date | yes (`circle_removals`: the circle's name then and the date) | deleted; names also cleared when the owner changes or lifts it |
 | leaderboard | `user_blocks` | who blocked whom, the blocked person's name then, when | the blocker: name then and date | yes (`circle_blocks`: the date only) | deleted in both directions |
 | leaderboard | `circle_week_totals` | none (a circle's logs per week and day) | `/circles/{id}`: sums per week, to members, only days that ended after the one they joined | n/a | today's rows go when the circle stops counting; all of them when it closes |
+| leaderboard | `circle_challenges`, `circle_challenge_totals` | none (a circle's goal; its logs and impact per day) | not yet returned after creating one | n/a | all of them when the circle closes |
 | leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | `/admin/circles/reports` (`super_admin`) | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays. Both ids are also cleared once it is handled |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |

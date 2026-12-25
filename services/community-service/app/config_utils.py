@@ -32,6 +32,8 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     # Circles (ADR 0013): off = every circles route is an unknown route. Export and account
     # deletion cover circles whatever this says.
     CIRCLES_ENABLED: bool = False
+    # The catalogue, asked when a circle's challenge is created; unset = that is a 503.
+    ACTIVITY_SERVICE_URL: str | None = None
 
     CACHE_TTL_SECONDS: int = 60
     LEADERBOARD_PAGE_SIZE: int = 50

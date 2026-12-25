@@ -1,5 +1,8 @@
-// The tab bar: tabs that are hidden aren't there at all, and Log is a filled pill beside wide screens.
+// The tab bar: tabs that are hidden aren't there at all, and Log is the designed
+// 56 px circle on phones, a filled pill beside wide screens.
 import { screen } from "@testing-library/react-native";
+import { sizes } from "@ecorise/ui";
+import { StyleSheet } from "react-native";
 import { AppTabBar, type AppTabBarProps } from "../src/components/AppTabBar";
 import { makeSession, mockGateway, renderWithApp } from "./helpers";
 
@@ -22,8 +25,15 @@ function props(wide: boolean, hidden: readonly string[] = [], index = 0): AppTab
   } as unknown as AppTabBarProps;
 }
 
+it("draws the Log button at its designed size, from the token", async () => {
+  await renderWithApp(<AppTabBar {...props(false)} />, makeSession(mockGateway({})));
+  expect(sizes.tabAction).toBe(56);
+  expect(StyleSheet.flatten(screen.getByTestId("log-action").props.style as object)).toMatchObject({ width: 56, height: 56 });
+});
+
 it("has Log as a labelled pill beside wide screens", async () => {
   await renderWithApp(<AppTabBar {...props(true)} />, makeSession(mockGateway({})));
+  expect(screen.queryByTestId("log-action")).toBeNull();
   expect(screen.getByLabelText("Log something good")).toBeOnTheScreen();
 });
 

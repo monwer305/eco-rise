@@ -111,3 +111,25 @@ test("two people: the warning and my tick, by keyboard", async ({ page }) => {
   await expect(page.getByText("You've agreed. Numbers show once you both have.")).toBeVisible();
   await check(page, "pair-agreed");
 });
+
+test("blocked people in settings: ask, then unblock, by keyboard", async ({ page }) => {
+  const block = (id: string, name: string | null) => ({ id, name_then: name, created_at: "2026-12-20T10:00:00Z" });
+  const routes = await serveApi(page, {
+    "GET /v1/circles": ok(pageOf([])),
+    "GET /v1/blocks": ok(pageOf([block("b1", "Tom"), block("b2", null), block("b3", "W".repeat(80))])),
+    "DELETE /v1/blocks/b1": { status: 204 },
+  });
+  await page.goto("/settings");
+  const section = page.getByTestId("blocked-people");
+  await expect(section.getByText("Tom")).toBeVisible();
+  await section.scrollIntoViewIfNeeded();
+  await check(page, "blocked");
+  await section.getByRole("button", { name: /^Unblock: Tom/ }).press("Enter");
+  await expect(section.getByText(/^Unblock Tom\?/)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(section.getByRole("button", { name: "Unblock", exact: true })).toBeFocused();
+  await check(page, "unblock");
+  routes["GET /v1/blocks"] = ok(pageOf([]));
+  await page.keyboard.press("Enter");
+  await expect(section.getByText("You haven't blocked anyone.")).toBeVisible();
+});

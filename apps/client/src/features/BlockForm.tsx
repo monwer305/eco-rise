@@ -2,7 +2,7 @@
 import { Button, Notice, Text } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Member } from "../api/circles";
+import { blocksKey, type Member } from "../api/circles";
 import { unwrap } from "../api/errors";
 import { SheetStep } from "../components/SheetStep";
 import { useApi } from "../session/SessionProvider";
@@ -24,14 +24,14 @@ export function BlockForm({ circleId, member, onReport }: { circleId: string; me
     setBlocked(true);
     // Names change in every circle we share.
     void client.invalidateQueries({ queryKey: ["circles"] });
-    void client.invalidateQueries({ queryKey: ["blocks"] });
+    void client.invalidateQueries({ queryKey: blocksKey });
   }
 
   return (
     <SheetStep step={blocked ? "blocked" : "ask"}>
       {blocked ? (
         <>
-          <Text variant="body">Blocked. If something's wrong, you can report it to EcoRise too.</Text>
+          <Text variant="body">Blocked. You can unblock them in Settings. If something's wrong, you can report it to EcoRise too.</Text>
           <Button block variant="secondary" label="Report to EcoRise" onPress={onReport} />
         </>
       ) : (

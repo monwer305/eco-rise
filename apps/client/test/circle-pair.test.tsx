@@ -54,7 +54,7 @@ it("warns, ticks at once, sends it once and says who we wait for", async () => {
   await waitFor(() => {
     expect(gateway.callsTo(SHOW)).toHaveLength(1);
   });
-  expect(await gateway.callsTo(SHOW)[0]?.json()).toEqual({ show: true });
+  expect(await gateway.callsTo(SHOW)[0]?.json()).toEqual({ show: true, other_member_id: "m-tom" });
   gateway.routes[ONE] = circle(true);
   await act(async () => {
     arrive();
@@ -116,6 +116,24 @@ it.each([
   expect(await screen.findByText(/^This circle has changed, so your agreement wasn't saved\./)).toBeOnTheScreen();
   expect(gateway.callsTo(SHOW)).toHaveLength(0);
   expect(screen.queryByRole("checkbox", { checked: true })).toBeNull();
+});
+
+it("says the circle has changed when only the server noticed", async () => {
+  await show(circle(false), { [SHOW]: () => apiError(409, "pair_changed", "x") });
+  await fireEvent.press(await box());
+  expect(await screen.findByText(/^This circle has changed, so your agreement wasn't saved\./)).toBeOnTheScreen();
+  expect(await box()).not.toBeChecked();
+});
+
+it("counts as taken back when the circle isn't a pair any more", async () => {
+  const gateway = await show(circle(true), { [SHOW]: () => apiError(409, "not_a_pair", "x") });
+  await box();
+  gateway.routes[ONE] = circle(false, "starting", 3);
+  await fireEvent.press(await box());
+  await waitFor(() => {
+    expect(screen.queryByTestId("pair-numbers")).toBeNull();
+  });
+  expect(screen.queryByText(/changed/)).toBeNull();
 });
 
 it("doesn't agree when it can't check who's there, or offline", async () => {

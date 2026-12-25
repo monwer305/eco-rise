@@ -50,6 +50,18 @@ export function PairNumbers({ circle }: { circle: Circle }) {
     return shown !== undefined && fresh?.id === shown && now.data?.member_count === 2 ? null : CHANGED;
   }
 
+  /** Whether my agreement stands now. It names the person on screen, so the server checks too. */
+  async function send(show: boolean): Promise<boolean> {
+    const body = show && other ? { show, other_member_id: other.id } : { show };
+    try {
+      return (await unwrap(api.PUT("/v1/circles/{circle_id}/pair-totals", { params: { path: { circle_id: circle.id } }, body }))).show_pair_totals;
+    } catch (thrown) {
+      // Not two people any more: that ended my agreement already.
+      if (!show && fromThrown(thrown).code === "not_a_pair") return false;
+      throw thrown;
+    }
+  }
+
   async function agree(show: boolean) {
     if (running.current) return;
     running.current = true;
@@ -64,13 +76,13 @@ export function PairNumbers({ circle }: { circle: Circle }) {
         setProblem(changed);
         return;
       }
-      const saved = await unwrap(api.PUT("/v1/circles/{circle_id}/pair-totals", { params: { path: { circle_id: circle.id } }, body: { show } }));
-      client.setQueryData<Circle | null>(circleKeys.one(circle.id), (now) => now && { ...now, show_pair_totals: saved.show_pair_totals });
+      const saved = await send(show);
+      client.setQueryData<Circle | null>(circleKeys.one(circle.id), (now) => now && { ...now, show_pair_totals: saved });
     } catch (thrown) {
       const error = fromThrown(thrown);
       // No answer: the server may have saved it all the same.
       if (error.transient) setUnsureSince(client.getQueryState(circleKeys.one(circle.id))?.dataUpdatedAt ?? 0);
-      else setProblem(error.code === "not_a_pair" ? CHANGED : `Nothing changed. ${messageFor(error)}`);
+      else setProblem(error.code === "not_a_pair" || error.code === "pair_changed" ? CHANGED : `Nothing changed. ${messageFor(error)}`);
     } finally {
       running.current = false;
       setBusy(false);

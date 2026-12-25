@@ -2,6 +2,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import CirclePeople from "../app/(tabs)/circles/[id]/people";
+import { distinctNames } from "../src/features/memberNames";
 import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, tokens, type Handler } from "./helpers";
 
 const circle = { id: "c1", name: "The Okafor family", member_count: 4, my_role: "member", invite_expires_at: null };
@@ -183,6 +184,11 @@ describe("leaving", () => {
     for (const name of ["Tom (1)", "Tom (2)", "A member (1)", "A member (2)"]) expect(screen.getByRole("radio", { name })).toBeOnTheScreen();
   });
 
+  it("never lets two people read the same, whatever they call themselves", () => {
+    const shown = distinctNames(["Tom", "Tom", "Tom (1)", "Tom (3)", "Tom\u200b", null, "A member", "Ada"].map((name) => ({ name })));
+    expect(shown).toEqual(["Tom (2)", "Tom (4)", "Tom (1)", "Tom (3)", "Tom\u200b (5)", "A member (1)", "A member (2)", "Ada"]);
+  });
+
   it("sends a report before closing, and doesn't close when it's refused", async () => {
     const CLOSE = "DELETE /v1/circles/c1";
     const { gateway } = await open({ ...asOwner, [CLOSE]: () => json(204), [REPORT]: () => apiError(409, "too_many_open_reports", "x") });
@@ -200,5 +206,28 @@ describe("leaving", () => {
       expect(gateway.callsTo(CLOSE)).toHaveLength(1);
     });
     expect(await gateway.callsTo(REPORT)[1]?.json()).toEqual({ reason: "hate" });
+  });
+
+  it("retries only the closing once the report has gone, and never says a circle it can't see is open", async () => {
+    const CLOSE = "DELETE /v1/circles/c1";
+    const { gateway } = await open({ ...asOwner, [CLOSE]: () => Promise.reject(new TypeError("no network")), [REPORT]: () => apiError(404, "not_found", "x") });
+    await press("Close it for everyone instead");
+    await fireEvent.press(screen.getByRole("checkbox"));
+    await fireEvent.press(screen.getByRole("radio", { name: "Hate" }));
+    const close = () => fireEvent.press(within(screen.getByTestId("leave-sheet")).getByRole("button", { name: "Close the circle" }));
+    await close();
+    expect(await screen.findByText(/^We couldn't send your report: this circle isn't available/)).toBeOnTheScreen();
+    expect(screen.queryByText(/isn't closed/)).toBeNull();
+    gateway.routes[REPORT] = () => json(204);
+    await close();
+    expect(await screen.findByText("EcoRise has your report.")).toBeOnTheScreen();
+    expect(await screen.findByText(/^We can't reach EcoRise/)).toBeOnTheScreen();
+    gateway.routes[REPORT] = () => apiError(404, "not_found", "x");
+    gateway.routes[CLOSE] = () => apiError(404, "not_found", "x"); // the first try had got through
+    await close();
+    await waitFor(() => {
+      expect(router.dismissTo).toHaveBeenCalledWith("/circles");
+    });
+    expect(gateway.callsTo(REPORT)).toHaveLength(2);
   });
 });

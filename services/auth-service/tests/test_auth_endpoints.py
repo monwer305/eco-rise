@@ -190,6 +190,26 @@ def test_admin_role_management_flow(client: TestClient, db_session: Session):
     assert updated_user.roles == ["org_admin"]
 
 
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [(UserRole.USER, 403), (UserRole.ORG_ADMIN, 403), (UserRole.SUPER_ADMIN, 200)],
+)
+def test_only_super_admin_lists_users(
+    client: TestClient, db_session: Session, role: UserRole, expected: int
+) -> None:
+    email, password = _unique_email(), "ListUsers!5"
+    db_session.add(
+        User(email=email, password_hash=hash_password(password), role=role, is_active=True, disabled=False)
+    )
+    db_session.commit()
+    login = client.post("/auth/login", json={"email": email, "password": password})
+    token = login.json()["access_token"]
+
+    response = client.get("/admin/users", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == expected, response.text
+    assert ("items" in response.json()) == (expected == 200)
+
+
 def test_user_cannot_access_admin_routes(client: TestClient):
     email = _unique_email()
     password = "UserOnly!9"

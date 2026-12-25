@@ -76,7 +76,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | GET, PATCH | `/users/me/settings` | App settings (PATCH merges; unknown keys 422) | Bearer access token |
 | PUT | `/users/me/avatar` | Profile picture, multipart `file` (JPEG/PNG/WebP, 2 MB) | Bearer access token |
 | DELETE | `/users/me/avatar` | Remove the profile picture, 204 | Bearer access token |
-| GET | `/admin/users` | List all users | `org_admin` or `super_admin` |
+| GET | `/admin/users` | List all users | `super_admin` |
 | PATCH | `/admin/users/{user_id}/roles` | Change a user's role; 409 `last_super_admin` when demoting the only super admin | `super_admin` |
 | GET | `/.well-known/jwks.json` | Retrieve JWKS for token verification | Public |
 | GET | `/health` | Liveness: the process is up (no dependency checked) | Public |

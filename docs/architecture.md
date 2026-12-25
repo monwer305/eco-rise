@@ -71,7 +71,7 @@
 | GET | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) | Bearer |
 | GET, PATCH | `/users/me/settings` | App settings (PATCH merges) | Bearer |
 | PUT, DELETE | `/users/me/avatar` | Set (multipart `file`) or remove the profile picture | Bearer |
-| GET | `/admin/users` | List users (pagination/filter) | `org_admin` + |
+| GET | `/admin/users` | List users (pagination/filter) | `super_admin` |
 | PATCH | `/admin/users/{id}/roles` | Replace user roles | `super_admin` |
 | GET | `/.well-known/jwks.json` | JWKS for downstream verifiers | Public |
 | GET | `/health`, `/health/ready` | Liveness; readiness (checks the database, 503 when it doesn't answer). `/status` is a deprecated alias of `/health` | Public |
@@ -124,7 +124,7 @@
 | GET | `/activities/my/stats` | Aggregate stats (points/logs) | User JWT |
 | GET | `/activities/my/export` | Every log of theirs, all fields, plus stats (not paginated) | User JWT |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's logs, favourites and unsent awards; tombstone the id so later logs and favourites are refused (idempotent) | Internal secret |
-| GET | `/activities/submissions` | Admin review (limit/offset/user/activity filters) | Admin |
+| GET | `/activities/submissions` | Admin review (limit/offset/user/activity filters) | `super_admin` |
 | GET | `/health` | Liveness check | Public |
 
 **Persistence**
@@ -354,7 +354,9 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
   tokens are not revocable and stay valid until they expire. On the web the refresh token is in
   an httpOnly cookie JavaScript can't read (XSS can't steal it), on mobile in Keychain/Keystore
   ([ADR 0008](adr/0008-web-session-cookie.md)).
-- Activity logs require valid JWTs; admin endpoints require `org_admin`/`super_admin` roles enforced via dependencies.
+- Activity logs require valid JWTs; admin roles are enforced via dependencies. `org_admin` may
+  manage the activity catalogue; whatever shows other people's data (user list, submissions) is
+  `super_admin` only until organisations scope it (Phase 5).
 - Logging sanitization limits exposure of PII/secrets in logs.
 - Account deletion needs the password again; afterwards login, refresh and every token checked by
   auth-service or activity-service stop at once. leaderboard-service checks tokens locally, so an

@@ -39,7 +39,8 @@ Lists return `{items, total, limit, offset}`; errors return `{"error": {"code", 
 
 ## Admin Endpoints
 
-Bearer token from `org_admin` or `super_admin` is required.
+Bearer token from `org_admin` or `super_admin` is required, except `GET /activities/submissions`:
+`super_admin` only, because it shows everyone's logs and notes (`org_admin` gets `403`).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -47,7 +48,7 @@ Bearer token from `org_admin` or `super_admin` is required.
 | `PUT` | `/activities/{id}` | Update existing activity |
 | `PATCH` | `/activities/{id}/activate` | Toggle active status |
 | `DELETE` | `/activities/{id}` | Delete activity (`409` once anyone has logged it: deactivate it instead) |
-| `GET` | `/activities/submissions` | Review logged activities with filters |
+| `GET` | `/activities/submissions` | Review logged activities with filters (`super_admin` only) |
 
 ### `POST /activities/`
 ```json
@@ -237,5 +238,5 @@ Service-to-service only (never exposed by the gateway); require `X-Internal-Secr
 1. **Admin** creates one or more activities via `/activities/`.
 2. **End user** logs in through auth service, then hits `/activities/log` to record completions.
 3. Users retrieve personal history (`/activities/my`) or stats (`/activities/my/stats`).
-4. Admin reviews logs via `/activities/submissions`, applying filters/pagination as needed.
+4. A super admin reviews logs via `/activities/submissions`, applying filters/pagination as needed.
 5. The leaderboard receives each award from the outbox (RabbitMQ or HTTP).

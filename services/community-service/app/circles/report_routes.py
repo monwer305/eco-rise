@@ -7,6 +7,8 @@ import uuid
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from eco_common.errors import api_error
+
 from app.api.viewer import living_viewer, viewer_id
 from app.circles import limits, reports
 from app.circles.membership import get_role, lock_and_get_role
@@ -40,6 +42,9 @@ async def report(
     member = None
     if body.member_id is not None:
         member = (body.member_id, await target_member(session, circle_id, viewer, body.member_id))
-    await reports.report(session, circle_id, viewer, body.reason, member)
+    try:
+        await reports.report(session, circle_id, viewer, body.reason, member)
+    except reports.TooManyOpenReports as exc:
+        raise api_error(409, "too_many_open_reports", "We're still looking at your other reports") from exc
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

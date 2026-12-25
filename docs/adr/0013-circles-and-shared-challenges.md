@@ -183,6 +183,9 @@ All of it, counting included, is behind `CIRCLES_ENABLED` (default off).
   the reporter isn't; `target_ref` is no user id, so clearing ids can't collide), rate limited like
   joining, with its own counter. Reports raise `ecorise_circle_reports_open` and an alert. Marking one handled clears both
   person ids, so there is no retention job.
+- At most 20 open reports per reporter (409), so nobody floods the queue by making circles to report.
+- **Known limit:** only a member can report, so someone who left or was removed can't report that
+  circle any more. To be settled before circles are switched on for real users.
 
 ## Prerequisites from the architecture review ("Before Phase 4")
 | Item | Blocks circles? | Why |

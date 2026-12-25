@@ -11,8 +11,8 @@ import pytest
 from app.circles.models import CircleReport
 from app.services.user_data import export_user_data
 from tests.test_circles_invites import ME, MEMBER, OWNER, outcome
-from tests.test_circles_join import circle_locked
-from tests.test_circles_membership import delete_person, make_circle, member_ref, rows_of
+from tests.test_circles_join import assert_locked_in_id_order, circle_locked, until_waiting
+from tests.test_circles_membership import delete_person, make_circle, member_ref, rows_of, take_everyone_out
 
 pytestmark = pytest.mark.usefixtures("circles_on")
 
@@ -74,8 +74,7 @@ async def test_reporting_someone_whose_account_is_being_deleted(circles_as, sess
     calls = {"report": report(circles_as, circle_id, OWNER, ref), "deletion": delete_person(session_factory, ME)}
     async with circle_locked(session_factory, circle_id, calls.pop(first)) as (_, (ahead,)):
         behind = asyncio.ensure_future(next(iter(calls.values())))
-        await asyncio.wait([behind], timeout=0.5)
-        assert not behind.done()
+        await until_waiting(session_factory, 2)
     reported = await (ahead if first == "report" else behind)
     await asyncio.gather(ahead, behind)
     assert reported.status_code == (204 if first == "report" else 404)
@@ -85,12 +84,41 @@ async def test_reporting_someone_whose_account_is_being_deleted(circles_as, sess
 
 @pytest.mark.asyncio
 async def test_reports_outlive_both_people_and_the_circle(circles_as, session_factory) -> None:
+    """They share no circle any more, so no circle's lock keeps the two deletions apart."""
     for _ in range(6):
         a, b = uuid.uuid4(), uuid.uuid4()
         circle_id = await make_circle(session_factory, [(a, 0), (b, 1)])
         refs = {p: await member_ref(session_factory, circle_id, p) for p in (a, b)}
         for reporter, reported in ((a, b), (b, a)):
             assert (await report(circles_as, circle_id, reporter, refs[reported])).status_code == 204
+        await take_everyone_out(session_factory)
         await asyncio.wait_for(asyncio.gather(*(delete_person(session_factory, p) for p in (a, b))), timeout=20)
     rows = await rows_of(session_factory, CircleReport)
     assert len(rows) == 12 and not any(r.reporter_user_id or r.reported_user_id or r.handled_at for r in rows)
+
+
+def _open_report(n: int, reporter: uuid.UUID, reported: uuid.UUID | None = None) -> CircleReport:
+    return CircleReport(id=uuid.UUID(int=n), circle_id=uuid.uuid4(), circle_name="x", target_ref=uuid.uuid4(),
+                        reporter_user_id=reporter, reported_user_id=reported, reason="spam")
+
+
+@pytest.mark.asyncio
+async def test_a_deletion_locks_reports_in_id_order(session_factory) -> None:
+    rows = [_open_report(3, ME, OWNER), _open_report(2, OWNER, ME), _open_report(1, ME, MEMBER)]
+    await assert_locked_in_id_order(session_factory, CircleReport, rows, ME)
+
+
+@pytest.mark.asyncio
+async def test_twenty_open_reports_are_the_most(circles_as, session_factory) -> None:
+    circles = [await make_circle(session_factory, [(OWNER, 0), (ME, 1)]) for _ in range(2)]  # two: not one lock
+    async with session_factory() as session:
+        session.add_all([*(_open_report(n, ME) for n in range(1, 20)), _open_report(20, OWNER)])
+        await session.commit()
+    answers = await asyncio.gather(*(report(circles_as, circle_id, ME) for circle_id in circles))
+    assert sorted(a.status_code for a in answers) == [204, 409]
+    for circle_id, first in zip(circles, answers):  # the one already open is still a no-op, the other refused
+        again = await report(circles_as, circle_id, ME)
+        assert (again.status_code, again.content) == (first.status_code, first.content)
+    refused = next(a for a in answers if a.status_code == 409)
+    assert outcome(refused) == (409, "too_many_open_reports")
+    assert len([r for r in await rows_of(session_factory, CircleReport) if r.reporter_user_id == ME]) == 20

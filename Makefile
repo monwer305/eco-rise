@@ -35,7 +35,7 @@ TEST_DATABASE_URL = postgresql+psycopg://$(call db_field,2):$(call db_field,3)@l
 .PHONY: monitoring-up monitoring-check help require-service require-db-service install install-all test test-all lint lint-all \
         format migrate migrate-all migrate-info test-db run deps-up deps-down deps-reset \
         stack-up stack-down stack-logs keys blackbox blackbox-test seed seed-clean openapi event-schemas api-client api-client-check \
-        app-check app-build app-web app-preview app-preview-down app-e2e \
+        app-check app-build app-web app-preview app-preview-down app-e2e app-icons \
         k8s-start k8s-images k8s-secrets k8s-deploy k8s-up k8s-status k8s-port-forward k8s-blackbox k8s-delete k8s-stop
 
 help: ## Show this help
@@ -200,6 +200,15 @@ ifneq ($(HAVE_PNPM),)
 else
 	docker run --rm --network host --ipc host --user "$$(id -u):$$(id -g)" -e HOME=/tmp -e CI=1 \
 	  -e E2E_SCREENSHOTS -e BBT_ADMIN_EMAIL -e BBT_ADMIN_PASSWORD -v "$(CURDIR)":/repo -w /repo/apps/client $(PLAYWRIGHT_IMAGE) node_modules/.bin/playwright test
+endif
+
+app-icons: ## Regenerate the app icon and favicon (apps/client/assets) from mark.svg and the tokens
+	$(call pnpm_run,$(PNPM_INSTALL))
+ifneq ($(HAVE_PNPM),)
+	cd apps/client && node scripts/icons.mjs
+else
+	docker run --rm --network none --ipc host --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
+	  -v "$(CURDIR)":/repo -w /repo/apps/client $(PLAYWRIGHT_IMAGE) node scripts/icons.mjs
 endif
 
 # Black-box API tests. Defaults target the local stack with its dev super admin; for any other

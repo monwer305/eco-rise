@@ -143,6 +143,10 @@ SVGs (react-native-svg), plus Ionicons for navigation.
 - **The moment after logging:** "Counted. Thank you." in a band strip, "You and 213 others"
   large, the shared total, your part small, and a sprout that grows and settles once along the
   card's foot (still with reduce motion).
+- **App icon and favicon:** `assets/*.png`, drawn from `assets/mark.svg` and the tokens by
+  `make app-icons` (`scripts/icons.mjs`); never edit the PNGs. `app.json` can't import tokens, so
+  `test/appConfig.test.ts` fails if its colours drift. There's no branded splash yet: SDK 58
+  configures it only through the `expo-splash-screen` plugin, which isn't installed.
 - **Font:** Figtree, whose space is 0.23-0.25 em (Plus Jakarta Sans's 0.17 em ran words
   together on every platform); the e2e checks words still have room between them.
 

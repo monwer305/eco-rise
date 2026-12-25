@@ -6,13 +6,19 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "org.ecorise.app"
     },
     "android": {
       "package": "org.ecorise.app",
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#163300"
+      }
     },
     "web": {
       "bundler": "metro",
@@ -20,8 +26,9 @@
       "name": "EcoRise",
       "shortName": "EcoRise",
       "lang": "en",
-      "themeColor": "#2F6B3F",
-      "backgroundColor": "#F6F1E7"
+      "favicon": "./assets/favicon.png",
+      "themeColor": "#163300",
+      "backgroundColor": "#E0EDC8"
     },
     "plugins": ["expo-router", "expo-secure-store", "expo-font"],
     "experiments": {

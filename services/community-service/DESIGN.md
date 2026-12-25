@@ -84,7 +84,8 @@ Stores cached top-N results for auditing/analytics.
 ### `circles` and `circle_members`
 Small private groups ([ADR 0013](../../docs/adr/0013-circles-and-shared-challenges.md)); members
 cascade with their circle, a partial unique index allows one owner, and `circle_members.id` is the
-only reference to a member that leaves the service.
+only reference to a member that leaves the service. Creating one looks up the caller's name first,
+then takes their lock, checks the tombstone and the limits, and inserts.
 
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 

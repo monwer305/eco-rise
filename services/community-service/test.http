@@ -16,3 +16,14 @@ GET {{BASE_URL}}/leaderboard/monthly
 GET {{BASE_URL}}/leaderboard/me
 Authorization: Bearer {{TOKEN}}
 
+
+### Start a circle (needs CIRCLES_ENABLED and auth-service)
+POST {{BASE_URL}}/circles
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"name": "Family", "time_zone": "Europe/Berlin", "consent_version": 1}
+
+### My circles
+GET {{BASE_URL}}/circles
+Authorization: Bearer {{TOKEN}}

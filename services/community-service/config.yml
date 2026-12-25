@@ -24,3 +24,6 @@ PROFILE_CACHE_SECONDS: 30
 
 # GET /community/recent: fewest different people a group needs to be shown
 COMMUNITY_RECENT_MIN_PEOPLE: 3
+
+# Circles (ADR 0013); off = its routes answer like unknown ones
+CIRCLES_ENABLED: false

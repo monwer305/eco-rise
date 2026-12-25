@@ -27,6 +27,9 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     PROFILE_CACHE_SECONDS: int = 30
     # GET /community/recent (app/services/recent.py): a group shows only with this many people.
     COMMUNITY_RECENT_MIN_PEOPLE: int = Field(default=3, ge=2)
+    # Circles (ADR 0013): off = every circles route is an unknown route. Export and account
+    # deletion cover circles whatever this says.
+    CIRCLES_ENABLED: bool = False
 
     CACHE_TTL_SECONDS: int = 60
     LEADERBOARD_PAGE_SIZE: int = 50

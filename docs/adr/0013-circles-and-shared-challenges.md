@@ -92,7 +92,7 @@ can be noted down. An account whose deletion is in progress counts as a member u
   a lock.
 - Join finds the circle by invite hash, then re-checks hash and expiry under the circle lock.
 - Limits: join checks 10 memberships (person's lock) and 50 members (circle lock), create checks 3
-  owned circles (person's lock). Joining twice is a no-op.
+  owned circles and the same 10 memberships (person's lock). Joining twice is a no-op.
 - An owner leaving names a successor (a member reference) or closes the circle. The 3-circle limit
   applies to creating, not to receiving a circle, so a handover never needs a second person's lock.
 - **Account deletion** extends `delete_user_data()`: for each of their circles in id order, lock,

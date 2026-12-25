@@ -1,11 +1,10 @@
 // Circles (ADR 0013) are switched off by default, in CI's stack too: on the real stack, nothing
 // about them may show. On a stack with circles on, that test skips itself. The other tests serve
 // the API in place (fakeApi.ts) with circles on. With E2E_SCREENSHOTS set, their screens are kept.
-import AxeBuilder from "@axe-core/playwright";
 import { expect, request as apiRequest, test, type Page } from "@playwright/test";
+import { check } from "./check";
 import { circle, CIRCLES_OFF, ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
-const SHOTS = process.env.E2E_SCREENSHOTS;
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 
 /** No tab, link, heading or label names circles. */
@@ -15,33 +14,6 @@ async function expectNoTrace(page: Page) {
   expect(await page.locator("body").innerText()).not.toMatch(/circle/i);
   await expect(page.locator('[aria-label*="circle" i]')).toHaveCount(0);
   await expect(page.locator('[href*="circle" i]')).toHaveCount(0);
-}
-
-/** Makes the window as tall as the page, so a screenshot shows all of it. */
-async function showAll(page: Page) {
-  const size = page.viewportSize() ?? { width: 320, height: 640 };
-  const hidden = await page.evaluate(() => {
-    let node = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-    while (node && getComputedStyle(node).overflowY !== "auto") node = node.parentElement;
-    return node ? node.scrollHeight - node.clientHeight : 0;
-  });
-  await page.setViewportSize({ ...size, height: size.height + hidden });
-  return () => page.setViewportSize(size);
-}
-
-/** Nothing wider than the screen, axe (WCAG 2 AA), and a screenshot in light and dark. */
-async function check(page: Page, name: string) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "overflow in px").toBeLessThanOrEqual(0);
-  const restore = SHOTS ? await showAll(page) : null;
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.waitForTimeout(300);
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    expect(results.violations.map((violation) => `${name}: ${violation.id}: ${violation.nodes.map((node) => node.html).join(" | ")}`)).toEqual([]);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${scheme}-${name}.png` });
-  }
-  await page.emulateMedia({ colorScheme: null });
-  await restore?.();
 }
 
 test("circles off: no trace in the tabs or settings, and a link says they aren't available", async ({ page }) => {

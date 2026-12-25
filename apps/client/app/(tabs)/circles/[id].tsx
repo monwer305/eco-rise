@@ -49,6 +49,13 @@ export default function CirclePage() {
               {people(circle.member_count)}
             </Text>
           </View>
+          <Button
+            variant="secondary"
+            label="See who's here"
+            onPress={() => {
+              router.push({ pathname: "/circles/[id]/people", params: { id: circle.id } });
+            }}
+          />
           {circle.my_role === "owner" ? (
             <>
               {circle.member_count === 1 ? <Text variant="body">Good things are better together. Invite someone.</Text> : null}

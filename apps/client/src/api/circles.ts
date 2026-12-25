@@ -12,6 +12,7 @@ export type Circle = Schemas["Circle"];
 export const circleKeys = {
   list: ["circles", "list"] as const,
   one: (id: string) => ["circles", "one", id] as const,
+  members: (id: string) => ["circles", "members", id] as const,
 };
 
 /** The most the API gives at once; a person is in about 10 at most. */
@@ -58,6 +59,28 @@ export function useCircle(id: string) {
       } catch (error) {
         if (!(error instanceof AppError) || (error.kind !== "not_found" && error.kind !== "validation")) throw error;
         // The list may still have it, or circles may have been switched off: ask again.
+        void client.invalidateQueries({ queryKey: circleKeys.list });
+        return null;
+      }
+    },
+  });
+}
+
+export type Member = Schemas["CircleMember"];
+
+/** Who is in a circle, by name, those without one last; `null` when the circle isn't available to me. */
+export function useMembers(id: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: circleKeys.members(id),
+    queryFn: async (): Promise<Member[] | null> => {
+      try {
+        const params = { path: { circle_id: id }, query: { limit: 200 } }; // a circle has at most 50
+        const page = await unwrap(api.GET("/v1/circles/{circle_id}/members", { params }));
+        return page.items.sort((a, b) => Number(a.name === null) - Number(b.name === null) || (a.name ?? "").localeCompare(b.name ?? ""));
+      } catch (error) {
+        if (!(error instanceof AppError) || (error.kind !== "not_found" && error.kind !== "validation")) throw error;
         void client.invalidateQueries({ queryKey: circleKeys.list });
         return null;
       }

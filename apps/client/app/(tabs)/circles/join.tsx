@@ -57,7 +57,7 @@ export default function JoinCircle() {
   const formError = form.problem("form");
   return (
     <Screen testID="circle-join" edges={["top", "left", "right"]}>
-      <BackButton fallback="/circles" />
+      <BackButton fallback="/circles" disabled={form.busy} />
       <Text variant="title">Join a circle</Text>
       <OfflineNotice />
       <TextField
@@ -97,7 +97,7 @@ export default function JoinCircle() {
             <TextField
               ref={nameField}
               label="Your name"
-              hint="Members of the circle see it. It's also saved in Me."
+              hint={`Members of the circle see it. It's also saved in Me.${form.isPublic ? " Your profile is public, so everyone on EcoRise will see this name too." : ""}`}
               value={form.name}
               onChangeText={form.changeName}
               error={nameError}
@@ -121,7 +121,7 @@ export default function JoinCircle() {
         ) : (
           <Button block label="Look up the code" loading={form.busy} onPress={form.lookUp} />
         )}
-        {preview?.already_member ? null : <Button variant="quiet" label="Not now" onPress={toMyCircles} />}
+        {preview?.already_member ? null : <Button variant="quiet" label="Not now" disabled={form.busy} onPress={toMyCircles} />}
       </View>
     </Screen>
   );

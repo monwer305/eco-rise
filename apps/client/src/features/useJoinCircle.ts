@@ -5,7 +5,8 @@
 // were called with, hence the plain calls here).
 import type { MyProfile, Schemas } from "@ecorise/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { circleKeys, type Circle } from "../api/circles";
 import { type AppError, fromThrown, messageFor, unwrap } from "../api/errors";
 import { queryKeys, useProfile } from "../api/queries";
@@ -37,8 +38,30 @@ export function useJoinCircle() {
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState<Circle | null>(null);
   const running = useRef(false);
+  /** The person went elsewhere: another tab, or back. */
+  const away = useRef(false);
+  const joining = useRef(false);
   const savedName = profile?.display_name ?? null;
   const needsName = nameRefused || (profile !== undefined && !savedName);
+
+  const reset = useCallback(() => {
+    setCode("");
+    setPreview(null);
+    setAgreed(false);
+    setName("");
+    setNameRefused(false);
+    setProblem(null);
+  }, []);
+  // Nothing typed waits in memory behind another screen. A join on its way keeps its result.
+  useFocusEffect(
+    useCallback(() => {
+      away.current = false;
+      return () => {
+        away.current = true;
+        if (!running.current) reset();
+      };
+    }, [reset]),
+  );
 
   /** One at a time, however fast someone taps. */
   async function run(task: () => Promise<void>) {
@@ -61,6 +84,8 @@ export function useJoinCircle() {
     } finally {
       running.current = false;
       setBusy(false);
+      if (away.current && !joining.current) reset();
+      joining.current = false;
     }
   }
 
@@ -93,6 +118,9 @@ export function useJoinCircle() {
 
   async function enter(consentVersion: number) {
     if (needsName && !(await saveName())) return;
+    // Someone who left while their name was being saved has changed their mind.
+    if (away.current) return;
+    joining.current = true;
     try {
       // Safe to send again after a timeout: someone who's in already just gets the circle back.
       const circle = await unwrap(api.POST("/v1/circles/join", { body: { code, consent_version: consentVersion } }));
@@ -131,6 +159,7 @@ export function useJoinCircle() {
     setAgreed,
     needsName,
     savedName,
+    isPublic: profile?.visibility === "public",
     name,
     changeName: (next: string) => {
       setName(next);

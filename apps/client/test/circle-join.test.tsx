@@ -1,6 +1,6 @@
 // Joining a circle with a code: every refusal looks the same, nobody joins without the words
 // they agree to, and the code stays out of routes, the query cache and logs.
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import JoinCircle from "../app/(tabs)/circles/join";
@@ -30,6 +30,9 @@ async function lookUp() {
 async function agree() {
   await fireEvent.press(await screen.findByRole("checkbox", { name: "I understand and want to join" }));
 }
+const navigation = jest.requireMock<{ mockBlur: () => void; mockFocusAgain: () => void }>("expo-router");
+const blur = () => act(() => { navigation.mockBlur(); });
+const focusAgain = () => act(() => { navigation.mockFocusAgain(); });
 /** Everything the query cache holds: keys, answers, and what mutations were called with. */
 const cached = (client: QueryClient) =>
   JSON.stringify([client.getQueryCache().getAll().map((query) => [query.queryKey, query.state]), client.getMutationCache().getAll().map((mutation) => mutation.state)]);
@@ -128,6 +131,68 @@ it("asks for a name in place, saves it, and only then joins", async () => {
   expect(await screen.findByText("You're in")).toBeOnTheScreen();
   expect(await gateway.callsTo("PATCH /v1/users/me")[1]?.json()).toEqual({ display_name: "Ada" });
   expect(queryClient.getQueryData(queryKeys.me)).toMatchObject({ display_name: "Ada" });
+});
+
+const PUBLIC = /Your profile is public, so everyone on EcoRise will see this name too\./;
+it.each(["public", "anonymous"])("says who else sees the name when the profile is %s", async (visibility) => {
+  await show({ [ME]: { ...nameless, visibility } });
+  await lookUp();
+  await screen.findByLabelText("Your name");
+  expect(screen.queryAllByText(PUBLIC)).toHaveLength(visibility === "public" ? 1 : 0);
+});
+
+it.each(["going back", "switching tabs"])("doesn't join someone who leaves by %s while their name is saved", async (how) => {
+  let saved: () => void = () => undefined;
+  const slow = () =>
+    new Promise<Response>((done) => {
+      saved = () => {
+        done(json(200, { message: "Saved" }));
+      };
+    });
+  const { gateway, unmount } = await show({ [ME]: nameless, "PATCH /v1/users/me": slow });
+  await lookUp();
+  await agree();
+  await fireEvent.changeText(screen.getByLabelText("Your name"), "Ada");
+  await press("Join this circle");
+  await waitFor(() => {
+    expect(gateway.callsTo("PATCH /v1/users/me")).toHaveLength(1);
+  });
+  expect(screen.getByRole("button", { name: "Not now" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+  if (how === "going back") await unmount();
+  else await blur();
+  await act(async () => {
+    saved();
+    await new Promise((done) => setTimeout(done, 20));
+  });
+  expect(gateway.callsTo(JOIN)).toHaveLength(0);
+});
+
+it("forgets the code, name and tick on another tab, but keeps the result of a join on its way", async () => {
+  let arrive: () => void = () => undefined;
+  const slow = () =>
+    new Promise<Response>((done) => {
+      arrive = () => {
+        done(json(201, circle));
+      };
+    });
+  const { gateway } = await show({ [JOIN]: slow });
+  await lookUp();
+  await agree();
+  await blur();
+  await focusAgain();
+  expect(screen.getByLabelText("Invite code").props.value).toBe("");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  await lookUp();
+  expect(await screen.findByRole("checkbox")).not.toBeChecked();
+  await agree();
+  await press("Join this circle");
+  await waitFor(() => {
+    expect(gateway.callsTo(JOIN)).toHaveLength(1);
+  });
+  await blur();
+  arrive();
+  expect(await screen.findByText("You're in")).toBeOnTheScreen();
 });
 
 it("asks for a name when only the server knows there is none", async () => {

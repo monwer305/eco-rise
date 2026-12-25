@@ -88,7 +88,12 @@ it("follows the list, reads every page, and goes with the rest at sign-out", asy
     const offset = Number(new URL(request.url).searchParams.get("offset"));
     return json(200, { items: all.slice(offset, offset + 2), total: 3, limit: 2, offset });
   };
+  // The list's newer answer comes in the very millisecond of the last one here: that counts as newer too.
+  const moment = (queryClient.getQueryState(circleKeys.list)?.dataUpdatedAt ?? 0) + 1000;
+  await act(() => queryClient.setQueryData(circleKeys.reportable, [], { updatedAt: moment }));
+  const clock = jest.spyOn(Date, "now").mockReturnValue(moment);
   await act(() => queryClient.refetchQueries({ queryKey: circleKeys.list }));
+  clock.mockRestore();
   await waitFor(() => {
     expect(screen.getAllByTestId("reportable-row")).toHaveLength(3);
   });

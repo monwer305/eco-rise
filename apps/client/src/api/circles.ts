@@ -86,7 +86,7 @@ export function useReportableCircles() {
   });
   useEffect(() => {
     const at = client.getQueryState(circleKeys.reportable)?.dataUpdatedAt ?? 0;
-    if (on && at < listAt) void client.refetchQueries({ queryKey: circleKeys.reportable }, { cancelRefetch: false });
+    if (on && at <= listAt) void client.refetchQueries({ queryKey: circleKeys.reportable }, { cancelRefetch: false });
   }, [client, on, listAt]);
   return query;
 }

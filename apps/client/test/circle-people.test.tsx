@@ -169,7 +169,7 @@ describe("leaving", () => {
     await press("Close it for everyone instead");
     expect(screen.getByText("Nobody can open it any more. Once it's closed, nobody can report it, and it can't be undone.")).toBeOnTheScreen();
     expect(gateway.callsTo(CLOSE)).toHaveLength(0);
-    await press("Close the circle");
+    await fireEvent.press(within(screen.getByTestId("leave-sheet")).getByRole("button", { name: "Close the circle" }));
     await waitFor(() => {
       expect(router.dismissTo).toHaveBeenCalledWith("/circles");
     });

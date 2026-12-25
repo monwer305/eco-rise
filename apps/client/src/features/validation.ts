@@ -92,3 +92,11 @@ export function checkName(value: string): string | undefined {
   if (value.trim().length > NAME_MAX) return `Keep it to ${String(NAME_MAX)} characters or fewer.`;
   return undefined;
 }
+
+export const CIRCLE_NAME_MAX = 40;
+
+export function checkCircleName(value: string): string | undefined {
+  if (!value.trim()) return "Give the circle a name.";
+  if (characters(value.trim()) > CIRCLE_NAME_MAX) return `Keep it to ${String(CIRCLE_NAME_MAX)} characters or fewer.`;
+  return undefined;
+}

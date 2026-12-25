@@ -17,6 +17,8 @@ import { useAction } from "./useAction";
 export interface LeaveSheetProps {
   circle: Circle;
   members: Member[] | undefined;
+  /** Straight to closing it for everyone. */
+  close?: boolean;
   onClose: () => void;
 }
 
@@ -26,11 +28,11 @@ function successors(members: Member[]) {
   return members.map(({ id, is_me }, index) => ({ value: id, label: names[index] ?? "A member", is_me })).filter((person) => !person.is_me);
 }
 
-export function LeaveSheet({ circle, members, onClose }: LeaveSheetProps) {
+export function LeaveSheet({ circle, members, close: closeOnly = false, onClose }: LeaveSheetProps) {
   const api = useApi();
   const client = useQueryClient();
   const action = useAction();
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState(closeOnly);
   const [confirming, setConfirming] = useState(false);
   const [successor, setSuccessor] = useState<string | undefined>();
   const [reporting, setReporting] = useState(false);
@@ -47,6 +49,7 @@ export function LeaveSheet({ circle, members, onClose }: LeaveSheetProps) {
     router.dismissTo("/circles");
     client.removeQueries({ queryKey: circleKeys.one(circle.id) });
     client.removeQueries({ queryKey: circleKeys.members(circle.id) });
+    client.removeQueries({ queryKey: circleKeys.removals(circle.id) });
     void client.invalidateQueries({ queryKey: circleKeys.list });
   }
 

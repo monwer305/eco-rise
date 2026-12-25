@@ -13,6 +13,7 @@ import { LeaveSheet } from "../../../../src/features/LeaveSheet";
 import { MemberRow } from "../../../../src/features/MemberRow";
 import { distinctNames } from "../../../../src/features/memberNames";
 import { MemberSheet } from "../../../../src/features/MemberSheet";
+import { OwnerCard } from "../../../../src/features/OwnerCard";
 import { ReportForm } from "../../../../src/features/ReportForm";
 
 export default function CirclePeople() {
@@ -73,6 +74,7 @@ export default function CirclePeople() {
           <Skeleton height={typeScale.body.lineHeight * 8} rounded="md" />
         </LoadingRegion>
       )}
+      {circle?.my_role === "owner" ? <OwnerCard circle={circle} members={people} /> : null}
       <Card>
         <Text variant="heading">If something's wrong</Text>
         <Button
@@ -99,7 +101,7 @@ export default function CirclePeople() {
       ) : sheet.open === "leave" ? (
         circle ? <LeaveSheet circle={circle} members={people} onClose={sheet.close} /> : null
       ) : sheet.open ? (
-        <MemberSheet circleId={id} {...sheet.open} onClose={sheet.close} />
+        <MemberSheet circleId={id} {...sheet.open} owner={circle?.my_role === "owner"} onClose={sheet.close} />
       ) : null}
     </Screen>
   );

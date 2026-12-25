@@ -13,6 +13,7 @@ export const circleKeys = {
   list: ["circles", "list"] as const,
   one: (id: string) => ["circles", "one", id] as const,
   members: (id: string) => ["circles", "members", id] as const,
+  removals: (id: string) => ["circles", "removals", id] as const,
 };
 
 /** The most the API gives at once; a person is in about 10 at most. */
@@ -85,5 +86,14 @@ export function useMembers(id: string) {
         return null;
       }
     },
+  });
+}
+
+/** People the owner took out who can't join again yet, newest first. */
+export function useRemovals(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: circleKeys.removals(id),
+    queryFn: async () => (await unwrap(api.GET("/v1/circles/{circle_id}/removals", { params: { path: { circle_id: id }, query: { limit: 200 } } }))).items,
   });
 }

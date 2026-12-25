@@ -30,6 +30,7 @@ from app.api.schemas.circles import (
     InviteCode,
     InvitePreview,
     NewCircleChallenge,
+    ReportableCirclePage,
 )
 from app.api.schemas.params import PAGE
 from app.services.leaderboard import LeaderboardClient
@@ -83,6 +84,16 @@ async def create_circle(request: Request, svc: LeaderboardClient = Depends(get_l
 )
 async def my_circles(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
     return await svc.forward(request, "/circles")
+
+
+@router.get(  # before /circles/{circle_id}, which would match it
+    "/circles/reportable",
+    openapi_extra={"parameters": PAGE},
+    responses=responses(200, ReportableCirclePage, "Circles the caller can report from outside", {**_ERRORS, **_OFF}),
+    summary="Circles I was removed from in the last 30 days and can still report (limit, offset)",
+)
+async def reportable_circles(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
+    return await svc.forward(request, "/circles/reportable")
 
 
 @router.get(

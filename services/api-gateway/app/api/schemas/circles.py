@@ -230,6 +230,18 @@ class CircleRemovalPage(Page[CircleRemoval]):
     """Who was removed, newest first."""
 
 
+class ReportableCircle(BaseModel):
+    """A circle whose owner removed the caller, who can still report it."""
+
+    circle_id: UUID
+    name: str = Field(description="The circle's name when they were removed")
+    report_until: datetime = Field(description="30 days after they were removed")
+
+
+class ReportableCirclePage(Page[ReportableCircle]):
+    """The latest removal first."""
+
+
 class Block(BaseModel):
     """Someone the caller blocked."""
 

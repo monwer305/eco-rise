@@ -227,7 +227,8 @@ made. Export and account deletion don't depend on it either.
   Someone the owner removed can report the circle for 30 days, lifted or not: with the
   circle's name from then, and never a member, as the answer would tell them who is still in. That
   needs only their own lock, not the circle's: their account deletion takes it too, and the report
-  has no foreign key. The owner can't tell that either happened.
+  has no foreign key. The owner can't tell that either happened. `GET /circles/reportable` lists those
+  circles, by the same condition: their name then and until when, never whether the removal was lifted.
 - **Lifting a removal** marks it (`lifted_at`) and clears `name_then`; deleting it would let an owner end
   someone's right to report seconds after removing them. It stops blocking the invite and leaves the
   owner's list. The person's export still has it, without saying it was lifted. Removing them again

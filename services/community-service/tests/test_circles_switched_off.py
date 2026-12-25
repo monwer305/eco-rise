@@ -22,7 +22,7 @@ async def test_reports_are_still_counted_and_handled(circles_as, session_factory
         await session.commit()
     assert await open_reports() == 2
 
-    for method, path in (("GET", ""), ("GET", f"/{circle_id}"), ("POST", f"/{circle_id}/reports"),
+    for method, path in (("GET", ""), ("GET", "/reportable"), ("GET", f"/{circle_id}"), ("POST", f"/{circle_id}/reports"),
                          ("DELETE", f"/{circle_id}/members/{uuid.uuid4()}"), ("POST", f"/{circle_id}/challenges"), ("GET", "/blocks")):
         assert outcome(await circles_as(ME, method, path)) == (404, "not_found"), (method, path)
 

@@ -19,7 +19,7 @@ from app.circles.names import NamesUnavailable, names
 from app.circles.numbers import get_circle_with_numbers
 from app.circles.schemas import (
     CircleCreate, CircleDetail, CircleOut, CirclePage, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest,
-    JoinRequest, LeaveRequest, MemberOut, PairTotalsRequest,
+    JoinRequest, LeaveRequest, MemberOut, PairTotalsRequest, ReportableOut,
 )
 from app.core.security import get_token_payload
 from app.db import get_session
@@ -111,6 +111,24 @@ async def my_circles(
         items=[CircleOut.model_validate(row) for row in rows], total=total, limit=page.limit, offset=page.offset,
         consent_version=service.CONSENT_VERSION,
     )
+
+
+@router.get("/reportable", response_model=Page[ReportableOut])  # before /{circle_id}, which would match it
+async def reportable_circles(
+    response: Response,
+    page: PageParams = Depends(),
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> Page[ReportableOut]:
+    """Circles whose owner removed the caller in the last 30 days, the latest first: they can still
+    report them (POST /circles/{circle_id}/reports)."""
+    response.headers["Cache-Control"] = "no-store"
+    rows, total = await reports.list_reportable(session, viewer_id(payload), page.limit, page.offset)
+    items = [
+        ReportableOut(circle_id=row.circle_id, name=row.circle_name, report_until=row.removed_at + reports.AFTER_REMOVAL)
+        for row in rows
+    ]
+    return Page.of(items, total, page)
 
 
 @router.get("/{circle_id}", response_model=CircleDetail)

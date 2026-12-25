@@ -59,7 +59,9 @@ def _opens_for(hashed: str, user_id: uuid.UUID) -> ColumnElement[bool]:
     that looks the code up, so a refused person's code costs what a wrong one does."""
     member, owner = aliased(CircleMember), aliased(CircleMember)
     inside = select(member.id).where(member.circle_id == Circle.id, member.user_id == user_id)
-    removed = select(CircleRemoval.id).where(CircleRemoval.circle_id == Circle.id, CircleRemoval.user_id == user_id)
+    removed = select(CircleRemoval.id).where(
+        CircleRemoval.circle_id == Circle.id, CircleRemoval.user_id == user_id, CircleRemoval.lifted_at.is_(None)
+    )
     blocked = (
         select(UserBlock.id)
         .join(

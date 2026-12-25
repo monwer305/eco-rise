@@ -12,7 +12,7 @@ from collections.abc import Collection, Sequence
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import Row, and_, case, delete, func, or_, select
+from sqlalchemy import Row, and_, case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,7 +58,7 @@ async def remove_member(session: AsyncSession, circle_id: uuid.UUID, user_id: uu
         delete(CircleMember).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
     )
     circle_name = select(Circle.name).where(Circle.id == circle_id).scalar_subquery()
-    values = {"circle_name": circle_name, "name_then": name, "removed_at": utcnow()}
+    values = {"circle_name": circle_name, "name_then": name, "removed_at": utcnow(), "lifted_at": None}
     row = pg_insert(CircleRemoval).values(id=uuid.uuid4(), circle_id=circle_id, user_id=user_id, **values)
     await session.execute(row.on_conflict_do_update(index_elements=["circle_id", "user_id"], set_=values))
     await member_count_changed(session, circle_id)
@@ -79,7 +79,7 @@ async def _page(session: AsyncSession, model: Any, mine: Any, newest: Any, limit
 
 
 async def list_removals(session: AsyncSession, circle_id: uuid.UUID, limit: int, offset: int) -> tuple[Sequence[Row], int]:
-    mine = CircleRemoval.circle_id == circle_id
+    mine = and_(CircleRemoval.circle_id == circle_id, CircleRemoval.lifted_at.is_(None))
     return await _page(session, CircleRemoval, mine, CircleRemoval.removed_at, limit, offset)
 
 
@@ -88,9 +88,12 @@ async def list_blocks(session: AsyncSession, blocker: uuid.UUID, limit: int, off
 
 
 async def lift_removal(session: AsyncSession, circle_id: uuid.UUID, removal_id: uuid.UUID) -> bool:
-    """False if this circle has no such removal."""
-    query = delete(CircleRemoval).where(CircleRemoval.id == removal_id, CircleRemoval.circle_id == circle_id)
-    return (await session.execute(query)).rowcount > 0
+    """Let the person join again; False if this circle has no such removal, or it was lifted before.
+    The row stays: it isn't the owner's to end their right to report (``reports.report_as_removed``)."""
+    query = update(CircleRemoval).where(
+        CircleRemoval.id == removal_id, CircleRemoval.circle_id == circle_id, CircleRemoval.lifted_at.is_(None)
+    )
+    return (await session.execute(query.values(lifted_at=utcnow(), name_then=None))).rowcount > 0
 
 
 async def unblock(session: AsyncSession, blocker: uuid.UUID, block_id: uuid.UUID) -> bool:

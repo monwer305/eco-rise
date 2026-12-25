@@ -238,7 +238,7 @@ ids in it (traces too) and exception messages. Fix, before turning Sentry on: dr
 
 Someone in two circles with nearly the same people can subtract one circle's total from the other's
 and get how many logs the person who is only in one made each day (community-service, ADR 0013, "Small
-circles and differencing"). That person can't see it coming: they may not know the other circle
+circles and differencing"). They can create the second circle themselves, so on purpose. That person can't see it coming: they may not know the other circle
 exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
 consent text is enough. Found in the security review of counting.
 
@@ -255,7 +255,7 @@ consent text is enough. Found in the security review of counting.
 ## Fixed
 
 - **Someone who left or was removed couldn't report the circle** (was #53): `POST /circles/{id}/leave`
-  takes a `report`, and someone the owner removed can still report the circle for 30 days. Someone who
+  takes a `report`, and someone the owner removed can still report the circle for 30 days, even if the owner lifts the removal. Someone who
   left without reporting can't afterwards (ADR 0013).
 - **`org_admin` could read everyone's submissions and emails** (`GET /activities/submissions`, `GET /admin/users`): both are `super_admin` only now; org scoping comes with Phase 5.
 - **A log or favourite saved just as an account was deleted could stay** (was #11, #35): a

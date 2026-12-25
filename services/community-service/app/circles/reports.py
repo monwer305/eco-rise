@@ -41,8 +41,8 @@ async def report_as_member(
 async def report_as_removed(
     session: AsyncSession, circle_id: uuid.UUID, reporter: uuid.UUID, reason: ReportReason, member_id: uuid.UUID | None
 ) -> bool:
-    """Report the circle for AFTER_REMOVAL after its owner took the reporter out; False if that
-    isn't so. Without the circle's lock, which someone outside shouldn't hold up: the caller holds
+    """Report the circle for AFTER_REMOVAL after its owner took the reporter out, lifted since or
+    not; False if that isn't so. Without the circle's lock, which someone outside shouldn't hold up: the caller holds
     the reporter's, so their deletion comes before or after, and the report doesn't need the circle."""
     removal = select(CircleRemoval.circle_name).where(
         CircleRemoval.circle_id == circle_id,

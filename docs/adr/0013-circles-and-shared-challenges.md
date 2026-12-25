@@ -28,7 +28,7 @@ activity-service the catalogue and the time an activity was done.
 | --- | --- |
 | `circles` | `id`, `name` (40), `time_zone` (IANA, fixed), `counting_since` (null = numbers hidden), `invite_hash` (unique), `invite_expires_at` |
 | `circle_members` | `id` (the public member reference), `circle_id`, `user_id`, `role`, `joined_at`, `consent_version`, `consented_at`, `show_pair_totals`; unique (circle, user); one `owner` per circle (partial unique index); index on `user_id` |
-| `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`: can't rejoin until the owner lifts it |
+| `circle_removals` | `id`, `circle_id`, `circle_name` (as it was then), `user_id`, `name_then`, `removed_at`, `lifted_at`: can't rejoin until the owner lifts it |
 | `user_blocks` | `id`, `blocker_user_id`, `blocked_user_id`, `name_then`, `created_at` |
 | `circle_challenges` | `id`, `circle_id`, `activity_id`, `activity_title` (copied at creation), `target`, `starts_at`, `ends_at`, `cancelled_at` |
 | `circle_week_totals` | PK (`circle_id`, `week_start`, `added_on`); `logs` only |
@@ -100,8 +100,9 @@ What this does **not** protect against, and the consent text must say: in a circ
 extra accounts of one person, or members comparing notes, can work out your logs, and daily changes
 can be noted down. An account whose deletion is in progress counts as a member until it's done.
 **Two circles with nearly the same people:** someone in both can subtract one total from the other and
-get the daily number of logs of a person who is only in one. It takes no extra accounts, and that
-person may not know the other circle exists. The consent text must say this too (known issue 54).
+get the daily number of logs of a person who is only in one. They can even
+create the second circle themselves, on purpose. It takes no extra accounts, and that person may not
+know the other circle exists. The consent text must say this too (known issue 54).
 
 ### Joining, leaving and limits under concurrency
 - Lock order: the person's advisory lock (`lock_user`, tombstone checked), then circle rows by id.
@@ -206,10 +207,15 @@ made. Export and account deletion don't depend on it either.
 - At most 20 open reports per reporter (409), so nobody floods the queue by making circles to report.
 - **Reporting around leaving.** Someone can report while they leave (`report` in the body of `leave`):
   written under the same locks, and all or nothing, so a refused report means they haven't left yet.
-  Someone the owner removed can report the circle for 30 days, while the removal is there: with the
+  Someone the owner removed can report the circle for 30 days, lifted or not: with the
   circle's name from then, and never a member, as the answer would tell them who is still in. That
   needs only their own lock, not the circle's: their account deletion takes it too, and the report
   has no foreign key. The owner can't tell that either happened.
+- **Lifting a removal** marks it (`lifted_at`) and clears `name_then`; deleting it would let an owner end
+  someone's right to report seconds after removing them. It stops blocking the invite and leaves the
+  owner's list. The person's export still has it, without saying it was lifted. Removing them again
+  renews it. Closing the circle does end that right, as an accepted limit: the circle and everything
+  in it are gone.
 - **Known limit:** someone who left without reporting can't afterwards. We'd have to keep a record of
   who left, which we don't.
 

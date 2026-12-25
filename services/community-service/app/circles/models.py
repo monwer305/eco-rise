@@ -77,12 +77,14 @@ class CircleWeekTotal(Base):
 
 
 class CircleRemoval(Base):
-    """Someone the owner removed: they can't join again until the owner lifts it."""
+    """Someone the owner removed: they can't join again until the owner lifts it. A lifted one stays,
+    unseen by the owner: for a while the person can still report the circle because of it."""
 
     __tablename__ = "circle_removals"
     __table_args__ = (
         ForeignKeyConstraint(["circle_id"], ["circles.id"], name="fk_circle_removals_circle_id", ondelete="CASCADE"),
         UniqueConstraint("circle_id", "user_id", name="uq_circle_removals_circle_id_user_id"),
+        CheckConstraint("lifted_at IS NULL OR name_then IS NULL", name="ck_circle_removals_lifted_unnamed"),
         Index("ix_circle_removals_user_id", "user_id"),
     )
 
@@ -92,6 +94,7 @@ class CircleRemoval(Base):
     user_id = Column(UUID(as_uuid=True), nullable=False)
     name_then = Column(String(255), nullable=True)  # as the owner saw it; cleared for a new owner
     removed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    lifted_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class UserBlock(Base):

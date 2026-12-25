@@ -162,7 +162,7 @@ test("start a circle, by keyboard: its name, the agreement, then the invite", as
   await expect(page.getByRole("heading", { name: "Your circle is here" })).toBeVisible();
   await check(page, "started");
   await page.getByRole("button", { name: "Invite people" }).press("Enter");
-  await expect(page.getByTestId("invite-sheet").getByRole("button", { name: "Make a code" })).toBeVisible();
+  await expect(page.getByTestId("invite-sheet").getByRole("heading", { name: "Invite people" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(`/circles/${mine.id}`);
   routes["GET /v1/circles"] = ok({ ...pageOf([1, 2, 3].map((people) => ({ ...mine, id: String(people) }))), consent_version: 2 });

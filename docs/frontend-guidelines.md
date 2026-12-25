@@ -100,7 +100,7 @@ library defaults.
 
 **Direction (decided 2026-12-24, replacing the mint-to-sky "fresh, kind, together"): Forest &
 Lime.** A confident, modern green, like a park in full sun: grown-up and alive, still calm. A
-deep forest hero band holds the shared number in bright lime, on a flat light lime-washed page
+deep forest hero band holds the shared number in bright lime, on a flat warm off-white page
 with white cards; sky, sun and leaf tints are used sparingly for categories. Dark mode is a
 night forest with the same lime, not a grey copy of light. Rounded shapes and quiet shadows keep
 it friendly; motion eases in and settles. It celebrates people, not scores: no confetti, badges,
@@ -119,9 +119,11 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   `band`/`bandTo`/`onBand`/`bandAccent`/`meadow`/`bandTrack` (the hero band),
   `selected`/`onSelected` (a selected segment), `goalFill`/`goalTrack` and `shadow`. The page is a
   **canvas** behind every screen (`Canvas`, drawn by `Screen` behind its scroll view), flat today:
-  light lime wash `#E0EDC8`, dark night forest `#0F1D09` (`canvasFrom` = `canvasTo` = `surface`).
-  Light cards are white (1 px `#CFE0B4` hairline and a quiet shadow in the forest ink `#132A0B`,
-  1.23:1 against the page), dark cards `#1E3115` (1.25:1); wells `#D9E9BE` / `#08120A`. The side
+  light warm off-white `#F6F7F2` (owner's choice, 2026-12-25), dark night forest `#0F1D09`
+  (`canvasFrom` = `canvasTo` = `surface`). Light cards are white, only 1.08:1 against the page, so
+  their edge sets them apart: a 1 px `#D5DBCB` hairline (1.32:1 on the page, 1.42:1 on the card)
+  and a quiet shadow in the forest ink `#132A0B`. A white layer on the page always needs both.
+  Dark cards `#1E3115` stand out by their fill (1.25:1). Wells `#ECEFE6` / `#08120A`. The side
   navigation is a card-coloured strip (`surfaceElevated`: white, dark `#1E3115`) with a hairline
   on its edge, as in the design the owner approved. A disabled button is a `surfaceSunken` well
   with `textMuted` text, not a faded fill. Nothing outside the tokens.

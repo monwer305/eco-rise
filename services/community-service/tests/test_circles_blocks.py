@@ -11,8 +11,8 @@ import pytest
 from app.circles.models import CircleRemoval, UserBlock
 from app.services.user_data import export_user_data
 from tests.test_circles_invites import CODE_ROUTES, ME, MEMBER, OWNER, new_code, outcome
-from tests.test_circles_join import circle_locked
-from tests.test_circles_membership import delete_person, make_circle, member_ref, members, rows_of
+from tests.test_circles_join import assert_locked_in_id_order, circle_locked, until_waiting
+from tests.test_circles_membership import delete_person, make_circle, member_ref, members, rows_of, take_everyone_out
 
 pytestmark = pytest.mark.usefixtures("circles_on")
 
@@ -103,8 +103,7 @@ async def test_blocking_someone_whose_account_is_being_deleted(circles_as, sessi
              "deletion": delete_person(session_factory, ME)}
     async with circle_locked(session_factory, circle_id, calls.pop(first)) as (_, (ahead,)):
         behind = asyncio.ensure_future(next(iter(calls.values())))
-        await asyncio.wait([behind], timeout=0.5)
-        assert not behind.done()
+        await until_waiting(session_factory, 2)
     blocked = await (ahead if first == "block" else behind)
     await asyncio.gather(ahead, behind)
     assert blocked.status_code == (204 if first == "block" else 404)
@@ -113,10 +112,19 @@ async def test_blocking_someone_whose_account_is_being_deleted(circles_as, sessi
 
 @pytest.mark.asyncio
 async def test_two_people_who_blocked_each_other_deleted_at_once(circles_as, session_factory) -> None:
+    """They share no circle any more, so no circle's lock keeps the two apart."""
     for _ in range(8):
         a, b, others = uuid.uuid4(), uuid.uuid4(), [uuid.uuid4() for _ in range(3)]
         circle_id = await make_circle(session_factory, [(OWNER, 0), *((p, 1) for p in (a, b, *others))])
         for pair in ((a, b), (b, a), *((o, p) for o in others for p in (a, b))):
             await _block(circles_as, session_factory, circle_id, *pair)
+        await take_everyone_out(session_factory)
         await asyncio.wait_for(asyncio.gather(*(delete_person(session_factory, p) for p in (a, b))), timeout=20)
         assert await rows_of(session_factory, UserBlock) == [] == await rows_of(session_factory, CircleRemoval)
+
+
+@pytest.mark.asyncio
+async def test_a_deletion_locks_blocks_in_id_order(session_factory) -> None:
+    rows = [UserBlock(id=uuid.UUID(int=n), blocker_user_id=x, blocked_user_id=y)
+            for n, (x, y) in ((3, (ME, OWNER)), (2, (OWNER, ME)), (1, (ME, MEMBER)))]
+    await assert_locked_in_id_order(session_factory, UserBlock, rows, ME)

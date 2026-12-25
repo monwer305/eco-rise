@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.circles.models import Circle, CircleMember
 from app.services.user_data import delete_user_data
@@ -49,6 +49,13 @@ async def member_ref(session_factory, circle_id: uuid.UUID, user_id: uuid.UUID) 
         return str(await session.scalar(
             select(CircleMember.id).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
         ))
+
+
+async def take_everyone_out(session_factory) -> None:
+    """No memberships left, so an account deletion takes no circle's lock."""
+    async with session_factory() as session:
+        await session.execute(delete(CircleMember))
+        await session.commit()
 
 
 async def rows_of(session_factory, model) -> list:

@@ -5,12 +5,18 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, select, text, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.circles.models import Circle, CircleReport, ReportReason
 from app.models import utcnow
+
+
+MAX_OPEN = 20  # per reporter, so nobody floods the operators by making circles and reporting them
+
+
+class TooManyOpenReports(Exception):
+    """The person has MAX_OPEN reports nobody has handled yet."""
 
 
 async def report(
@@ -24,22 +30,22 @@ async def report(
     the same target, another is a no-op. The caller holds the person's lock and the circle's, and
     found the member under it: an account deletion takes both, then clears its ids here."""
     member_id, reported = member or (circle_id, None)
-    row = pg_insert(CircleReport).values(
-        id=uuid.uuid4(),
+    # Handling a report clears its reporter, so these are the open ones; exact under the person's lock.
+    mine = (await session.scalars(select(CircleReport.target_ref).where(CircleReport.reporter_user_id == reporter))).all()
+    if member_id in mine:
+        return
+    if len(mine) >= MAX_OPEN:
+        raise TooManyOpenReports
+    row = CircleReport(
         circle_id=circle_id,
-        circle_name=select(Circle.name).where(Circle.id == circle_id).scalar_subquery(),
+        circle_name=await session.scalar(select(Circle.name).where(Circle.id == circle_id)),
         target_ref=member_id,
         reporter_user_id=reporter,
         reported_user_id=reported,
         reason=reason.value,
-        created_at=utcnow(),
     )
-    await session.execute(
-        row.on_conflict_do_nothing(
-            index_elements=["reporter_user_id", "target_ref"],
-            index_where=text("handled_at IS NULL AND reporter_user_id IS NOT NULL"),
-        )
-    )
+    session.add(row)
+    await session.flush()
 
 
 async def count_open(session: AsyncSession) -> int:

@@ -242,6 +242,12 @@ any size into memory before refusing it. In auth-service, 7.8 MB of ids to `/int
 peaked at about 40 MB before its 422 (that route needs the internal secret first). Fix: a shared
 body-size limit in `eco_common`. Found in the security review of the names lookup.
 
+### 53. Someone who left or was removed can't report the circle
+
+`POST /circles/{id}/reports` is for members (community-service, ADR 0013), so a person who left because
+of what happened there, or was removed for objecting, has no way to report it. Settle it before
+`CIRCLES_ENABLED` is on for real users, for example by accepting reports for some days after leaving.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

@@ -16,7 +16,7 @@ from app.circles.limits import limit_codes
 from app.circles.membership import end_invite, get_role, lock_and_get_role
 from app.circles.models import CircleRole
 from app.circles.names import NamesUnavailable, names
-from app.circles.schemas import CircleCreate, CircleOut, InviteOut, InvitePreview, InvitePreviewRequest
+from app.circles.schemas import CircleCreate, CircleOut, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest
 from app.core.security import get_token_payload
 from app.db import get_session
 
@@ -34,6 +34,11 @@ async def _require_name(user_id: uuid.UUID) -> None:
         raise api_error(409, "display_name_required", "Choose a display name first: members see each other's names")
 
 
+def _require_consent(version: int) -> None:
+    if version != service.CONSENT_VERSION:
+        raise api_error(409, "consent_outdated", "The text you agreed to has changed. Please read it again")
+
+
 def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Circle not found")
 
@@ -41,6 +46,10 @@ def _not_found() -> HTTPException:
 def _no_such_invite() -> HTTPException:
     """One answer for every code that doesn't work."""
     return api_error(404, "invite_not_found", "This invite doesn't work. Ask for a new one")
+
+
+def _too_many_circles() -> HTTPException:
+    return api_error(409, "too_many_circles", f"You can be in at most {service.MAX_CIRCLES} circles")
 
 
 async def _lock_as_owner(session: AsyncSession, circle_id: uuid.UUID, payload: dict) -> None:
@@ -67,8 +76,7 @@ async def create_circle(
     session: AsyncSession = Depends(get_session),
 ) -> CircleOut:
     """Start a circle, as its owner and only member."""
-    if body.consent_version != service.CONSENT_VERSION:
-        raise api_error(409, "consent_outdated", "The text you agreed to has changed. Please read it again")
+    _require_consent(body.consent_version)
     await _require_name(viewer_id(payload))  # a network call: before the lock, never under it
     viewer = await living_viewer(session, payload)
     try:
@@ -76,7 +84,7 @@ async def create_circle(
     except service.TooManyOwned as exc:
         raise api_error(409, "too_many_owned_circles", f"You can own at most {service.MAX_OWNED} circles") from exc
     except service.TooManyCircles as exc:
-        raise api_error(409, "too_many_circles", f"You can be in at most {service.MAX_CIRCLES} circles") from exc
+        raise _too_many_circles() from exc
     created = CircleOut.model_validate(await service.get_circle(session, circle_id, viewer))
     await session.commit()
     return created
@@ -155,3 +163,34 @@ async def preview_invite(
         name=found.name, member_count=found.member_count, owner_name=owner.get(found.owner_id),
         consent_version=service.CONSENT_VERSION, already_member=found.already_member,
     )
+
+
+@router.post(
+    "/join",
+    response_model=CircleOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"description": "Already a member; nothing changed", "model": CircleOut}},
+)
+async def join_circle(
+    body: JoinRequest,
+    response: Response,
+    payload: dict = Depends(_limited_payload),
+    session: AsyncSession = Depends(get_session),
+) -> CircleOut:
+    """Join the circle a code opens."""
+    _require_consent(body.consent_version)
+    await _require_name(viewer_id(payload))  # before the lock, as in create_circle
+    viewer = await living_viewer(session, payload)
+    try:
+        circle_id, joined = await invites.join(session, invites.code_hash(body.code), viewer)
+    except invites.NoSuchInvite as exc:
+        raise _no_such_invite() from exc
+    except service.TooManyCircles as exc:
+        raise _too_many_circles() from exc
+    except invites.CircleFull as exc:
+        raise api_error(409, "circle_full", f"A circle can have at most {invites.MAX_MEMBERS} members") from exc
+    circle = CircleOut.model_validate(await service.get_circle(session, circle_id, viewer))
+    await session.commit()
+    if not joined:
+        response.status_code = status.HTTP_200_OK
+    return circle

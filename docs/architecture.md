@@ -164,7 +164,7 @@
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
 | POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles (`CIRCLES_ENABLED`, off by default; not in the gateway yet) | Bearer |
 | PUT, DELETE | `/circles/{id}/invite` | The owner's invite code: replace, end | Bearer |
-| POST | `/circles/invites/preview` | See whose circle a code opens (10 tries a minute per person) | Bearer |
+| POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |
 | POST | `/internal/leaderboard/update` | Increment score (Activity → Leaderboard) | Internal secret |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's score and cheers; unlink their score events, counted days and snapshot entries; take them out of their circles; tombstone the id so later events are ignored | Internal secret |
 | POST | `/admin/leaderboard/recalculate` | Rebuild cache/snapshots | `super_admin` |
@@ -182,7 +182,7 @@
 **Integration Points**
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
 - Privacy: asks auth-service `GET /internal/users/profiles` which people on a board page are public (cached 30 s); only they get a `user_id`, `display_name` and `avatar_url` ([ADR 0009](adr/0009-profile-pictures.md)), everyone else is `anonymous` (all three null). If auth-service can't answer, everyone is shown anonymously ([ADR 0006](adr/0006-privacy-visibility.md)).
-- Circles: asks auth-service `POST /internal/users/names` for names of people who share a circle, whatever their visibility (own client and 30 s cache, `app/circles/names.py`; never used by leaderboards). Without an answer, creating and previewing are a 503. The preview shows the owner's name to someone holding a live code: the one lookup for a person who isn't a member yet.
+- Circles: asks auth-service `POST /internal/users/names` for names of people who share a circle, whatever their visibility (own client and 30 s cache, `app/circles/names.py`; never used by leaderboards). Without an answer, creating, previewing and joining are a 503. The preview shows the owner's name to someone holding a live code: the one lookup for a person who isn't a member yet.
 - Consumes score updates from Activity service via the internal endpoint (shared secret header) or RabbitMQ (`RABBITMQ_URL`): queue `leaderboard_queue`, one retry, then dead-letter exchange `<exchange>.dlx` → `leaderboard_queue.dead`. The consumer reconnects on any failure, including a refused first connection; `/health` reports its state.
 - `/internal/leaderboard/update` requires `event_id`; returns 201 when applied, 200 with `applied: false` for a duplicate.
 - Optional Redis cache keyed `leaderboard:global` / `leaderboard:monthly:<YYYY-MM-01>`, invalidated after each applied event.

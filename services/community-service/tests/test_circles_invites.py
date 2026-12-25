@@ -29,7 +29,7 @@ def outcome(response) -> tuple[int, str]:
 
 
 # Every route that takes a code, with what else its body needs.
-CODE_ROUTES = [("/invites/preview", {})]
+CODE_ROUTES = [("/invites/preview", {}), ("/join", {"consent_version": 1})]
 
 
 async def new_code(call, circle_id, owner=OWNER) -> str:

@@ -86,7 +86,8 @@ Small private groups ([ADR 0013](../../docs/adr/0013-circles-and-shared-challeng
 cascade with their circle, a partial unique index allows one owner, and `circle_members.id` is the
 only reference to a member that leaves the service. Creating one looks up the caller's name first,
 then takes their lock, checks the tombstone and the limits, and inserts.
-An invite is the hash and expiry on `circles`, so there is at most one.
+An invite is the hash and expiry on `circles`; joining finds the circle by hash, locks it, then checks
+the hash, the expiry and the limits again, as any of them may have changed while it waited.
 
 The schema is defined by the Flyway migrations in `db/migrations/`; this section describes it.
 

@@ -3,7 +3,7 @@
 // (theme.tsx) are built from these; nothing in a screen uses a raw value.
 //
 // Direction: "Forest & Lime", a confident green like a park in full sun. A deep forest hero band
-// holds the shared number in lime, on a flat lime-washed page with white cards; actions are
+// holds the shared number in lime, on a flat warm off-white page with white cards; actions are
 // forest with a lime label. Dark mode is a night forest with the same lime, its band brighter
 // than the page. Three tints are used sparingly for categories (sky, sun, leaf). Colour never
 // carries meaning alone (every tint comes with an icon and a label), and every text/background
@@ -14,7 +14,7 @@ export type ColorScheme = "light" | "dark";
 /** Every colour role, with one value per theme. */
 export interface ColorTokens {
   /**
-   * The page's flat colour (a lime wash, light; a night forest, dark): what shows wherever the
+   * The page's flat colour (warm off-white, light; a night forest, dark): what shows wherever the
    * canvas isn't drawn.
    */
   surface: string;
@@ -25,7 +25,7 @@ export interface ColorTokens {
   surfaceElevated: string;
   /** Wells, skeletons, inputs' backgrounds and pressed states, one step down. */
   surfaceSunken: string;
-  /** Hairlines between layers (decorative, no contrast requirement). */
+  /** Hairlines between layers (decorative); in light mode a card's edge (`layerPairs`). */
   borderSubtle: string;
   /** Input outlines and other borders that identify a control (3:1 against surfaces). */
   borderStrong: string;
@@ -88,12 +88,12 @@ export interface ColorTokens {
 
 export const colors: Record<ColorScheme, ColorTokens> = {
   light: {
-    surface: "#E0EDC8",
-    canvasFrom: "#E0EDC8",
-    canvasTo: "#E0EDC8",
+    surface: "#F6F7F2",
+    canvasFrom: "#F6F7F2",
+    canvasTo: "#F6F7F2",
     surfaceElevated: "#FFFFFF",
-    surfaceSunken: "#D9E9BE",
-    borderSubtle: "#CFE0B4",
+    surfaceSunken: "#ECEFE6",
+    borderSubtle: "#D5DBCB",
     borderStrong: "#5E7251",
     text: "#132A0B",
     textMuted: "#45573A",
@@ -187,7 +187,7 @@ const surfaces = ["surface", "surfaceElevated", "surfaceSunken"] as const;
 export const contrastPairs: readonly {
   foreground: keyof ColorTokens;
   background: keyof ColorTokens;
-  /** 4.5 text, 3 non-text (WCAG 1.4.11), 1.2 a layer that must read apart from the page. */
+  /** 4.5 text, 3 non-text (WCAG 1.4.11), 1.2 a layer that must read apart (see also `layerPairs`). */
   minimum: 4.5 | 3 | 1.2;
 }[] = [
   ...(["text", "textMuted", "accent", "success", "warning", "danger", "info"] as const).flatMap((foreground) =>
@@ -197,15 +197,14 @@ export const contrastPairs: readonly {
   ...(["text", "textMuted", "accent"] as const).flatMap((foreground) =>
     (["fieldFrom", "fieldTo"] as const).map((background) => ({ foreground, background, minimum: 4.5 as const })),
   ),
-  // The page canvas, at both ends of its gradient: text, muted text and links, the focus ring,
-  // and cards (white / forest green) still read apart from it.
+  // The page canvas, at both ends of its gradient: text, muted text and links, the focus ring.
+  // How cards read apart from it differs by theme: `layerPairs`.
   ...(["text", "textMuted", "accent"] as const).flatMap((foreground) =>
     (["canvasFrom", "canvasTo"] as const).map((background) => ({ foreground, background, minimum: 4.5 as const })),
   ),
   ...(["canvasFrom", "canvasTo"] as const).flatMap((background) => [
     { foreground: "accent" as const, background, minimum: 3 as const },
     { foreground: "borderStrong" as const, background, minimum: 3 as const },
-    { foreground: "surfaceElevated" as const, background, minimum: 1.2 as const },
   ]),
   { foreground: "text", background: "accentSoft", minimum: 4.5 },
   { foreground: "accent", background: "accentSoft", minimum: 4.5 },
@@ -245,6 +244,16 @@ export const contrastPairs: readonly {
   ...(["goalTrack", "surfaceElevated"] as const).map((background) => ({ foreground: "goalFill" as const, background, minimum: 3 as const })),
   { foreground: "goalTrack", background: "surfaceElevated", minimum: 1.2 },
 ];
+
+/**
+ * What sets a card apart from the page, at least 1.2:1 (decorative, our own rule, not WCAG).
+ * Dark: its fill. Light: white on the off-white page is only 1.08:1, so its hairline does it,
+ * against the page and the card, together with `shadows.light.card` (Card draws both).
+ */
+export const layerPairs: Record<ColorScheme, readonly { layer: keyof ColorTokens; background: keyof ColorTokens }[]> = {
+  light: (["canvasFrom", "canvasTo", "surfaceElevated"] as const).map((background) => ({ layer: "borderSubtle", background })),
+  dark: (["canvasFrom", "canvasTo"] as const).map((background) => ({ layer: "surfaceElevated", background })),
+};
 
 /**
  * Font families, by the names expo-font registers (@expo-google-fonts/figtree, SIL OFL). Figtree
@@ -312,8 +321,8 @@ export const radius = {
  */
 export const shadows: Record<ColorScheme, { card: string; raised: string }> = {
   light: {
-    card: "0px 1px 2px rgba(19, 42, 11, 0.06), 0px 8px 24px rgba(19, 42, 11, 0.08)",
-    raised: "0px 2px 4px rgba(19, 42, 11, 0.06), 0px 12px 32px rgba(19, 42, 11, 0.10)",
+    card: "0px 1px 2px rgba(19, 42, 11, 0.07), 0px 8px 24px rgba(19, 42, 11, 0.08)",
+    raised: "0px 2px 4px rgba(19, 42, 11, 0.07), 0px 12px 32px rgba(19, 42, 11, 0.11)",
   },
   dark: {
     card: "0px 1px 2px rgba(0, 0, 0, 0.35), 0px 8px 24px rgba(0, 0, 0, 0.25)",

@@ -1,0 +1,78 @@
+// Temporary: a plain page (name and people) until the owner has picked the circle screen's look.
+import { Button, Card, IconBadge, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
+import { router, useLocalSearchParams } from "expo-router";
+import { View } from "react-native";
+import { messageFor } from "../../../src/api/errors";
+import { useCircle, useCircles } from "../../../src/api/circles";
+import { BackButton } from "../../../src/components/BackButton";
+import { OfflineNotice } from "../../../src/components/OfflineNotice";
+import { people } from "../../../src/format";
+
+export default function CirclePage() {
+  const { id = "" } = useLocalSearchParams<{ id?: string }>();
+  const query = useCircle(id);
+  const listed = useCircles().data?.find((circle) => circle.id === id);
+  // What the list already knows, until the circle itself answers (`null`: not available to me).
+  const circle = query.data === undefined ? listed : query.data;
+
+  let body;
+  if (circle) {
+    body = (
+      <>
+        <Text variant="title" numberOfLines={3}>
+          {circle.name}
+        </Text>
+        {query.isError ? (
+          <Notice
+            tone="warning"
+            message={`We couldn't refresh this circle. ${messageFor(query.error)}`}
+            action={{ label: "Try again", loading: query.isFetching, onPress: () => void query.refetch() }}
+          />
+        ) : null}
+        <Card>
+          <View className="flex-row items-center gap-3">
+            <IconBadge icon="people" tint="green" />
+            <Text variant="subheading" numeric className="min-w-0 flex-1">
+              {people(circle.member_count)}
+            </Text>
+          </View>
+        </Card>
+      </>
+    );
+  } else if (circle === null) {
+    body = (
+      <View className="gap-4" testID="circle-gone">
+        <Text variant="title">This circle isn't available to you</Text>
+        <Button
+          label="See my circles"
+          onPress={() => {
+            router.dismissTo("/circles");
+          }}
+        />
+      </View>
+    );
+  } else if (query.isError) {
+    body = (
+      <Notice
+        tone="danger"
+        message={`We couldn't load this circle. ${messageFor(query.error)}`}
+        action={{ label: "Try again", loading: query.isFetching, onPress: () => void query.refetch() }}
+      />
+    );
+  } else {
+    body = (
+      <LoadingRegion label="Loading the circle">
+        <Skeleton height={typeScale.title.lineHeight} width="60%" />
+        <Skeleton height={typeScale.subheading.lineHeight * 3} rounded="md" />
+      </LoadingRegion>
+    );
+  }
+
+  return (
+    <Screen testID="circle" edges={["top", "left", "right"]}>
+      <BackButton fallback="/circles" />
+      <OfflineNotice />
+      {body}
+    </Screen>
+  );
+}

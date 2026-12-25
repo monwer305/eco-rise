@@ -1,9 +1,10 @@
-// Circles: no trace while they're off or unknown; and my circles.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+// Circles: no trace while they're off or unknown, my circles, and one circle's (temporary) page.
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Text } from "react-native";
 import CirclesLayout from "../app/(tabs)/circles/_layout";
+import CirclePage from "../app/(tabs)/circles/[id]";
 import MyCircles from "../app/(tabs)/circles/index";
 import { circleKeys, useCirclesOn } from "../src/api/circles";
 import { apiError, json, makeSession, memoryStore, mockGateway, renderWithApp, tokens, type Handler } from "./helpers";
@@ -23,6 +24,7 @@ const list = (...items: object[]) => ({ items, total: items.length, limit: 200, 
 const off = () => apiError(404, "not_found", "Not Found");
 const broken = () => apiError(503, "unavailable", "Service unavailable");
 const LIST = "GET /v1/circles";
+const ONE = `GET /v1/circles/${circle.id}`;
 
 async function show(ui: React.ReactElement, routes: Record<string, Handler | object>) {
   const gateway = mockGateway({ "POST /v1/auth/refresh": tokens, ...routes });
@@ -106,13 +108,12 @@ describe("a link into circles", () => {
 });
 
 describe("My circles", () => {
-  it("lists them by name, with how many people", async () => {
+  it("lists them by name, with how many people, and opens one", async () => {
     await show(<MyCircles />, { [LIST]: list(circle, { ...circle, id: "b", name: "Cycling club", member_count: 1 }) });
     const rows = await screen.findAllByTestId("circle-row");
-    expect(rows.map((row) => within(row).getAllByText(/./).map((text) => text.props.children as string))).toEqual([
-      ["Cycling club", "1 person"],
-      ["The Okafor family", "6 people"],
-    ]);
+    expect(rows.map((row) => row.props.accessibilityLabel as string)).toEqual(["Cycling club, 1 person", "The Okafor family, 6 people"]);
+    await fireEvent.press(screen.getByRole("button", { name: "The Okafor family, 6 people" }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/circles/[id]", params: { id: circle.id } });
   });
 
   it("is warm when there are none", async () => {
@@ -129,5 +130,44 @@ describe("My circles", () => {
     await act(() => queryClient.refetchQueries({ queryKey: circleKeys.list }));
     expect(await screen.findByTestId("circles-stale")).toBeOnTheScreen();
     expect(screen.getByTestId("circle-row")).toBeOnTheScreen();
+  });
+});
+
+describe("one circle", () => {
+  beforeEach(() => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: circle.id });
+  });
+
+  it("shows its name and people, and no numbers of logs", async () => {
+    const numbers = { state: "shown", first_shown_on: null, updated_on: "2026-12-25", this_week: { starts_on: "2026-12-21", ends_on: "2026-12-27", counted_from: null, logs: 987 }, last_week: null };
+    await show(<CirclePage />, { [LIST]: list(circle), [ONE]: { ...circle, numbers, challenge: null, previous_challenge: null } });
+    expect(await screen.findByRole("header", { name: "The Okafor family" })).toBeOnTheScreen();
+    expect(screen.getByText("6 people")).toBeOnTheScreen();
+    expect(screen.queryByText(/987/)).toBeNull();
+  });
+
+  it.each([
+    ["gone, never mine or removed", off],
+    ["an id that can't be one", () => apiError(422, "validation_error", "Invalid id")],
+  ])("says the same for %s, even if the list still had it", async (_name, answer) => {
+    const late = () => new Promise<Response>((done) => setTimeout(() => { done(answer()); }, 50));
+    const { gateway } = await show(<CirclePage />, { [LIST]: list(circle), [ONE]: late });
+    expect(await screen.findByText("The Okafor family")).toBeOnTheScreen();
+    expect(await screen.findByText("This circle isn't available to you")).toBeOnTheScreen();
+    expect(screen.queryByText("The Okafor family")).toBeNull();
+    await waitFor(() => {
+      expect(gateway.callsTo(LIST).length).toBeGreaterThan(1);
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "See my circles" }));
+    expect(router.dismissTo).toHaveBeenCalledWith("/circles");
+  });
+
+  it("offers another try when it can't load", async () => {
+    let answer: Handler = broken;
+    await show(<CirclePage />, { [LIST]: list(), [ONE]: (request: Request) => answer(request) });
+    expect(await screen.findByText(/^We couldn't load this circle\./)).toBeOnTheScreen();
+    answer = () => json(200, circle);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("6 people")).toBeOnTheScreen();
   });
 });

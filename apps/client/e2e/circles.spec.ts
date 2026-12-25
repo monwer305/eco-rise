@@ -1,8 +1,11 @@
 // Circles (ADR 0013) are switched off by default, in CI's stack too: on the real stack, nothing
-// about them may show. On a stack with circles on, this test skips itself.
+// about them may show. On a stack with circles on, that test skips itself. The other tests serve
+// the API in place (fakeApi.ts) with circles on. With E2E_SCREENSHOTS set, their screens are kept.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, request as apiRequest, test, type Page } from "@playwright/test";
+import { circle, CIRCLES_OFF, ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
+const SHOTS = process.env.E2E_SCREENSHOTS;
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 
 /** No tab, link, heading or label names circles. */
@@ -12,6 +15,19 @@ async function expectNoTrace(page: Page) {
   expect(await page.locator("body").innerText()).not.toMatch(/circle/i);
   await expect(page.locator('[aria-label*="circle" i]')).toHaveCount(0);
   await expect(page.locator('[href*="circle" i]')).toHaveCount(0);
+}
+
+/** Nothing wider than the screen, axe (WCAG 2 AA), and a screenshot in light and dark. */
+async function check(page: Page, name: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "overflow in px").toBeLessThanOrEqual(0);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(results.violations.map((violation) => `${name}: ${violation.id}: ${violation.nodes.map((node) => node.html).join(" | ")}`)).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${scheme}-${name}.png` });
+  }
+  await page.emulateMedia({ colorScheme: null });
 }
 
 test("circles off: no trace in the tabs or settings, and a link says they aren't available", async ({ page }) => {
@@ -38,15 +54,90 @@ test("circles off: no trace in the tabs or settings, and a link says they aren't
       if (path === "/settings") expect(await page.locator("body").innerText()).not.toMatch(/circle/i);
       else await expectNoTrace(page);
     }
-    await page.goto("/circles");
-    await expect(page.getByRole("heading", { name: "Circles aren't available yet." })).toBeVisible();
-    await expect(page.getByTestId("tab-circles")).toHaveCount(0);
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    expect(results.violations.map((violation) => violation.id)).toEqual([]);
+    for (const path of ["/circles", "/circles/11111111-1111-4111-8111-111111111111"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "Circles aren't available yet." })).toBeVisible();
+      await expect(page.getByTestId("tab-circles")).toHaveCount(0);
+    }
+    await check(page, "off");
     await page.getByRole("button", { name: "Go to Together" }).click();
     await expect(page.getByTestId("together")).toBeVisible();
   } finally {
     await api.delete("/v1/users/me", { headers, data: { password } });
     await api.dispose();
   }
+});
+
+const family = circle("The Okafor family", 6);
+const longName = circle("W".repeat(40), 50);
+
+test("my circles: the tab, the list and one circle, by keyboard", async ({ page }) => {
+  const routes = await serveApi(page, {
+    "GET /v1/circles": ok(pageOf([family, longName, circle("Maple Street neighbours", 1)])),
+    [`GET /v1/circles/${family.id}`]: ok(family),
+    [`GET /v1/circles/${longName.id}`]: ok(longName),
+  });
+  await page.goto("/");
+  await page.getByTestId("tab-circles").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "My circles" })).toBeVisible();
+  await expect(page.getByTestId("tab-circles")).toHaveAttribute("aria-selected", "true");
+  await check(page, "list");
+  await page.getByRole("button", { name: "The Okafor family, 6 people" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "The Okafor family" })).toBeVisible();
+  await expect(page).toHaveURL(`/circles/${family.id}`);
+  await expect(page.getByTestId("tab-circles")).toHaveAttribute("aria-selected", "true");
+  await check(page, "circle");
+  await page.getByTestId("circle").getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: /^W+, 50 people$/ }).click();
+  await expect(page.getByRole("heading", { name: longName.name })).toBeVisible();
+  await check(page, "circle-long-name");
+  // Pressing the tab again goes back to the list.
+  await page.getByTestId("tab-circles").click();
+  await expect(page.getByRole("heading", { name: "My circles" })).toBeVisible();
+  routes["GET /v1/circles"] = ok(pageOf([]));
+  await page.goto("/circles");
+  await expect(page.getByTestId("circles-empty")).toBeVisible();
+  await check(page, "empty");
+});
+
+test("a link to a circle: it opens with the list behind it, or isn't available to me", async ({ page }) => {
+  await serveApi(page, { "GET /v1/circles": ok(pageOf([family])), [`GET /v1/circles/${family.id}`]: ok(family), "GET /v1/circles/gone": CIRCLES_OFF });
+  await page.goto(`/circles/${family.id}`);
+  await expect(page.getByTestId("circle").getByText("6 people")).toBeVisible();
+  await page.getByTestId("circle").getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("heading", { name: "My circles" })).toBeVisible();
+  await page.goto("/circles/gone");
+  await expect(page.getByRole("heading", { name: "This circle isn't available to you" })).toBeVisible();
+  await check(page, "not-available");
+  await page.getByRole("button", { name: "See my circles" }).click();
+  await expect(page.getByRole("heading", { name: "My circles" })).toBeVisible();
+});
+
+test("not known to be on: no flash of a tab while loading, none after an error", async ({ page }) => {
+  await serveApi(page, { "GET /v1/circles": refused(503, "unavailable") });
+  await page.goto("/circles");
+  await expect(page.getByLabel("Loading", { exact: true })).toBeVisible();
+  await expectNoTrace(page);
+  await expect(page.getByText("We couldn't load this page")).toBeVisible({ timeout: 20_000 });
+  await expectNoTrace(page);
+  await check(page, "error");
+});
+
+test("signing out drops my circles: the next person sees none of them", async ({ page }) => {
+  const routes = await serveApi(page, { "GET /v1/circles": ok(pageOf([family])), "POST /v1/auth/logout": { status: 204 } });
+  await page.goto("/circles");
+  await expect(page.getByText(family.name)).toBeVisible();
+  await page.getByTestId("tab-me").click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  // The next person's list fails: nothing left over may stand in for it.
+  routes["GET /v1/circles"] = refused(503, "unavailable");
+  await page.getByRole("button", { name: "I already have an account" }).click();
+  await page.getByLabel("Email", { exact: true }).fill("grace@example.org");
+  await page.getByLabel("Password", { exact: true }).fill("A long & happy password 6");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByTestId("together")).toBeVisible();
+  await expectNoTrace(page);
+  await expect(page.getByText(family.name)).toHaveCount(0);
 });

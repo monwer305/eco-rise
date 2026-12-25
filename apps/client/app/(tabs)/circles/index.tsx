@@ -1,5 +1,6 @@
-// My circles: the small groups I'm in, by name.
+// My circles: the small groups I'm in, by name. Tapping one opens it.
 import { Card, Notice, Screen, SproutScene, Text, useTheme } from "@ecorise/ui";
+import { router } from "expo-router";
 import { useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { messageFor } from "../../../src/api/errors";
@@ -56,7 +57,13 @@ export default function MyCircles() {
         <Card>
           <View>
             {items.map((circle) => (
-              <CircleRow key={circle.id} circle={circle} />
+              <CircleRow
+                key={circle.id}
+                circle={circle}
+                onPress={() => {
+                  router.push({ pathname: "/circles/[id]", params: { id: circle.id } });
+                }}
+              />
             ))}
           </View>
         </Card>

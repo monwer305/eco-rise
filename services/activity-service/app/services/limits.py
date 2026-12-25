@@ -9,9 +9,9 @@ as a habit, not a burst of taps, so the shared "together" numbers stay believabl
 Both are optional per activity (NULL = no limit). A refused log is a 429 with a specific code
 (``daily_limit_reached`` / ``cooldown_active``), a kind message and ``Retry-After``.
 
-Idempotency: a client sends ``Idempotency-Key`` (any string up to 255 printable characters,
-typically a UUID it made before the first attempt). A retry with the same key returns the first
-submission instead of counting twice; the same key with a different request is a 409.
+Idempotency: a client sends ``Idempotency-Key`` (``eco_common.idempotency``). A retry with the
+same key returns the first submission instead of counting twice; the same key with a different
+request is a 409.
 
 Checks and the insert run under a per-user transaction lock, so two parallel requests from one
 person can't both pass a limit or both use one key.
@@ -20,7 +20,6 @@ person can't both pass a limit or both use one key.
 from __future__ import annotations
 
 import math
-import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -30,27 +29,12 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
+from eco_common.idempotency import IDEMPOTENCY_HEADER
 
 from app.core.security import GENERIC_AUTH_ERROR
 from app.models.activity import Activity
 from app.models.deleted_user import DeletedUser
 from app.models.user_activity import UserActivity
-
-IDEMPOTENCY_HEADER = "Idempotency-Key"
-_KEY_PATTERN = re.compile(r"^[\x21-\x7e]{1,255}$")  # printable ASCII, no spaces
-
-
-def parse_idempotency_key(value: str | None) -> str | None:
-    """The header's value, or None when absent; 400 when it isn't a usable key."""
-    if value is None:
-        return None
-    if not _KEY_PATTERN.match(value):
-        raise api_error(
-            400,
-            "invalid_idempotency_key",
-            f"{IDEMPOTENCY_HEADER} must be 1-255 printable characters without spaces",
-        )
-    return value
 
 
 async def lock_user_logs(session: AsyncSession, user_id: UUID) -> None:

@@ -11,7 +11,7 @@ from eco_common.errors import api_error
 
 from app.api.viewer import viewer_id
 from app.circles import challenges, limits
-from app.circles.activities import ActivitiesUnavailable, title_of
+from app.circles.activities import ActivitiesUnavailable, find
 from app.circles.membership import get_role
 from app.circles.routes import lock_as_owner, require_owner
 from app.circles.schemas import ChallengeCreate, ChallengeOut
@@ -33,15 +33,15 @@ async def create_challenge(
     require_owner(await get_role(session, circle_id, viewer_id(payload)))
     await session.commit()  # no lock or connection held during the network call
     try:
-        title = await title_of(body.activity_id)
+        activity = await find(body.activity_id)
     except ActivitiesUnavailable as exc:
         raise api_error(503, "activities_unavailable", "We couldn't check the activity. Please try again") from exc
-    if title is None:
+    if activity is None:
         raise api_error(422, "activity_unavailable", "This activity isn't available any more. Choose another one")
     await lock_as_owner(session, circle_id, payload)  # asked again: the circle may have a new owner
     try:
         created = await challenges.create(
-            session, circle_id, activity_id=body.activity_id, title=title, target=body.target, days=body.days
+            session, circle_id, activity_id=body.activity_id, activity=activity, target=body.target, days=body.days
         )
     except challenges.ChallengeRunning as exc:
         raise api_error(409, "challenge_running", "This circle already has a challenge. Finish or cancel it first") from exc

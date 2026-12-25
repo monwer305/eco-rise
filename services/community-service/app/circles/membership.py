@@ -24,6 +24,10 @@ class NotAPair(Exception):
     """Only two people agree to show their numbers: more don't need to, one has nobody to ask."""
 
 
+class PairChanged(Exception):
+    """The person agreed with someone who isn't the only other member (any more)."""
+
+
 class SuccessorRequired(Exception):
     """An owner can't leave the others without an owner."""
 
@@ -65,15 +69,21 @@ async def member_count_changed(session: AsyncSession, circle_id: uuid.UUID) -> N
     await counting.start_or_stop(session, circle_id)
 
 
-async def show_pair_totals(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, show: bool) -> None:
-    """The person agrees that the two of them see the circle's numbers, or withdraws. The caller
-    holds their lock."""
+async def show_pair_totals(
+    session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, show: bool, other_member_id: uuid.UUID | None = None
+) -> None:
+    """The person agrees that the two of them see the circle's numbers, or withdraws.
+    ``other_member_id``: whom they agree with, always there with ``show``; it
+    never stands in the way of withdrawing. The caller holds their lock."""
     if await get_role(session, circle_id, user_id) is None:
         raise NotAMember  # without waiting for, or holding up, the circle
     if await lock_and_get_role(session, circle_id, user_id) is None:
         raise NotAMember
-    people = (await session.scalars(select(CircleMember.user_id).where(CircleMember.circle_id == circle_id))).all()
-    if len(people) != 2:
+    not_them = CircleMember.circle_id == circle_id, CircleMember.user_id != user_id
+    others = (await session.scalars(select(CircleMember.id).where(*not_them))).all()
+    if show and others != [other_member_id]:
+        raise PairChanged  # someone else's logs, and theirs to someone else: not what they agreed to
+    if len(others) != 1:
         raise NotAPair
     mine = update(CircleMember).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
     await session.execute(mine.values(show_pair_totals=show))
@@ -195,6 +205,7 @@ async def export_person(session: AsyncSession, user_id: uuid.UUID) -> dict[str, 
             CircleMember.consent_version,
             CircleMember.consented_at,
             CircleMember.show_pair_totals,
+            CircleMember.idempotency_key,
         )
         .join(CircleMember, CircleMember.circle_id == Circle.id)
         .where(CircleMember.user_id == user_id)

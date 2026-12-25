@@ -23,3 +23,5 @@
 - [Community goal UI](project_community_goal.md): goal card states, goalFill/goalTrack, "added to our goal" needs cached goal, e2e local-only + fixtures
 - [Forest & Lime palette](project_palette_forest_lime.md): direction A chosen 2026-12-24, light band track, white side nav, shot recipe
 - [Approved screenshots are the spec](feedback_approved_screenshots.md): compare side by side, take deviations back to the owner
+- [Fast local runs](project_fast_local_runs.md): build in /tmp, fakeApi.ts for e2e without a stack, dropped off-scale classes
+- [Focus in forms](feedback_form_focus.md): once per try, not on error change; quiet buttons on green cards

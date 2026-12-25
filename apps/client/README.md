@@ -18,11 +18,17 @@ Read [`docs/frontend-guidelines.md`](../../docs/frontend-guidelines.md) (the rul
 | `/verify-email?token=` | Confirms the email from the link; nothing waits for it | anyone |
 | `/onboarding` | Two skippable steps: "You're counted, not named" (anonymous preselected, or shown by name), then a few favourite activities from the catalogue | just signed up |
 | `/together` (tab) | Shared counters with a period switch, what people did (counts only); today, a cheer for everyone who did each one | signed in |
+| `/circles` (tab) | My circles (ADR 0013), and below them the ones you're no longer in but can still report. The tab exists only once `GET /v1/circles` has answered; while circles are switched off (a 404) nothing in the app mentions them, and this address says they aren't available yet | signed in |
+| `/circles/new` | "Start a circle": its name, what everyone in one agrees to, a display name if there's none, then the invite. One `Idempotency-Key` until it has started, so a retry never makes a second. The circle's day follows this device's time zone | signed in |
+| `/circles/join` | "I have a code": whose circle it is, what joining means, join. The code is typed, never in an address, a log or the query cache | signed in |
+| `/circles/:id` | One circle: its name and how many people, for now; its owner makes, shares and turns off the invite code (shown once); two people each agree to show its numbers; its challenge in a sentence, which its owner can cancel | signed in |
+| `/circles/:id/challenge` | New challenge, for the circle's owner: one activity, a goal for everyone together, for how many days | signed in |
+| `/circles/:id/people` | Who is in the circle, by name; report the circle or someone in it to EcoRise, block someone, leave (an owner hands the circle over or closes it); the owner also renames it, removes people and lets them rejoin | signed in |
 | `/log` (tab) | Logs waiting to send (mobile, made offline), favourites, then the whole catalogue (search and categories once it's long) | signed in |
 | `/log/<id>` | The form generated from the activity's schema, then the moment: "You and 213 others did this today. Together that's ..." | signed in |
 | `/favourites` | Change your favourites (up to 12) | signed in |
 | `/me` (tab) | Profile, your part (impact in your units, your share of everyone's, latest logs), cheers for you (counts, never who), email confirmation, the way to privacy and settings, sign out (everywhere) | signed in |
-| `/settings` | Privacy and settings: named or counted (the onboarding words), name, units, time zone (this device's or a searchable list), language (English only, said so), notification choices (none are sent yet, said so), product email (off by default), download data, delete account | signed in |
+| `/settings` | Privacy and settings: named or counted (the onboarding words), name, units, time zone (this device's or a searchable list), language (English only, said so), notification choices (none are sent yet, said so), product email (off by default), people I blocked (only while circles are on), download data, delete account | signed in |
 | `/delete-account` | Deletion with the password | signed in |
 
 Which screens exist depends on the session (`Stack.Protected` in `app/_layout.tsx`): a signed-out
@@ -97,7 +103,8 @@ All in `src/session/`:
   generation; a request that started in an earlier one is never given the new token or retried,
   so nothing sent while one person was signed in is resent as someone else. Signing
   in or out is broadcast to other tabs (events only, never a token). A page load restores the
-  session from the cookie.
+  session from the cookie. If a refresh comes back for another account (someone else logged in
+  in a tab this one didn't hear from), this tab signs out, which clears what it kept.
 - **iOS / Android: the refresh token in `expo-secure-store`** (Keychain / Keystore,
   `refreshStore.ts`), rotated on every refresh. Launch restores the session from it; if the
   server can't be reached the token is kept and the app offers a retry.
@@ -127,8 +134,8 @@ loaded in `app/_layout.tsx`; the system font until it's in). Icons and illustrat
 SVGs (react-native-svg), plus Ionicons for navigation.
 
 - **Navigation** (`src/components/AppTabBar.tsx`): phones get a bottom bar with Log as a raised
-  green button in the middle; from 900 px wide, a side navigation (EcoRise mark, Together,
-  "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
+  green button; from 900 px wide, a side navigation (EcoRise mark, Together, Circles while
+  they're switched on, "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
   selected state (iOS: buttons, as React Navigation does).
 - **Wide screens:** Together, Log and Me become pages up to 1080 px with two columns (numbers
   beside the list, favourites beside the catalogue, you beside your settings); the welcome puts

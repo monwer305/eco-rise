@@ -228,12 +228,6 @@ an error log) instead of a 401 in `app/api/routes/internal.py` of activity-servi
 community-service. Access is still refused. Fix as in auth-service's `app/internal/routes.py`:
 compare bytes (`given.encode("latin-1")`, `expected.encode()`).
 
-### 52. Sentry events and traces still carry some ids
-
-With `SENTRY_DSN` set, events still hold log `extra` (`user_id`), the request's raw path with any
-ids in it (traces too) and exception messages. Fix, before turning Sentry on: drop or allow-list
-`extra` and breadcrumb data, and send the route template instead of the URL, with tests.
-
 ### 54. Two overlapping circles give away one person's daily number of logs
 
 Someone in two circles with nearly the same people can subtract one circle's total from the other's
@@ -242,6 +236,12 @@ circles and differencing"). With a challenge for the same activity running in bo
 gives which activity it was and its impact. They can create the second circle themselves, so on purpose. That person can't see it coming: they may not know the other circle
 exists. Before `CIRCLES_ENABLED` is on for real users, the owner decides whether saying so in the
 consent text is enough. Found in the security review of counting.
+
+### 58. Clearing the display name in the app does nothing
+
+The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `NameSection`), which
+`PATCH /users/me` takes for "not changed"; only `""` clears it. The name comes back after a moment.
+Fix: send `""`, or let an explicit null clear it.
 
 ## Tech debt
 
@@ -255,6 +255,20 @@ consent text is enough. Found in the security review of counting.
 
 ## Fixed
 
+- **The app's Log button was smaller than designed** (was #55): it used `h-14 w-14`, which isn't a
+  step of our spacing scale, so Tailwind dropped both classes and the button shrank to its icon
+  (about 38 px). It's a 56 px circle now, from a size token (`sizes.tabAction`), as the owner chose.
+- **Starting a circle twice after a lost answer made two circles** (was #56): the app sends one
+  `Idempotency-Key` until it knows that the circle started (`apps/client/src/features/startKey.ts`). Accepted: the key is
+  in memory only, so after an app restart or page reload a retry can still start a second circle.
+- **A web tab could carry on as another account with the first one's data on screen**: if someone else logged in in
+  another tab and this one missed it, its next refresh took the new cookie. It now signs out here instead (`session.ts`).
+- **Someone removed from a circle could hardly find where to report it** (was #57): My circles lists the
+  circles they're no longer in and can still report, for 30 days (`GET /v1/circles/reportable`). Circles
+  someone left aren't in it: we keep no record of who left (ADR 0013), so they report while leaving.
+- **Sentry events and traces carried some ids** (was #52): log `extra`, raw paths, exception messages,
+  log parameters and the URLs of internal calls. Events are now rebuilt from an allow-list
+  (`eco_common/observability.py`; docs/operations.md, "Error tracking"). Sentry is still off everywhere.
 - **Someone who left or was removed couldn't report the circle** (was #53): `POST /circles/{id}/leave`
   takes a `report`, and someone the owner removed can still report the circle for 30 days, even if the owner lifts the removal. Someone who
   left without reporting can't afterwards (ADR 0013).
@@ -442,8 +456,3 @@ On `feature/body-size-limit`:
   being refused. Every service now refuses a body over `MAX_BODY_BYTES` (1 MiB) with 413
   `body_too_large`, by its declared length before reading it, or as soon as the bytes received pass
   the limit (`eco_common.body_limit`). Profile picture uploads keep their own, larger limits.
-
-On `fix/log-button-size`:
-- **The app's Log button was smaller than designed** (was #55): it used `h-14 w-14`, which isn't a
-  step of our spacing scale, so Tailwind dropped both classes and the button shrank to its icon
-  (about 38 x 41 px). It's the designed 56 px circle now, from a size token (`sizes.tabAction`).

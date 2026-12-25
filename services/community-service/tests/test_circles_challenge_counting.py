@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import update
 
 from app.circles import challenges, counting, membership
+from app.circles.activities import ListedActivity
 from app.circles.membership import lock_circle
 from app.circles.models import Circle, CircleChallenge, CircleChallengeTotal
 from app.services.user_data import lock_user
@@ -108,7 +109,7 @@ async def test_a_challenge_over_a_clock_change(session_factory, circle, challeng
         await session.execute(update(Circle).values(counting_since=START - dt.timedelta(days=90)))
         await session.execute(update(membership.CircleMember).values(joined_at=START - dt.timedelta(days=90)))
         circle_clock(dt.datetime(2026, 10, 23, 12, tzinfo=dt.UTC))
-        made = await challenges.create(session, circle_id, activity_id=BIKE, title="Bike", target=5, days=3)
+        made = await challenges.create(session, circle_id, activity_id=BIKE, activity=ListedActivity("Bike", None), target=5, days=3)
         await session.commit()
     circle_clock(NOW)
     end = dt.datetime(2026, 10, 26, 23, tzinfo=dt.UTC)

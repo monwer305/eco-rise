@@ -111,6 +111,7 @@
 - Pagination/filtering for admin review endpoint (`/activities/submissions`).
 - Submission stats (`total_points`, `total_logs`, `impact`) per user.
 - Real-world impact per activity (`activities.impact`), computed for each submission when it's logged ([ADR 0005](adr/0005-shared-impact-counters.md)).
+- Optional countable noun per activity (`activities.noun`, `{one, many}`, `eco_common.nouns`), so apps can say "38 of 100 bike rides".
 - Redis-enabled rate limiter (configurable, default in-process).
 - Provenance tracking on activities (`created_by`, `updated_by`).
 
@@ -162,7 +163,8 @@
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
 | GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers, circles (data export) | Bearer |
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
-| POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles; one with its logs this week and last and its last two challenges (`CIRCLES_ENABLED`, off by default) | Bearer |
+| POST, GET | `/circles`, `/circles/{id}` | Create a circle (retries are safe with an `Idempotency-Key`); the caller's circles; one with its logs this week and last and its last two challenges (`CIRCLES_ENABLED`, off by default) | Bearer |
+| GET | `/circles/reportable` | Circles the caller was removed from in the last 30 days and can still report | Bearer |
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
 | GET | `/circles/{id}/members` | Members' names (null without auth-service), roles and member references | Bearer |
 | POST | `/circles/{id}/leave` | Leave; an owner names a successor; optionally report the circle or a member | Bearer |
@@ -184,7 +186,7 @@
 **Persistence**
 - `score_events`: one row per applied award, keyed by `event_id`, with its `activity_id` and `impact`. Replays are no-ops ([ADR 0004](adr/0004-idempotent-score-ledger.md)).
 - `circle_week_totals`: logs per circle, week and day counted, from new events with a `done_at` ([ADR 0013](adr/0013-circles-and-shared-challenges.md)).
-- `circle_challenges` / `circle_challenge_totals`: a circle's shared challenges, and logs and impact per challenge and day counted, added with the week's. Neither says who set one or whose logs they are.
+- `circle_challenges` / `circle_challenge_totals`: a circle's shared challenges (with the activity's title and noun as they were at creation), and logs and impact per challenge and day counted, added with the week's. Neither says who set one or whose logs they are.
 - `activity_daily_totals` / `activity_daily_people`: the shared "together" counters (logs, impact and people per activity per UTC day), updated in the same transaction as a new event ([ADR 0005](adr/0005-shared-impact-counters.md)). Read through the public `/community/impact` and `/community/activities[/{id}]` (`period` = today, week, month, all). With a token, `/community/activities/{id}` also gives everyone-but-the-caller (`others`, `others_logs`, `others_impact`: counters minus the caller's own `score_events`, in one statement); the gateway adds the caller's own day from activity-service to make a new log's `together` exact at once (services/api-gateway/README.md).
 - `activity_daily_cheers`: one row per person cheering an activity on a day; counted as `cheers` in those views (`POST`/`DELETE /community/activities/{id}/cheers`). Joined with `activity_daily_people` it also gives the cheers a person received (`GET /community/me/cheers`, gateway `/v1/me/cheers`): counts per day and activity they logged, never who cheered; nothing extra is stored.
 - `deleted_users`: tombstones of deleted accounts (bare id); their score events are ignored and they can't cheer ([ADR 0007](adr/0007-account-deletion.md)).
@@ -330,7 +332,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `activity_daily_people` | who did an activity on a day | counts only (`/community/*`) | yes (`counted_in`) | id replaced by the stand-in |
 | leaderboard | `activity_daily_cheers` | who cheered which activity on a day | counts only | yes | deleted |
 | leaderboard | `leaderboard_snapshots` | ranked entries with ids | none | the person's entries | id replaced by the stand-in |
-| leaderboard | `circle_members` | which circles a person is in, role, join date, consent, agreement to show a pair's numbers | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
+| leaderboard | `circle_members` | which circles a person is in, role, join date, consent, agreement to show a pair's numbers, the idempotency key they started it with | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
 | leaderboard | `circle_removals` | who was removed from a circle, their name then, when, and when it was lifted | the circle's owner: name then and date | yes (`circle_removals`: the circle's name then and the date) | deleted; names also cleared when the owner changes or lifts it |
 | leaderboard | `user_blocks` | who blocked whom, the blocked person's name then, when | the blocker: name then and date | yes (`circle_blocks`: the date only) | deleted in both directions |
 | leaderboard | `circle_week_totals` | none (a circle's logs per week and day) | `/circles/{id}`: sums per week, to members, only days that ended after the one they joined | n/a | today's rows go when the circle stops counting; all of them when it closes |

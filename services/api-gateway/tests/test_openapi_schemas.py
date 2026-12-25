@@ -106,6 +106,10 @@ def test_retry_after_and_replay_headers_are_documented(spec):
     assert "Idempotent-Replayed" in log["201"]["headers"]
     assert "idempotency_key_reused" in log["409"]["description"]
     assert "invalid_idempotency_key" in log["400"]["description"]
+    start = spec["paths"]["/v1/circles"]["post"]
+    assert "Idempotency-Key" in [p["name"] for p in start["parameters"]]
+    assert "Idempotent-Replayed" in start["responses"]["200"]["headers"]
+    assert "idempotency_key_reused" in start["responses"]["409"]["description"]
     assert "Retry-After" in spec["paths"]["/v1/auth/verify-email/resend"]["post"]["responses"]["429"]["headers"]
     avatar = spec["paths"]["/v1/users/me/avatar"]["put"]["responses"]["503"]
     assert "avatars_busy" in avatar["description"] and "avatars_unavailable" in avatar["description"]
@@ -267,6 +271,20 @@ async def test_me_and_page_bodies_match_their_schemas(client, spec):
     _assert_valid(spec, _response_schema(spec, "/v1/activities/my", "get", 200), mine.json())
 
 
+@pytest.mark.parametrize("noun, valid", [
+    ({"one": "bike ride", "many": "bike rides"}, True), (None, True), ({"one": "bike ride"}, False),
+])
+def test_the_catalogue_describes_an_activitys_noun(spec, noun, valid):
+    activity = {
+        "id": str(uuid.uuid4()), "title": "Bike to work", "description": None, "category": "OTHER", "points": 5,
+        "image_url": None, "metadata_schema": None, "scoring_rule": None, "impact": None, "noun": noun,
+        "daily_limit": None, "cooldown_seconds": None, "is_active": True, "created_at": NOW, "updated_at": NOW,
+    }
+    schema = _response_schema(spec, "/v1/activities/{activity_id}", "get", 200)
+    assert _validator(spec, schema).is_valid(activity) is valid
+    assert all("noun" in spec["components"]["schemas"][body]["properties"] for body in ("ActivityCreate", "ActivityUpdate"))
+
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_gateway_errors_match_the_error_schema(client, spec):
@@ -337,3 +355,9 @@ def test_building_the_spec_leaves_shared_header_constants_alone(app):
     build_openapi(app)
     assert json.dumps(RETRY_AFTER, sort_keys=True) == before
     assert "X-Request-ID" not in RETRY_AFTER
+
+
+def test_a_new_and_a_seen_challenge_describe_their_noun(spec):
+    for name in ("NewCircleChallenge", "CircleChallenge"):
+        noun = spec["components"]["schemas"][name]["properties"]["activity_noun"]
+        assert noun["anyOf"] == [{"$ref": "#/components/schemas/ActivityNoun"}, {"type": "null"}]

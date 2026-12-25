@@ -35,6 +35,8 @@ class Activity(Base):
     scoring_rule = Column(JSONB, nullable=True)
     # Real-world impact of one log, per metric (app/services/impact.py)
     impact = Column(JSONB, nullable=True)
+    # {"one", "many"}: what its logs are called when counted (eco_common/nouns.py)
+    noun = Column(JSONB(none_as_null=True), nullable=True)
     # Light limits (app/services/limits.py); NULL means no limit
     daily_limit = Column(Integer, nullable=True)  # logs per person per UTC day
     cooldown_seconds = Column(Integer, nullable=True)  # minimum gap between one person's logs

@@ -1,33 +1,22 @@
 from __future__ import annotations
 
-import unicodedata
 import zoneinfo
 from datetime import date, datetime
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, ValidationInfo, field_validator,
+    model_validator,
+)
+
+from eco_common.names import visible_name
+from eco_common.nouns import ActivityNoun
+from eco_common.pagination import Page
 
 from app.circles.models import NAME_LENGTH, ReportReason
-
-# Joiners inside emoji (a family) and in some scripts; every other format character is refused.
-_JOINERS = "\u200c\u200d"
-# Letters and symbols by category, but drawn as nothing: Hangul fillers and the blank braille cell.
-_BLANKS = "\u115f\u1160\u3164\uffa0\u2800"
-
-
-def _visible_name(value: str) -> str:
-    categories = [(ch, unicodedata.category(ch)) for ch in value]
-    # Cc control, Cf format (bidi overrides, zero-width space), Cs lone surrogates,
-    # Cn unassigned and noncharacters, Zl/Zp line breaks.
-    if any(cat in ("Cc", "Cf", "Cs", "Cn", "Zl", "Zp") and ch not in _JOINERS for ch, cat in categories):
-        raise ValueError("can't contain control, format or unassigned characters")
-    if not any(cat[0] in "LNPS" and ch not in _BLANKS for ch, cat in categories):
-        raise ValueError("needs at least one visible character")
-    return value
-
 
 @lru_cache(maxsize=1)
 def _time_zones() -> frozenset[str]:
@@ -44,7 +33,7 @@ def _known_time_zone(value: str) -> str:
 CircleName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_LENGTH),
-    AfterValidator(_visible_name),
+    AfterValidator(visible_name),
 ]
 
 
@@ -75,6 +64,12 @@ class CircleOut(BaseModel):
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
     show_pair_totals: bool = Field(description="The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves")
     invite_expires_at: datetime | None = Field(description="When the invite ends; null without a live one, and always for non-owners")
+
+
+class CirclePage(Page[CircleOut]):
+    """The caller's circles, and what they need to start one."""
+
+    consent_version: int = Field(description="The version to agree to when starting a circle")
 
 
 class NumbersState(StrEnum):
@@ -119,6 +114,7 @@ class ChallengeOut(BaseModel):
     id: UUID
     activity_id: UUID
     activity_title: str = Field(description="As it was when the challenge was created")
+    activity_noun: ActivityNoun | None = Field(description="What its logs are called when counted, copied like the title")
     target: int
     starts_on: date = Field(description="In the circle's time zone, like `ends_on`")
     ends_on: date = Field(description="The last day")
@@ -202,6 +198,14 @@ class ReportOut(BaseModel):
     handled_at: datetime | None
 
 
+class ReportableOut(BaseModel):
+    """A circle the caller was removed from and can still report. Not whether they may join again."""
+
+    circle_id: UUID
+    name: str = Field(description="The circle's name when they were removed")
+    report_until: datetime
+
+
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -215,6 +219,25 @@ class PairTotalsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     show: StrictBool
+    other_member_id: UUID | None = Field(
+        default=None, validate_default=True, description="Whom they agree with: needed with `show: true`, ignored otherwise"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _withdrawing_ignores_whom(cls, body: Any) -> Any:
+        """Whatever it holds: nobody may be stopped from withdrawing."""
+        if isinstance(body, dict) and body.get("show") is False:
+            return {key: value for key, value in body.items() if key != "other_member_id"}
+        return body
+
+    @field_validator("other_member_id")
+    @classmethod
+    def _agreeing_names_whom(cls, value: UUID | None, info: ValidationInfo) -> UUID | None:
+        """Left out or null, they'd agree with whoever is there by now."""
+        if value is None and info.data.get("show"):
+            raise ValueError("needed to agree: the member reference of the other person")
+        return value
 
 
 class InviteOut(BaseModel):
@@ -251,6 +274,7 @@ class CircleExport(BaseModel):
     consent_version: int
     consented_at: datetime
     show_pair_totals: bool
+    idempotency_key: str | None  # sent by the person's app when it started the circle
 
 
 class CircleRemovalExport(BaseModel):

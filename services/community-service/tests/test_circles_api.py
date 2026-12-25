@@ -34,6 +34,17 @@ def _code(response) -> tuple[int, str]:
     return response.status_code, response.json()["error"]["code"]
 
 
+def test_the_list_has_the_consent_version_to_start_one_with(client: TestClient, auth, monkeypatch) -> None:
+    empty = {"items": [], "total": 0, "limit": 50, "offset": 0}
+    assert client.get("/circles").json() == empty | {"consent_version": 1}
+    monkeypatch.setattr("app.circles.service.CONSENT_VERSION", 2)
+    version = client.get("/circles").json()["consent_version"]
+    assert version == 2 and _code(client.post("/circles", json=BODY)) == (409, "consent_outdated")
+    assert client.post("/circles", json=BODY | {"consent_version": version}).status_code == 201
+    listed = client.get("/circles").json()
+    assert (listed["total"], listed["consent_version"]) == (1, 2)
+
+
 def test_create_list_and_read(client: TestClient, auth, session_factory, caplog) -> None:
     caplog.set_level(logging.DEBUG)
     created = client.post("/circles", json=BODY, headers={"X-Request-ID": "req-1"})
@@ -124,6 +135,64 @@ async def test_limits_hold_for_parallel_requests(client, auth, session_factory, 
     assert {a.json()["error"]["code"] for a in answers if a.status_code == 409} == {code}
     async with session_factory() as session:
         assert (await list_circles(session, ME, limit=50, offset=0))[1] == already_in + created
+
+
+def _start(client: TestClient, key: str, **change):
+    return client.post("/circles", json=BODY | change, headers={"Idempotency-Key": key})
+
+
+def test_starting_again_with_the_same_key(client: TestClient, auth, session_factory, caplog) -> None:
+    caplog.set_level(logging.DEBUG)
+    first = _start(client, "key-one")
+    assert first.status_code == 201 and "Idempotent-Replayed" not in first.headers
+    assert client.post("/circles", json=BODY).status_code == client.post("/circles", json=BODY).status_code == 201
+    # At the limit of three by now: the retry still gets its circle, a new key doesn't.
+    again = _start(client, "key-one", name=BODY["name"].strip())
+    assert (again.status_code, again.headers["Idempotent-Replayed"], again.json()) == (200, "true", first.json())
+    assert _code(_start(client, "key-two")) == (409, "too_many_owned_circles")
+    for change in ({"name": "Other"}, {"time_zone": "Europe/Paris"}):
+        refused = _start(client, "key-one", **change)
+        assert _code(refused) == (409, "idempotency_key_reused")
+        assert "to start a circle" in refused.json()["error"]["message"]
+
+    circle = f"/circles/{first.json()['id']}"
+    assert client.patch(circle, json={"name": "Renamed"}).status_code == 200
+    assert _code(_start(client, "key-one")) == (409, "idempotency_key_reused")
+    assert len(_rows(session_factory, Circle)) == 3
+    assert client.get("/leaderboard/me/export").json()["circles"][0]["idempotency_key"] == "key-one"
+    assert "key-one" not in first.text + again.text + client.get("/circles").text + client.get(circle).text
+    assert not any("key-one" in str(vars(record)) for record in caplog.records if record.name.startswith("app"))
+
+    assert client.delete(circle).status_code == 204  # closed: the key is forgotten
+    assert _start(client, "key-one").status_code == 201
+
+
+def test_a_key_is_one_persons(client: TestClient, auth, session_factory) -> None:
+    mine = _start(client, "same")
+    _login(client, OTHER)
+    theirs = _start(client, "same")
+    assert (mine.status_code, theirs.status_code) == (201, 201) and mine.json()["id"] != theirs.json()["id"]
+    _login(client, ME)
+    assert _delete(client, ME).status_code == 204
+    assert [m.user_id for m in _rows(session_factory, CircleMember)] == [OTHER]
+    assert _code(_start(client, "same")) == (401, "unauthorized")
+
+
+def test_an_unusable_key(client: TestClient, auth, session_factory) -> None:
+    for key in ("", "has space", "x" * 256):
+        assert _code(_start(client, key)) == (400, "invalid_idempotency_key")
+    assert not auth.called and _rows(session_factory, Circle) == []
+
+
+@pytest.mark.asyncio
+async def test_parallel_requests_with_one_key_make_one_circle(client, auth, session_factory) -> None:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test") as http:
+        sent = [http.post("/circles", json=BODY, headers={"Idempotency-Key": "k"}) for _ in range(8)]
+        answers = await asyncio.gather(*sent)
+    assert sorted(a.status_code for a in answers) == [200] * 7 + [201]
+    assert len({a.json()["id"] for a in answers}) == 1
+    async with session_factory() as session:
+        assert (await list_circles(session, ME, limit=50, offset=0))[1] == 1
 
 
 def test_off_every_route_is_unknown_but_export_and_deletion_work(

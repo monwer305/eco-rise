@@ -68,43 +68,55 @@ def _number(attribute: str, title: str, maximum: float, minimum: float = 0) -> d
 
 
 # (title, description, category, points, metadata_schema, impact, daily_limit, cooldown_seconds,
-#  a typical attribute value for the seed's logs)
+#  a typical attribute value for the seed's logs, and a noun that counts logs where one reads
+#  naturally)
 CATALOGUE: list[dict[str, Any]] = [
     {"title": "Cycle instead of driving", "description": "Leave the car at home and ride.", "category": "TRANSPORT",
+     "noun": {"one": "bike ride", "many": "bike rides"},
      "points": 5, "metadata_schema": _number("distance_km", "Distance (km)", 100, 0.1),
      "impact": _per("distance_km", 0.17, "co2_kg"), "daily_limit": 6, "sample": ("distance_km", (2, 15))},
     {"title": "Take the bus or train", "description": "Public transport instead of a car trip.", "category": "TRANSPORT",
+     "noun": {"one": "bus or train trip", "many": "bus or train trips"},
      "points": 3, "metadata_schema": _number("distance_km", "Distance (km)", 300, 0.1),
      "impact": _per("distance_km", 0.07, "co2_kg"), "daily_limit": 6, "sample": ("distance_km", (3, 30))},
     {"title": "Walk a short trip", "description": "On foot instead of driving.", "category": "TRANSPORT",
+     "noun": {"one": "walk", "many": "walks"},
      "points": 3, "metadata_schema": _number("distance_km", "Distance (km)", 30, 0.1),
      "impact": _per("distance_km", 0.17, "co2_kg"), "daily_limit": 8, "sample": ("distance_km", (1, 4))},
     {"title": "Work from home", "description": "A commute you didn't make.", "category": "TRANSPORT",
+     "noun": {"one": "day working from home", "many": "days working from home"},
      "points": 4, "impact": {"co2_kg": 2}, "daily_limit": 1},
     {"title": "Take a shorter shower", "description": "A few minutes less under the shower.", "category": "WATER",
+     "noun": {"one": "shorter shower", "many": "shorter showers"},
      "points": 2, "metadata_schema": _number("minutes_shorter", "Minutes shorter", 20, 1),
      "impact": _per("minutes_shorter", 7.5, "water_l"), "daily_limit": 2, "sample": ("minutes_shorter", (2, 5))},
     {"title": "Tap off while brushing", "description": "Turn the tap off while you brush your teeth.", "category": "WATER",
      "points": 1, "impact": {"water_l": 6}, "daily_limit": 1},
     {"title": "Wash a full load", "description": "Run the washing machine or dishwasher only when full.", "category": "WATER",
+     "noun": {"one": "full load", "many": "full loads"},
      "points": 2, "impact": {"water_l": 40}, "daily_limit": 3},
     {"title": "Line-dry the laundry", "description": "Skip the tumble dryer.", "category": "ENERGY",
+     "noun": {"one": "line-dried load", "many": "line-dried loads"},
      "points": 3, "impact": {"co2_kg": 2}, "daily_limit": 3},
     {"title": "Switch off standby", "description": "Turn devices off at the wall overnight.", "category": "ENERGY",
      "points": 1, "impact": {"co2_kg": 0.3}, "daily_limit": 1},
-    {"title": "Plant a tree", "description": "In your garden, a park or a planting day.", "category": "NATURE",
-     "points": 20, "metadata_schema": _number("trees", "Trees", 50, 1),
-     "impact": _per("trees", 1, "trees"), "daily_limit": 5, "sample": ("trees", (1, 2))},
+    # One log is one tree: the API takes no trees counted per attribute. The null clears the field
+    # an older seed asked for.
+    {"title": "Plant a tree", "description": "In your garden, a park or a planting day. One log is one tree.", "category": "NATURE",
+     "noun": {"one": "tree", "many": "trees"},
+     "points": 20, "metadata_schema": None, "impact": {"trees": 1}, "daily_limit": 5},
     {"title": "Recycle", "description": "Sort paper, glass, plastic or metal for recycling.", "category": "WASTE",
      "points": 2, "metadata_schema": _number("weight_kg", "Weight (kg)", 50, 0.1),
      "impact": _per("weight_kg", 1, "waste_kg"), "daily_limit": 5, "sample": ("weight_kg", (0.5, 3))},
     {"title": "Pick up litter", "description": "On a walk, at the beach or in the park.", "category": "WASTE",
+     "noun": {"one": "litter pick", "many": "litter picks"},
      "points": 4, "metadata_schema": _number("weight_kg", "Weight (kg)", 50, 0.1),
      "impact": _per("weight_kg", 1, "waste_kg"), "daily_limit": 5, "sample": ("weight_kg", (0.2, 2))},
     {"title": "Compost food scraps", "description": "Kitchen scraps into the compost, not the bin.", "category": "WASTE",
      "points": 2, "metadata_schema": _number("weight_kg", "Weight (kg)", 20, 0.1),
      "impact": _per("weight_kg", 1, "waste_kg"), "daily_limit": 3, "sample": ("weight_kg", (0.3, 1.5))},
     {"title": "Eat a meat-free meal", "description": "A vegetarian or vegan meal instead of meat.", "category": "FOOD",
+     "noun": {"one": "meat-free meal", "many": "meat-free meals"},
      "points": 3, "impact": {"co2_kg": 2}, "daily_limit": 3, "cooldown_seconds": 1800},
 ]
 SEED_TITLES = {a["title"] for a in CATALOGUE}
@@ -122,6 +134,16 @@ def check_local(base_url: str) -> None:
         sys.exit(f"dev_seed: refusing to run against {host!r}: fake data is for the local stack only")
 
 
+def _done_for_today(response: httpx.Response) -> bool:
+    """An activity's own limit (once a day, or not again so soon): waiting a little doesn't help."""
+    if response.status_code != 429:
+        return False
+    try:
+        return response.json()["error"]["code"] in ("daily_limit_reached", "cooldown_active")
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 class Api:
     """The gateway, with a timeout on every call and a capped wait on 429/5xx."""
 
@@ -135,7 +157,7 @@ class Api:
         delay = 0.5
         for attempt in range(6):
             response = self.client.request(method, path, headers=headers, **kwargs)
-            if response.status_code not in (429, 502, 503) or attempt == 5:
+            if response.status_code not in (429, 502, 503) or attempt == 5 or _done_for_today(response):
                 return response
             wait = min(float(response.headers.get("Retry-After") or delay), 30.0)
             time.sleep(wait)

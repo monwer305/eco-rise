@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
+from eco_common.idempotency import IDEMPOTENCY_HEADER, REPLAYED_HEADER, parse_idempotency_key
 from eco_common.pagination import Page, PageParams
 
 from app.api.viewer import living_viewer, viewer_id
@@ -18,8 +19,8 @@ from app.circles.moderation import hidden_from
 from app.circles.names import NamesUnavailable, names
 from app.circles.numbers import get_circle_with_numbers
 from app.circles.schemas import (
-    CircleCreate, CircleDetail, CircleOut, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest, JoinRequest,
-    LeaveRequest, MemberOut, PairTotalsRequest,
+    CircleCreate, CircleDetail, CircleOut, CirclePage, CircleRename, InviteOut, InvitePreview, InvitePreviewRequest,
+    JoinRequest, LeaveRequest, MemberOut, PairTotalsRequest, ReportableOut,
 )
 from app.core.security import get_token_payload
 from app.db import get_session
@@ -78,18 +79,38 @@ async def _limited_payload(payload: dict = Depends(get_token_payload)) -> dict:
     return payload
 
 
-@router.post("", response_model=CircleOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CircleOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"description": "Already started with this key; nothing changed", "model": CircleOut}},
+)
 async def create_circle(
     body: CircleCreate,
+    response: Response,
+    idempotency_key: str | None = Header(
+        default=None, alias=IDEMPOTENCY_HEADER, description="A retry with the same key returns the circle it started"
+    ),
     payload: dict = Depends(get_token_payload),
     session: AsyncSession = Depends(get_session),
 ) -> CircleOut:
     """Start a circle, as its owner and only member."""
+    key = parse_idempotency_key(idempotency_key)
     _require_consent(body.consent_version)
     await _require_name(viewer_id(payload))  # a network call: before the lock, never under it
     viewer = await living_viewer(session, payload)
     try:
-        circle_id = await service.create_circle(session, viewer, name=body.name, time_zone=body.time_zone)
+        if key is not None:  # before the limits: the circle it started may be what filled them
+            started = await service.find_started(session, viewer, key, name=body.name, time_zone=body.time_zone)
+            if started is not None:
+                response.status_code = status.HTTP_200_OK
+                response.headers[REPLAYED_HEADER] = "true"
+                return CircleOut.model_validate(started)
+        circle_id = await service.create_circle(session, viewer, name=body.name, time_zone=body.time_zone, key=key)
+    except service.KeyReused as exc:
+        raise api_error(
+            409, "idempotency_key_reused", f"This {IDEMPOTENCY_HEADER} was already used to start a circle; use a new key"
+        ) from exc
     except service.TooManyOwned as exc:
         raise api_error(409, "too_many_owned_circles", f"You can own at most {service.MAX_OWNED} circles") from exc
     except service.TooManyCircles as exc:
@@ -99,15 +120,36 @@ async def create_circle(
     return created
 
 
-@router.get("", response_model=Page[CircleOut])
+@router.get("", response_model=CirclePage)
 async def my_circles(
     page: PageParams = Depends(),
     payload: dict = Depends(get_token_payload),
     session: AsyncSession = Depends(get_session),
-) -> Page[CircleOut]:
-    """The circles the caller is in, in the order they joined."""
+) -> CirclePage:
+    """The circles the caller is in, in the order they joined, and the consent version to start one."""
     rows, total = await service.list_circles(session, viewer_id(payload), page.limit, page.offset)
-    return Page.of([CircleOut.model_validate(row) for row in rows], total, page)
+    return CirclePage(
+        items=[CircleOut.model_validate(row) for row in rows], total=total, limit=page.limit, offset=page.offset,
+        consent_version=service.CONSENT_VERSION,
+    )
+
+
+@router.get("/reportable", response_model=Page[ReportableOut])  # before /{circle_id}, which would match it
+async def reportable_circles(
+    response: Response,
+    page: PageParams = Depends(),
+    payload: dict = Depends(get_token_payload),
+    session: AsyncSession = Depends(get_session),
+) -> Page[ReportableOut]:
+    """Circles whose owner removed the caller in the last 30 days, the latest first: they can still
+    report them (POST /circles/{circle_id}/reports)."""
+    response.headers["Cache-Control"] = "no-store"
+    rows, total = await reports.list_reportable(session, viewer_id(payload), page.limit, page.offset)
+    items = [
+        ReportableOut(circle_id=row.circle_id, name=row.circle_name, report_until=row.removed_at + reports.AFTER_REMOVAL)
+        for row in rows
+    ]
+    return Page.of(items, total, page)
 
 
 @router.get("/{circle_id}", response_model=CircleDetail)
@@ -217,9 +259,11 @@ async def show_pair_totals(
     answer is the same whatever the other person chose."""
     viewer = await living_viewer(session, payload)
     try:
-        await membership.show_pair_totals(session, circle_id, viewer, body.show)
+        await membership.show_pair_totals(session, circle_id, viewer, body.show, body.other_member_id)
     except membership.NotAMember as exc:
         raise not_found() from exc
+    except membership.PairChanged as exc:
+        raise api_error(409, "pair_changed", "The people in this circle have changed. Take another look first") from exc
     except membership.NotAPair as exc:
         raise api_error(409, "not_a_pair", "Only a circle of two people needs this") from exc
     circle = CircleOut.model_validate(await service.get_circle(session, circle_id, viewer))

@@ -583,6 +583,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/circles/reportable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Circles I was removed from in the last 30 days and can still report (limit, offset) */
+        get: operations["reportable_circles_v1_circles_reportable_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/circles/{circle_id}": {
         parameters: {
             query?: never;
@@ -1202,6 +1219,8 @@ export interface components {
             metadata_schema: {
                 [key: string]: unknown;
             } | null;
+            /** @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times" */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /** Points */
             points: number;
             /** Scoring Rule */
@@ -1261,6 +1280,11 @@ export interface components {
             metadata_schema?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times"
+             * @default null
+             */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /** Points */
             points: number;
             /**
@@ -1272,6 +1296,22 @@ export interface components {
             } | null;
             /** Title */
             title: string;
+        };
+        /**
+         * ActivityNoun
+         * @description What one log, and several, are called mid-sentence.
+         */
+        ActivityNoun: {
+            /**
+             * Many
+             * @description After any other number, e.g. `bike rides`
+             */
+            many: string;
+            /**
+             * One
+             * @description After 1, e.g. `bike ride`
+             */
+            one: string;
         };
         /**
          * ActivityPage
@@ -1416,6 +1456,11 @@ export interface components {
             metadata_schema?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description What its logs are called when counted, lower case as in mid-sentence ("38 of 100 bike rides"): 1 to 40 characters each, on one line; null: none, say "times"
+             * @default null
+             */
+            noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Points
              * @default null
@@ -1642,6 +1687,8 @@ export interface components {
              * Format: uuid
              */
             activity_id: string;
+            /** @description What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge was created; null: none, say "times" */
+            activity_noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Activity Title
              * @description As it was when the challenge was created
@@ -1801,6 +1848,11 @@ export interface components {
              */
             consented_at: string;
             /**
+             * Idempotency Key
+             * @description The `Idempotency-Key` their app started it with
+             */
+            idempotency_key?: string | null;
+            /**
              * Joined At
              * Format: date-time
              */
@@ -1935,6 +1987,11 @@ export interface components {
          * @description The caller's circles, in the order they joined.
          */
         CirclePage: {
+            /**
+             * Consent Version
+             * @description The version to agree to when starting a circle; also there without any circles
+             */
+            consent_version?: number | null;
             /** Items */
             items: components["schemas"]["Circle"][];
             /** Limit */
@@ -1946,6 +2003,12 @@ export interface components {
         };
         /** CirclePairTotals */
         CirclePairTotals: {
+            /**
+             * Other Member Id
+             * Format: uuid
+             * @description The other person's member reference, as the app showed them when the caller agreed. Needed with `show: true`: a 422 without it. Ignored when withdrawing
+             */
+            other_member_id?: string;
             /**
              * Show
              * @description True to agree, false to withdraw
@@ -2866,6 +2929,8 @@ export interface components {
              * Format: uuid
              */
             activity_id: string;
+            /** @description What its logs are called when counted ("38 of 100 bike rides"), as it was when the challenge was created; null: none, say "times" */
+            activity_noun?: components["schemas"]["ActivityNoun"] | null;
             /**
              * Activity Title
              * @description As it was when the challenge was created
@@ -3012,6 +3077,7 @@ export interface components {
         ProfileUpdate: {
             /**
              * Display Name
+             * @description Trimmed, with something visible and no control or format characters (emoji and joiners are fine), else a 422; `""` clears it
              * @default null
              */
             display_name?: string | null;
@@ -3131,6 +3197,7 @@ export interface components {
         RegisterRequest: {
             /**
              * Display Name
+             * @description At most 255 characters. Trimmed, with something visible and no control or format characters (emoji and joiners are fine), else a 422
              * @default null
              */
             display_name?: string | null;
@@ -3144,6 +3211,42 @@ export interface components {
              * @description Checked by the password policy (`GET /v1/auth/password-policy`): 400 `weak_password`
              */
             password: string;
+        };
+        /**
+         * ReportableCircle
+         * @description A circle whose owner removed the caller, who can still report it.
+         */
+        ReportableCircle: {
+            /**
+             * Circle Id
+             * Format: uuid
+             */
+            circle_id: string;
+            /**
+             * Name
+             * @description The circle's name when they were removed
+             */
+            name: string;
+            /**
+             * Report Until
+             * Format: date-time
+             * @description 30 days after they were removed
+             */
+            report_until: string;
+        };
+        /**
+         * ReportableCirclePage
+         * @description The latest removal first.
+         */
+        ReportableCirclePage: {
+            /** Items */
+            items: components["schemas"]["ReportableCircle"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
         };
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
@@ -5875,6 +5978,8 @@ export interface operations {
             query?: never;
             header?: {
                 authorization?: string | null;
+                /** @description Optional; recommended for apps. A key you make once per circle (e.g. a UUID) and send again on retries: a retry returns the circle it started, with 200 and `Idempotent-Replayed: true`, instead of starting another. */
+                "Idempotency-Key"?: string;
             };
             path?: never;
             cookie?: never;
@@ -5885,6 +5990,19 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The circle this `Idempotency-Key` already started */
+            200: {
+                headers: {
+                    /** @description `true`: nothing new was started */
+                    "Idempotent-Replayed"?: "true";
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Circle"];
+                };
+            };
             /** @description The new circle */
             201: {
                 headers: {
@@ -5894,6 +6012,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Circle"];
+                };
+            };
+            /** @description `invalid_idempotency_key` (1-255 printable characters, no spaces) */
+            400: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
@@ -5920,7 +6049,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `consent_outdated`, `display_name_required`, `too_many_owned_circles` (3) or `too_many_circles` (10) */
+            /** @description `consent_outdated`, `display_name_required`, `too_many_owned_circles` (3), `too_many_circles` (10), or `idempotency_key_reused`: this key already started a circle whose name or time zone isn't this one */
             409: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -6162,6 +6291,81 @@ export interface operations {
             };
             /** @description `names_unavailable`: names can't be looked up just now; try again later */
             503: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reportable_circles_v1_circles_reportable_get: {
+        parameters: {
+            query?: {
+                /** @description Items per page */
+                limit?: number;
+                /** @description Items to skip (at most 10,000,000; more is a 422) */
+                offset?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Circles the caller can report from outside */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportableCirclePage"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `not_found`: circles are switched off */
+            404: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is invalid (`validation_error`, with `fields`) */
+            422: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;
@@ -7194,7 +7398,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_a_pair`: only a circle of two people needs this */
+            /** @description `pair_changed`: `other_member_id` isn't the only other member, so nothing changed: show who is in the circle now and ask again; `not_a_pair`: only a circle of two people needs this */
             409: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

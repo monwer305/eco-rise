@@ -46,3 +46,19 @@ CHEERS_DAYS = _query(
     {"type": "integer", "minimum": 1, "maximum": 365, "default": 30},
     "UTC days back, today included",
 )
+
+
+def idempotency_key(description: str) -> dict[str, Any]:
+    """The optional `Idempotency-Key` header of a route that apps may retry."""
+    return {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": False,
+        "schema": {"type": "string", "maxLength": 255},
+        "description": description,
+    }
+
+
+def replayed(description: str) -> dict[str, Any]:
+    """The response header that comes with the first result of a repeated key."""
+    return {"Idempotent-Replayed": {"description": description, "schema": {"type": "string", "enum": ["true"]}}}

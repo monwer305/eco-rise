@@ -21,7 +21,7 @@ setup:
     request: {method: GET, path: /v1/circles, auth: "{{admin_token}}"}
     expect: {status: 200}
   - name: an activity just for this run
-    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Bike to work", category: OTHER, points: 1}}
+    request: {method: POST, path: /v1/activities/, auth: "{{admin_token}}", json: {title: "BBT {{run_id}} Bike to work", category: OTHER, points: 1, noun: {one: bike ride, many: bike rides}}}
     expect: {status: 201}
     capture: {activity_id: body.id}
   - name: register alice
@@ -50,6 +50,9 @@ tests:
   - name: no token, no circles
     request: {method: GET, path: /v1/circles}
     expect: {status: 401}
+  - name: without a circle, alice sees which consent to agree to
+    request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
+    expect: {status: 200, body: {items: {len: 0}, total: 0, consent_version: 1}}
   - name: an outdated consent is refused
     request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: Us, time_zone: Europe/Berlin, consent_version: 999}}
     expect: {status: 409, body: {error.code: consent_outdated}}
@@ -57,21 +60,30 @@ tests:
     request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: Us, time_zone: Mars/Olympus, consent_version: 1}}
     expect: {status: 422, body: {error.code: validation_error}}
   - name: alice starts a circle
-    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "bbt-{{run_id}}"}, json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
     expect: {status: 201, body: {name: "BBT {{run_id}}", member_count: 1, my_role: owner, my_member_id: {type: uuid}, show_pair_totals: false, user_id: {absent: true}}}
-    capture: {circle_id: body.id}
+    capture: {circle_id: body.id, alice_member: body.my_member_id}
+  - name: the same request again returns the circle it started
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "bbt-{{run_id}}"}, json: {name: "BBT {{run_id}}", time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 200, headers: {Idempotent-Replayed: "true"}, body: {id: "{{circle_id}}", member_count: 1}}
+  - name: her key is no good for another circle
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "bbt-{{run_id}}"}, json: {name: "BBT {{run_id}} two", time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 409, body: {error.code: idempotency_key_reused}}
+  - name: nor is a key with a space
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", headers: {Idempotency-Key: "a b"}, json: {name: Us, time_zone: Europe/Berlin, consent_version: 1}}
+    expect: {status: 400, body: {error.code: invalid_idempotency_key}}
   - name: it is in her list
     request: {method: GET, path: /v1/circles, auth: "{{alice_token}}"}
-    expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}"}}
+    expect: {status: 200, body: {total: 1, items.0.id: "{{circle_id}}", consent_version: 1}}
   - name: alone, she sees no numbers
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}"}
     expect: {status: 200, body: {numbers: {state: too_few_members, first_shown_on: null, updated_on: null, this_week: null, last_week: null}}}
   - name: she renames it
     request: {method: PATCH, path: "/v1/circles/{{circle_id}}", auth: "{{alice_token}}", json: {name: "BBT {{run_id}} walkers"}}
     expect: {status: 200, body: {name: "BBT {{run_id}} walkers"}}
-  - name: alone, there is no pair to agree
+  - name: agreeing without saying with whom is refused
     request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{alice_token}}", json: {show: true}}
-    expect: {status: 409, body: {error.code: not_a_pair}}
+    expect: {status: 422, body: {error.code: validation_error}}
   - name: to someone outside it doesn't exist
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
     expect: {status: 404, body: {error.code: not_found}}
@@ -96,8 +108,15 @@ tests:
   - name: joining again changes nothing
     request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
     expect: {status: 200, body: {my_member_id: "{{bob_member}}", member_count: 2}}
+  - name: not with someone who isn't the other one
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{uuid()}}"}}
+    expect: {status: 409, body: {error.code: pair_changed}}
+    verify:
+      - name: he hasn't agreed
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+        expect: {status: 200, body: {show_pair_totals: false}}
   - name: a pair may agree to show its numbers
-    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{alice_member}}"}}
     expect: {status: 200, body: {show_pair_totals: true, member_count: 2}}
     verify:
       - name: alice isn't told
@@ -116,8 +135,11 @@ tests:
   - name: with three the numbers are on their way
     request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
     expect: {status: 200, body: {numbers.state: starting, numbers.first_shown_on: {type: str}, numbers.this_week: null}}
+  - name: with carol there, bob can't agree with alice any more
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true, other_member_id: "{{alice_member}}"}}
+    expect: {status: 409, body: {error.code: pair_changed}}
   - name: three are no pair
-    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: true}}
+    request: {method: PUT, path: "/v1/circles/{{circle_id}}/pair-totals", auth: "{{bob_token}}", json: {show: false}}
     expect: {status: 409, body: {error.code: not_a_pair}}
   - name: members see names and member references, never user ids
     request: {method: GET, path: "/v1/circles/{{circle_id}}/members", auth: "{{bob_token}}"}
@@ -143,12 +165,12 @@ tests:
     expect: {status: 422, body: {error.code: activity_unavailable}}
   - name: alice starts a challenge
     request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{activity_id}}", target: 100, days: 7}}
-    expect: {status: 201, body: {activity_id: "{{activity_id}}", activity_title: "BBT {{run_id}} Bike to work", target: 100, starts_on: {type: str}, ends_on: {type: str}}}
+    expect: {status: 201, body: {activity_id: "{{activity_id}}", activity_title: "BBT {{run_id}} Bike to work", activity_noun: {one: bike ride, many: bike rides}, target: 100, starts_on: {type: str}, ends_on: {type: str}}}
     capture: {challenge_id: body.id}
     verify:
       - name: bob sees it coming, without numbers as they don't show yet
         request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
-        expect: {status: 200, body: {challenge: {subset: {id: "{{challenge_id}}", state: upcoming, logs: null, impact: null, reached: null}}, previous_challenge: null}}
+        expect: {status: 200, body: {challenge: {subset: {id: "{{challenge_id}}", state: upcoming, activity_noun: {one: bike ride, many: bike rides}, logs: null, impact: null, reached: null}}, previous_challenge: null}}
   - name: one at a time
     request: {method: POST, path: "/v1/circles/{{circle_id}}/challenges", auth: "{{alice_token}}", json: {activity_id: "{{activity_id}}", target: 5, days: 3}}
     expect: {status: 409, body: {error.code: challenge_running}}
@@ -219,6 +241,15 @@ tests:
       - name: he can't find out who is still in by reporting them
         request: {method: POST, path: "/v1/circles/{{circle_id}}/reports", auth: "{{bob_token}}", json: {reason: spam, member_id: "{{carol_member}}"}}
         expect: {status: 404, body: {error.code: member_not_found}}
+      - name: he finds the circle where he can still report it
+        request: {method: GET, path: /v1/circles/reportable, auth: "{{bob_token}}"}
+        expect:
+          status: 200
+          headers: {Cache-Control: no-store}
+          body: {total: 1, items.0.circle_id: "{{circle_id}}", items.0.name: {type: str}, items.0.report_until: {type: datetime}, items.0.lifted_at: {absent: true}}
+      - name: carol, who wasn't removed, has none
+        request: {method: GET, path: /v1/circles/reportable, auth: "{{carol_token}}"}
+        expect: {status: 200, body: {total: 0}}
   - name: her list of removals
     request: {method: GET, path: "/v1/circles/{{circle_id}}/removals", auth: "{{alice_token}}"}
     expect: {status: 200, body: {total: 1, items.0.name_then: Bob, items.0.user_id: {absent: true}}}
@@ -230,6 +261,9 @@ tests:
       - name: bob is back
         request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
         expect: {status: 201, body: {my_member_id: {ne: "{{bob_member}}"}, member_count: 3}}
+      - name: and can report from inside, so it left that list
+        request: {method: GET, path: /v1/circles/reportable, auth: "{{bob_token}}"}
+        expect: {status: 200, body: {total: 0}}
   - name: alice ends the invite
     request: {method: DELETE, path: "/v1/circles/{{circle_id}}/invite", auth: "{{alice_token}}"}
     expect: {status: 204}

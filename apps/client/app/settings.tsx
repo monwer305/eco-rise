@@ -7,6 +7,7 @@ import { useProfile } from "../src/api/queries";
 import { BackButton } from "../src/components/BackButton";
 import { OfflineNotice } from "../src/components/OfflineNotice";
 import { PanelBoundary } from "../src/components/PanelBoundary";
+import { BlockedSection } from "../src/features/BlockedSection";
 import { DataSection, NameSection, VisibilitySection } from "../src/features/MeSections";
 import { EmailSection, LanguageSection, NotificationsSection, TimeZoneSection, UnitsSection } from "../src/features/SettingsSections";
 
@@ -74,6 +75,9 @@ export default function Settings() {
       </View>
       <OfflineNotice />
       {body}
+      <PanelBoundary what="the people you blocked">
+        <BlockedSection />
+      </PanelBoundary>
       <DataSection />
     </Screen>
   );

@@ -9,7 +9,7 @@ from sqlalchemy import (
     Boolean, CheckConstraint, Column, Date, DateTime, ForeignKeyConstraint, Index, Integer, Numeric, String, UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.models import Base, utcnow
 
@@ -50,6 +50,10 @@ class CircleMember(Base):
         CheckConstraint("role IN ('owner', 'member')", name="ck_circle_members_role"),
         Index("ix_circle_members_user_id", "user_id"),
         Index("uq_circle_members_one_owner", "circle_id", unique=True, postgresql_where=text("role = 'owner'")),
+        Index(
+            "uq_circle_members_user_id_idempotency_key", "user_id", "idempotency_key", unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -60,6 +64,7 @@ class CircleMember(Base):
     consent_version = Column(Integer, nullable=False)
     consented_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     show_pair_totals = Column(Boolean, nullable=False, default=False)
+    idempotency_key = Column(String(255), nullable=True)  # the request that started the circle, for its creator
 
 
 class CircleWeekTotal(Base):
@@ -93,6 +98,7 @@ class CircleChallenge(Base):
     circle_id = Column(UUID(as_uuid=True), nullable=False)
     activity_id = Column(UUID(as_uuid=True), nullable=False)
     activity_title = Column(String(255), nullable=False)  # as it was then; activity-service's limit
+    activity_noun = Column(JSONB(none_as_null=True), nullable=True)  # {"one", "many"}, as it was then
     target = Column(Integer, nullable=False)  # logs
     starts_at = Column(DateTime(timezone=True), nullable=False)
     ends_at = Column(DateTime(timezone=True), nullable=False)  # the midnight after its last day

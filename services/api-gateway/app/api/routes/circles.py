@@ -30,8 +30,9 @@ from app.api.schemas.circles import (
     InviteCode,
     InvitePreview,
     NewCircleChallenge,
+    ReportableCirclePage,
 )
-from app.api.schemas.params import PAGE
+from app.api.schemas.params import PAGE, idempotency_key, replayed
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import get_leaderboard_client
 
@@ -43,6 +44,10 @@ ACTIVITIES_503 = frozenset({"activities_unavailable"})
 _NAMES_UNAVAILABLE = {503: error("`names_unavailable`: names can't be looked up just now; try again later")}
 
 _ERRORS = {**UNAUTHORIZED, **VALIDATION}
+_START_KEY = idempotency_key(
+    "Optional; recommended for apps. A key you make once per circle (e.g. a UUID) and send again on retries: "
+    "a retry returns the circle it started, with 200 and `Idempotent-Replayed: true`, instead of starting another."
+)
 _OFF = {404: error("`not_found`: circles are switched off")}
 _NOT_FOUND = {404: error("`not_found`: no such circle, or the caller isn't in it (or circles are switched off)")}
 _MEMBER = {**_ERRORS, **_NOT_FOUND}
@@ -55,7 +60,7 @@ _OWNER = {**_MEMBER, 403: error("`owner_only`: the caller is a member, but not t
 @router.post(
     "/circles",
     status_code=201,
-    openapi_extra=json_body(CircleCreate),
+    openapi_extra={**json_body(CircleCreate), "parameters": [_START_KEY]},
     responses=responses(
         201,
         Circle,
@@ -63,8 +68,15 @@ _OWNER = {**_MEMBER, 403: error("`owner_only`: the caller is a member, but not t
         {
             **_ERRORS,
             **_OFF,
+            200: {
+                "description": "The circle this `Idempotency-Key` already started",
+                "model": Circle,
+                "headers": replayed("`true`: nothing new was started"),
+            },
+            400: error("`invalid_idempotency_key` (1-255 printable characters, no spaces)"),
             409: error(
-                "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3) or `too_many_circles` (10)"
+                "`consent_outdated`, `display_name_required`, `too_many_owned_circles` (3), `too_many_circles` (10), "
+                "or `idempotency_key_reused`: this key already started a circle whose name or time zone isn't this one"
             ),
             **_NAMES_UNAVAILABLE,
         },
@@ -83,6 +95,16 @@ async def create_circle(request: Request, svc: LeaderboardClient = Depends(get_l
 )
 async def my_circles(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
     return await svc.forward(request, "/circles")
+
+
+@router.get(  # before /circles/{circle_id}, which would match it
+    "/circles/reportable",
+    openapi_extra={"parameters": PAGE},
+    responses=responses(200, ReportableCirclePage, "Circles the caller can report from outside", {**_ERRORS, **_OFF}),
+    summary="Circles I was removed from in the last 30 days and can still report (limit, offset)",
+)
+async def reportable_circles(request: Request, svc: LeaderboardClient = Depends(get_leaderboard_client)) -> Response:
+    return await svc.forward(request, "/circles/reportable")
 
 
 @router.get(
@@ -170,7 +192,13 @@ async def leave_circle(
         200,
         Circle,
         "The circle, with the caller's own answer",
-        {**_MEMBER, 409: error("`not_a_pair`: only a circle of two people needs this")},
+        {
+            **_MEMBER,
+            409: error(
+                "`pair_changed`: `other_member_id` isn't the only other member, so nothing changed: show who is in "
+                "the circle now and ask again; `not_a_pair`: only a circle of two people needs this"
+            ),
+        },
     ),
     summary="In a circle of two: agree to show its numbers, or withdraw",
     description="They show once both agreed; the answer never says what the other person chose. "

@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 from app.models.award_outbox import AwardOutbox
 from app.models.user_activity import UserActivity
 from app.services import leaderboard_client
-from app.services.limits import check_limits, parse_idempotency_key
+from app.services.limits import check_limits
 from tests.conftest import make_admin_user, make_regular_user
 from tests.test_activity_endpoints import _get_app
 from tests.test_impact import _as
@@ -233,13 +233,6 @@ async def test_parallel_logs_cannot_pass_the_daily_limit_together(client, sessio
     responses = await asyncio.gather(*[_log(client, activity["id"]) for _ in range(6)])
     assert sorted(r.status_code for r in responses) == [201, 201, 429, 429, 429, 429]
     assert await _count(session_factory) == 2
-
-
-@pytest.mark.parametrize("value", ["", "has space", "x" * 256, "tab\t", "ünïcode"])
-def test_unusable_keys_are_rejected(value):
-    with pytest.raises(HTTPException) as exc:
-        parse_idempotency_key(value)
-    assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio

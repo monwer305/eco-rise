@@ -12,6 +12,8 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from eco_common.names import is_visible_name
+
 from app.config_utils import ConfigMapper
 from app.db import get_db_session
 from app.enums import Visibility
@@ -97,10 +99,11 @@ def public_profiles(
 @router.post("/users/names", response_model=MemberNames)
 def member_names(payload: NamesRequest, db: Session = Depends(get_db_session)) -> MemberNames:
     """Display names of active people WHATEVER their visibility, only to show people who share a
-    circle to each other (ADR 0013). Anything else, leaderboards included, uses /users/profiles."""
+    circle to each other (ADR 0013), without names that the rule for new
+    ones refuses. Anything else, leaderboards included, uses /users/profiles."""
     rows = (
         db.query(User.id, User.display_name)
         .filter(User.id.in_(set(payload.ids)), User.is_active.is_(True), User.disabled.is_(False))
         .all()
     )
-    return MemberNames(items=[MemberName(id=r.id, name=r.display_name) for r in rows if (r.display_name or "").strip()])
+    return MemberNames(items=[MemberName(id=r.id, name=r.display_name) for r in rows if is_visible_name(r.display_name)])

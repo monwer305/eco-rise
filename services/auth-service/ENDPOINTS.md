@@ -35,6 +35,9 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
 }
 ```
 - **201 Created** – returns user object (`id`, `email`, `display_name`, `roles`, timestamps).
+- `display_name` (optional) is trimmed, at most 255 characters; blank is no name. **422** when it has
+  control or format characters (bidi overrides, zero-width space; joiners in emoji and in Persian or
+  Indic words are fine) or nothing visible: other people see it (`eco_common.names`).
 - **409 Conflict** – generic detail `"Unable to process request"` when email already exists.
 - **400** `weak_password` when the password misses rules of the policy (below); **400**
   `bad_request` `"Unable to process request"` for a disallowed email domain. Length is the
@@ -219,7 +222,8 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   (`ACCESS_TOKEN_EXPIRES_MIN`). It also cancels every open reset link.
 - `visibility` (privacy setting): `anonymous` (the default for everyone: counted in shared
   numbers, never named) or `public` (may be shown by `display_name`, e.g. on leaderboards).
-  `GET /users/me` returns it. `display_name` is at most 80 characters.
+  `GET /users/me` returns it. `display_name` is at most 80 characters, with the rules of
+  register; `""` clears it. A name from before these rules stays until it is changed.
 
 ### `DELETE /users/me` (account deletion, ADR 0007)
 ```json
@@ -274,7 +278,8 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
 - 1-200 ids, duplicates allowed (they count towards the 200). None, more, a bad id or an unknown
   field is a **422**.
 - **200 OK** – `{"items": [{"id": "UUID", "name": "Mira"}]}`, each person once, in no particular
-  order. Unknown, inactive, disabled and unnamed (null or blank) people are left out alike.
+  order. Unknown, inactive, disabled and unnamed people are left out alike; unnamed is null, blank,
+  or a stored name that the rules of register would refuse.
 - Ids and names are never logged; they are in the body, not the URL, to stay out of access logs.
 
 ---

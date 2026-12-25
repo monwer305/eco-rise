@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
 import dev_seed
@@ -33,6 +34,21 @@ def test_catalogue_is_consistent():
             if isinstance(impact, dict):  # per attribute: the schema asks for that number
                 assert impact["per"] in activity["metadata_schema"]["required"]
         assert not activity["title"].startswith(dev_seed.TEST_DATA_PREFIXES)
+
+
+@pytest.mark.parametrize("code, calls", [("daily_limit_reached", 1), ("cooldown_active", 1), ("rate_limited", 6)])
+def test_only_limits_that_pass_soon_are_waited_for(monkeypatch, code, calls):
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(429, json={"error": {"code": code, "message": "?"}}, headers={"Retry-After": "40000"})
+
+    api = dev_seed.Api("http://localhost:8080")
+    api.client = httpx.Client(base_url="http://localhost:8080", transport=httpx.MockTransport(answer))
+    monkeypatch.setattr(dev_seed.time, "sleep", lambda _seconds: None)
+    assert api.call("POST", "/v1/activities/log").status_code == 429
+    assert len(seen) == calls
 
 
 class FakeResponse:

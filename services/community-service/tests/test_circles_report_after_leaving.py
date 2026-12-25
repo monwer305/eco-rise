@@ -128,7 +128,56 @@ async def test_for_thirty_days(circles_as, session_factory, removed, ago, status
         changes = {"lifted_at": utcnow(), "name_then": None} if lifted else {}
         await session.execute(update(CircleRemoval).values(removed_at=utcnow() - ago, **changes))
         await session.commit()
+    assert (await reportable(circles_as, ME))["total"] == (1 if status == 204 else 0)  # the same rule
     assert (await report(circles_as, circle_id, ME)).status_code == status
+
+
+async def reportable(call, person, query: str = "") -> dict:
+    answer = await call(person, "GET", f"/reportable{query}")
+    assert answer.status_code == 200 and answer.headers["Cache-Control"] == "no-store"
+    return answer.json()
+
+
+@pytest.mark.asyncio
+async def test_the_list_of_circles_to_report(circles_as, session_factory, removed) -> None:
+    first, *_ = await removed()
+    second, *_ = await removed()
+    await circles_as(OWNER, "PATCH", f"/{second}", {"name": "Renamed"})
+    async with session_factory() as session:
+        await session.execute(
+            update(CircleRemoval).where(CircleRemoval.circle_id == first).values(circle_name="Old", removed_at=utcnow() - dt.timedelta(days=3))
+        )
+        await session.commit()
+    until = {r.circle_id: r.removed_at + dt.timedelta(days=30) for r in await rows_of(session_factory, CircleRemoval)}
+    seen = await reportable(circles_as, ME)
+    assert (seen["total"], seen["limit"], seen["offset"]) == (2, 50, 0)
+    assert [(i["circle_id"], i["name"]) for i in seen["items"]] == [(str(second), "Family"), (str(first), "Old")]
+    assert all(set(i) == {"circle_id", "name", "report_until"} for i in seen["items"])
+    assert [dt.datetime.fromisoformat(i["report_until"]) for i in seen["items"]] == [until[second], until[first]]
+    page = await reportable(circles_as, ME, "?limit=1&offset=1")
+    assert (page["items"], page["total"]) == (seen["items"][1:], 2)
+    assert (await circles_as(ME, "GET", "/reportable?limit=0")).status_code == 422
+
+    # Only for the person it happened to: not the owner, a member, or someone who left.
+    assert (await leave(circles_as, MEMBER, first)).status_code == 204
+    assert [(await reportable(circles_as, p))["total"] for p in (OWNER, MEMBER)] == [0, 0]
+
+    # Lifting changes nothing in it; joining again takes the circle off; so does closing it.
+    (removal,) = (await circles_as(OWNER, "GET", f"/{second}/removals")).json()["items"]
+    assert (await circles_as(OWNER, "DELETE", f"/{second}/removals/{removal['id']}")).status_code == 204
+    assert await reportable(circles_as, ME) == seen
+    code = (await circles_as(OWNER, "PUT", f"/{second}/invite")).json()["code"]
+    assert (await circles_as(ME, "POST", "/join", {"code": code, "consent_version": 1})).status_code == 201
+    assert (await reportable(circles_as, ME))["items"] == seen["items"][1:]
+    assert (await circles_as(OWNER, "DELETE", f"/{first}")).status_code == 204
+    assert await reportable(circles_as, ME) == {"items": [], "total": 0, "limit": 50, "offset": 0}
+
+
+@pytest.mark.asyncio
+async def test_the_list_ends_with_the_account(circles_as, session_factory, removed) -> None:
+    await removed()
+    await delete_person(session_factory, ME)
+    assert (await reportable(circles_as, ME))["total"] == 0
 
 
 @pytest.mark.asyncio

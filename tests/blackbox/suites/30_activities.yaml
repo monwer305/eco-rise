@@ -24,6 +24,7 @@ tests:
         description: Created by the black-box tests
         category: OTHER
         points: 10
+        noun: {one: " tree planting ", many: tree plantings}
         metadata_schema:
           type: object
           properties: {trees: {type: integer, minimum: 1}}
@@ -35,6 +36,7 @@ tests:
         id: {type: uuid}
         title: "{{title}}"
         points: 10
+        noun: {one: tree planting, many: tree plantings}
         is_active: true
         scoring_rule.type: formula
         metadata_schema.required: [trees]
@@ -42,7 +44,7 @@ tests:
 
   - name: it is in the public catalogue
     request: {method: GET, path: /v1/activities/}
-    expect: {status: 200, body: {items: {any_item: {id: "{{activity_id}}", title: "{{title}}"}}}}
+    expect: {status: 200, body: {items: {any_item: {id: "{{activity_id}}", title: "{{title}}", noun: {one: tree planting, many: tree plantings}}}}}
 
   - name: it can be read by id without a token
     request: {method: GET, path: "/v1/activities/{{activity_id}}"}
@@ -103,7 +105,19 @@ tests:
     verify:
       - name: the update is visible
         request: {method: GET, path: "/v1/activities/{{activity_id}}"}
-        expect: {status: 200, body: {points: 15}}
+        expect: {status: 200, body: {points: 15, noun: {one: tree planting, many: tree plantings}}}
+
+  - name: a noun needs both words
+    request: {method: PUT, path: "/v1/activities/{{activity_id}}", auth: "{{admin_token}}", json: {noun: {one: tree}}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: a noun with a zero-width character is rejected
+    request: {method: PUT, path: "/v1/activities/{{activity_id}}", auth: "{{admin_token}}", json: {noun: {one: "tree\u200b", many: trees}}}
+    expect: {status: 422, body: {error.code: validation_error}}
+
+  - name: null clears the noun
+    request: {method: PUT, path: "/v1/activities/{{activity_id}}", auth: "{{admin_token}}", json: {noun: null}}
+    expect: {status: 200, body: {noun: null, points: 15}}
 
   - name: deactivate
     request: {method: PATCH, path: "/v1/activities/{{activity_id}}/activate", auth: "{{admin_token}}", query: {is_active: "false"}}

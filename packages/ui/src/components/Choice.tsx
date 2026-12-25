@@ -240,7 +240,7 @@ function Chip<T extends string>({
 }) {
   const ring = useFocusRing();
   return (
-    <View className="relative">
+    <View className="relative max-w-full">
       <View aria-hidden className={`rounded-full ${ring.overlayClass}`} />
       <Pressable
         {...keyboard}
@@ -252,7 +252,7 @@ function Chip<T extends string>({
         onPress={() => {
           onChange(option.value);
         }}
-        className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 ${
+        className={`min-h-touch min-w-touch items-center justify-center rounded-full border px-4 py-2 ${
           selected ? "border-accent bg-primary" : "border-border-strong bg-surface-elevated active:bg-surface-sunken"
         }`}
       >
@@ -324,6 +324,12 @@ export function Checkbox({ label, checked, onChange, hint, testID }: CheckboxPro
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={() => {
+          onChange(!checked);
+        }}
+        // Web: Pressable only answers Enter here, and a checkbox is toggled with Space.
+        onKeyDown={(event) => {
+          if (event.nativeEvent.key !== " ") return;
+          event.preventDefault();
           onChange(!checked);
         }}
         className="min-h-touch flex-row items-center gap-3 py-2"

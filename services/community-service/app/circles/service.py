@@ -26,6 +26,10 @@ class TooManyCircles(Exception):
     """The person is already in MAX_CIRCLES circles."""
 
 
+class KeyReused(Exception):
+    """The person already started a circle with this key, with another name or time zone."""
+
+
 def my_circles(user_id: uuid.UUID) -> Select:
     """The person's circles, with more than they may see: ``CircleOut`` leaves the rest out."""
     member_count = (
@@ -74,7 +78,20 @@ async def list_members(session: AsyncSession, circle_id: uuid.UUID, limit: int, 
     return (await session.execute(query.limit(limit).offset(offset))).all()
 
 
-async def create_circle(session: AsyncSession, user_id: uuid.UUID, *, name: str, time_zone: str) -> uuid.UUID:
+async def find_started(session: AsyncSession, user_id: uuid.UUID, key: str, *, name: str, time_zone: str) -> Row | None:
+    """The circle the person already started with this key, if they are still in it. The caller holds
+    the person's lock, so a parallel request with the same key has finished or hasn't begun."""
+    with_key = select(CircleMember.circle_id).where(CircleMember.user_id == user_id, CircleMember.idempotency_key == key)
+    circle_id = await session.scalar(with_key)
+    started = await get_circle(session, circle_id, user_id) if circle_id else None
+    if started is not None and (started.name, started.time_zone) != (name, time_zone):
+        raise KeyReused
+    return started
+
+
+async def create_circle(
+    session: AsyncSession, user_id: uuid.UUID, *, name: str, time_zone: str, key: str | None = None
+) -> uuid.UUID:
     """A new circle owned by the person, whose lock the caller holds: it makes the limits exact."""
     roles = (await session.scalars(select(CircleMember.role).where(CircleMember.user_id == user_id))).all()
     if roles.count(CircleRole.OWNER.value) >= MAX_OWNED:
@@ -88,7 +105,7 @@ async def create_circle(session: AsyncSession, user_id: uuid.UUID, *, name: str,
     session.add(
         CircleMember(
             circle_id=circle.id, user_id=user_id, role=CircleRole.OWNER.value,
-            joined_at=now, consent_version=CONSENT_VERSION, consented_at=now,
+            joined_at=now, consent_version=CONSENT_VERSION, consented_at=now, idempotency_key=key,
         )
     )
     await session.flush()

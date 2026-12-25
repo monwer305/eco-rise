@@ -54,6 +54,7 @@ def test_people_without_a_name_to_show_are_left_out_alike(client: TestClient, ad
         add_user(None),
         add_user(""),
         add_user(" \t\u00a0"),
+        *(add_user(name) for name in ("\u3164", "A\u202enn", "A\u200bnn", "\u0301")),  # from before the rule for names
     ]
     bodies = [_names(client, [user_id]) for user_id in left_out]
     assert {(r.status_code, r.text) for r in bodies} == {(200, '{"items":[]}')}

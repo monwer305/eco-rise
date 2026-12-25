@@ -6,13 +6,13 @@ import datetime as dt
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, Row, and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.errors import api_error
 
 from app.circles.membership import get_role, lock_and_get_role
-from app.circles.models import Circle, CircleRemoval, CircleReport, ReportReason
+from app.circles.models import Circle, CircleMember, CircleRemoval, CircleReport, ReportReason
 from app.circles.moderation import no_such_member, target_member
 from app.models import utcnow
 
@@ -38,6 +38,28 @@ async def report_as_member(
     return True
 
 
+def _reportable_by(person: uuid.UUID) -> ColumnElement[bool]:
+    """Which removals let the person report the circle as someone outside it: theirs, for
+    AFTER_REMOVAL, lifted since or not. The one condition behind both the list and the permission."""
+    inside = select(CircleMember.id).where(
+        CircleMember.circle_id == CircleRemoval.circle_id, CircleMember.user_id == person
+    )
+    return and_(
+        CircleRemoval.user_id == person, CircleRemoval.removed_at > utcnow() - AFTER_REMOVAL, ~inside.exists()
+    )
+
+
+async def list_reportable(
+    session: AsyncSession, person: uuid.UUID, limit: int, offset: int
+) -> tuple[Sequence[Row], int]:
+    """The circles the person can report from outside, the latest removal first."""
+    mine = _reportable_by(person)
+    total = await session.scalar(select(func.count()).select_from(CircleRemoval).where(mine))  # pylint: disable=not-callable
+    query = select(CircleRemoval.circle_id, CircleRemoval.circle_name, CircleRemoval.removed_at).where(mine)
+    query = query.order_by(CircleRemoval.removed_at.desc(), CircleRemoval.id).limit(limit).offset(offset)
+    return (await session.execute(query)).all(), total or 0
+
+
 async def report_as_removed(
     session: AsyncSession, circle_id: uuid.UUID, reporter: uuid.UUID, reason: ReportReason, member_id: uuid.UUID | None
 ) -> bool:
@@ -45,9 +67,7 @@ async def report_as_removed(
     not; False if that isn't so. Without the circle's lock, which someone outside shouldn't hold up: the caller holds
     the reporter's, so their deletion comes before or after, and the report doesn't need the circle."""
     removal = select(CircleRemoval.circle_name).where(
-        CircleRemoval.circle_id == circle_id,
-        CircleRemoval.user_id == reporter,
-        CircleRemoval.removed_at > utcnow() - AFTER_REMOVAL,
+        CircleRemoval.circle_id == circle_id, _reportable_by(reporter)
     )
     name = await session.scalar(removal)  # as it was then: they aren't told of a new one
     if name is None:

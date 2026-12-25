@@ -21,6 +21,7 @@ CIRCLE, OTHER = str(uuid.uuid4()), str(uuid.uuid4())
 ROUTES = [
     ("POST", "/circles", {"name": "Us", "time_zone": "Europe/Berlin", "consent_version": 1}, 201),
     ("GET", "/circles", None, 200),
+    ("GET", "/circles/reportable", None, 200),
     ("GET", f"/circles/{CIRCLE}", None, 200),
     ("PATCH", f"/circles/{CIRCLE}", {"name": "We"}, 200),
     ("DELETE", f"/circles/{CIRCLE}", None, 204),
@@ -28,7 +29,7 @@ ROUTES = [
     ("POST", f"/circles/{CIRCLE}/leave", {"successor_id": OTHER}, 204),
     ("POST", f"/circles/{CIRCLE}/leave", {"report": {"reason": "spam", "member_id": OTHER}}, 204),
     ("POST", f"/circles/{CIRCLE}/leave", None, 204),
-    ("PUT", f"/circles/{CIRCLE}/pair-totals", {"show": True}, 200),
+    ("PUT", f"/circles/{CIRCLE}/pair-totals", {"show": True, "other_member_id": OTHER}, 200),
     ("PUT", f"/circles/{CIRCLE}/invite", None, 200),
     ("DELETE", f"/circles/{CIRCLE}/invite", None, 204),
     ("POST", "/circles/invites/preview", {"code": "ABCD"}, 200),
@@ -161,3 +162,13 @@ def test_only_the_operators_answer_has_user_ids(app):
     assert checked
     report = spec["components"]["schemas"]["CircleReport"]["properties"]
     assert {p for p in report if "user" in p} == {"reporter_user_id", "reported_user_id"}
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_the_key_goes_down_and_the_replay_comes_back(client):
+    circle = {"id": CIRCLE}
+    route = _mock("POST", "/circles", Response(200, json=circle, headers={"Idempotent-Replayed": "true"}))
+    response = await client.post("/v1/circles", headers={**BEARER, "Idempotency-Key": "key-1"}, json={"name": "Us"})
+    assert route.calls.last.request.headers["idempotency-key"] == "key-1"
+    assert (response.status_code, response.json(), response.headers["Idempotent-Replayed"]) == (200, circle, "true")

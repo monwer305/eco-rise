@@ -162,7 +162,7 @@
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
 | GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers, circles (data export) | Bearer |
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
-| POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles; one with its logs this week and last (`CIRCLES_ENABLED`, off by default; not in the gateway yet) | Bearer |
+| POST, GET | `/circles`, `/circles/{id}` | Create a circle; the caller's circles; one with its logs this week and last (`CIRCLES_ENABLED`, off by default) | Bearer |
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
 | GET | `/circles/{id}/members` | Members' names (null without auth-service), roles and member references | Bearer |
 | POST | `/circles/{id}/leave` | Leave; an owner names a successor | Bearer |

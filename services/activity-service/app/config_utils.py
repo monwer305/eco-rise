@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 
+from pydantic import Field
 
 from eco_common.config import SettingsManager
 from eco_common.observability import ObservabilitySettings
@@ -13,6 +14,8 @@ log = get_logger(__name__)
 class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.observability)
     ENVIRONMENT: str = "local"
     DEBUG: bool = False
+    # Largest request body, in bytes; 413 above (eco_common.body_limit).
+    MAX_BODY_BYTES: int = Field(default=1024 * 1024, ge=1)
 
     APP_NAME: str = "Activity Service"
     API_V1_PREFIX: str = "/activities"

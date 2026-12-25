@@ -67,6 +67,7 @@ def test_settings(tmp_path_factory):
         "JWT_ISSUER": "test-suite",
         "APP_HOST": "0.0.0.0",
         "APP_PORT": 8000,
+        "MAX_BODY_BYTES": 1024 * 1024,
         "SMTP_HOST": "smtp.example.com",
         "SMTP_PORT": 587,
         "SMTP_USER": "noreply@example.com",

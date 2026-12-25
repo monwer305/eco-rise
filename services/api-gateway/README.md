@@ -57,6 +57,15 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/community/activities/{id}/cheers` | POST, DELETE | leaderboard | user |
 | `/community/goal` | GET | leaderboard (cached about 30 s, below) | public |
 | `/community/recent` (`limit` 1-20, default 10) | GET | leaderboard (+ activity names; cached about 30 s, below) | public; a token is ignored |
+| `/circles` | POST, GET (`limit`, `offset`) | leaderboard (503 `names_unavailable` passes through) | user; 404 while circles are off (`CIRCLES_ENABLED`), like every route of theirs |
+| `/circles/{id}` | GET, PATCH, DELETE | leaderboard | a member; PATCH and DELETE its owner |
+| `/circles/{id}/members` (`limit`, `offset`), `/circles/{id}/leave` | GET, POST | leaderboard | a member |
+| `/circles/{id}/invite` | PUT, DELETE | leaderboard (`Cache-Control: no-store` passes through) | its owner |
+| `/circles/invites/preview`, `/circles/join` (the code only in the body) | POST | leaderboard (503 `names_unavailable` passes through; previews are sent `no-store`) | user, 10 tries a minute |
+| `/circles/{id}/members/{member_id}`, `/circles/{id}/removals[/{removal_id}]` | DELETE; GET, DELETE | leaderboard | its owner |
+| `/circles/{id}/members/{member_id}/block`, `/blocks`, `/blocks/{id}` | POST; GET; DELETE | leaderboard | a member; user |
+| `/circles/{id}/reports` | POST | leaderboard | a member, 10 a minute |
+| `/admin/circles/reports`, `/admin/circles/reports/{id}/handled`, `/admin/circles/{id}` | GET, POST, DELETE | leaderboard (also with circles off; the list is `no-store` and the only circles answer with user ids) | super admin |
 | `/admin/users`, `/admin/users/{id}/roles` | GET, PATCH | auth | super admin |
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |
@@ -253,6 +262,7 @@ only, 1 MB elsewhere.
 | `UPSTREAM_KEEPALIVE_EXPIRY_SECONDS` | `2` | idle pooled connections closed after this (below uvicorn's 5 s) |
 | `AUTH_HEALTH_PATH`, `ACTIVITY_HEALTH_PATH`, `LEADERBOARD_HEALTH_PATH` | `/health/ready`, `/health`, `/health` | used by `/health/ready` (auth's readiness checks its database) |
 | `READINESS_TIMEOUT_SECONDS` | `2` | per readiness probe |
+| `MAX_BODY_BYTES` | `1048576` (1 MiB) | largest body of every other request; 413 `body_too_large` above |
 | `AVATAR_UPLOAD_MAX_BYTES` | `2359296` (2.25 MiB) | largest `PUT /v1/users/me/avatar` body; 413 above, auth-service not called |
 | `CORS_ALLOW_ORIGINS` | `[]` (off) | exact browser origins (`scheme://host[:port]`, lowercase, no path), e.g. `["http://localhost:8081"]`; env: comma-separated, no brackets. Credentials (cookies) are allowed, so `"*"` or a malformed entry stops startup |
 | `REFRESH_COOKIE_NAME` | `ecorise_refresh` | the web session cookie |

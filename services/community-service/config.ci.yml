@@ -28,3 +28,5 @@ COMMUNITY_RECENT_MIN_PEOPLE: 3
 
 # Circles (ADR 0013); off = its routes answer like unknown ones
 CIRCLES_ENABLED: false
+
+MAX_BODY_BYTES: 1048576  # largest request body; 413 above

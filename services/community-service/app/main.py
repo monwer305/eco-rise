@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from eco_common.body_limit import BodyLimitMiddleware
 from eco_common.errors import install_error_handlers
 from eco_common.observability import init_error_tracking, install_metrics
 from eco_common.request_id import RequestIdMiddleware
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     init_error_tracking("community-service", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title="Community Service", version="0.1.0", debug=settings.DEBUG, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.MAX_BODY_BYTES)  # added first: innermost
     install_metrics(app, "community-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
     app.add_middleware(RequestIdMiddleware)  # added last: outermost, so every log has the id
     app.include_router(router)

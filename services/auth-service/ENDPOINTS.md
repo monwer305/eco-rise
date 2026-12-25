@@ -4,6 +4,8 @@ Base URL (dev): `http://127.0.0.1:8000`
 
 Unless noted otherwise, requests and responses use JSON, and protected routes require the `Authorization: Bearer <access_token>` header.
 
+A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profile pictures have their own limit (below).
+
 ---
 
 ## Public Endpoints

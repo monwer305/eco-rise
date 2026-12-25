@@ -8,12 +8,27 @@ const base = `/v1/circles/${mine.id}`;
 const member = (id: string, name: string | null, more: object = {}) => ({ id, name, role: "member", is_me: false, ...more });
 const members = [member("m1", "Ada", { is_me: true }), member("m2", "Grace Okafor", { role: "owner" }), member("m3", "Tom"), member("m4", "W".repeat(80)), member("m5", null)];
 
-test("people, by keyboard: names and nothing else", async ({ page }) => {
-  await serveApi(page, { "GET /v1/circles": ok(pageOf([mine])), [`GET ${base}`]: ok(mine), [`GET ${base}/members`]: ok(pageOf(members)) });
+test("people, by keyboard: names, and a report", async ({ page }) => {
+  await serveApi(page, { "GET /v1/circles": ok(pageOf([mine])), [`GET ${base}`]: ok(mine), [`GET ${base}/members`]: ok(pageOf(members)), [`POST ${base}/reports`]: { status: 204 } });
   await page.goto(`/circles/${mine.id}`);
   await page.getByRole("button", { name: "See who's here" }).press("Enter");
   await expect(page).toHaveURL(`/circles/${mine.id}/people`);
   await expect(page.getByTestId("tab-circles")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("Tom")).toBeVisible();
+  const tom = page.getByRole("button", { name: "Tom" });
+  await expect(tom).toBeVisible();
   await check(page, "people");
+  await tom.press("Enter");
+  const sheet = page.getByTestId("member-sheet");
+  await expect(sheet.getByRole("heading", { name: "Tom" })).toBeFocused();
+  await check(page, "person");
+  await sheet.getByRole("button", { name: "Report to EcoRise" }).press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(sheet.getByRole("radio", { name: "Harassment" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await check(page, "report");
+  await sheet.getByRole("button", { name: "Report to EcoRise" }).press("Enter");
+  await expect(sheet.getByText("Thanks. EcoRise will look at it.")).toBeVisible();
+  await check(page, "report-sent");
+  await page.keyboard.press("Escape");
+  await expect(tom).toBeFocused();
 });

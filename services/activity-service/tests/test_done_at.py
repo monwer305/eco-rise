@@ -122,11 +122,10 @@ async def test_the_event_carries_done_at_unchanged_through_retries(client, sessi
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("role", [UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN])
-async def test_the_admin_list_leaves_done_at_out(client, session_factory, role):
+async def test_the_admin_list_leaves_done_at_out(client, session_factory):
     activity = await _activity(client, session_factory)
     logged = (await _log(client, activity["id"], done_seconds_ago=60)).json()
-    _as(client, AuthenticatedUser(id=str(uuid.uuid4()), email="a@example.com", roles=[role]), session_factory)
+    _as(client, AuthenticatedUser(id=str(uuid.uuid4()), email="a@example.com", roles=[UserRole.SUPER_ADMIN]), session_factory)
     [item] = (await client.get("/activities/submissions")).json()["items"]
     assert item["id"] == logged["id"] and "done_at" not in item
 

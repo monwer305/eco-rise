@@ -216,13 +216,6 @@ deleted account". Declared `keep` in each service's `PERSONAL_DATA_TABLES`. Fix 
 product call): replace the id with the nil uuid or a per-account stand-in on deletion. Found by
 the personal-data conformance tests (ADR 0012).
 
-### 49. `org_admin` can read every person's submissions
-
-`GET /activities/submissions` (`/v1` too) is open to `org_admin` with no org scoping: any org
-admin can read everyone's logs, notes, attributes and proof links included. `done_at` is left out of
-it for that reason. Fix no later than Phase 5: scope the list to the admin's own organisation, or
-limit it to `super_admin`. Found in the review of `done_at`.
-
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

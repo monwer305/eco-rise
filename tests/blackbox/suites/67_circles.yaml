@@ -171,6 +171,9 @@ tests:
       - name: the same code no longer lets him in
         request: {method: POST, path: /v1/circles/join, auth: "{{bob_token}}", json: {code: "{{invite_secret}}", consent_version: 1}}
         expect: {status: 404, body: {error.code: invite_not_found}}
+      - name: he can't find out who is still in by reporting them
+        request: {method: POST, path: "/v1/circles/{{circle_id}}/reports", auth: "{{bob_token}}", json: {reason: spam, member_id: "{{carol_member}}"}}
+        expect: {status: 404, body: {error.code: member_not_found}}
   - name: her list of removals
     request: {method: GET, path: "/v1/circles/{{circle_id}}/removals", auth: "{{alice_token}}"}
     expect: {status: 200, body: {total: 1, items.0.name_then: Bob, items.0.user_id: {absent: true}}}
@@ -200,8 +203,22 @@ tests:
       - name: carol owns it now
         request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
         expect: {status: 200, body: {my_role: owner, member_count: 2, numbers.state: pair_not_agreed}}
-  - name: bob leaves, with no body
-    request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{bob_token}}"}
+  - name: with a report that is refused, bob hasn't left
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{bob_token}}", json: {report: {reason: other, member_id: "{{uuid()}}"}}}
+    expect: {status: 404, body: {error.code: member_not_found}}
+  - name: bob leaves, and reports the circle
+    request: {method: POST, path: "/v1/circles/{{circle_id}}/leave", auth: "{{bob_token}}", json: {report: {reason: other}}}
+    expect: {status: 204}
+    verify:
+      - name: he is out
+        request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{bob_token}}"}
+        expect: {status: 404}
+  - name: the operators got it   # open ones come first, so not the one handled before
+    request: {method: GET, path: /v1/admin/circles/reports, auth: "{{admin_token}}", query: {limit: 200}}
+    expect: {status: 200, body: {"items.circle_id={{circle_id}}": {subset: {target_ref: "{{circle_id}}", reason: other, reported_user_id: null, handled_at: null}}}}
+    capture: {leaving_report_id: "body.items.circle_id={{circle_id}}.id"}
+  - name: and handle it
+    request: {method: POST, path: "/v1/admin/circles/reports/{{leaving_report_id}}/handled", auth: "{{admin_token}}"}
     expect: {status: 204}
   - name: carol closes it
     request: {method: DELETE, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
@@ -211,6 +228,13 @@ tests:
         request: {method: GET, path: "/v1/circles/{{circle_id}}", auth: "{{carol_token}}"}
         expect: {status: 404}
 
+  - name: alice starts one just for herself
+    request: {method: POST, path: /v1/circles, auth: "{{alice_token}}", json: {name: "BBT {{run_id}} three", time_zone: UTC, consent_version: 1}}
+    expect: {status: 201}
+    capture: {third_id: body.id}
+  - name: leaving it, with no body, closes it
+    request: {method: POST, path: "/v1/circles/{{third_id}}/leave", auth: "{{alice_token}}"}
+    expect: {status: 204}
   - name: bob starts another
     request: {method: POST, path: /v1/circles, auth: "{{bob_token}}", json: {name: "BBT {{run_id}} two", time_zone: UTC, consent_version: 1}}
     expect: {status: 201}
@@ -229,6 +253,12 @@ cleanup:
   - name: close the second circle
     request: {method: DELETE, path: "/v1/admin/circles/{{second_id}}", auth: "{{admin_token}}"}
     expect: {status: [204, 404]}
+  - name: close the third circle
+    request: {method: DELETE, path: "/v1/admin/circles/{{third_id}}", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
   - name: handle the report
     request: {method: POST, path: "/v1/admin/circles/reports/{{report_id}}/handled", auth: "{{admin_token}}"}
+    expect: {status: [204, 404]}
+  - name: handle the report made on leaving
+    request: {method: POST, path: "/v1/admin/circles/reports/{{leaving_report_id}}/handled", auth: "{{admin_token}}"}
     expect: {status: [204, 404]}

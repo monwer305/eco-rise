@@ -29,3 +29,4 @@
 - [Approved screenshot is the spec](feedback_approved_screenshot_is_the_spec.md) — owner noticed a deviation; page background change waits for their pick
 - [Push needs the owner's key](project_push_needs_owner_key.md) — check `ssh-add -l` first; empty after a restart
 - [Phase 4 plan](project_phase4_plan.md) — circles first (ADR 0013); open owner decisions; review privacy designs before coding
+- [Isolated stack](reference_isolated_stack.md) — test a branch with a migration on :18080 without touching the owner's stack

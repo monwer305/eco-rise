@@ -7,6 +7,9 @@
          also sets Referrer-Policy and the other headers in docs/frontend-guidelines.md. -->
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Dark mode's `band`. Expo adds the light one after it (web.themeColor in app.json) and the
+         favicon; browsers take the first that matches. test/appConfig.test.ts checks both. -->
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1E4510" />
     <title>%WEB_TITLE%</title>
     <!-- react-native-web's recommended reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">

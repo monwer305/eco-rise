@@ -59,7 +59,8 @@ what to a circle. `added_on` is the circle-local day a log was *counted*; the AP
   membership at once: a log still in the queue is not added to the circle (it still counts
   everywhere else), and shown totals, being running sums, don't go down.
 - **An event without `done_at`** (older app or producer, legacy body, frozen HTTP fallback) never
-  counts in a circle: we can't show it was done after joining. So circles need
+  counts in a circle: we can't show it was done after joining. One later than now, from a clock ahead
+  of ours, is read as now. So circles need
   RabbitMQ, and the producer ships first.
 
 ### Small circles and differencing

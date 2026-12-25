@@ -83,6 +83,7 @@ class ScoreEventMessage:
     occurred_at: dt.datetime | None
     activity_id: uuid.UUID | None = None
     impact: dict[str, float] | None = None
+    done_at: dt.datetime | None = None  # only the envelope has it; never guessed from occurred_at
 
 
 # Envelope fields a flat body never has: their presence makes a message an envelope.
@@ -112,7 +113,7 @@ def _parse_envelope(payload: Dict[str, Any]) -> ScoreEventMessage:
         raise InvalidMessage(f"Invalid {ACTIVITY_LOGGED} v1 event: {exc}") from exc
     data = event.data
     return ScoreEventMessage(
-        event.event_id, data.user_id, data.points, event.occurred_at, data.activity_id, impact
+        event.event_id, data.user_id, data.points, event.occurred_at, data.activity_id, impact, data.done_at
     )
 
 
@@ -171,6 +172,7 @@ async def _handle_message(message: aio_pika.abc.AbstractIncomingMessage) -> None
             occurred_at=event.occurred_at,
             activity_id=event.activity_id,
             impact=event.impact,
+            done_at=event.done_at,
         )
     except Exception as exc:  # pylint: disable=broad-except
         retry = not message.redelivered

@@ -79,7 +79,9 @@ async def preview(session: AsyncSession, hashed: str, user_id: uuid.UUID) -> Row
 async def join(session: AsyncSession, hashed: str, user_id: uuid.UUID) -> tuple[uuid.UUID, bool]:
     """(circle, whether they joined now: False if they were in it already, and nothing changes).
     The caller holds the person's lock and has checked their name and consent."""
-    circle_id = await session.scalar(select(Circle.id).where(Circle.invite_hash == hashed))
+    # The expiry here too: a code that ran out then costs the same as a wrong one, and takes no lock.
+    found = select(Circle.id).where(Circle.invite_hash == hashed, Circle.invite_expires_at > utcnow())
+    circle_id = await session.scalar(found)
     if circle_id is None or not await lock_circle(session, circle_id):
         raise NoSuchInvite
     # Again, under the lock: the invite may have been replaced, revoked or run out while we waited.

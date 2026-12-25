@@ -107,16 +107,43 @@ async def test_an_invite_that_ends_while_joining_waits(circles_as, session_facto
 
 
 @pytest.mark.asyncio
-async def test_joining_while_an_account_is_deleted(circles_as, session_factory) -> None:
-    """The joiner's own account, then the only owner's: never a ghost member or an ownerless circle."""
+async def test_joining_while_my_account_is_deleted(circles_as, session_factory) -> None:
+    """The deletion starts once the join is under way: it must wait, then find the membership."""
+    circle_id = await make_circle(session_factory, [(OWNER, 0)])
+    code = await new_code(circles_as, circle_id)
+    async with circle_locked(session_factory, circle_id, _join(circles_as, ME, code)) as (_, (joining,)):
+        deleting = asyncio.ensure_future(delete_person(session_factory, ME))
+        await asyncio.wait([deleting], timeout=0.5)
+    assert ((await joining).status_code, await deleting) == (201, 1)
+    assert await members(session_factory, circle_id) == {OWNER: "owner"}
+
+
+@pytest.mark.asyncio
+async def test_joining_while_the_only_owner_is_deleted(circles_as, session_factory) -> None:
     for _ in range(10):
         me, owner = uuid.uuid4(), uuid.uuid4()
         circle_id = await make_circle(session_factory, [(owner, 0)])
         code = await new_code(circles_as, circle_id, owner)
-        answer, _ = await asyncio.gather(_join(circles_as, me, code), delete_person(session_factory, me))
-        assert answer.status_code in (201, 401)
-        assert await members(session_factory, circle_id) == {owner: "owner"}
-        other = uuid.uuid4()
-        answer, _ = await asyncio.gather(_join(circles_as, other, code), delete_person(session_factory, owner))
-        expected = {201: {other: "owner"}, 404: {}}
+        answer, _ = await asyncio.gather(_join(circles_as, me, code), delete_person(session_factory, owner))
+        expected = {201: {me: "owner"}, 404: {}}
         assert await members(session_factory, circle_id) == expected[answer.status_code]
+
+
+@pytest.mark.asyncio
+async def test_one_person_joining_twice_at_once(circles_as, session_factory) -> None:
+    for _ in range(5):
+        me = uuid.uuid4()
+        first, second = [await make_circle(session_factory, [(OWNER, 0)]) for _ in range(2)]
+        codes = [await new_code(circles_as, c) for c in (first, second)]
+        # A double tap: one membership.
+        answers = await asyncio.gather(*(_join(circles_as, me, codes[0]) for _ in range(2)))
+        assert sorted(a.status_code for a in answers) == [200, 201]
+        assert await members(session_factory, first) == {OWNER: "owner", me: "member"}
+        # The 10th circle, twice: only one fits.
+        for _ in range(8):
+            await make_circle(session_factory, [(OWNER, 0), (me, 1)])
+        third = await make_circle(session_factory, [(OWNER, 0)])
+        codes[0] = await new_code(circles_as, third)
+        answers = await asyncio.gather(*(_join(circles_as, me, code) for code in codes))
+        assert sorted(a.status_code for a in answers) == [201, 409]
+        assert {outcome(a) for a in answers if a.status_code == 409} == {(409, "too_many_circles")}

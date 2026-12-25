@@ -25,7 +25,7 @@ class AuditEventType(StrEnum):
 class ImpactMetric(StrEnum):
     """Real-world impact units an activity can contribute (Phase 1, docs/roadmap.md).
 
-    Shared by activity-service (which computes a submission's impact) and leaderboard-service
+    Shared by activity-service (which computes a submission's impact) and community-service
     (which adds everyone's up). Adding a metric is a cross-service change: a migration in the
     leaderboard's counters table, and the apps' labels.
     """
@@ -42,7 +42,7 @@ IMPACT_METRICS: tuple[str, ...] = tuple(metric.value for metric in ImpactMetric)
 class Visibility(StrEnum):
     """How a person appears to others (Phase 1 privacy settings, docs/product.md).
 
-    Owned by auth-service; leaderboard-service asks for it when showing rankings. Everyone is
+    Owned by auth-service; community-service asks for it when showing rankings. Everyone is
     counted in the shared numbers either way; visibility only decides whether they're named.
     Groups ("visible to my circles") come with Phase 4.
     """

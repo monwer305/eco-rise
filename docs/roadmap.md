@@ -33,8 +33,8 @@ A backend that loses nothing, before anyone depends on it.
   "visible to groups" comes with groups in Phase 4
 - [x] Light limits: daily cap and cooldown per activity; idempotency keys on submissions
 
-leaderboard-service grows into the community service: it already receives every award as an
-event, so counters, "others today" and cheers belong there.
+community-service (formerly leaderboard-service) is the home for these: it already receives every
+award as an event, so counters, "others today" and cheers belong there.
 
 ## Phase 2: Backend features the apps need
 

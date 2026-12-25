@@ -20,7 +20,7 @@ Service-level docs live next to the code:
 
 - `services/auth-service/README.md`, `ENDPOINTS.md`
 - `services/activity-service/README.md`, `ENDPOINTS.md`
-- `services/leaderboard-service/README.md`, `DESIGN.md`
+- `services/community-service/README.md`, `DESIGN.md`
 - `services/api-gateway/README.md`
 - `services/nginx/README.md`
 

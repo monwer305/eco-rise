@@ -81,7 +81,7 @@ Web and mobile apps are planned ([roadmap](docs/roadmap.md)).
             ┌───────────────┘       │       └────────────────┐
             ▼                       ▼                        ▼
    ┌─────────────────┐    ┌───────────────────┐    ┌──────────────────────┐
-   │  auth-service   │◀───│ activity-service  │───▶│ leaderboard-service  │
+   │  auth-service   │◀───│ activity-service  │───▶│  community-service   │
    │     :8000       │    │      :8004        │    │       :8005          │
    │ issues JWTs     │    │ verifies tokens   │    │ verifies JWTs with   │
    │ JWKS endpoint   │    │ via /auth/verify  │    │ auth's public key    │
@@ -105,7 +105,7 @@ token. They `POST /activities/log` with the activity's attributes. activity-serv
 token with auth, validates the attributes against the activity's schema, computes points with the
 scoring rule, and stores the submission. It then publishes `activity.logged` ([event catalogue](docs/events.md)) (or, without
 RabbitMQ, calls the leaderboard's internal endpoint) with the submission id as `event_id`.
-leaderboard-service records the event once, so a redelivered message never counts twice, and
+community-service records the event once, so a redelivered message never counts twice, and
 updates the user's total and monthly scores in a single atomic statement.
 
 Full detail: [docs/architecture.md](docs/architecture.md).
@@ -118,7 +118,7 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | --- | --- | --- | --- | --- |
 | [auth-service](services/auth-service) | 8000 | `auth_service_db` | Users, roles, JWT + JWKS, refresh tokens, password reset, audit | [README](services/auth-service/README.md) · [Endpoints](services/auth-service/ENDPOINTS.md) |
 | [activity-service](services/activity-service) | 8004 | `activity_service_db` | Activity catalogue, submissions, scoring, award events | [README](services/activity-service/README.md) · [Endpoints](services/activity-service/ENDPOINTS.md) |
-| [leaderboard-service](services/leaderboard-service) | 8005 | `leaderboard` | Score totals, rankings, cache, event consumer | [README](services/leaderboard-service/README.md) · [Design](services/leaderboard-service/DESIGN.md) |
+| [community-service](services/community-service) | 8005 | `leaderboard` | Score totals, rankings, cache, event consumer | [README](services/community-service/README.md) · [Design](services/community-service/DESIGN.md) |
 | [api-gateway](services/api-gateway) | 8080 | none | Public façade, aggregation | [README](services/api-gateway/README.md) |
 | [common](services/common) | none | none | `eco_common` shared library | [CLAUDE.md](services/common/CLAUDE.md) |
 | [nginx](services/nginx) | none | none | Optional edge reverse proxy | [README](services/nginx/README.md) |
@@ -136,12 +136,12 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | activity | `POST /activities/log`, `GET /activities/my`, `GET /activities/my/stats` | user |
 | activity | `POST/PUT/DELETE /activities/...`, `PATCH /activities/{id}/activate` | admin |
 | activity | `GET /activities/submissions` | super_admin |
-| leaderboard | `GET /leaderboard/global`, `GET /leaderboard/monthly` | public |
-| leaderboard | `GET /leaderboard/me` | user |
-| leaderboard | `GET /community/impact`, `GET /community/activities[/{id}]` | public |
-| leaderboard | `POST`/`DELETE /community/activities/{id}/cheers` | user |
-| leaderboard | `POST /internal/leaderboard/update` | services (`X-Internal-Secret`) |
-| leaderboard | `POST /admin/leaderboard/recalculate` | super_admin |
+| community | `GET /leaderboard/global`, `GET /leaderboard/monthly` | public |
+| community | `GET /leaderboard/me` | user |
+| community | `GET /community/impact`, `GET /community/activities[/{id}]` | public |
+| community | `POST`/`DELETE /community/activities/{id}/cheers` | user |
+| community | `POST /internal/leaderboard/update` | services (`X-Internal-Secret`) |
+| community | `POST /admin/leaderboard/recalculate` | super_admin |
 | gateway | every route above except `/auth/verify`, JWKS and `/internal/...`, plus `GET /me/summary` and `GET /health/ready` | as downstream |
 
 Clients only ever need the gateway: it exposes the public, user and admin routes of all three
@@ -178,7 +178,7 @@ eco-rise/
 ├── services/
 │   ├── auth-service/          each service: app/, db/ (flyway.toml + migrations/), tests/, config.yml, pyproject.toml
 │   ├── activity-service/
-│   ├── leaderboard-service/
+│   ├── community-service/
 │   ├── api-gateway/
 │   ├── common/eco_common/     shared library (path dependency of every service)
 │   ├── Dockerfile             one image definition for every service (--build-arg SERVICE=...)
@@ -259,7 +259,7 @@ The bootstrap creates the super admin from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PA
 ```bash
 make run SERVICE=auth-service          # http://localhost:8000/docs
 make run SERVICE=activity-service      # http://localhost:8004/docs
-make run SERVICE=leaderboard-service   # http://localhost:8005/docs
+make run SERVICE=community-service     # http://localhost:8005/docs
 make run SERVICE=api-gateway           # http://localhost:8080/docs
 ```
 

@@ -11,7 +11,7 @@ DB_POOL_TIMEOUT: 30
 DB_POOL_RECYCLE: 3600
 
 AUTH_SERVICE_URL: "http://auth-service"
-LEADERBOARD_SERVICE_URL: "http://leaderboard-service"
+LEADERBOARD_SERVICE_URL: "http://community-service"
 INTERNAL_SECRET: "test-secret"
 
 RATE_LIMIT_SUBMISSION_PER_MINUTE: 5

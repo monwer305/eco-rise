@@ -87,7 +87,7 @@ existing structure in each service, not this template.
 ## Events
 
 - Exchange `eco.events`, routing key `activity.logged` (v1 envelope, [events.md](events.md)),
-  published by activity-service and consumed by leaderboard-service (`leaderboard_queue`, also
+  published by activity-service and consumed by community-service (`leaderboard_queue`, also
   still bound to the legacy `activity.completed` until ADR 0010 step 3).
 - Consumers must tolerate duplicates and out-of-order messages. Every event carries a stable
   `event_id`; consumers record it and ignore repeats (see [ADR 0004](adr/0004-idempotent-score-ledger.md)).

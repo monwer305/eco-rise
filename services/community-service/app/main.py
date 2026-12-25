@@ -29,14 +29,14 @@ def create_app() -> FastAPI:
         await dispose_engine()
         logger.info("Shutdown complete: database engine disposed")
 
-    init_error_tracking("leaderboard-service", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
-    app = FastAPI(title="Leaderboard Service", version="0.1.0", debug=settings.DEBUG, lifespan=lifespan)
+    init_error_tracking("community-service", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
+    app = FastAPI(title="Community Service", version="0.1.0", debug=settings.DEBUG, lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)
-    install_metrics(app, "leaderboard-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
+    install_metrics(app, "community-service", ConfigMapper.get())  # Prometheus, on METRICS_PORT
     app.add_middleware(RequestIdMiddleware)  # added last: outermost, so every log has the id
     app.include_router(router)
 
-    logger.info("Leaderboard service configured")
+    logger.info("Community service configured")
     return app
 
 

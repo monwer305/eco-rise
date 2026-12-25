@@ -23,15 +23,15 @@ check() {
   echo "ok   $name"
 }
 mk() { mkdir -p "$(dirname "$1")" && echo x > "$1"; }
-base() { mk README.md; mk services/common/eco_common/x.py; mk services/leaderboard-service/app/old.py; }
+base() { mk README.md; mk services/common/eco_common/x.py; mk services/community-service/app/old.py; }
 
 change() { git mv services/common/eco_common/x.py docs.md; }
 check rename-out-of-common all=true
 change() { mk "services/common/eco_common/é \"q\".py"; }
 check non-ascii-path all=true
-change() { git rm -q services/leaderboard-service/app/old.py; }
+change() { git rm -q services/community-service/app/old.py; }
 check deletion all=false blackbox=true migrations=[] app=false \
-  'services=[{"service":"leaderboard-service","db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"}]'
+  'services=[{"service":"community-service","db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"}]'
 change() { mk docs/x.md; mk .claude/agents/x.md; mk apps/client/NOTES.md; echo y >> README.md; }
 check docs-only all=false services=[] migrations=[] api=false app=false monitoring=false blackbox=false contracts=false
 change() { mk services/auth-service/README.md; }
@@ -39,7 +39,7 @@ check markdown-under-services all=false blackbox=true \
   'services=[{"service":"auth-service","db":"auth_service_test","db_user":"auth_user1","db_password":"Auth123"}]'
 change() { mk contracts/events/x.json; }
 check contracts all=false contracts=true blackbox=false migrations=[] \
-  'services=[{"service":"activity-service","db":"activity_service_test","db_user":"activity_user","db_password":"activity_pass"},{"service":"leaderboard-service","db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"}]'
+  'services=[{"service":"activity-service","db":"activity_service_test","db_user":"activity_user","db_password":"activity_pass"},{"service":"community-service","db":"leaderboard_test","db_user":"leaderboard_user","db_password":"leaderboard_pass"}]'
 expect_all() { if grep -qx all=true <<< "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 expect_all push "$(cd "$work" && EVENT=push "$script")"
 # On the root commit HEAD^1 doesn't exist, so the diff fails: everything must run.

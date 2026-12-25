@@ -18,7 +18,7 @@ resources:
   - auth-bootstrap.yaml
   - auth-service.yaml
   - activity-service.yaml
-  - leaderboard-service.yaml
+  - community-service.yaml
   - api-gateway.yaml
   - ingress.yaml
 

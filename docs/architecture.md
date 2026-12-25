@@ -7,7 +7,8 @@
 - **Services in scope**:
   - `auth-service`: Identity provider issuing RS256-signed JWTs, managing user lifecycle, and enforcing role-based access.
   - `activity-service`: Catalogues environmental activities, lets users log completions, and pushes point awards toward the leaderboard domain.
-  - `leaderboard-service`: Aggregates point totals, ranks users, caches top results, and exposes leaderboard views.
+  - `community-service`: Aggregates point totals, ranks users, caches top results, and exposes leaderboard views.
+    Formerly `leaderboard-service`; renamed because it also holds the shared counters, goals and cheers, and next circles ([ADR 0013](adr/0013-circles-and-shared-challenges.md)). Its database, queue, metrics and `LEADERBOARD_SERVICE_URL` keep the old name.
   - `api-gateway`: The single public entry point; passes requests through to the three services and aggregates `/me/summary`.
   - `nginx` (optional): edge proxy in front of the gateway only.
 - **Shared library**: `common/eco_common` bundles logging, configuration, database pooling, enums, and rate-limiting primitives for reuse.
@@ -39,14 +40,14 @@
 - RS256 JWT signing, JWKS endpoint at `/.well-known/jwks.json`.
 - Redis-backed rate limiting for login, forgot-password and verification emails; without Redis there is no limit (`docs/known-issues.md` #8).
 - Email verification: a link at registration, `users.email_verified_at`; login can require it (`REQUIRE_VERIFIED_EMAIL`).
-- Token types (claim `type`): `access`, `refresh`, `reset`, `verify_email`, all signed with the same key. Only `access` authenticates a request: auth-service and leaderboard-service both check it. Reset and verification tokens travel in email links.
+- Token types (claim `type`): `access`, `refresh`, `reset`, `verify_email`, all signed with the same key. Only `access` authenticates a request: auth-service and community-service both check it. Reset and verification tokens travel in email links.
 - Password policy enforcement, bcrypt hashing, configurable token lifetimes.
 - Audit trail (`audit_events`) for failed logins and reset attempts.
 - Internal provenance tracking via `created_by` / `updated_by` columns on `users`.
 - Data export and account deletion ([ADR 0007](adr/0007-account-deletion.md)): `GET /users/me/export`
   (profile and the person's own audit events); `DELETE /users/me` (password again) deletes the account
   at once, anonymises their audit events, and queues the deletion of their data in activity- and
-  leaderboard-service in the `account_deletions` outbox, which a worker in the lifespan works off.
+  community-service in the `account_deletions` outbox, which a worker in the lifespan works off.
 - Settings and profile picture ([ADR 0009](adr/0009-profile-pictures.md)): `users.settings` (units,
   time zone, language, notifications; preferences only for now), and `users.avatar_url`, a
   re-encoded 256x256 WebP in object storage at `avatars/<user_id>/<uuid>.webp`, publicly readable
@@ -89,7 +90,7 @@
 - Optional Redis (`REDIS_URL`) for distributed limiter.
 - Optional AWS SSM Parameter Store for secure configuration overrides.
 - SMTP credentials required externally for real password reset emails.
-- Account deletion: calls activity-service, then leaderboard-service, `DELETE /internal/users/{id}`
+- Account deletion: calls activity-service, then community-service, `DELETE /internal/users/{id}`
   (`X-Internal-Secret`) until both answer 2xx (`ACTIVITY_SERVICE_URL`, `LEADERBOARD_SERVICE_URL`),
   and deletes the person's pictures from object storage (independently of those two).
 - Object storage (`AVATAR_*`): S3 API at `AVATAR_STORAGE_ENDPOINT_URL`; browsers load pictures
@@ -103,7 +104,7 @@
 **Key Features**
 - Activity CRUD operations with admin role checks (uses Auth Service tokens).
 - User activity logging (repeat submissions allowed, limited per user per minute), optional proof URLs, auto-approved submissions.
-- Background task to call leaderboard service upon log creation (gracefully handles remote failures).
+- Background task to call community-service upon log creation (gracefully handles remote failures).
 - Pagination/filtering for admin review endpoint (`/activities/submissions`).
 - Submission stats (`total_points`, `total_logs`, `impact`) per user.
 - Real-world impact per activity (`activities.impact`), computed for each submission when it's logged ([ADR 0005](adr/0005-shared-impact-counters.md)).
@@ -139,7 +140,7 @@
 - `formula` scoring rules are evaluated by a whitelisting AST evaluator (`app/services/safe_expression.py`), validated when the activity is saved.
 - Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
 
-### 3.3 Leaderboard Service (`services/leaderboard-service`)
+### 3.3 Community Service (`services/community-service`)
 **Purpose**: Aggregate global and monthly point totals, expose leaderboard endpoints, and accept point increments from the Activity Service.
 
 **Key Features**
@@ -169,7 +170,7 @@
 - `deleted_users`: tombstones of deleted accounts (bare id); their score events are ignored and they can't cheer ([ADR 0007](adr/0007-account-deletion.md)).
 - `user_scores` (user id PK, total points, `monthly_points` for `monthly_period`, timestamps). Updated with one atomic upsert per event; the monthly count restarts each month.
 - `leaderboard_snapshots` (JSONB snapshots of top-N data, written by the admin recalculate endpoint).
-- Flyway migrations in `leaderboard-service/db/migrations/`.
+- Flyway migrations in `community-service/db/migrations/`.
 
 **Integration Points**
 - Validates bearer tokens using Auth service public key (`AUTH_PUBLIC_KEY_PATH`).
@@ -209,12 +210,12 @@ authorization decisions; each backend service verifies the token and role itself
   it couldn't resolve are remembered (no early re-read for them), no request waits for a
   refresh once names are loaded, and the feed never fails for it. Names are looked up when read, not stored with the counters, so
   a renamed activity shows its new name and a deactivated one none.
-- `GET /community/goal` keeps leaderboard-service's answer in memory for about 30 s (one copy,
+- `GET /community/goal` keeps community-service's answer in memory for about 30 s (one copy,
   the same for everyone); goal writes through the gateway drop it. A new log's
   `goal_contribution` is the log's own impact in the goal's metric, from that copy (or one fetch
   bounded at 1 s, else null): display only, never added to the goal's progress, which
-  leaderboard-service computes from its counters.
-- `GET /community/recent` keeps leaderboard-service's longest list (20 groups) for about 30 s and
+  community-service computes from its counters.
+- `GET /community/recent` keeps community-service's longest list (20 groups) for about 30 s and
   answers each `limit` with its first items, adding `title` and `category` from the same
   activity names (never dropping or reordering a group for them).
 - Errors: downstream 4xx pass through; 5xx → 502, unreachable → 503, timeout → 504, with no
@@ -359,7 +360,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
   `super_admin` only until organisations scope it (Phase 5).
 - Logging sanitization limits exposure of PII/secrets in logs.
 - Account deletion needs the password again; afterwards login, refresh and every token checked by
-  auth-service or activity-service stop at once. leaderboard-service checks tokens locally, so an
+  auth-service or activity-service stop at once. community-service checks tokens locally, so an
   access token keeps working there until it expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it
   then finds no data ([ADR 0007](adr/0007-account-deletion.md)).
 

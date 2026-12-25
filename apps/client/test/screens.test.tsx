@@ -50,7 +50,7 @@ describe("Welcome and the shared number", () => {
   it("an outage gets a kind message and a retry, never the server's text", async () => {
     let fail = true;
     const gateway = mockGateway({
-      "GET /v1/community/impact": () => (fail ? apiError(503, "service_unavailable", "leaderboard-service unreachable: ECONNREFUSED") : json(200, together("today", 3))),
+      "GET /v1/community/impact": () => (fail ? apiError(503, "service_unavailable", "community-service unreachable: ECONNREFUSED") : json(200, together("today", 3))),
     });
     await renderWithApp(<SharedCount />, makeSession(gateway));
     expect(await screen.findByText("EcoRise is taking a short break. Please try again in a moment.")).toBeOnTheScreen();

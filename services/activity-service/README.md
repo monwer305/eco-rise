@@ -23,7 +23,7 @@ Copy `config.yml` (or point `CONFIG_FILE` env var at an alternate YAML). Example
 ```yaml
 DATABASE_URL: "postgresql+psycopg://activity_user:activity_pass@db:5432/activity_service_db"
 AUTH_SERVICE_URL: "http://auth-service:8000"
-LEADERBOARD_SERVICE_URL: "http://leaderboard-service:8000"
+LEADERBOARD_SERVICE_URL: "http://community-service:8000"
 RATE_LIMIT_SUBMISSION_PER_MINUTE: 1
 RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: 60
 RATE_LIMIT_REDIS_URL: #"redis://redis:6379/0"  # optional; omit or null for in-process limiting

@@ -44,7 +44,7 @@ async def test_the_leaderboard_fallback_forwards_it_only_inside_a_request() -> N
     }
     with respx.mock(assert_all_called=True) as router:
         route = router.post(
-            "http://leaderboard-service/internal/leaderboard/update"
+            "http://community-service/internal/leaderboard/update"
         ).mock(return_value=httpx.Response(201))
         await LeaderboardServiceClient().award_points(**award)
         assert (

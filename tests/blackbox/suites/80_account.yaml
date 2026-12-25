@@ -122,7 +122,7 @@ tests:
     expect: {status: 200, body: {items: {len: 0}, total: 0}}
 
   - name: their points are deleted (asynchronous)
-    # leaderboard-service checks tokens locally, so the old access token still reads until it
+    # community-service checks tokens locally, so the old access token still reads until it
     # expires (ADR 0007); it now finds nothing.
     request: {method: GET, path: /v1/leaderboard/me, auth: "{{user_token}}"}
     retry: {timeout: 60, interval: 1}

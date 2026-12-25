@@ -1,4 +1,4 @@
-"""The community goal (leaderboard-service ``GET /community/goal``), kept here for a short while.
+"""The community goal (community-service ``GET /community/goal``), kept here for a short while.
 
 The answer is the same for everyone (no token, no query), so one copy is kept for
 ``COMMUNITY_GOAL_TTL_SECONDS``, keyed on nothing but the route; losing it on a restart is fine.

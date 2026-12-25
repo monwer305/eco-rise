@@ -1,4 +1,4 @@
-# leaderboard-service — agent notes
+# community-service — agent notes
 
 Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rationale: `DESIGN.md`.
 
@@ -45,4 +45,4 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
 - The consumer retries a message once, then dead-letters it. Don't requeue forever.
 - Redis is a cache only: every read path must work with `REDIS_URL` unset.
 - Tests use `tests/test_config.yml`, `tests/test_public.pem`, the Postgres test database, and set
-  `INTERNAL_SECRET` in `tests/conftest.py`. Run `make test SERVICE=leaderboard-service` from the repo root.
+  `INTERNAL_SECRET` in `tests/conftest.py`. Run `make test SERVICE=community-service` from the repo root.

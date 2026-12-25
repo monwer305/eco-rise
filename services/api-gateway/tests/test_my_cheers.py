@@ -1,4 +1,4 @@
-"""/v1/me/cheers: cheers the caller's logs received, passed through from leaderboard-service
+"""/v1/me/cheers: cheers the caller's logs received, passed through from community-service
 with the activity names added (the same cache as the community feed)."""
 
 from __future__ import annotations

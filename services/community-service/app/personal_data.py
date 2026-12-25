@@ -14,6 +14,7 @@ PERSONAL_DATA_TABLES: PersonalDataTables = {
     "circle_members": {"user_id": DELETE},  # app/circles/membership.py passes on what they own
     "circle_removals": {"user_id": DELETE},
     "user_blocks": {"blocker_user_id": DELETE, "blocked_user_id": DELETE},
+    "circle_reports": {"reporter_user_id": ANONYMISE, "reported_user_id": ANONYMISE},  # cleared; the report stays
     # Replaced by a stand-in: the shared counters stay true and event ids still dedupe.
     "score_events": {"user_id": ANONYMISE},
     "activity_daily_people": {"user_id": ANONYMISE},

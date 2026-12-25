@@ -11,7 +11,7 @@ from eco_common.personal_data import PERSONAL_DATA_SERVICES
 from eco_common.testing import personal_data_problems, rows_linked_to, schema_columns
 
 from app.api.routes.admin import require_super_admin
-from app.circles.models import CircleRemoval, UserBlock
+from app.circles.models import CircleRemoval, CircleReport, UserBlock
 from app.personal_data import PERSONAL_DATA_TABLES
 from tests.test_circles_membership import make_circle
 from tests.test_user_data import _delete, _login, _setup
@@ -45,6 +45,9 @@ def test_deletion_leaves_no_declared_row_linked_to_the_person(client: TestClient
     _add(session_factory, CircleRemoval(circle_id=circle_id, user_id=me))
     _add(session_factory, UserBlock(blocker_user_id=me, blocked_user_id=other))
     _add(session_factory, UserBlock(blocker_user_id=other, blocked_user_id=me))
+    for reporter, reported in ((me, other), (other, me)):
+        _add(session_factory, CircleReport(circle_id=circle_id, circle_name="x", target_ref=uuid.uuid4(), reason="spam",
+                                           reporter_user_id=reporter, reported_user_id=reported))
     client.app.dependency_overrides[require_super_admin] = lambda: {"sub": str(uuid.uuid4())}
     assert client.post("/admin/leaderboard/recalculate").status_code == 200  # snapshots
     client.app.dependency_overrides.pop(require_super_admin, None)

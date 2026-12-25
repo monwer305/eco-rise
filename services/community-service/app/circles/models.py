@@ -95,3 +95,41 @@ class UserBlock(Base):
     blocked_user_id = Column(UUID(as_uuid=True), nullable=False)
     name_then = Column(String(255), nullable=True)  # as the blocker saw it
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ReportReason(StrEnum):
+    HARASSMENT = "harassment"
+    HATE = "hate"
+    SEXUAL_CONTENT = "sexual_content"
+    SPAM = "spam"
+    OTHER = "other"
+
+
+class CircleReport(Base):
+    """A report to the operators. Outlives the circle; both person ids are cleared once handled."""
+
+    __tablename__ = "circle_reports"
+    __table_args__ = (
+        CheckConstraint(
+            "reason IN ('harassment', 'hate', 'sexual_content', 'spam', 'other')", name="ck_circle_reports_reason"
+        ),
+        CheckConstraint(
+            "handled_at IS NULL OR (reporter_user_id IS NULL AND reported_user_id IS NULL)",
+            name="ck_circle_reports_handled_unlinked",
+        ),
+        Index(
+            "uq_circle_reports_one_open", "reporter_user_id", "target_ref", unique=True,
+            postgresql_where=text("handled_at IS NULL AND reporter_user_id IS NOT NULL"),
+        ),
+        Index("ix_circle_reports_reported_user_id", "reported_user_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    circle_id = Column(UUID(as_uuid=True), nullable=False)
+    circle_name = Column(String(NAME_LENGTH), nullable=False)
+    target_ref = Column(UUID(as_uuid=True), nullable=False)  # a membership's id, or the circle's
+    reporter_user_id = Column(UUID(as_uuid=True), nullable=True)
+    reported_user_id = Column(UUID(as_uuid=True), nullable=True)
+    reason = Column(String(32), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    handled_at = Column(DateTime(timezone=True), nullable=True)

@@ -169,6 +169,7 @@
 | DELETE | `/circles/{id}/members/{member_id}` | The owner removes a member, who can't rejoin | Bearer |
 | GET, DELETE | `/circles/{id}/removals[/{removal_id}]` | The owner's list of removed people; lift one | Bearer |
 | POST | `/circles/{id}/members/{member_id}/block` | Hide each other's names, everywhere | Bearer |
+| POST | `/circles/{id}/reports` | Report the circle or a member to the operators | Bearer |
 | GET, DELETE | `/blocks[/{id}]` | The caller's blocks; take one back | Bearer |
 | PUT, DELETE | `/circles/{id}/invite` | The owner's invite code: replace, end | Bearer |
 | POST | `/circles/invites/preview`, `/circles/join` | See whose circle a code opens; join it (10 tries a minute per person) | Bearer |
@@ -325,13 +326,14 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `circle_members` | which circles a person is in, role, join date, consent | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
 | leaderboard | `circle_removals` | who was removed from a circle, their name then, when | the circle's owner: name then and date | yes (`circle_removals`) | deleted; names also cleared when the owner changes |
 | leaderboard | `user_blocks` | who blocked whom, the blocked person's name then, when | the blocker: name then and date | yes (`circle_blocks`: the date only) | deleted in both directions |
+| leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | none in the app | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |
 | leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | leaderboard | in-process circle names cache | names of people in circles, whatever their visibility | none | n/a | expires in 30 s |
-| leaderboard | Redis `circle_codes:*` (or in-process window) | hashed user id, times of the last invite tries | none | no | expire after a minute; in-process at most 10,000 people |
+| leaderboard | Redis `circle_codes:*`, `circle_reports:*` (or in-process windows) | hashed user id, times of the last invite tries and reports | none | no | expire after a minute; in-process at most 10,000 people |
 | gateway | in-memory activity names cache | none | none | n/a | n/a |
 | RabbitMQ | `leaderboard_queue`, `leaderboard_queue.dead` | `activity.logged` and legacy `activity.completed` bodies (user id, activity, points, impact, time) | leaderboard consumer | no | not covered: a dead-lettered body stays until someone purges it (operations runbook) |
 

@@ -240,6 +240,14 @@ class CircleBlockExport(BaseModel):
     created_at: datetime
 
 
+class CircleReportExport(BaseModel):
+    """An open report the person made; not whom it was about, as that is the other person's data."""
+
+    circle_name: str
+    reason: str = Field(description="`harassment`, `hate`, `sexual_content`, `spam` or `other`")
+    created_at: datetime
+
+
 class CommunityExport(BaseModel):
     """The person's points, ranking snapshots, the days they were counted in, their cheers and circles."""
 
@@ -252,6 +260,7 @@ class CommunityExport(BaseModel):
     circles: list[CircleExport] = Field(default_factory=list)
     circle_removals: list[CircleRemovalExport] = Field(default_factory=list)
     circle_blocks: list[CircleBlockExport] = Field(default_factory=list)
+    circle_reports: list[CircleReportExport] = Field(default_factory=list)
 
 
 class CheersReceived(BaseModel):

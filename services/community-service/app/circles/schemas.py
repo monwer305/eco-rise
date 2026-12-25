@@ -7,7 +7,7 @@ from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
 from app.circles.models import NAME_LENGTH, ReportReason
 
@@ -72,6 +72,7 @@ class CircleOut(BaseModel):
     member_count: int
     my_role: str
     my_member_id: UUID = Field(description="The caller's member reference in this circle, new for every membership")
+    show_pair_totals: bool = Field(description="The caller's own agreement to show a pair's numbers; ends when anyone joins or leaves")
     invite_expires_at: datetime | None = Field(description="When the invite ends; null without a live one, and always for non-owners")
 
 
@@ -127,6 +128,12 @@ class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     successor_id: UUID | None = Field(default=None, description="An owner with others: the member who takes over")
+
+
+class PairTotalsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    show: StrictBool
 
 
 class InviteOut(BaseModel):

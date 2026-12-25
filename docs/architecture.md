@@ -169,6 +169,7 @@
 | DELETE | `/circles/{id}/members/{member_id}` | The owner removes a member, who can't rejoin | Bearer |
 | GET, DELETE | `/circles/{id}/removals[/{removal_id}]` | The owner's list of removed people; lift one | Bearer |
 | POST | `/circles/{id}/members/{member_id}/block` | Hide each other's names, everywhere | Bearer |
+| PUT | `/circles/{id}/pair-totals` | In a circle of two: agree to show its numbers, or withdraw | Bearer |
 | POST | `/circles/{id}/reports` | Report the circle or a member to the operators | Bearer |
 | GET, DELETE | `/blocks[/{id}]` | The caller's blocks; take one back | Bearer |
 | PUT, DELETE | `/circles/{id}/invite` | The owner's invite code: replace, end | Bearer |
@@ -325,9 +326,10 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `activity_daily_people` | who did an activity on a day | counts only (`/community/*`) | yes (`counted_in`) | id replaced by the stand-in |
 | leaderboard | `activity_daily_cheers` | who cheered which activity on a day | counts only | yes | deleted |
 | leaderboard | `leaderboard_snapshots` | ranked entries with ids | none | the person's entries | id replaced by the stand-in |
-| leaderboard | `circle_members` | which circles a person is in, role, join date, consent | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
+| leaderboard | `circle_members` | which circles a person is in, role, join date, consent, agreement to show a pair's numbers | `/circles` (behind `CIRCLES_ENABLED`): the caller's own membership and a member count; to members, each other's name, role and member reference | yes (`circles`: own membership only) | deleted; the longest-standing member becomes owner, an empty circle closes |
 | leaderboard | `circle_removals` | who was removed from a circle, their name then, when | the circle's owner: name then and date | yes (`circle_removals`: the circle's name then and the date) | deleted; names also cleared when the owner changes |
 | leaderboard | `user_blocks` | who blocked whom, the blocked person's name then, when | the blocker: name then and date | yes (`circle_blocks`: the date only) | deleted in both directions |
+| leaderboard | `circle_week_totals` | none (a circle's logs per week and day) | not yet | n/a | today's rows go when the circle stops counting; all of them when it closes |
 | leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | `/admin/circles/reports` (`super_admin`) | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays. Both ids are also cleared once it is handled |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |

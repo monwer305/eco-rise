@@ -1,4 +1,5 @@
 import asyncio
+import datetime as dt
 import json
 import os
 import uuid
@@ -94,6 +95,18 @@ def clear_profile_cache():
 def circles_on(monkeypatch):
     """CIRCLES_ENABLED for the ``client`` made after this: ``pytest.mark.usefixtures("circles_on")``."""
     monkeypatch.setenv("CIRCLES_ENABLED", "true")
+
+
+@pytest.fixture
+def circle_clock(monkeypatch):
+    """The time the counting rules see: 25 December 2026, 23:30 in Berlin; ``circle_clock(at)`` moves it."""
+    from app.circles import counting
+
+    def set_to(at: dt.datetime) -> None:
+        monkeypatch.setattr(counting, "utcnow", lambda: at)
+
+    set_to(dt.datetime(2026, 12, 25, 22, 30, tzinfo=dt.UTC))
+    return set_to
 
 
 @pytest.fixture

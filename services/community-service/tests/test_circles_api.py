@@ -43,7 +43,7 @@ def test_create_list_and_read(client: TestClient, auth, session_factory, caplog)
     assert circle == {
         "id": str(member.circle_id), "name": BODY["name"].strip(), "time_zone": "Europe/Berlin",
         "created_at": circle["created_at"], "member_count": 1, "my_role": "owner", "my_member_id": str(member.id),
-        "invite_expires_at": None,
+        "show_pair_totals": False, "invite_expires_at": None,
     }
     assert (member.user_id, member.consent_version, member.show_pair_totals) == (ME, 1, False)
     sent = auth.calls.last.request

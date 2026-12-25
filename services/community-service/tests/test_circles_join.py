@@ -84,7 +84,8 @@ async def test_join_once(circles_as, session_factory) -> None:
         await session.commit()
     before = await rows()
     again = await _join(circles_as, ME, code)
-    assert (again.status_code, again.json()) == (200, joined.json()) and await rows() == before
+    unchanged = joined.json() | {"show_pair_totals": True}
+    assert (again.status_code, again.json()) == (200, unchanged) and await rows() == before
 
 @pytest.mark.asyncio
 async def test_join_refusals(circles_as, session_factory, auth_names) -> None:

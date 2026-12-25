@@ -12,11 +12,16 @@ from typing import Any
 from sqlalchemy import delete, or_, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.circles import counting
 from app.circles.models import Circle, CircleMember, CircleRemoval, CircleReport, CircleRole, UserBlock
 
 
 class NotAMember(Exception):
     """The person isn't in the circle, or there's no such circle."""
+
+
+class NotAPair(Exception):
+    """Only two people agree to show their numbers: more don't need to, one has nobody to ask."""
 
 
 class SuccessorRequired(Exception):
@@ -54,9 +59,25 @@ async def end_invite(session: AsyncSession, circle_id: uuid.UUID) -> None:
 
 async def member_count_changed(session: AsyncSession, circle_id: uuid.UUID) -> None:
     """Everything that follows from a circle gaining or losing a member (its lock held): an
-    agreement to show a pair's numbers was given for the people there at the time, so it ends."""
-    # Not yet: starting or stopping counting_since comes with the counting PR (and a backfill).
+    agreement to show a pair's numbers was given for the people there at the time, so it ends;
+    then counting starts or stops."""
     await session.execute(update(CircleMember).where(CircleMember.circle_id == circle_id).values(show_pair_totals=False))
+    await counting.start_or_stop(session, circle_id)
+
+
+async def show_pair_totals(session: AsyncSession, circle_id: uuid.UUID, user_id: uuid.UUID, show: bool) -> None:
+    """The person agrees that the two of them see the circle's numbers, or withdraws. The caller
+    holds their lock."""
+    if await get_role(session, circle_id, user_id) is None:
+        raise NotAMember  # without waiting for, or holding up, the circle
+    if await lock_and_get_role(session, circle_id, user_id) is None:
+        raise NotAMember
+    people = (await session.scalars(select(CircleMember.user_id).where(CircleMember.circle_id == circle_id))).all()
+    if len(people) != 2:
+        raise NotAPair
+    mine = update(CircleMember).where(CircleMember.circle_id == circle_id, CircleMember.user_id == user_id)
+    await session.execute(mine.values(show_pair_totals=show))
+    await counting.start_or_stop(session, circle_id)
 
 
 async def _make_owner(session: AsyncSession, circle_id: uuid.UUID, member_id: uuid.UUID) -> None:

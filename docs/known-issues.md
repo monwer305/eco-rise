@@ -253,6 +253,9 @@ ids in it (traces too) and exception messages. Fix, before turning Sentry on: dr
 
 ## Fixed
 
+- **Someone who left or was removed couldn't report the circle** (was #53): `POST /circles/{id}/leave`
+  takes a `report`, and someone the owner removed can still report the circle for 30 days. Someone who
+  left without reporting can't afterwards (ADR 0013).
 - **`org_admin` could read everyone's submissions and emails** (`GET /activities/submissions`, `GET /admin/users`): both are `super_admin` only now; org scoping comes with Phase 5.
 - **A log or favourite saved just as an account was deleted could stay** (was #11, #35): a
   request whose token check passed just before auth-service deleted the account, but which
@@ -431,6 +434,3 @@ On `fix/sentry-no-local-variables`:
   `include_local_variables=False`. Traces (off by default) skipped the scrubbing and held the
   request's headers, body and query string; they are scrubbed too, and the query strings of
   outgoing calls (user ids) are dropped from both. No checked-in config has ever set `SENTRY_DSN`.
-- **Someone who left or was removed couldn't report the circle** (was #53): `POST /circles/{id}/leave`
-  takes a `report`, and someone the owner removed can still report the circle for 30 days. Someone who
-  left without reporting can't afterwards (ADR 0013).

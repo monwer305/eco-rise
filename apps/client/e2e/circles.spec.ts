@@ -32,7 +32,7 @@ async function check(page: Page, name: string) {
 
 test("circles off: no trace in the tabs or settings, and a link says they aren't available", async ({ page }) => {
   const api = await apiRequest.newContext({ baseURL: API_URL });
-  const email = `e2e-circles-${String(Date.now())}-${test.info().project.name}@example.org`;
+  const email = `e2e-off-${String(Date.now())}-${test.info().project.name}@example.org`;
   const password = "A long & happy password 5";
   expect((await api.post("/v1/auth/register", { data: { email, password } })).ok(), "register").toBe(true);
   const { access_token: token } = (await (await api.post("/v1/auth/login", { data: { email, password } })).json()) as { access_token: string };

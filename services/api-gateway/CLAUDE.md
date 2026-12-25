@@ -30,11 +30,13 @@ first; the full route table and behaviour are in `README.md`.
 - Set `X-Forwarded-For` only to `request.client.host`; never pass a client-supplied one through.
 - Map downstream failures without leaking internal URLs or stack traces (5xx → 502,
   unreachable → 503, timeout → 504; 4xx pass through).
-  One exception: `PUT`/`DELETE /v1/users/me/avatar` pass auth-service's own
+  Exceptions: `PUT`/`DELETE /v1/users/me/avatar` pass auth-service's own
   `503 avatars_unavailable` and `503 avatars_busy` through unchanged
   (`forward(..., pass_through_503=AVATAR_503_CODES)`: only a 503 whose `eco_common.errors` body
   has one of those codes), so apps can tell "pictures unavailable, try later" from a broken
-  gateway. Don't extend it to other routes or codes without a reason.
+  gateway. Starting, previewing and joining a circle pass `503 names_unavailable` through in the same way, and
+  starting a challenge `503 activities_unavailable`. Don't extend it to other routes or codes without a reason.
+- Circle invite codes travel only in a request body, never in a path or query (they'd reach access logs).
 - The refresh cookie (`app/api/session_cookie.py`, ADR 0008) is read only by the auth session
   routes (`/auth/refresh`, `/auth/logout`), only with `X-Session-Mode: cookie` and after
   `check_origin()`. Never read cookies anywhere else, and never forward them downstream.
@@ -54,6 +56,7 @@ first; the full route table and behaviour are in `README.md`.
   absent in cookie mode): cover each mode with a 2xx black-box step that sends the body as
   `json`, so the contract check validates the request. After `make openapi`, run
   `make api-client` and commit `packages/api-client/src/schema.ts` too (CI checks it).
+  A new field in a service's answer ships with its gateway schema, `openapi.json` and the client in the same PR.
 - A cache keyed on ids from another service (the community feed's activity names) keeps a
   negative set for ids it couldn't resolve, so they don't force refreshes, and never makes a
   request wait for a refresh when it already has stale data: review found both.

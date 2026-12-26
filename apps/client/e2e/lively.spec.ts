@@ -284,6 +284,8 @@ test("impact tiles: under the band or in it, side by side, filling their rows at
   expect((await place("metric-co2_kg")).y + 16).toBeLessThanOrEqual((await place("tab-together")).y);
   // On the widest, in the band: beside the number, the odd one across.
   await page.setViewportSize({ width: 1280, height: 900 });
+  // They leave the page and come back inside the band: measured only once they're there.
+  await expect(page.getByTestId("together-band").getByTestId("metric-waste_kg")).toBeVisible();
   await expect.poll(async () => (await place("metric-co2_kg")).height).toBe(138);
   const [band, co2, water, waste] = [await place("together-band"), await place("metric-co2_kg"), await place("metric-water_l"), await place("metric-waste_kg")];
   expect(co2.y - band.y).toBe(32);

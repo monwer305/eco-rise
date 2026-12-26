@@ -648,7 +648,9 @@ describe("ImpactTile", () => {
   it("says its number once, and is no control", async () => {
     await render(withTheme(tile("water")));
     expect(screen.getByLabelText("1,520 L of water saved")).toBeOnTheScreen();
-    expect(screen.getByText("Water")).toBeOnTheScreen();
+    expect(screen.getByText("litres of water saved", { includeHiddenElements: true })).toBeOnTheScreen();
+    // The unit and the digits are only seen, the label says both: all else that's read out is the name.
+    expect(screen.getAllByText(/./).map((node) => node.props.children as string)).toEqual(["Water"]);
     expect(screen.queryByRole("button")).toBeNull();
   });
 

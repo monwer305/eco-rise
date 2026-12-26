@@ -58,7 +58,8 @@ export function ImpactTile({ kind, name, value, format, unit, accessibilityLabel
         </View>
         <View>
           <Tally size="title" tone="onImpact" value={value} format={format} accessibilityLabel={accessibilityLabel} />
-          <Text variant="label" tone="onImpact">
+          {/* The number's label says it too. */}
+          <Text variant="label" tone="onImpact" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {unit}
           </Text>
         </View>

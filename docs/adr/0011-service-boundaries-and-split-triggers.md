@@ -34,6 +34,8 @@ together. The gateway, meant to be thin, already composes (`/me/summary`, `/me/e
   functions; a module calls another module's functions, never its tables. Circles, challenges,
   streaks, milestones, local view and the weekly story are modules of community-service: they
   read the same events and daily rows and must update in one transaction.
+  **Amended by [ADR 0014](0014-milestones-derived-on-read.md):** personal milestones are read from
+  the logs in activity-service, only the shared ones are here; there are no streaks.
 - **A split happens only on its trigger,** and needs an ADR naming the trigger that happened:
 
   | Split | Trigger |

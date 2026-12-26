@@ -127,6 +127,7 @@
 | POST | `/activities/log` | Log activity completion | User JWT |
 | GET | `/activities/my` | User’s activity logs | User JWT |
 | GET | `/activities/my/stats` | Aggregate stats (points/logs) | User JWT |
+| GET | `/activities/my/milestones` | What their logs reached (logs, weeks, impact) and when ([ADR 0014](adr/0014-milestones-derived-on-read.md)) | User JWT |
 | GET | `/activities/my/export` | Every log of theirs, all fields, plus stats (not paginated) | User JWT |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's logs, favourites and unsent awards; tombstone the id so later logs and favourites are refused (idempotent) | Internal secret |
 | GET | `/activities/submissions` | Admin review (limit/offset/user/activity filters) | `super_admin` |
@@ -163,6 +164,7 @@
 | GET | `/leaderboard/me` | Current user rank/statistics | Bearer |
 | GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers, circles (data export) | Bearer |
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
+| GET | `/community/me/milestones` | What everyone reached together and when, whether the caller was part of it, and what is next ([ADR 0014](adr/0014-milestones-derived-on-read.md)) | Bearer |
 | POST, GET | `/circles`, `/circles/{id}` | Create a circle (retries are safe with an `Idempotency-Key`); the caller's circles; one with its logs this week and last and its last two challenges (`CIRCLES_ENABLED`, off by default) | Bearer |
 | GET | `/circles/reportable` | Circles the caller was removed from in the last 30 days and can still report | Bearer |
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
@@ -224,6 +226,9 @@ authorization decisions; each backend service verifies the token and role itself
   requests can only reach declared downstream paths.
 - `GET /me/summary` calls auth, activity and leaderboard concurrently; stats and rank degrade
   to `null` (listed in `unavailable`) if their service fails.
+- `GET /me/milestones` calls activity-service (the caller's milestones) and community-service (the
+  shared ones) concurrently; either part is `null` and listed in `unavailable` when it fails.
+  Nothing is stored for them: both are derived on read ([ADR 0014](adr/0014-milestones-derived-on-read.md)).
 - `GET /me/export` calls the export of each entry in the personal-data registry
   (`eco_common.personal_data`, [ADR 0012](adr/0012-personal-data-service-registry.md)) with the
   caller's token and returns one JSON

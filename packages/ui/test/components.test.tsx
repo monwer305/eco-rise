@@ -1,10 +1,9 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   Avatar,
   Band,
-  bandLeaves,
   Button,
   Card,
   Checkbox,
@@ -21,6 +20,7 @@ import {
   Screen,
   MEADOW_MAX,
   MeadowScene,
+  meadowScene,
   sceneSpot,
   sproutSpot,
   tuftSpots,
@@ -376,23 +376,31 @@ describe("Band", () => {
     );
     expect(screen.getByText("Together")).toBeOnTheScreen();
     expect(screen.getByText("foot")).toBeOnTheScreen();
-    expect(screen.queryByTestId("band-leaves", { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId("band-sky", { includeHiddenElements: true })).toBeNull();
   });
 
-  it("leaves: a still, decorative corner above the content (phones: below the top inset)", async () => {
+  it.each([
+    ["shown in the corner, below the top inset", 390, 1, true],
+    ["left out where the intro reaches it", 360, 1, false],
+    ["left out with large text", 390, 1.3, false],
+  ])("the moon or sun: decorative, %s", async (_, width, fontScale, shown) => {
+    jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 844, scale: 2, fontScale });
     await render(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 0 } }}>
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 0 } }}>
         {withTheme(
-          <Band leaves testID="band">
+          <Band sky testID="band">
             <Text tone="onBand">Together</Text>
           </Band>,
         )}
       </SafeAreaProvider>,
     );
-    const leaves = screen.getByTestId("band-leaves", { includeHiddenElements: true });
-    expect(leaves.props.accessibilityElementsHidden).toBe(true);
-    expect(leaves.props.pointerEvents).toBe("none");
-    expect(leaves).toHaveStyle({ position: "absolute", top: 0, right: 0, width: bandLeaves.phone.width, height: bandLeaves.phone.height + 47 });
+    const sky = screen.queryByTestId("band-sky", { includeHiddenElements: true });
+    expect(sky !== null).toBe(shown);
+    if (sky) {
+      expect(sky.props).toMatchObject({ accessibilityElementsHidden: true, pointerEvents: "none" });
+      expect(sky).toHaveStyle({ top: meadowScene.phone.sky.top + 47 });
+    }
+    jest.restoreAllMocks();
   });
 });
 

@@ -1,6 +1,6 @@
 import { blend, contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { bandLeaves, colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, meadowScene, shadows, spacing, typeScale, type ColorScheme } from "../src/tokens";
+import { colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, meadowScene, shadows, spacing, typeScale, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -53,16 +53,6 @@ describe.each(schemes)("%s theme", (scheme) => {
       expect(contrastPairs.some((pair) => pair.foreground === "goalFill" && pair.background === background && pair.minimum >= 3)).toBe(true);
     }
     expect(contrastPairs.some((pair) => pair.foreground === "goalTrack" && pair.background === "surfaceElevated" && pair.minimum >= 1.2)).toBe(true);
-  });
-
-  it("keeps the band's text at AA over the leaf shapes, at both ends of the band", () => {
-    expect(bandLeaves.opacity).toBeGreaterThanOrEqual(0.1);
-    expect(bandLeaves.opacity).toBeLessThanOrEqual(0.14);
-    const theme = colors[scheme];
-    for (const background of [theme.band, theme.bandTo]) {
-      const wash = blend(theme.bandAccent, background, bandLeaves.opacity);
-      expect(contrastRatio(theme.onBand, wash)).toBeGreaterThanOrEqual(4.5);
-    }
   });
 
   it("keeps the fainter sprouts on the middle hill at 3:1, also where the far hill shows through", () => {

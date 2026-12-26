@@ -139,14 +139,14 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   `#0F2606`) with `text` labels and a forest (dark: lime) selected segment. On the band, secondary
   lines are `onBand` one type step smaller, never grey. Never on buttons, a number's fill or
   progress; no neon, metallic or green-to-gold "reward" sweeps.
-- **Band leaves:** Together's band has two still leaves and a circle bleeding off its top-right
-  corner (`Band leaves`), `bandAccent` at 12% (`bandLeaves.opacity`, 10-14%), shapes that never
-  overlap. Decorative (hidden from assistive tech, no touches), behind the content, no motion.
-  Their box (`bandLeaves`: 220 x 140 wide, 150 x 88 plus the top safe area on phones) ends above
-  the big number (wide) and above the period switch (phones), so only the title and intro can sit
-  over them: `onBand` on the wash is tested at both ends of the band (worst: light 7.34:1, dark
-  6.04:1). The lime number is never over them (on the dark band's lighter end it would be 4.35:1,
-  under AA). The switch's track is opaque, so its labels never meet them.
+- **Together's scene** (`MeadowScene`): three hills (`meadowFar`, `meadowMid`, `meadow`), one sprout
+  per so many people, grass and flowers, and the moon (dark) or sun (light) in the band's top-right
+  corner. 240 px high on wide screens, 140 on phones, plus the caption, reaching 64 / 14 px up
+  behind the words. Only the sprouts count anything: grass and flowers are decoration, always the
+  same, never a count or a reward. A sprout's place comes from its index, so it never moves when
+  others arrive. While loading, with an error or with nobody yet, the hills, grass and flowers are
+  there without sprouts or caption. The moon and sun leave out narrow phones (under 375 px) and
+  large text, where words could reach them.
 - **Categories:** each has an icon and a label (`CategoryBadge`), never colour alone; the tints
   repeat (there are only three), the icons tell them apart.
 - **One shared goal, no other targets:** the only progress bars are one per **circle challenge** (its
@@ -165,14 +165,14 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   most 40 sprouts) and a small seed for the rest, each sprout in a place of its own derived from
   its index (it never moves when others arrive). Its caption is only "Each sprout is 10 people"
   (the number is right above it); screen readers hear one sentence ("481 people took part so far,
-  shown as a meadow. Each sprout is 10 people."). The hill's crest is near the top of its box
-  (no empty sky above it): 112 px plus the caption (140 px at most) on phones, 160 px wide.
-- **A circle's meadow:** the same hill, but a sprout is a number of what the challenge counts ("Each
-  sprout is 5 bike rides"), never a person. The unit comes from the target, not the count
-  (`fieldUnit(target, 40)`), so a sprout never changes its worth. With fewer than 7 sprouts, tufts
-  of grass (`tufts`: `bandAccent` at 40%, blades without leaves, 10-14 px) stand where the next ones will grow,
-  two each; a sprout takes the place of its own and nothing else moves. They are decoration: never
-  explained, never read out, never "to go". No number to show: only grass, no caption. Together has no tufts.
+  shown as a meadow. Each sprout is 10 people.").
+- **A circle's meadow** (`Meadow`): one plain hill, its crest near the top of its box, where a
+  sprout is a number of what the challenge counts ("Each sprout is 5 bike rides"), never a person.
+  The unit comes from the target, not the count (`fieldUnit(target, 40)`), so a sprout never changes
+  its worth. With fewer than 7 sprouts, tufts of grass (`tufts`: `bandAccent` at 40%, blades without
+  leaves, 10-14 px) stand where the next ones will grow, two each; a sprout takes the place of its
+  own and nothing else moves. They are decoration: never explained, never read out, never "to go".
+  No number to show: only grass, no caption. Together has no tufts.
 - **The hero band** is as tall as its content (no minimum height, nothing stretches in it). On
   Together: the title at heading 22, a one-line intro at small 13, the period switch, the number
   at the `hero` step (60/64, phones 52/56, tracking -1.8/-1.5; ExtraBold, lime, tabular; it grows

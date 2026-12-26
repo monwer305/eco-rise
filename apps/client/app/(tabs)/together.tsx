@@ -51,7 +51,7 @@ export default function Together() {
       }
     >
       {/* The hero band: who we are together right now, with the meadow along its foot. */}
-      <Band testID="together-band" leaves foot={<BandMeadow period={period} />}>
+      <Band testID="together-band" sky foot={<BandMeadow period={period} />}>
         <View className="gap-1">
           <Text variant="heading" tone="onBand">
             Together

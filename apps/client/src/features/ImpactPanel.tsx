@@ -2,7 +2,7 @@
 // meadow, which only grows. Under it: one tile per metric, always in the same order (never
 // ranked), each with its icon and name in a tinted strip, and one honest comparison (CO₂ as
 // distance not driven, "about", with how we work it out). Old numbers stay while new ones load.
-import { Button, Card, Icon, IconBadge, LoadingRegion, Meadow, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
+import { Button, Card, Icon, IconBadge, LoadingRegion, MeadowScene, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
 import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "../api/errors";
@@ -44,7 +44,10 @@ export function BandNumbers({ period }: { period: Period }) {
     return (
       <LoadingRegion label="Loading what everyone did">
         <Skeleton height={(wide ? typeScale.hero : typeScale.heroPhone).lineHeight} width="35%" />
-        <Skeleton height={typeScale.title.lineHeight} width="70%" />
+        <View className="gap-1">
+          <Skeleton height={typeScale.subheading.lineHeight} width="60%" />
+          <Skeleton height={typeScale.small.lineHeight} width="75%" />
+        </View>
       </LoadingRegion>
     );
   }
@@ -94,14 +97,12 @@ export function BandNumbers({ period }: { period: Period }) {
   );
 }
 
-/** The band's foot: the meadow, once anyone took part. */
+/** The band's foot: the meadow. Its sprouts and caption come with the count; the hills are always there. */
 export function BandMeadow({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
   const wide = useWindowDimensions().width >= sizes.wide;
   const count = impact.data?.people ?? 0;
-  if (count === 0) return null;
-  // The hill's height: 160 wide; 112 on phones, so with its caption the meadow is 140 at most.
-  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} formatCount={formatCount} height={wide ? 160 : 112} />;
+  return <MeadowScene testID="meadow" people={count} loading={impact.isPending} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} formatCount={formatCount} wide={wide} />;
 }
 
 /** Under the band: a tile per metric and the one comparison. */

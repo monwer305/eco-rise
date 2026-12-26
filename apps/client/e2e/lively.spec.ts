@@ -2,7 +2,7 @@
 // (fakeApi.ts). The hover tests need a mouse, so they run on the desktop project.
 import { expect, test, type Locator } from "@playwright/test";
 import { check } from "./check";
-import { ok, page as pageOf, serveApi } from "./fakeApi";
+import { ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
 const cycling = { activity_id: "a1", title: "Cycle instead of driving", category: "TRANSPORT", people: 12, window: "last_hour" };
 const routes = { "GET /v1/community/recent": ok(pageOf([cycling])), "GET /v1/activities/": ok(pageOf([])) };
@@ -60,4 +60,23 @@ test.describe("with a mouse", () => {
     await page.waitForTimeout(250);
     expect(await drawn(log)).toMatchObject({ y: rest.y, width: rest.width });
   });
+});
+
+test("the meadow: hills without a count at first, then sprouts, and again for another period", async ({ page }) => {
+  const served = await serveApi(page, { ...routes, "GET /v1/community/impact": refused(503, "unavailable") });
+  await page.goto("/together");
+  await expect(page.getByTestId("meadow")).toBeVisible();
+  await expect(page.getByTestId("together-band").getByRole("button", { name: "Try again" })).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId("scene-sprout")).toHaveCount(0);
+  await check(page, "together-scene-error");
+  served["GET /v1/community/impact"] = ok({ period: "today", since: null, people: 209, logs: 464, impact: { co2_kg: 359 }, cheers: 49 });
+  await page.getByTestId("together-band").getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("img", { name: "209 people took part today, shown as a meadow. Each sprout is 10 people." })).toBeVisible();
+  const first = page.getByTestId("scene-sprout").first();
+  const grown = async () => (await drawn(first)).width;
+  await expect.poll(grown).toBeGreaterThan(20);
+  await page.getByRole("radio", { name: "This week" }).click();
+  await expect(page.getByRole("img", { name: /^209 people took part this week, shown as a meadow/ })).toBeVisible();
+  await expect.poll(grown).toBeGreaterThan(20);
+  await check(page, "together-scene");
 });

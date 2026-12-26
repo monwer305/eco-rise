@@ -160,11 +160,9 @@ def test_limit_is_validated(client: TestClient, limit: str) -> None:
 def test_minimum_crowd_is_a_setting(client: TestClient, monkeypatch) -> None:
     from app.config_utils import ConfigMapper
 
-    _crowd(client, BIKE, 2, 30)
-    monkeypatch.setattr(ConfigMapper.get(), "COMMUNITY_RECENT_MIN_PEOPLE", 2)
-    assert _recent(client)["items"] == [
-        {"activity_id": str(BIKE), "people": 2, "window": "last_hour"}
-    ]
+    _crowd(client, BIKE, 3, 30)
+    monkeypatch.setattr(ConfigMapper.get(), "COMMUNITY_MIN_PEOPLE", 4)
+    assert _recent(client)["items"] == []
 
 
 def test_events_without_an_activity_are_ignored(client: TestClient) -> None:

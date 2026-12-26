@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import CommunityGoal, utcnow
 from app.schemas import GoalOut
 from app.services.community import metric_total
+from app.services.small_groups import min_people
 
 GRACE_DAYS = 3  # an ended goal stays on show this many days after ends_on
 MAX_DAYS = 366  # longest goal, both ends counted
@@ -38,8 +39,9 @@ class GoalEnded(ValueError):
 @dataclass
 class GoalView:
     goal: CommunityGoal
-    progress: float
-    state: str  # in_progress | reached | ended
+    progress: float  # as it may be shown: 0, or the target once reached, unless progress_shown
+    state: str  # in_progress | reached | ended; always from the real progress
+    progress_shown: bool
 
 
 def check_period(starts_on: dt.date, ends_on: dt.date) -> None:
@@ -51,14 +53,17 @@ def check_period(starts_on: dt.date, ends_on: dt.date) -> None:
 
 async def view(session: AsyncSession, goal: CommunityGoal, today: dt.date | None = None) -> GoalView:
     today = today or utcnow().date()
-    progress = await metric_total(session, goal.metric, goal.starts_on, goal.ends_on)
+    progress, people = await metric_total(session, goal.metric, goal.starts_on, goal.ends_on)
     if progress >= float(goal.target):
         state = "reached"
     elif goal.ends_on < today:
         state = "ended"
     else:
         state = "in_progress"
-    return GoalView(goal, progress, state)
+    shown = people >= min_people()
+    if not shown:
+        progress = float(goal.target) if state == "reached" else 0.0
+    return GoalView(goal, progress, state, shown)
 
 
 async def current_goal(session: AsyncSession, today: dt.date | None = None) -> GoalView | None:
@@ -125,4 +130,5 @@ def goal_out(found: GoalView) -> GoalOut:
     return GoalOut(
         id=goal.id, title=goal.title, metric=goal.metric, target=float(goal.target),
         starts_on=goal.starts_on, ends_on=goal.ends_on, progress=found.progress, state=found.state,
+        progress_shown=found.progress_shown,
     )

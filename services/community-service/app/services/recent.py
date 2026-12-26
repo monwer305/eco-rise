@@ -2,7 +2,7 @@
 
 Each group is (activity, window) with the number of different people in it: ``last_hour`` holds
 events 10 to 70 minutes old, ``earlier`` 70 minutes to 24 hours old. Events newer than 10 minutes
-are left out, and a group shows only with at least ``COMMUNITY_RECENT_MIN_PEOPLE`` people, so
+are left out, and a group shows only with at least ``COMMUNITY_MIN_PEOPLE`` people, so
 nobody can be picked out by logging and watching the list. No ids, times, impact or points.
 
 Read from ``score_events`` by ``occurred_at`` (``ix_score_events_occurred_at``). A deleted
@@ -21,8 +21,8 @@ from uuid import UUID
 from sqlalchemy import case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config_utils import ConfigMapper
 from app.models import ScoreEvent, utcnow
+from app.services.small_groups import min_people
 
 DELAY = dt.timedelta(minutes=10)
 LAST_HOUR_END = dt.timedelta(minutes=70)
@@ -79,7 +79,7 @@ async def recent_groups(
         await session.execute(
             select(events.c.activity_id, events.c.w, people.label("people"))
             .group_by(events.c.activity_id, events.c.w)
-            .having(people >= ConfigMapper.get().COMMUNITY_RECENT_MIN_PEOPLE)
+            .having(people >= min_people())
             .order_by(events.c.w, events.c.activity_id)
             .limit(MAX_LIMIT)
         )

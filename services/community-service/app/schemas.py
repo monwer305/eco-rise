@@ -72,8 +72,15 @@ class TogetherOut(BaseModel):
     period: Period
     since: date | None = Field(description="First UTC day counted; null for all time")
     people: int = Field(description="Different people who logged something")
-    logs: int
-    impact: dict[str, float] = Field(description="Sum per metric: co2_kg, water_l, waste_kg, trees")
+    logs: int = Field(description="Not the real figure when amounts_shown is false: then the number of people")
+    impact: dict[str, float] = Field(
+        description="Sum per metric: co2_kg, water_l, waste_kg, trees. A metric too few people contributed to "
+        "is left out; empty when amounts_shown is false"
+    )
+    amounts_shown: bool = Field(
+        description="False when too few people (under COMMUNITY_MIN_PEOPLE) are behind logs and impact to show "
+        "them (ADR 0016; not yet applied per activity). Check it before using either"
+    )
     cheers: int = Field(default=0, description="Cheers given to the people who did it, over the period")
 
 
@@ -98,7 +105,7 @@ class RecentGroupOut(BaseModel):
     """Some people did one activity lately: a count, never who or exactly when."""
 
     activity_id: UUID
-    people: int = Field(description="Different people (at least COMMUNITY_RECENT_MIN_PEOPLE, default 3)")
+    people: int = Field(description="Different people (at least COMMUNITY_MIN_PEOPLE, default 3)")
     window: Literal["last_hour", "earlier"] = Field(
         description="last_hour: 10 to 70 minutes ago; earlier: 70 minutes to 24 hours ago"
     )
@@ -253,9 +260,15 @@ class GoalOut(BaseModel):
     target: float
     starts_on: date
     ends_on: date
-    progress: float = Field(description="Everyone's impact in the metric over the period; may exceed target")
+    progress: float = Field(
+        description="Everyone's impact in the metric over the period; may exceed target. Not the real figure "
+        "when progress_shown is false: then 0, or the target once reached"
+    )
+    progress_shown: bool = Field(
+        description="False when fewer than COMMUNITY_MIN_PEOPLE people contributed. Check it before using progress"
+    )
     state: Literal["in_progress", "reached", "ended"] = Field(
-        description="reached once progress >= target (during or after the period); ended = over, not reached"
+        description="reached once the real progress >= target (during or after the period); ended = over, not reached"
     )
 
 

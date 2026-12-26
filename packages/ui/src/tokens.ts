@@ -37,10 +37,14 @@ export interface ColorTokens {
   accent: string;
   /** A soft green wash behind selected choices and highlights. */
   accentSoft: string;
+  /** `accentSoft` with a pointer over it (secondary buttons). */
+  softHover: string;
   /** The forest fill of primary actions (lime in dark mode). */
   primary: string;
   /** Text and icons on `primary`. */
   onPrimary: string;
+  /** `primary` with a pointer over it. */
+  primaryHover: string;
   success: string;
   warning: string;
   /** Real errors only: nothing else is red. */
@@ -99,8 +103,10 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     textMuted: "#45573A",
     accent: "#2A6410",
     accentSoft: "#E8F7CF",
+    softHover: "#BED7A5",
     primary: "#163300",
     onPrimary: "#9FE870",
+    primaryHover: "#354F20",
     success: "#2A6410",
     warning: "#7F4E00",
     danger: "#B3261E",
@@ -138,8 +144,10 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     textMuted: "#B1C3A3",
     accent: "#AEEB85",
     accentSoft: "#26401A",
+    softHover: "#446632",
     primary: "#9FE870",
     onPrimary: "#163300",
+    primaryHover: "#ABEB81",
     success: "#AEEB85",
     warning: "#F2C266",
     danger: "#FF9C8F",
@@ -209,6 +217,10 @@ export const contrastPairs: readonly {
   { foreground: "text", background: "accentSoft", minimum: 4.5 },
   { foreground: "accent", background: "accentSoft", minimum: 4.5 },
   { foreground: "onPrimary", background: "primary", minimum: 4.5 },
+  // With a pointer over them: buttons, and rows (which turn accentSoft).
+  { foreground: "onPrimary", background: "primaryHover", minimum: 4.5 },
+  { foreground: "text", background: "softHover", minimum: 4.5 },
+  { foreground: "textMuted", background: "accentSoft", minimum: 4.5 },
   { foreground: "onDanger", background: "danger", minimum: 4.5 },
   // Category chips: the label is ink on the tint, the icon is the tint's colour (3:1).
   ...(["skySoft", "sunSoft", "leafSoft", "accentSoft"] as const).map((background) => ({
@@ -372,6 +384,8 @@ export const bandLeaves = {
 export const motion = {
   duration: {
     fast: 120,
+    /** A hover lift or icon movement. */
+    hover: 150,
     base: 200,
     slow: 320,
     /** The shared tally counting up to its new value. */
@@ -381,6 +395,12 @@ export const motion = {
   },
   /** How far a control shrinks while pressed. */
   pressScale: 0.97,
+  /** The same for a full-width row, where 0.97 would look like a jump. */
+  rowPressScale: 0.985,
+  /** With a pointer over them: a primary button rises (px), a badge or tab icon grows, a chevron moves (px). */
+  hover: { lift: 1, badge: 1.08, icon: 1.12, chevron: 3 },
+  /** The one curve: starts at once, eases out, never overshoots. */
+  easeOut: [0.33, 1, 0.68, 1],
   /** For sheets and modals: settles without bouncing (critically damped). */
   spring: { damping: 26, stiffness: 220, mass: 1 },
 } as const;

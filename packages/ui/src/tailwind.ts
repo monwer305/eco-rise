@@ -15,7 +15,9 @@ type ColorName =
   | "ink-muted"
   | "accent"
   | "accent-soft"
+  | "soft-hover"
   | "primary"
+  | "primary-hover"
   | "on-primary"
   | "success"
   | "warning"
@@ -55,7 +57,9 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "ink-muted": "textMuted",
   accent: "accent",
   "accent-soft": "accentSoft",
+  "soft-hover": "softHover",
   primary: "primary",
+  "primary-hover": "primaryHover",
   "on-primary": "onPrimary",
   success: "success",
   warning: "warning",

@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, Animated } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   Avatar,
@@ -28,6 +28,7 @@ import {
   Text,
   TextField,
   ThemeProvider,
+  useFeedback,
   bandLeaves,
   shadows,
 } from "../src";
@@ -79,11 +80,71 @@ describe("Button", () => {
     expect(String(screen.getByText("Save name").props.className)).toContain("text-ink-muted");
   });
 
+  it("under a mouse: its hover colour at once, and back; never for a finger or while it's off", async () => {
+    const classes = () => String(screen.getByRole("button", { name: "Log in" }).props.className);
+    const over = async (pointerType: string) => {
+      await fireEvent(screen.getByRole("button", { name: "Log in" }), "pointerEnter", { nativeEvent: { pointerType } });
+    };
+    const view = await render(withTheme(<Button label="Log in" onPress={jest.fn()} />));
+    await over("touch");
+    expect(classes()).not.toContain("bg-primary-hover");
+    await over("mouse");
+    expect(classes()).toContain("bg-primary-hover");
+    // Turned off with the pointer still over it: a disabled button doesn't answer.
+    await view.rerender(withTheme(<Button label="Log in" disabled onPress={jest.fn()} />));
+    expect(classes()).not.toContain("bg-primary-hover");
+    await view.rerender(withTheme(<Button label="Log in" onPress={jest.fn()} />));
+    await fireEvent(screen.getByRole("button", { name: "Log in" }), "pointerLeave");
+    expect(classes()).not.toContain("bg-primary-hover");
+  });
+
+  it("keeps the caller's own press handlers", async () => {
+    const onPressIn = jest.fn();
+    const onPressOut = jest.fn();
+    await render(withTheme(<Button label="Log in" onPressIn={onPressIn} onPressOut={onPressOut} />));
+    await fireEvent(screen.getByRole("button", { name: "Log in" }), "pressIn");
+    await fireEvent(screen.getByRole("button", { name: "Log in" }), "pressOut");
+    expect([onPressIn, onPressOut].map((call) => call.mock.calls.length)).toEqual([1, 1]);
+  });
+
   it("can be a toggle that says whether it's on", async () => {
     const view = await render(withTheme(<Button label="Cheer" pressed={false} onPress={jest.fn()} />));
     expect(screen.getByRole("button", { name: "Cheer" })).not.toBeSelected();
     await view.rerender(withTheme(<Button label="Cheer" pressed onPress={jest.fn()} />));
     expect(screen.getByRole("button", { name: "Cheer" })).toBeSelected();
+  });
+});
+
+describe("useFeedback", () => {
+  let timing: jest.SpyInstance;
+  beforeEach(() => {
+    timing = jest.spyOn(Animated, "timing");
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+  const targets = () => timing.mock.calls.map(([, config]) => (config as { toValue: number }).toValue);
+
+  it("shrinks while pressed and comes back, also when it's turned off mid-press", async () => {
+    const { result, rerender } = await renderHook(({ enabled }: { enabled: boolean }) => useFeedback({ enabled }), { initialProps: { enabled: true } });
+    expect(targets()).toEqual([]);
+    await act(() => {
+      result.current.pressProps.onPressIn();
+    });
+    expect(targets()).toEqual([1]);
+    await rerender({ enabled: false });
+    expect(targets()).toEqual([1, 0]);
+  });
+
+  it("reduce motion: nothing moves, colours still answer", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    const { result } = await renderHook(() => useFeedback({ lift: 1 }));
+    await act(() => {
+      result.current.hoverProps.onPointerEnter({ nativeEvent: { pointerType: "mouse" } } as never);
+    });
+    const { hovered, style, badgeStyle, iconStyle, chevronStyle } = result.current;
+    expect(hovered).toBe(true);
+    expect([style, badgeStyle, iconStyle, chevronStyle]).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
 

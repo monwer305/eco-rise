@@ -38,7 +38,7 @@
 - Registration, login, refresh, forgot-password, reset-password flows with generic error messaging.
 - Role management (`user`, `org_admin`, `super_admin`), including admin endpoints for listing and updating users.
 - RS256 JWT signing, JWKS endpoint at `/.well-known/jwks.json`.
-- Redis-backed rate limiting for login, forgot-password and verification emails; without Redis there is no limit (`docs/known-issues.md` #8).
+- Rate limiting for login, forgot-password and verification emails, shared through Redis; per process without it.
 - Email verification: a link at registration, `users.email_verified_at`; login can require it (`REQUIRE_VERIFIED_EMAIL`).
 - Token types (claim `type`): `access`, `refresh`, `reset`, `verify_email`, all signed with the same key. Only `access` authenticates a request: auth-service and community-service both check it. Reset and verification tokens travel in email links.
 - Password policy enforcement, bcrypt hashing, configurable token lifetimes.
@@ -87,7 +87,7 @@
 - Flyway migrations in `auth-service/db/migrations/`.
 
 **Integration Points**
-- Optional Redis (`REDIS_URL`) for distributed limiter.
+- Optional Redis (`REDIS_URL`) to share rate limits between replicas; else each process counts by itself.
 - Optional AWS SSM Parameter Store for secure configuration overrides.
 - SMTP credentials required externally for real password reset emails.
 - Account deletion: calls activity-service, then community-service, `DELETE /internal/users/{id}`
@@ -328,7 +328,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | auth | `account_deletions` | the deleted id, times, last error | none | n/a | row deleted when every step is done |
 | auth | `account_deletion_steps` | the deleted id, step, attempts, times, error (no response body) | none | n/a | cascade with its `account_deletions` row |
 | auth | object storage `avatars/<user_id>/` | profile pictures | public URL, only for public people (ADR 0006, 0009) | `avatar_url` | prefix swept (`avatar` step) |
-| auth | Redis rate-limit keys | hashed identifiers | none | no | expire with their window |
+| auth | Redis rate-limit keys (and the same counters in-process) | hashed identifiers | none | no | expire with their window |
 | activity | `activities` | `created_by`/`updated_by`: an admin's id | public catalogue `GET /activities/` (gateway names cache) | no | kept (provenance; ADR 0007) |
 | activity | `user_activities` | every log: activity, notes, proof URL, attributes, points, impact, idempotency key, when it was logged and done | `activity.logged` event (leaderboard); the caller's own day (gateway `together`) | yes | deleted, under the per-person log lock |
 | activity | `favourite_activities` | a person's favourites and order | none | yes | deleted |

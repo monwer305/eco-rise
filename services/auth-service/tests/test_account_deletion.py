@@ -45,7 +45,7 @@ def test_wrong_password_is_the_generic_401_and_deletes_nothing(client: TestClien
 
 
 def test_deletion_is_rate_limited(client: TestClient, db_session, monkeypatch):
-    # The limiter needs Redis, which tests don't have: check the wiring instead.
+    # Only the wiring (bucket, identifier, limit); the limiter has its own tests.
     calls: list[tuple[str, str]] = []
 
     def limiter(bucket, identifier, limit, window_seconds):  # noqa: ARG001

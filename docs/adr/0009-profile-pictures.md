@@ -59,8 +59,8 @@ no notification sender exists yet, and `time_zone` will later fix known issue #7
   rather than a 429: it isn't the caller's fault, and clients retry it like
   `avatars_unavailable`. Each person may upload `AVATAR_UPLOAD_RATE_LIMIT` (10) pictures per
   `AVATAR_UPLOAD_RATE_WINDOW_SECONDS` (an hour): 429 with `Retry-After`, checked before the
-  body is read (Redis-backed like every auth limit; without Redis it does nothing, known
-  issue #8).
+  body is read (Redis-backed like every auth limit; without Redis each process
+  counts by itself).
 - **Always re-encoded**: decoded with Pillow, turned upright (EXIF orientation), centre-cropped
   to 256x256 and written as a brand-new WebP from the pixels alone. Nothing of the original
   file survives: no EXIF/GPS, ICC profile, comments or trailing payload, and what is served is

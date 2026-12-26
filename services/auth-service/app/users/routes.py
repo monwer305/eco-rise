@@ -233,7 +233,8 @@ async def put_my_avatar(
     (all processing slots taken; Retry-After) or ``avatars_unavailable`` (storage). Returns the
     profile with the new ``avatar_url``.
     """
-    ttl = check_rate_limit(
+    ttl = await run_in_threadpool(  # it may wait for Redis
+        check_rate_limit,
         bucket="avatar_upload",
         identifier=str(current_user.id),
         limit=settings.AVATAR_UPLOAD_RATE_LIMIT,

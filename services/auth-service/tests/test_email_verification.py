@@ -97,7 +97,7 @@ def test_resend_answers_the_same_and_only_emails_who_needs_it(client: TestClient
 
 
 def test_resend_is_rate_limited(client: TestClient, monkeypatch, sent_emails):
-    # The limiter needs Redis, which tests don't have: count calls instead, and check the wiring.
+    # Only the wiring (bucket, identifier, limit); the limiter has its own tests.
     calls: list[tuple[str, str]] = []
 
     def limiter(bucket, identifier, limit, window_seconds):  # noqa: ARG001

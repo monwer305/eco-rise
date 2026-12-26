@@ -13,7 +13,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
 | Method | Path | Purpose | Notes |
 | --- | --- | --- | --- |
 | `POST` | `/auth/register` | Create a new end user | Returns user payload |
-| `POST` | `/auth/login` | Issue access & refresh tokens | Rate limited (Redis optional) |
+| `POST` | `/auth/login` | Issue access & refresh tokens | Rate limited |
 | `POST` | `/auth/refresh` | Rotate refresh token | Requires refresh token |
 | `POST` | `/auth/logout` | End this device's session | 204 for any token |
 | `POST` | `/auth/forgot-password` | Initiate password reset email | Generic success message |
@@ -102,7 +102,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   longer has, is **400** `invalid_verification_token`.
 - `POST /auth/verify-email/resend` `{"email": "..."}`: no login needed (someone may not be able to
   log in yet). Always **200** with the same message, whether or not the account exists or is
-  verified; only an unverified, active account gets an email. Rate limited (below; needs Redis).
+  verified; only an unverified, active account gets an email. Rate limited (below).
 - `GET /users/me` has `email_verified`. With `REQUIRE_VERIFIED_EMAIL: true`, login with the right
   password but an unverified email is **403** `email_not_verified` (default off). Existing accounts
   start unverified (the super admin is seeded verified), so before switching it on, ask existing
@@ -201,8 +201,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
 - Errors: **413** `payload_too_large`; **415** `unsupported_media_type` (not JPEG/PNG/WebP, or
   the body isn't multipart); **422** `invalid_image` (can't be decoded, too many pixels) or
   `validation_error` (no `file` field, malformed multipart body); **429** `rate_limited`
-  (more than `AVATAR_UPLOAD_RATE_LIMIT`, 10, uploads per person per hour; `Retry-After`; needs
-  Redis); **503** `avatars_busy` (every decoding slot, `AVATAR_MAX_CONCURRENT` per process, stayed
+  (more than `AVATAR_UPLOAD_RATE_LIMIT`, 10, uploads per person per hour; `Retry-After`); **503** `avatars_busy` (every decoding slot, `AVATAR_MAX_CONCURRENT` per process, stayed
   taken for 5 s; `Retry-After: 5`) or `avatars_unavailable` (storage down or not configured).
   Nothing changes on any error.
 - Uploads and removals of one person run one after the other (row lock): the URL returned or
@@ -249,7 +248,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
 - Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **409**
   `last_super_admin` when the caller is the only active super admin (see below); **422**
-  without `password`; **429** with `Retry-After` past the login rate limit (per account; needs Redis).
+  without `password`; **429** with `Retry-After` past the login rate limit (per account).
 
 ### `GET /users/me/export` (data export)
 - **200 OK** – everything this service keeps about the caller; never password or token hashes:
@@ -347,7 +346,11 @@ super admins don't count.
 - Web apps don't handle the refresh token at all: the gateway keeps it in an httpOnly cookie
   (`X-Session-Mode: cookie`, ADR 0008, `services/api-gateway/README.md`); auth-service sees the
   same `{refresh_token}` bodies either way.
-- Rate limiting: login, forgot-password and verification emails use Redis (`REDIS_URL`); without it they are not limited (see `docs/known-issues.md`).
+- Rate limits (login, forgot-password, verification emails, picture uploads, account deletion) are
+  shared by every replica through Redis (`REDIS_URL`). Unset, or while Redis is down or slower than 0.5 s,
+  each process counts by itself with the same limits: N replicas then allow up to N times as many
+  attempts, and a restart starts from zero. Attempts counted during an outage still count when Redis is back,
+  until their window ends. After a failure, Redis is tried again every 5 s.
 - Error responses deliberately generic to avoid leaking sensitive state (`"Authentication failed"`, `"Access denied"`, `"Unable to process request"`).
 - Password resets require SMTP configuration; response stays generic even when email absent.
 - Audit events are recorded for failed login and reset attempts and refresh-token reuse; a person sees their own in

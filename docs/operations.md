@@ -186,7 +186,7 @@ the `seaweedfs-data` PVC, containers `seaweedfs` and `s3-proxy`), any S3 in othe
   process to 2.4 GiB for good. Keep the memory limit at least the idle size plus
   `AVATAR_MAX_CONCURRENT` x 50 MiB (Kubernetes: 384Mi with 2). Memory that grows with each burst
   of uploads and stays: check that both still hold. Uploads per person are limited to
-  `AVATAR_UPLOAD_RATE_LIMIT` an hour (429; Redis only). Many `avatars_busy` in the logs or at the
+  `AVATAR_UPLOAD_RATE_LIMIT` an hour (429; per process while Redis is away). Many `avatars_busy` in the logs or at the
   gateway: decoding is the bottleneck (known issue #19).
 - **Orphans** (a replaced picture whose deletion failed) are swept by the person's next upload,
   removal or account deletion, which delete the whole `avatars/<user_id>/` prefix except the

@@ -7,7 +7,7 @@ import { useTheme } from "../theme";
 import { motion, sizes, spacing } from "../tokens";
 import { decorative } from "./SoftField";
 
-const { duration, fade, land, gone, grow, lean, above, size } = motion.seedDrop;
+const { duration, fade, land, gone, grow, lean, below, size } = motion.seedDrop;
 const STEPS = 10;
 const linear = (share: number) => share;
 
@@ -52,9 +52,9 @@ export function leaningIn(clock: Animated.Value, x: number) {
 export function FallingSeed({ clock, to }: { clock: Animated.Value; to: number }) {
   const { colors } = useTheme();
   const seen = Animated.multiply(during(clock, [0, fade], [0, 1]), during(clock, [land, gone], [1, 0]));
-  const fall = during(clock, [fade, land], [0, to + above - size / 2], (share) => share * share);
+  const fall = during(clock, [fade, land], [0, to - below - size / 2], (share) => share * share);
   return (
-    <View {...decorative} pointerEvents="none" style={{ position: "absolute", top: -above, left: 0, right: 0, height: 0, zIndex: 100 }}>
+    <View {...decorative} pointerEvents="none" style={{ position: "absolute", top: below, left: 0, right: 0, height: 0, zIndex: 100 }}>
       <Animated.View
         testID="ground-button"
         style={{ position: "absolute", left: spacing[5], right: spacing[5], top: -sizes.touch / 2, height: sizes.touch, borderRadius: sizes.touch, backgroundColor: colors.primary, opacity: during(clock, [0, fade], [1, 0]) }}

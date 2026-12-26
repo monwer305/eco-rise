@@ -179,6 +179,7 @@ test("the seed drop: words and focus first, and right however it's cut short", a
   let logs = 0;
   await serveApi(page, {
     ...routes,
+    "GET /v1/activities/": ok(pageOf([ride])),
     "GET /v1/activities/a1": ok(ride),
     "POST /v1/activities/log": async () => {
       logs += 1;
@@ -214,7 +215,8 @@ test("the seed drop: words and focus first, and right however it's cut short", a
   // Mid-fall again: away, and back to a clean form.
   await page.getByText("Back", { exact: true }).click();
   await expect(page).toHaveURL("/log");
-  await page.goto("/log/a1");
+  await page.getByRole("button", { name: /^Cycle instead of driving/ }).click();
+  await expect(page).toHaveURL("/log/a1");
   await expect(page.getByLabel("Distance (km)")).toHaveValue("");
   await page.getByLabel("Distance (km)").fill("2");
   await page.getByRole("button", { name: "Log it" }).click();
@@ -274,6 +276,27 @@ test("impact tiles: under the band, side by side, filling their rows at every wi
   const [bar, co2] = [await place("goal-bar"), await place("metric-co2_kg")];
   expect(co2.y).toBeGreaterThan(bar.y);
 });
+
+const long = "Cycle to the farmers' market by the river with the children and their grandparents instead of driving";
+for (const [name, title, together] of [
+  ["first today", ride.title, { ...counted.together, people: 1, others: 0, others_logs: 0, others_impact: {} }],
+  ["counts missing", ride.title, null],
+  ["a long name", long, counted.together],
+  ["a long name, counts missing", long, null],
+] as const) {
+  test(`the fading button never covers words: ${name}`, async ({ page }) => {
+    await serveApi(page, { ...routes, "GET /v1/activities/a1": ok({ ...ride, title }), "POST /v1/activities/log": { status: 201, body: { ...counted, together } } });
+    await page.goto("/log/a1");
+    await page.getByLabel("Distance (km)").fill("5");
+    await page.getByRole("button", { name: "Log it" }).click();
+    const moment = page.getByTestId("together-moment");
+    await expect(moment.getByText(/^Your part/)).toBeVisible();
+    // It fades where it stands, so its place says it all.
+    const button = await page.getByTestId("ground-button").boundingBox();
+    const words = await moment.evaluate((card) => Math.max(...Array.from(card.querySelectorAll("*")).filter((node) => node.children.length === 0 && node.textContent).map((node) => node.getBoundingClientRect().bottom)));
+    expect(button?.y).toBeGreaterThanOrEqual(words);
+  });
+}
 
 test("scrolling: a finger on the meadow scrolls the page, and the hills behind sink a little", async ({ page, isMobile }) => {
   await serveApi(page, { ...routes, "GET /v1/community/impact": impact });

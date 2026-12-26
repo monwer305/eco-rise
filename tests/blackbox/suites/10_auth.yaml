@@ -171,15 +171,35 @@ tests:
     expect: {status: 401}
 
   - name: a weak new password is refused with weak_password
-    request: {method: PATCH, path: /v1/users/me, auth: "{{access_token}}", json: {password: "NoDigitsHere!!"}}
+    request: {method: PATCH, path: /v1/users/me, auth: "{{access_token}}", json: {password: "NoDigitsHere!!", current_password: "{{user_password}}"}}
     expect: {status: 400, body: {error.code: weak_password, error.message: {contains: "a number"}}}
 
   - name: a weak password on reset is weak_password too (checked before the token)
     request: {method: POST, path: /v1/auth/reset-password, json: {token: "not-a-token", new_password: "nouppercase1!"}}
     expect: {status: 400, body: {error.code: weak_password}}
 
-  - name: change password
+  - name: a new password needs the current one
     request: {method: PATCH, path: /v1/users/me, auth: "{{access_token}}", json: {password: "{{new_password}}"}}
+    expect: {status: 400, body: {error.code: current_password_required}}
+
+  - name: a wrong current password changes nothing, the name in the same request included
+    request:
+      method: PATCH
+      path: /v1/users/me
+      auth: "{{access_token}}"
+      json: {password: "{{new_password}}", current_password: "Wrong-Password-1!", display_name: "Not {{run_id}}"}
+    expect: {status: 403, body: {error.code: current_password_wrong}}
+    verify:
+      - name: the name is as it was
+        request: {method: GET, path: /v1/users/me, auth: "{{access_token}}"}
+        expect: {status: 200, body: {display_name: "Renamed {{run_id}}"}}
+
+  - name: change password
+    request:
+      method: PATCH
+      path: /v1/users/me
+      auth: "{{access_token}}"
+      json: {password: "{{new_password}}", current_password: "{{user_password}}"}
     expect: {status: 200}
     verify:
       - name: old password no longer works

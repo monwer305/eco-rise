@@ -14,6 +14,11 @@ it("leads with what the challenge counted, and says what each sprout is", async 
   expect(screen.getByLabelText("38 bike rides so far, shown as a meadow. Each sprout is 5 bike rides.")).toBeOnTheScreen();
 });
 
+it("says the same out loud to someone who joined late", async () => {
+  await show(circle({}, { counted_from: "2026-12-22", logs: 6 }));
+  expect(screen.getByLabelText("6 bike rides since you joined, shown as a meadow. Each sprout is 5 bike rides.")).toBeOnTheScreen();
+});
+
 it("has a way back while it loads", async () => {
   await show(undefined);
   expect(screen.getByLabelText("Loading the circle")).toBeOnTheScreen();

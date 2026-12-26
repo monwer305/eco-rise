@@ -6,6 +6,8 @@ export type Challenge = Schemas["CircleChallenge"];
 type Noun = Schemas["ActivityNoun"] | null | undefined;
 
 const DAY_MS = 86_400_000;
+/** For an activity without a noun of its own. */
+export const TIMES = { one: "time", many: "times" };
 
 /** "100 bike rides", "1 bike ride"; without a noun "100 times", "once". Digits in full: a goal is exact. */
 export function counted(count: number, noun: Noun): string {
@@ -63,7 +65,8 @@ export interface ChallengeWords {
  */
 export function challengeWords({ activity_noun: noun, ...challenge }: Challenge, today: string, midnight: string): ChallengeWords {
   const { target, logs, reached, counted_from: from, state } = challenge;
-  const goal = counted(target, noun);
+  // "1 of 1 time", not "1 of once".
+  const goal = counted(target, noun ?? TIMES);
   const last = nearDay(challenge.ends_on, today);
   if (state === "upcoming") {
     const starts = challenge.starts_on === daysAfter(today, 1) ? midnight : `on ${nearDay(challenge.starts_on, today)}`;

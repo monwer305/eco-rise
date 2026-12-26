@@ -272,6 +272,11 @@ or an id nobody knows: which amounts are hidden depends on all of them ([ADR 001
 They need no login and nothing is cached. With a million rows, `period=all` took 1.5 s; fine at beta size. Fix idea: keep the answer
 without the viewer's part for a few seconds.
 
+### 72. The goal card says "0 t CO₂ saved together" at the start of a big goal
+
+Progress is shown in the target's unit (`goalWords` in `apps/client/src/features/CommunityGoal.tsx`), so 42 kg of a
+10 t goal rounds to 0 t. A small community sees this for days. Fix: use the amount's own unit while it rounds to 0.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

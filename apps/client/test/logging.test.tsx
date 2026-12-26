@@ -113,6 +113,28 @@ describe("the Log tab", () => {
     expect(router.push).toHaveBeenCalledWith({ pathname: "/log/[id]", params: { id: "a-litter" } });
   });
 
+  it("shows the first favourites, then all of them", async () => {
+    const picked = Array.from({ length: 12 }, (_, index) => activity(`f-${String(index)}`, `Favourite ${String(index)}`));
+    const { session } = await signedIn({ "GET /v1/activities/": page(picked), "GET /v1/me/favourites": { items: picked } });
+    await renderWithApp(<Log />, session);
+    const first = (await screen.findAllByTestId("favourite")).length;
+    expect([4, 8]).toContain(first);
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 12 favourites" }));
+    expect(screen.getAllByTestId("favourite")).toHaveLength(12);
+    await fireEvent.press(screen.getByRole("button", { name: "Change favourites" }));
+    expect(router.push).toHaveBeenCalledWith("/favourites");
+  });
+
+  it("leaves descriptions to the form, but search still finds their words", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => activity(`d-${String(index)}`, `Activity ${String(index)}`));
+    const { session } = await signedIn({ "GET /v1/activities/": page([bike, ...many]), "GET /v1/me/favourites": { items: [] } });
+    await renderWithApp(<Log />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Search"), "otherwise drive");
+    expect(screen.getAllByTestId("catalogue-activity")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Cycled instead of driving. Energy" })).toBeOnTheScreen();
+    expect(screen.queryByText("Any trip you'd otherwise drive.")).toBeNull();
+  });
+
   it("invites you to pick favourites when you have none", async () => {
     const { session } = await signedIn({ "GET /v1/activities/": page([bike]), "GET /v1/me/favourites": { items: [] } });
     await renderWithApp(<Log />, session);
@@ -180,7 +202,14 @@ describe("the Log tab", () => {
       "GET /v1/me/favourites": { items: [] },
     });
     await renderWithApp(<Log />, session);
-    await fireEvent.changeText(await screen.findByLabelText("Search"), "compost");
+    // The first 24 tiles; asking for the rest moves the screen reader to the first new one.
+    expect(await screen.findAllByTestId("catalogue-activity")).toHaveLength(24);
+    const moved = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    await fireEvent.press(screen.getByLabelText("Show all 205 activities"));
+    expect(screen.getAllByTestId("catalogue-activity")).toHaveLength(205);
+    expect(screen.queryByText("Show all 205")).toBeNull();
+    expect(moved).toHaveBeenCalledTimes(1);
+    await fireEvent.changeText(screen.getByLabelText("Search"), "compost");
     expect(screen.getAllByTestId("catalogue-activity")).toHaveLength(1);
     expect(gateway.callsTo("GET /v1/activities/").map((request) => new URL(request.url).searchParams.get("offset"))).toEqual(["0", "200"]);
     await fireEvent.press(screen.getByRole("radio", { name: "Cleanup" }));

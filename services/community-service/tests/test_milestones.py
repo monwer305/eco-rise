@@ -198,7 +198,7 @@ def test_a_redis_that_never_answers_leaves_no_client_behind(add, get, monkeypatc
         assert cache._redis_client is None
         monkeypatch.setattr(cache, "_memory_cache", {})
         asyncio.run(cache.cache_set("board", [1], 60))
-        assert asyncio.run(cache.cache_get("board")) == [1]
+        assert asyncio.run(cache.cache_get("board")) is None and cache._memory_cache == {}
 
 
 def test_it_needs_a_login(client: TestClient):

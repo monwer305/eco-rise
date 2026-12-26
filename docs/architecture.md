@@ -388,6 +388,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 - Migrations: `make migrate SERVICE=<name>` (Flyway in Docker); the Docker stack runs them before each service starts.
 - Default dev setup leverages Poetry virtual environments and `uvicorn --reload` for local runs.
 - Deployment targets: Docker Compose (`docker-compose.yml`) and Kubernetes (`infra/k8s`, Kustomize base + minikube overlay). On Kubernetes, migrations are Jobs (one per database), backends wait in an init container until `flyway validate` passes, secrets come from cluster Secrets, and only the gateway is routed by the ingress, plus object reads under `/ecorise-avatars/avatars/` from SeaweedFS's S3 port ([infra/k8s/README.md](../infra/k8s/README.md)).
+- Production (decided, not built yet): one k3s server, one host for the web app and the API, Traefik with its own TLS certificates, images pinned by digest, encrypted nightly backups, and releases the server pulls itself ([ADR 0017](adr/0017-production-on-one-k3s-server.md)).
 
 ## 8. Security Posture
 - Generic error messages for authentication/authorization failures prevent data leakage.

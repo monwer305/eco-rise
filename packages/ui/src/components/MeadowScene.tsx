@@ -115,10 +115,11 @@ const stand = (spot: Spot, width: number, height: number, opacity: number) => ({
   opacity,
 });
 
-/** A plant's turns, all around its base: its own tilt, and away from a pointer. */
+/** A plant's turns, all around its base: its own tilt, away from a pointer, in the breeze. */
 const turns = (moves: SceneMotion, key: string, spot: Spot, height: number, sceneHeight: number) => [
   { rotate: `${String(spot.tilt)}deg` },
   leanStyle(moves.field.plant(key, spot.x, spot.y * sceneHeight - height / 2)),
+  moves.swayStyle(spot.x),
 ];
 
 interface Layer {
@@ -224,6 +225,8 @@ export interface MeadowSceneProps {
   wide: boolean;
   /** Off while the screen is hidden: whatever moves is at its end. */
   active?: boolean;
+  /** How far the page is scrolled, in px: the hills behind sink a little with it. */
+  scrollY?: Animated.Value;
   /** Formats the people per sprout like the count above it ("50M"). */
   formatCount?: (value: number) => string;
   testID?: string;
@@ -232,7 +235,7 @@ export interface MeadowSceneProps {
 const grouped = (value: number) => new Intl.NumberFormat("en").format(value);
 
 /** For a Band's `foot`: it reaches up a little behind the band's content. */
-export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide, active = true, formatCount = grouped, testID }: MeadowSceneProps) {
+export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide, active = true, scrollY, formatCount = grouped, testID }: MeadowSceneProps) {
   const { colors } = useTheme();
   // Asked for here, before there is a count: the answer takes a moment.
   const reduced = useReducedMotionSetting();
@@ -242,8 +245,12 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
   const unit = fieldUnit(count, MEADOW_MAX);
   const whole = Math.min(Math.floor(count / unit), MEADOW_MAX);
   const moving = active && reduced === false;
-  const moves = useSceneMotion(moving);
+  const moves = useSceneMotion(moving, !loading);
   const columns = useGrowth(count > 0 ? phrase : null, reduced !== null, moving);
+  const { over } = meadowScene.scroll;
+  const sink = (share: number) =>
+    scrollY && !reduced ? { transform: [{ translateY: scrollY.interpolate({ inputRange: [0, over], outputRange: [0, over * share], extrapolate: "clamp" }) }] } : undefined;
+  const sinks = { far: sink(meadowScene.scroll.far), mid: sink(meadowScene.scroll.mid), near: undefined };
   const layer = { moves, height: measures.height };
   const sprouts = { ...layer, whole, rest: count > whole * unit, near: measures.near, columns };
   const each = (format: (value: number) => string) => (unit === 1 ? "Each sprout is one person" : `Each sprout is ${format(unit)} people`);
@@ -266,18 +273,18 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
         {...moves.handlers}
       >
         {(["far", "mid", "near"] as const).map((hill) => (
-          <View key={hill} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: -HILL_FOOT }}>
+          <Animated.View key={hill} style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: -HILL_FOOT }, sinks[hill]]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
               <Path testID={`scene-hill-${hill}`} d={(wide ? paths.wide : paths.phone)[hill]} fill={{ far: colors.meadowFar, mid: colors.meadowMid, near: colors.meadow }[hill]} />
             </Svg>
-          </View>
+          </Animated.View>
         ))}
-        {/* What stands on the middle hill, then what stands in front of it. */}
+        {/* What stands on the middle hill sinks with it. */}
         {[true, false].map((far) => (
-          <View key={String(far)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Animated.View key={String(far)} style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, far ? sinks.mid : undefined]}>
             <Greenery {...layer} far={far} plants={plants} />
             {count > 0 ? <Sprouts {...sprouts} far={far} /> : null}
-          </View>
+          </Animated.View>
         ))}
       </View>
       {count > 0 || loading ? (

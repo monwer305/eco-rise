@@ -398,6 +398,10 @@ export const meadowScene = {
   opacity: { farSprout: 0.86, grass: 0.42, farGrass: 0.34 },
   /** Plants within `reach` px of a pointer or finger lean up to `degrees` away, in `near` ms, and back up in `back`. */
   lean: { reach: 80, degrees: 8, near: 140, back: 600 },
+  /** The one breeze per launch: `groups` of plants, the last starting `spread` ms after the first. */
+  breeze: { groups: 6, duration: 3600, spread: 800 },
+  /** The far hills sink a little as the page scrolls: a share of the scroll, over its first `over` px. */
+  scroll: { far: 0.05, mid: 0.025, over: 240 },
   /** On phones narrower than this the moon would touch the intro. */
   skyFrom: 375,
 } as const;

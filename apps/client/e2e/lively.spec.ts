@@ -1,11 +1,20 @@
 // How the app answers a pointer, a press and "reduce motion", with the API served in place
 // (fakeApi.ts). The hover tests need a mouse, so they run on the desktop project.
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { check } from "./check";
 import { ok, page as pageOf, refused, serveApi } from "./fakeApi";
 
 const cycling = { activity_id: "a1", title: "Cycle instead of driving", category: "TRANSPORT", people: 12, window: "last_hour" };
 const routes = { "GET /v1/community/recent": ok(pageOf([cycling])), "GET /v1/activities/": ok(pageOf([])) };
+
+const impact = ok({ period: "today", since: null, people: 209, logs: 464, impact: { co2_kg: 359 }, cheers: 49 });
+
+/** How many plants lean or sway: their second and third turns (the first is how they stand). */
+const turned = (page: Page) =>
+  page.getByTestId("scene-box").evaluate((box) => {
+    const plants = Array.from(box.querySelectorAll<HTMLElement>("*")).filter((node) => (node.style.transform.match(/rotate/g) ?? []).length === 3);
+    return plants.filter((node) => Array.from(node.style.transform.matchAll(/rotate\(([^)]+)deg\)/g)).slice(1).some((turn) => Math.abs(Number(turn[1])) > 0.05)).length;
+  });
 
 /** Where it's drawn and its own colour. */
 const drawn = (target: Locator) => target.evaluate((node) => ({ y: node.getBoundingClientRect().y, width: node.getBoundingClientRect().width, fill: getComputedStyle(node).backgroundColor }));
@@ -45,6 +54,22 @@ test.describe("with a mouse", () => {
     await page.mouse.move(2, 2);
     await page.goBack();
     await expect.poll(async () => (await drawn(row)).fill).toBe(rest);
+  });
+
+  test("plants lean away from the pointer, and stand up again", async ({ page }) => {
+    await serveApi(page, { ...routes, "GET /v1/community/impact": impact });
+    await page.goto("/together");
+    await expect(page.getByTestId("scene-sprout").first()).toBeVisible();
+    // Past the growing in and the breeze: nothing moves by itself.
+    await expect.poll(() => turned(page), { timeout: 15_000 }).toBe(0);
+    const box = await page.getByTestId("scene-box").boundingBox();
+    if (!box) throw new Error("no scene");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.75, { steps: 4 });
+    await expect.poll(() => turned(page)).toBeGreaterThan(2);
+    expect(await turned(page), "only the ones near it").toBeLessThan(30);
+    // Up into the numbers: the scene lets go.
+    await page.mouse.move(box.x + 60, box.y - 120);
+    await expect.poll(() => turned(page), { timeout: 10_000 }).toBe(0);
   });
 
   test("reduce motion: the colour answers, nothing moves", async ({ page }) => {
@@ -108,4 +133,27 @@ test("the meadow: hills without a count at first, then sprouts, and again for an
   }
   await expect.poll(smallest).toBe(1);
   await check(page, "together-scene");
+});
+
+test("scrolling: a finger on the meadow scrolls the page, and the hills behind sink a little", async ({ page, isMobile }) => {
+  await serveApi(page, { ...routes, "GET /v1/community/impact": impact });
+  await page.setViewportSize({ width: isMobile ? 320 : 1000, height: 560 });
+  await page.goto("/together");
+  await expect(page.getByTestId("scene-sprout").first()).toBeVisible();
+  const box = await page.getByTestId("scene-box").boundingBox();
+  if (!box) throw new Error("no scene");
+  const sunk = () => page.getByTestId("scene-box").evaluate((node) => Array.from(node.children).map((layer) => Number(/translateY\(([\d.]+)px\)/.exec((layer as HTMLElement).style.transform)?.[1] ?? 0)));
+  expect(await sunk()).toEqual([0, 0, 0, 0, 0]);
+  const at = { x: Math.round(box.x + box.width / 2), y: Math.round(Math.min(500, box.y + box.height / 2)) };
+  if (isMobile) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    for (let up = 20; up <= 300; up += 20) await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, y: at.y - up }] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } else {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, 260);
+  }
+  // The far hill 12 px, the middle one and what stands on it 6, the near ones not at all.
+  await expect.poll(sunk).toEqual([12, 6, 0, 6, 0]);
 });

@@ -4,7 +4,7 @@
 // distance not driven, "about", with how we work it out). Old numbers stay while new ones load.
 import { Button, Card, Icon, IconBadge, LoadingRegion, MeadowScene, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
 import { useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View, type Animated } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCommunityImpact } from "../api/queries";
 import { useScreenActive } from "../components/useScreenActive";
@@ -100,7 +100,7 @@ export function BandNumbers({ period }: { period: Period }) {
 }
 
 /** The band's foot: the meadow. Its sprouts and caption come with the count; the hills are always there. */
-export function BandMeadow({ period }: { period: Period }) {
+export function BandMeadow({ period, scrollY }: { period: Period; scrollY?: Animated.Value }) {
   const active = useScreenActive();
   const impact = useCommunityImpact(period);
   const wide = useWindowDimensions().width >= sizes.wide;
@@ -117,6 +117,7 @@ export function BandMeadow({ period }: { period: Period }) {
       formatCount={formatCount}
       wide={wide}
       active={active}
+      scrollY={scrollY}
     />
   );
 }

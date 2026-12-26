@@ -3,7 +3,7 @@
 import { Band, SegmentedControl, Screen, sizes, Text, useTheme } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { RefreshControl, useWindowDimensions, View } from "react-native";
+import { Animated, RefreshControl, useWindowDimensions, View } from "react-native";
 import { useProfile } from "../../src/api/queries";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
@@ -18,6 +18,7 @@ const OPTIONS = PERIODS.map((value) => ({ value, label: PERIOD_SHORT[value], acc
 
 export default function Together() {
   const [period, setPeriod] = useState<Period>("today");
+  const [scrollY] = useState(() => new Animated.Value(0));
   const [refreshing, setRefreshing] = useState(false);
   const queryClient = useQueryClient();
   const { colors } = useTheme();
@@ -39,6 +40,7 @@ export default function Together() {
       testID="together"
       edges={wide ? ["top", "left", "right"] : ["left", "right"]}
       width="page"
+      scrollY={scrollY}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -51,7 +53,7 @@ export default function Together() {
       }
     >
       {/* The hero band: who we are together right now, with the meadow along its foot. */}
-      <Band testID="together-band" sky foot={<BandMeadow period={period} />}>
+      <Band testID="together-band" sky foot={<BandMeadow period={period} scrollY={scrollY} />}>
         <View className="gap-1">
           <Text variant="heading" tone="onBand">
             Together

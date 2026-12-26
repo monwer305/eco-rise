@@ -145,6 +145,8 @@ function useGrowth(picture: string | null, known: boolean, moving: boolean): Ani
     for (const column of columns) column.setValue(still ? 1 : 0);
     if (still) grown.current = picture;
     if (still || !known) return undefined;
+    // From here nothing is full-grown: if this is cut short, whichever picture comes next starts over.
+    grown.current = null;
     const easing = Easing.bezier(...motion.easeOut);
     const run = Animated.stagger(
       motion.duration.growSpread / (COLUMNS - 1),
@@ -248,7 +250,7 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
   return (
     <View
       testID={testID}
-      {...(count === 0 ? decorative : { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: `${peopleLabel} ${phrase}, shown as a meadow. ${each(grouped)}.` })}
+      {...(count === 0 ? { ...decorative, pointerEvents: "box-none" as const } : { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: `${peopleLabel} ${phrase}, shown as a meadow. ${each(grouped)}.` })}
       className="w-full"
       style={{ marginTop: -measures.overlap }}
     >

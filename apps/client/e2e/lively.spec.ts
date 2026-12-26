@@ -267,6 +267,12 @@ test("impact tiles: under the band, side by side, filling their rows at every wi
     else expect(waste).toMatchObject({ x: co2.x });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
+  // The bar slid in to 68%.
+  const filled = async () => {
+    const [well, fill] = [await place("goal-bar"), await place("goal-bar-fill")];
+    return Math.round((100 * (fill.right - well.x)) / well.width);
+  };
+  await expect.poll(filled, { timeout: 15_000 }).toBe(68);
   await page.setViewportSize({ width: 390, height: 900 });
   await check(page, "impact-tiles");
   // The widest windows keep the plain tiles for now.

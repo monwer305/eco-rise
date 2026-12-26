@@ -18,11 +18,13 @@ from app.api.routes.community import with_names
 from app.api.schemas.activities import Favourites, FavouritesUpdate
 from app.api.schemas.community import CheersReceivedPage
 from app.api.schemas.gateway import Export, Summary
+from app.api.schemas.milestones import MyMilestones
 from app.api.schemas.params import CHEERS_DAYS, PAGE
 from app.services.activity_names import ActivityNames
 from app.logging_config import get_gateway_logger
 from app.services.activity import ActivityClient
 from app.services.auth import AuthClient
+from app.services.http_client import ServiceClient
 from app.services.leaderboard import LeaderboardClient
 from app.services.registry import (
     get_activity_client,
@@ -138,6 +140,62 @@ async def get_my_cheers(
     names: ActivityNames = Depends(get_activity_names),
 ) -> Response:
     return await with_names(await leaderboard.forward(request, "/community/me/cheers"), names, many=True)
+
+
+async def _part(client: ServiceClient, request: Request, path: str, fields: dict[str, type]) -> dict[str, Any]:
+    """The JSON object at ``path``. A 200 with anything else is a failure of that service, like a 5xx."""
+    try:
+        body = await client.get_json(request, path)
+    except ValueError:  # not JSON
+        body = None
+    if not isinstance(body, dict) or not all(isinstance(body.get(name), kind) for name, kind in fields.items()):
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Upstream service error")
+    return body
+
+
+@router.get(
+    "/me/milestones",
+    dependencies=[Depends(require_bearer)],
+    response_model=None,  # documented only, like /me/summary
+    responses=responses(200, MyMilestones, "Newest first; never cached (`Cache-Control: no-store`)", UNAUTHORIZED),
+    summary="What I reached, and what everyone reached together",
+    description="The caller's own: weeks they took part in (a total that only grows; there is no streak) and the "
+    "logs, weeks and impact they reached; and what everyone reached together. Always the same after a quiet time. "
+    "If one part can't be loaded, it is null and named in `unavailable`.",
+)
+async def get_my_milestones(
+    request: Request,
+    response: Response,
+    activity: ActivityClient = Depends(get_activity_client),
+    leaderboard: LeaderboardClient = Depends(get_leaderboard_client),
+) -> dict[str, Any]:
+    """Both services concurrently. activity-service checks the token with auth-service, so its 401 is
+    the answer; a 401 only from community-service is a fault there, and costs only its part."""
+    own, together = await asyncio.gather(
+        _part(activity, request, "/activities/my/milestones", {"weeks": dict, "personal": list}),
+        _part(leaderboard, request, "/community/me/milestones", {"reached": list, "next": list}),
+        return_exceptions=True,
+    )
+    failed: dict[str, HTTPException] = {}
+    for name, result in (("personal", own), ("shared", together)):
+        if isinstance(result, HTTPException):
+            failed[name] = result
+        elif isinstance(result, BaseException):
+            raise result
+    if "personal" in failed and failed["personal"].status_code == status.HTTP_401_UNAUTHORIZED:
+        raise failed["personal"]
+    if len(failed) == 2:
+        raise failed["shared" if failed["shared"].status_code == status.HTTP_401_UNAUTHORIZED else "personal"]
+    for name, exc in failed.items():
+        log.warning("Milestones part unavailable", extra={"part": name, "status": exc.status_code})
+    response.headers["Cache-Control"] = "no-store"  # the days the person did something
+    mine = {"weeks": None, "personal": None} if "personal" in failed else own
+    return {
+        "weeks": mine["weeks"],
+        "personal": mine["personal"],
+        "shared": None if "shared" in failed else together,
+        "unavailable": list(failed),
+    }
 
 
 EXPORT_FILENAME = "ecorise-export.json"

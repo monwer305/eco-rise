@@ -3153,6 +3153,67 @@
         "title": "MyDayForActivity",
         "type": "object"
       },
+      "MyMilestones": {
+        "description": "What the caller reached, and everyone together. A part that can't be loaded just now is null.",
+        "properties": {
+          "personal": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonalMilestone"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest first; empty before the first log",
+            "title": "Personal"
+          },
+          "shared": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedMilestones"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unavailable": {
+            "description": "Parts that couldn't be loaded",
+            "items": {
+              "enum": [
+                "personal",
+                "shared"
+              ],
+              "type": "string"
+            },
+            "title": "Unavailable",
+            "type": "array"
+          },
+          "weeks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeksTakenPart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when `personal` is unavailable"
+          }
+        },
+        "required": [
+          "weeks",
+          "personal",
+          "shared",
+          "unavailable"
+        ],
+        "title": "MyMilestones",
+        "type": "object"
+      },
       "MyProfile": {
         "description": "The caller's own profile, with their settings.",
         "properties": {
@@ -3520,6 +3581,29 @@
         "title": "NewCircleChallenge",
         "type": "object"
       },
+      "NextSharedMilestone": {
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/ImpactMetric"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Everyone's total so far",
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "threshold",
+          "total"
+        ],
+        "title": "NextSharedMilestone",
+        "type": "object"
+      },
       "NotificationSettings": {
         "properties": {
           "cheers": {
@@ -3653,6 +3737,48 @@
         ],
         "title": "Period",
         "type": "string"
+      },
+      "PersonalMilestone": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "logs",
+              "weeks",
+              "impact"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactMetric"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for `impact`"
+          },
+          "reached_on": {
+            "description": "The UTC day the log that reached it was done; never changes",
+            "format": "date",
+            "title": "Reached On",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "metric",
+          "threshold",
+          "reached_on"
+        ],
+        "title": "PersonalMilestone",
+        "type": "object"
       },
       "ProfileExport": {
         "description": "The account: everything kept about it (never the password or tokens).",
@@ -4200,6 +4326,63 @@
           "last_updated"
         ],
         "title": "ScoreExport",
+        "type": "object"
+      },
+      "SharedMilestone": {
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/ImpactMetric"
+          },
+          "reached_on": {
+            "description": "The first UTC day everyone's total was at or above it",
+            "format": "date",
+            "title": "Reached On",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "you_were_part": {
+            "description": "The caller had logged some of this metric by the end of that day",
+            "title": "You Were Part",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "metric",
+          "threshold",
+          "reached_on",
+          "you_were_part"
+        ],
+        "title": "SharedMilestone",
+        "type": "object"
+      },
+      "SharedMilestones": {
+        "description": "What everyone reached together: never who, or how many people.",
+        "properties": {
+          "next": {
+            "description": "Per metric that has started: the first one not reached yet",
+            "items": {
+              "$ref": "#/components/schemas/NextSharedMilestone"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "reached": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/SharedMilestone"
+            },
+            "title": "Reached",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reached",
+          "next"
+        ],
+        "title": "SharedMilestones",
         "type": "object"
       },
       "SnapshotEntryExport": {
@@ -4933,6 +5116,20 @@
         ],
         "title": "Visibility",
         "type": "string"
+      },
+      "WeeksTakenPart": {
+        "properties": {
+          "total": {
+            "description": "Different weeks (from Monday, UTC) with a log of the caller's; it only grows",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "title": "WeeksTakenPart",
+        "type": "object"
       }
     }
   },
@@ -14149,6 +14346,99 @@
           }
         },
         "summary": "Replace my favourite activities (`{activity_ids}`, at most 12)",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/v1/me/milestones": {
+      "get": {
+        "description": "The caller's own: weeks they took part in (a total that only grows; there is no streak) and the logs, weeks and impact they reached; and what everyone reached together. Always the same after a quiet time. If one part can't be loaded, it is null and named in `unavailable`.",
+        "operationId": "get_my_milestones_v1_me_milestones_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyMilestones"
+                }
+              }
+            },
+            "description": "Newest first; never cached (`Cache-Control: no-store`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "What I reached, and what everyone reached together",
         "tags": [
           "gateway"
         ]

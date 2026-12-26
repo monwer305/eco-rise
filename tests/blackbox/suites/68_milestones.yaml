@@ -1,0 +1,95 @@
+name: Milestones (what you reached, and what everyone reached together)
+description: >
+  Phase 4, ADR 0014. Someone new has none. A log reaches the first ones; another done eight days
+  ago adds a week and moves no date. Only the caller's own, whatever the query says. What everyone
+  reached depends on the environment, so only its shape is checked. Cleanup deactivates the activity.
+tags: [activities, community, milestones]
+
+vars:
+  alice: "bbt.milestones.a.{{run_id}}@{{email_domain}}"
+  bob: "bbt.milestones.b.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: an activity for this run
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Milestones: plant a tree", category: OTHER, points: 1, impact: {trees: 1}}
+    expect: {status: 201}
+    capture: {tree_id: body.id}
+  - name: register alice
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: register bob
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{bob}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+    capture: {bob_id: body.id}
+  - name: alice logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {alice_token: body.access_token}
+  - name: bob logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{bob}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {bob_token: body.access_token}
+
+tests:
+  - name: milestones need a login
+    request: {method: GET, path: /v1/me/milestones}
+    expect: {status: 401, body: {error.code: unauthorized}}
+
+  - name: someone new has none
+    request: {method: GET, path: /v1/me/milestones, auth: "{{alice_token}}"}
+    expect:
+      status: 200
+      body: {weeks.total: 0, personal: {len: 0}, shared.reached: {type: list}, shared.next: {type: list}, unavailable: {len: 0}}
+
+  - name: alice plants a tree
+    request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}"}}
+    expect: {status: 201}
+    verify:
+      - name: her first log and her first tree, at once
+        request: {method: GET, path: /v1/me/milestones, auth: "{{alice_token}}"}
+        expect:
+          status: 200
+          body:
+            weeks.total: 1
+            personal: {len: 2}
+            personal.0: {subset: {kind: impact, metric: trees, threshold: 1}}
+            personal.0.reached_on: {regex: "^\\d{4}-\\d{2}-\\d{2}$"}
+            personal.1: {subset: {kind: logs, metric: null, threshold: 1}}
+            personal.1.reached_on: {regex: "^\\d{4}-\\d{2}-\\d{2}$"}
+        capture: {first_day: body.personal.1.reached_on}
+
+  - name: and logs one she planted eight days ago
+    request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}", done_seconds_ago: 691200}}
+    expect: {status: 201}
+    verify:
+      - name: one more week, dated that day; the others as they were
+        request: {method: GET, path: /v1/me/milestones, auth: "{{alice_token}}"}
+        expect:
+          status: 200
+          body:
+            weeks.total: 2
+            personal: {len: 3}
+            personal.0: {subset: {kind: impact, threshold: 1, reached_on: "{{first_day}}"}}
+            personal.1: {subset: {kind: logs, threshold: 1, reached_on: "{{first_day}}"}}
+            personal.2: {subset: {kind: weeks, metric: null, threshold: 2}}
+            personal.2.reached_on: {ne: "{{first_day}}"}
+
+  - name: alice can't ask about bob, she gets her own
+    request: {method: GET, path: /v1/me/milestones, auth: "{{alice_token}}", query: {user_id: "{{bob_id}}"}}
+    expect: {status: 200, body: {weeks.total: 2}}
+  - name: bob has none of hers
+    request: {method: GET, path: /v1/me/milestones, auth: "{{bob_token}}"}
+    expect: {status: 200, body: {weeks.total: 0, personal: {len: 0}}}
+
+cleanup:
+  - name: deactivate the activity
+    request: {method: PATCH, path: "/v1/activities/{{tree_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}

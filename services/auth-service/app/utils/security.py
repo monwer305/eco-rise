@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import secrets
 from hashlib import sha256
 
 from fastapi import HTTPException, status
@@ -13,6 +14,9 @@ from app.config_utils import ConfigMapper
 
 # Use bcrypt for password hashing to align with broad ecosystem support.
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Nobody's password, made once at start: verified when there is no real hash, so that an unknown
+# email costs a login as much time as a wrong password (known issue #64).
+_NO_ACCOUNT_HASH = pwd_ctx.hash(secrets.token_urlsafe(32))
 
 
 # bcrypt uses only the first 72 bytes of a password: the policy refuses longer new passwords
@@ -38,12 +42,13 @@ def hash_password(password: str) -> str:
     return pwd_ctx.hash(password)
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
+def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     """Validate that a plaintext password matches its stored hash.
 
     Args:
         plain_password (str): Password supplied by the user.
-        hashed_password (str): Persisted bcrypt hash retrieved from storage.
+        hashed_password (str | None): Persisted bcrypt hash retrieved from storage. None (no such
+            account) or not a bcrypt hash: always False, after the same work.
 
     Returns:
         bool: ``True`` when the password matches, otherwise ``False``.
@@ -51,6 +56,11 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     if len(plain_password) > PASSWORD_MAX_CHARS:
         # Never hand passlib an unbounded value (it raises past 4096 bytes); nobody's password
         # is that long, so it's simply wrong: the caller answers with its usual generic error.
+        return False
+    if "\0" in plain_password:
+        return False  # bcrypt can't hash it, so nobody has it; passlib would raise
+    if not hashed_password or not pwd_ctx.identify(hashed_password):
+        pwd_ctx.verify(plain_password, _NO_ACCOUNT_HASH)
         return False
     return pwd_ctx.verify(plain_password, hashed_password)
 

@@ -100,7 +100,7 @@ def test_a_weak_password_with_a_bad_reset_token_says_nothing_about_the_token(cli
 def test_profile_password_change_refuses_a_weak_password_with_the_rules(client: TestClient):
     created = _register(client).json()
     access = client.post("/auth/login", json={"email": created["email"], "password": PASSWORD}).json()["access_token"]
-    response = client.patch("/users/me", headers={"Authorization": f"Bearer {access}"}, json={"password": "Nodigits!!"})
+    response = client.patch("/users/me", headers={"Authorization": f"Bearer {access}"}, json={"password": "Nodigits!!", "current_password": PASSWORD})
     _assert_weak(response, "a number", password="Nodigits!!")
     assert client.post("/auth/login", json={"email": created["email"], "password": PASSWORD}).status_code == 200
 
@@ -146,7 +146,7 @@ def test_too_long_new_passwords_are_weak_password_everywhere(client: TestClient,
     )
     access = client.post("/auth/login", json={"email": created["email"], "password": PASSWORD}).json()["access_token"]
     _assert_weak(
-        client.patch("/users/me", headers={"Authorization": f"Bearer {access}"}, json={"password": password}),
+        client.patch("/users/me", headers={"Authorization": f"Bearer {access}"}, json={"password": password, "current_password": "x"}),
         "at most 72 bytes",
         password=password,
     )

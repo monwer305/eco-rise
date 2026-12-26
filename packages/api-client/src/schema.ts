@@ -1133,7 +1133,7 @@ export interface paths {
         head?: never;
         /**
          * Update profile or password
-         * @description A password change revokes every refresh token of the account, the caller's too: each device logs in again. Access tokens stay valid until they expire.
+         * @description A new `password` needs `current_password`; if that is refused, nothing in the request is changed. A password change revokes every refresh token of the account, the caller's too: each device logs in again. Access tokens stay valid until they expire.
          */
         patch: operations["update_me_v1_users_me_patch"];
         trace?: never;
@@ -3185,6 +3185,12 @@ export interface components {
          */
         ProfileUpdate: {
             /**
+             * Current Password
+             * @description The password as it is now; needed with `password` (400 `current_password_required`, 403 `current_password_wrong`), ignored without it
+             * @default null
+             */
+            current_password?: string | null;
+            /**
              * Display Name
              * @description Trimmed, with something visible and no control or format characters (emoji and joiners are fine), else a 422; `""` clears it
              * @default null
@@ -3192,7 +3198,7 @@ export interface components {
             display_name?: string | null;
             /**
              * Password
-             * @description A new password, checked by the password policy: 400 `weak_password`
+             * @description A new password, checked by the password policy: 400 `weak_password`. Needs `current_password`
              * @default null
              */
             password?: string | null;
@@ -9045,7 +9051,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them */
+            /** @description `weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them; or `current_password_required`: `password` without `current_password` */
             400: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
@@ -9069,9 +9075,33 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description `current_password_wrong`: `current_password` isn't the account's password */
+            403: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description The request is invalid (`validation_error`, with `fields`) */
             422: {
                 headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests (`rate_limited`); try again later */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;
                     [name: string]: unknown;

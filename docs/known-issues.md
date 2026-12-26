@@ -239,12 +239,6 @@ database timeouts (`statement_timeout`, TCP keepalives) that free a dead connect
 deleted. There is also no index on `user_id`, which logout-all, password changes and account
 deletion filter by. Fix: an index, and a periodic delete of rows some days past `expires_at`.
 
-### 63. Logging an activity fails when activity-service's Redis is away
-With `RATE_LIMIT_REDIS_URL` set, a dead Redis makes `POST` of a submission fail, and a hanging one holds the request
-(`app/api/routes/submissions.py`: no fallback, no socket timeout). The one that hangs may still be saved
-after the person got an error, so a retry without the same `Idempotency-Key` counts twice. Without Redis, the in-process limiter never forgets
-its keys, so memory slowly grows. Fix: as in auth-service (`app/utils/rate_limiter.py`).
-
 ### 66. A session can be renewed for ever
 A refresh-token family has no maximum age: someone who refreshes in time stays signed in until a
 logout or a password change, a thief that reuse detection missed too (ADR 0008).
@@ -271,6 +265,10 @@ without the viewer's part for a few seconds.
 can test who is here. Fix: the same answer for both, with a mail to the owner of an existing account, and a limit per
 address. Do it before the first invitation, with #67.
 
+### 75. A log can be saved although the person got an error
+The gateway answers 504 after `REQUEST_TIMEOUT_SECONDS` (10 s), while activity-service may still save the log (a slow database, for
+example). A retry with the same `Idempotency-Key`, as the app sends, is safe; one without it counts twice. Fix: require the key in `/v2`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -283,6 +281,8 @@ address. Do it before the first invitation, with #67.
 
 ## Fixed
 
+- **Logging an activity failed when activity-service's Redis was away** (was #63), and hung when Redis did. It now
+  waits at most 0.5 s and counts in the process instead, bounded (`eco_common` `FallbackRateLimiter`, also used by the circles limits).
 - **A stolen access token was enough to change the password** (was #65): `PATCH /users/me` now needs
   `current_password` with a new `password` (400 `current_password_required`, 403 `current_password_wrong`).
 - **A login told whether an account exists** (was #64): by its time (no bcrypt for an unknown email), and by a 500

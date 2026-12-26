@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Union
+from eco_common.rate_limit import FallbackRateLimiter
 
-from eco_common.rate_limit import RedisSlidingWindowRateLimiter, SlidingWindowRateLimiter
+NAMESPACE = "activity_submission"
 
-
-submission_rate_limiter: Union[SlidingWindowRateLimiter, RedisSlidingWindowRateLimiter] = SlidingWindowRateLimiter(
-    limit=1,
-    window_seconds=60.0,
-)
+submission_rate_limiter = FallbackRateLimiter(None, limit=1, window_seconds=60.0, namespace=NAMESPACE)
 
 
 def configure_submission_rate_limiter(
@@ -18,20 +14,14 @@ def configure_submission_rate_limiter(
     window_seconds: float = 60.0,
     redis_url: str | None = None,
 ) -> None:
-    """Configure submission limiter, preferring Redis when a URL is provided."""
+    """Configure the submission limiter: in Redis when a URL is given and it answers, else in this process."""
     global submission_rate_limiter
-    if redis_url:
-        submission_rate_limiter = RedisSlidingWindowRateLimiter(
-            redis_url,
-            limit=limit,
-            window_seconds=window_seconds,
-            namespace="activity_submission",
-        )
-    else:
-        submission_rate_limiter = SlidingWindowRateLimiter(limit=limit, window_seconds=window_seconds)
+    submission_rate_limiter = FallbackRateLimiter(
+        redis_url, limit=limit, window_seconds=window_seconds, namespace=NAMESPACE
+    )
 
 
-def get_submission_rate_limiter() -> Union[SlidingWindowRateLimiter, RedisSlidingWindowRateLimiter]:
+def get_submission_rate_limiter() -> FallbackRateLimiter:
     """The limiter configured at startup.
 
     Always call this instead of importing ``submission_rate_limiter`` directly: a

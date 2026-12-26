@@ -252,7 +252,8 @@ Service-to-service only (never exposed by the gateway); require `X-Internal-Secr
 - Configurable via:
   - `RATE_LIMIT_SUBMISSION_PER_MINUTE`
   - `RATE_LIMIT_SUBMISSION_WINDOW_SECONDS`
-  - `RATE_LIMIT_REDIS_URL` (switches to Redis-backed limiter; leave unset for in-process).
+  - `RATE_LIMIT_REDIS_URL` (counts in Redis while it answers; unset, down or slower than 0.5 s: in each process, bounded).
+- Past it: **429** `rate_limited` with `Retry-After`.
 
 ---
 

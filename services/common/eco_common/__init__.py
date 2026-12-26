@@ -11,7 +11,7 @@ from .db import (
 )
 from .enums import AuditEventType, UserRole
 from .logging import get_logger, setup_logging
-from .rate_limit import RedisSlidingWindowRateLimiter, SlidingWindowRateLimiter
+from .rate_limit import FallbackRateLimiter, RedisSlidingWindowRateLimiter, SlidingWindowRateLimiter
 
 __all__ = [
     "SettingsManager",
@@ -27,5 +27,6 @@ __all__ = [
     "get_logger",
     "setup_logging",
     "SlidingWindowRateLimiter",
+    "FallbackRateLimiter",
     "RedisSlidingWindowRateLimiter",
 ]

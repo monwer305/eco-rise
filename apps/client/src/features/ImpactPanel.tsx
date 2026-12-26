@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCommunityImpact } from "../api/queries";
+import { useScreenActive } from "../components/useScreenActive";
 import {
   CAR_KG_CO2_PER_KM,
   distanceNotDriven,
@@ -100,12 +101,24 @@ export function BandNumbers({ period }: { period: Period }) {
 
 /** The band's foot: the meadow. Its sprouts and caption come with the count; the hills are always there. */
 export function BandMeadow({ period }: { period: Period }) {
+  const active = useScreenActive();
   const impact = useCommunityImpact(period);
   const wide = useWindowDimensions().width >= sizes.wide;
   const count = impact.data?.people ?? 0;
   // The period the count belongs to: while another one loads, its sprouts stay as they are.
   const phrase = `took part ${PERIOD_PHRASE[impact.data?.period ?? period]}`;
-  return <MeadowScene testID="meadow" people={count} loading={impact.isPending} peopleLabel={people(count)} phrase={phrase} formatCount={formatCount} wide={wide} />;
+  return (
+    <MeadowScene
+      testID="meadow"
+      people={count}
+      loading={impact.isPending}
+      peopleLabel={people(count)}
+      phrase={phrase}
+      formatCount={formatCount}
+      wide={wide}
+      active={active}
+    />
+  );
 }
 
 /** Under the band: a tile per metric and the one comparison. */

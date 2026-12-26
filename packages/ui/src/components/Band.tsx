@@ -84,8 +84,8 @@ export function Band({ children, foot, variant = "hero", sky = false, testID }: 
         </Svg>
       </View>
       {sky && !strip ? <BandSky wide={wide} top={wide ? 0 : insets.top} testID={testID ? `${testID}-sky` : undefined} /> : null}
-      {/* Above the foot: a scene may reach up behind the words. */}
-      <View className={`gap-4 ${padding}`} style={{ zIndex: 1 }}>{children}</View>
+      {/* Above the foot: a scene may reach up behind the words, and still hears a pointer between them. */}
+      <View pointerEvents="box-none" className={`gap-4 ${padding}`} style={{ zIndex: 1 }}>{children}</View>
       {foot}
     </View>
   );

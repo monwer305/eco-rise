@@ -153,7 +153,7 @@ export function ChoiceCard({ title, description, selected, onSelect, testID, key
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={onSelect}
-        className={`min-h-touch flex-row items-start gap-3 rounded-lg border-2 p-4 web:transition-colors web:duration-200 ${
+        className={`min-h-touch flex-row items-start gap-3 rounded-lg border-2 p-4 ${
           selected ? "border-accent bg-accent-soft" : "border-border-subtle bg-surface-elevated"
         }`}
       >

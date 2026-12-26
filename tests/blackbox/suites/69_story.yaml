@@ -1,0 +1,55 @@
+name: The weekly story
+description: >
+  Phase 4, ADR 0015. The last full week can't be filled from here (logs count when they arrive), and
+  what everyone did depends on the environment: so only the shape, the login, that it isn't cached,
+  and that no query parameter gives another week or another person's part.
+tags: [community, story]
+
+vars:
+  alice: "bbt.story.a.{{run_id}}@{{email_domain}}"
+
+setup:
+  - name: register alice
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: alice logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{alice}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {alice_token: body.access_token}
+  - name: admin logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{admin_email}}", password: "{{admin_password}}"}}
+    expect: {status: 200}
+    capture: {admin_token: body.access_token}
+  - name: whose id is
+    request: {method: GET, path: /v1/users/me, auth: "{{admin_token}}"}
+    expect: {status: 200}
+    capture: {admin_id: body.id}
+
+tests:
+  - name: the story needs a login
+    request: {method: GET, path: /v1/me/story}
+    expect: {status: 401, body: {error.code: unauthorized}}
+
+  - name: someone new gets last week's, without a part of their own
+    request: {method: GET, path: /v1/me/story, auth: "{{alice_token}}"}
+    expect:
+      status: 200
+      headers: {Cache-Control: no-store}
+      body:
+        week.starts_on: {regex: "^\\d{4}-\\d{2}-\\d{2}$"}
+        week.ends_on: {regex: "^\\d{4}-\\d{2}-\\d{2}$"}
+        together: {exists: true}
+        shared_milestones: {type: list}
+        your_part: null
+    capture: {monday: body.week.starts_on, sunday: body.week.ends_on}
+
+  - name: no query parameter changes the answer
+    request:
+      method: GET
+      path: /v1/me/story
+      auth: "{{alice_token}}"
+      query: {user_id: "{{admin_id}}", week: "2026-01-05", starts_on: "2026-01-05", period: all}
+    expect:
+      status: 200
+      headers: {Cache-Control: no-store}
+      body: {week.starts_on: "{{monday}}", week.ends_on: "{{sunday}}", your_part: null}

@@ -74,6 +74,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |
 | `/me/summary` | GET | all three | user |
 | `/me/milestones` | GET | activity (`/activities/my/milestones`), leaderboard (`/community/me/milestones`) | user |
+| `/me/story` | GET | leaderboard (`/community/me/story`) + activity names | user |
 | `/me/export` | GET | all three (one JSON file) | user |
 | `/me/favourites` (PUT: `{activity_ids}`, at most 12) | GET, PUT | activity (`/activities/my/favourites`) | user |
 | `/me/cheers` (`days`, `limit`, `offset`) | GET | leaderboard (`/community/me/cheers`) + activity names | user |
@@ -235,6 +236,9 @@ only, 1 MB elsewhere.
   `unavailable`. Sent with `Cache-Control: no-store`. A 401 from
   activity-service is the answer; a 401 only from community-service just makes `shared` unavailable.
   If both fail: community-service's 401 if it gave one, else activity-service's error.
+- **`/me/story`** (ADR 0015) is community-service's answer with each activity's `title` and `category` from
+  the names cache (null when it isn't listed or the catalogue can't be read), sent with `Cache-Control:
+  no-store`. An error of community-service is the answer; a 200 that isn't a story is a 502.
 - **`/me/export`** calls the export of every entry in the shared personal-data registry
   (`eco_common.personal_data.PERSONAL_DATA_SERVICES`, ADR 0012: today `/users/me/export`,
   `/activities/my/export`, `/leaderboard/me/export`) with the caller's token, puts each answer

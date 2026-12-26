@@ -20,6 +20,7 @@ from app.api.schemas.community import CheersReceivedPage
 from app.api.schemas.gateway import Export, Summary
 from app.api.schemas.milestones import MyMilestones
 from app.api.schemas.params import CHEERS_DAYS, PAGE
+from app.api.schemas.story import Story
 from app.services.activity_names import ActivityNames
 from app.logging_config import get_gateway_logger
 from app.services.activity import ActivityClient
@@ -196,6 +197,35 @@ async def get_my_milestones(
         "shared": None if "shared" in failed else together,
         "unavailable": list(failed),
     }
+
+
+@router.get(
+    "/me/story",
+    dependencies=[Depends(require_bearer)],
+    response_model=None,  # documented only, like /me/summary
+    responses=responses(200, Story, "The last full week; never cached (`Cache-Control: no-store`)", UNAUTHORIZED),
+    summary="The story of the last full week",
+    description="What everyone did together from Monday to Sunday (UTC), and the caller's part in it. It switches "
+    "to the next week on Monday at 01:00 UTC. No parameters: only the last week, and only the caller's own part.",
+)
+async def get_my_story(
+    request: Request,
+    response: Response,
+    leaderboard: LeaderboardClient = Depends(get_leaderboard_client),
+    names: ActivityNames = Depends(get_activity_names),
+) -> dict[str, Any]:
+    try:
+        story = await leaderboard.get_json(request, "/community/me/story")
+        activities = story["together"]["activities"] if story["together"] else []
+        found = await names.lookup({str(activity["activity_id"]) for activity in activities})
+        for activity in activities:
+            names.add_names(activity, found)
+        Story.model_validate(story)
+    except (ValueError, TypeError, KeyError) as exc:  # a 200, but not a story
+        log.warning("Story not understood", extra={"error": type(exc).__name__})
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Upstream service error") from None
+    response.headers["Cache-Control"] = "no-store"  # what the person did
+    return story
 
 
 EXPORT_FILENAME = "ecorise-export.json"

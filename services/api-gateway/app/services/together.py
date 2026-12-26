@@ -5,6 +5,9 @@ may or may not include it yet. Instead the gateway takes everyone *else* from th
 (``others``, ``others_logs``, ``others_impact``: the same whether the caller's events have
 arrived or not) and adds the caller's own day for the activity, which activity-service returns
 with the log (``today``: exact, under the per-user lock). See docs/architecture.md.
+
+community-service decides which amounts may be shown (``amounts_shown``, ADR 0016). The caller's own
+log never makes any appear here: not all of them, nor a metric community-service left out.
 """
 
 from __future__ import annotations
@@ -31,22 +34,26 @@ def _count(raw: Any) -> int | None:
 def with_this_log(together: dict[str, Any] | None, today: Any) -> dict[str, Any] | None:
     """Today's counters for the activity with the caller's logs added in (``includes_this_log``
     true). Falls back to the leaderboard's counters as they are (``includes_this_log`` false)
-    when either side is missing a piece or they're about different days (around UTC midnight)."""
+    when either side is missing a piece or they're about different days (around UTC midnight).
+    With hidden amounts only the people are added up: ``logs`` is their number, as in community-service."""
     if not isinstance(together, dict):
         return None
-    others, others_logs = _count(together.get("others")), _count(together.get("others_logs"))
-    others_impact = _impact(together.get("others_impact"))
+    others = _count(together.get("others"))
     mine = today if isinstance(today, dict) else {}
     my_logs, my_impact = _count(mine.get("logs")), _impact(mine.get("impact"))
-    if (
-        None in (others, others_logs, others_impact, my_logs, my_impact)
-        or not my_logs
-        or mine.get("day") != together.get("since")
-    ):
-        return {**together, "includes_this_log": False}
-    impact = dict(others_impact or {})
-    for metric, value in (my_impact or {}).items():
-        impact[metric] = impact.get(metric, 0.0) + value
+    as_they_are = {**together, "includes_this_log": False}
+    if others is None or not my_logs or my_impact is None or mine.get("day") != together.get("since"):
+        return as_they_are
+    if together.get("amounts_shown") is not True:
+        return {
+            **together, "people": others + 1, "logs": others + 1, "impact": {}, "amounts_shown": False,
+            "others_logs": None, "others_impact": None, "includes_this_log": True,
+        }
+    others_logs, others_impact = _count(together.get("others_logs")), _impact(together.get("others_impact"))
+    shown = _impact(together.get("impact"))
+    if others_logs is None or others_impact is None or shown is None:
+        return as_they_are
+    impact = {metric: others_impact.get(metric, 0.0) + my_impact.get(metric, 0.0) for metric in shown}
     return {
         **together,
         "people": others + 1,

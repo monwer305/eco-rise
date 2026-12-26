@@ -73,6 +73,7 @@ check every real response against them (contract check, `tests/blackbox/README.m
 | `/admin/leaderboard/recalculate` | POST | leaderboard | super admin |
 | `/admin/community/goals`, `/admin/community/goals/{id}` | POST, PATCH | leaderboard (409 `goal_overlap` / `goal_ended`, 422 pass through) | super admin |
 | `/me/summary` | GET | all three | user |
+| `/me/milestones` | GET | activity (`/activities/my/milestones`), leaderboard (`/community/me/milestones`) | user |
 | `/me/export` | GET | all three (one JSON file) | user |
 | `/me/favourites` (PUT: `{activity_ids}`, at most 12) | GET, PUT | activity (`/activities/my/favourites`) | user |
 | `/me/cheers` (`days`, `limit`, `offset`) | GET | leaderboard (`/community/me/cheers`) + activity names | user |
@@ -229,6 +230,10 @@ only, 1 MB elsewhere.
   traces never reach the caller.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;
   if only stats or rank fail, that field is `null` and named in `unavailable`.
+- **`/me/milestones`** (ADR 0014) calls activity-service (`weeks`, `personal`) and community-service
+  (`shared`) concurrently; a part that fails is `null` and named in `unavailable`. A 401 from
+  activity-service is the answer; a 401 only from community-service just makes `shared` unavailable.
+  If both fail: community-service's 401 if it gave one, else activity-service's error.
 - **`/me/export`** calls the export of every entry in the shared personal-data registry
   (`eco_common.personal_data.PERSONAL_DATA_SERVICES`, ADR 0012: today `/users/me/export`,
   `/activities/my/export`, `/leaderboard/me/export`) with the caller's token, puts each answer
@@ -293,7 +298,7 @@ app/
   api/schemas/            docs-only OpenAPI models: auth, activities, community, gateway,
                           errors, params (query); _openapi.py adds them to the spec
   api/routes/             one module per area: auth (+ /users), activities, leaderboard, admin,
-                          gateway (/me/summary), health
+                          gateway (/me/...), health
   services/http_client.py ServiceClient: pooled httpx client, forward(), error mapping
   services/{auth,activity,leaderboard}.py   calls used by /me/summary
   services/registry.py    one client per service (FastAPI dependencies)

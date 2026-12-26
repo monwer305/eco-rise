@@ -1049,6 +1049,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What I reached, and what everyone reached together
+         * @description The caller's own: weeks they took part in (a total that only grows; there is no streak) and the logs, weeks and impact they reached; and what everyone reached together. Always the same after a quiet time. If one part can't be loaded, it is null and named in `unavailable`.
+         */
+        get: operations["get_my_milestones_v1_me_milestones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/summary": {
         parameters: {
             query?: never;
@@ -2775,6 +2795,25 @@ export interface components {
             logs: number;
         };
         /**
+         * MyMilestones
+         * @description What the caller reached, and everyone together. A part that can't be loaded just now is null.
+         */
+        MyMilestones: {
+            /**
+             * Personal
+             * @description Newest first; empty before the first log
+             */
+            personal: components["schemas"]["PersonalMilestone"][] | null;
+            shared: components["schemas"]["SharedMilestones"] | null;
+            /**
+             * Unavailable
+             * @description Parts that couldn't be loaded
+             */
+            unavailable: ("personal" | "shared")[];
+            /** @description Null when `personal` is unavailable */
+            weeks: components["schemas"]["WeeksTakenPart"] | null;
+        };
+        /**
          * MyProfile
          * @description The caller's own profile, with their settings.
          */
@@ -2959,6 +2998,17 @@ export interface components {
              */
             target: number;
         };
+        /** NextSharedMilestone */
+        NextSharedMilestone: {
+            metric: components["schemas"]["ImpactMetric"];
+            /** Threshold */
+            threshold: number;
+            /**
+             * Total
+             * @description Everyone's total so far
+             */
+            total: number;
+        };
         /** NotificationSettings */
         NotificationSettings: {
             /**
@@ -3033,6 +3083,24 @@ export interface components {
          * @enum {string}
          */
         Period: "today" | "week" | "month" | "all";
+        /** PersonalMilestone */
+        PersonalMilestone: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "logs" | "weeks" | "impact";
+            /** @description Only for `impact` */
+            metric: components["schemas"]["ImpactMetric"] | null;
+            /**
+             * Reached On
+             * Format: date
+             * @description The UTC day the log that reached it was done; never changes
+             */
+            reached_on: string;
+            /** Threshold */
+            threshold: number;
+        };
         /**
          * ProfileExport
          * @description The account: everything kept about it (never the password or tokens).
@@ -3321,6 +3389,39 @@ export interface components {
             monthly_points: number;
             /** Total Points */
             total_points: number;
+        };
+        /** SharedMilestone */
+        SharedMilestone: {
+            metric: components["schemas"]["ImpactMetric"];
+            /**
+             * Reached On
+             * Format: date
+             * @description The first UTC day everyone's total was at or above it
+             */
+            reached_on: string;
+            /** Threshold */
+            threshold: number;
+            /**
+             * You Were Part
+             * @description The caller had logged some of this metric by the end of that day
+             */
+            you_were_part: boolean;
+        };
+        /**
+         * SharedMilestones
+         * @description What everyone reached together: never who, or how many people.
+         */
+        SharedMilestones: {
+            /**
+             * Next
+             * @description Per metric that has started: the first one not reached yet
+             */
+            next: components["schemas"]["NextSharedMilestone"][];
+            /**
+             * Reached
+             * @description Newest first
+             */
+            reached: components["schemas"]["SharedMilestone"][];
         };
         /**
          * SnapshotEntryExport
@@ -3644,6 +3745,14 @@ export interface components {
          * @enum {string}
          */
         Visibility: "anonymous" | "public";
+        /** WeeksTakenPart */
+        WeeksTakenPart: {
+            /**
+             * Total
+             * @description Different weeks (from Monday, UTC) with a log of the caller's; it only grows
+             */
+            total: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -8446,6 +8555,54 @@ export interface operations {
             /** @description `validation_error` (more than 12, a duplicate, another field) or `unknown_activity`: an id that isn't an activity listed now (nothing is saved) */
             422: {
                 headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_my_milestones_v1_me_milestones_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Milestones, newest first */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyMilestones"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
                     "X-Request-ID"?: string;
                     [name: string]: unknown;

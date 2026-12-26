@@ -1,5 +1,5 @@
 // Calm, bundled illustrations, drawn here: a morning scene with a sprout (welcome, onboarding
-// and the moment after logging), decorative. The shared meadow is in Band.tsx.
+// and Circles), decorative. The shared meadow is in Band.tsx.
 import { useEffect, useState } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";

@@ -6,14 +6,14 @@
 //   `others_impact` plus your own day (`today`), and left out if neither is there;
 // - "your part" is `today` (your logs of this activity today, this one included).
 // When the counters couldn't be loaded, it still says thank you warmly: the log has succeeded.
-// It's the emotional peak, so it's the calmest, warmest screen: a soft colour field, a sprout
-// that grows and settles (still with reduce motion), the people front and centre, your own part
-// small. No points, no rank, no confetti.
+// It's the emotional peak, so it's the calmest, warmest screen: the band's green, the people front
+// and centre, your own part small, and your sprout among the others. No points, no rank, no confetti.
 import type { Schemas } from "@ecorise/api-client";
-import { Band, Card, SproutScene, Text } from "@ecorise/ui";
-import type { Ref } from "react";
-import { Platform, View } from "react-native";
+import { Band, Card, MeadowGround, meadowGround, sizes, Text } from "@ecorise/ui";
+import { useState, type ReactNode, type Ref } from "react";
+import { Platform, useWindowDimensions, View } from "react-native";
 import type { FocusTarget } from "../components/focus";
+import { useScreenActive } from "../components/useScreenActive";
 import type { QueuedReason } from "../offline/logQueue";
 import { useAddsToGoal } from "./GoalContribution";
 import { formatCount, impactLines, times, type Units } from "../format";
@@ -76,6 +76,33 @@ export function momentWords(logged: Logged, title: string, units: Units): Moment
   };
 }
 
+/** The moment's card: a line of thanks, its words, and the meadow with your sprout (or seed) in it. */
+function MomentCard({ testID, thanks, mine, alone = false, children }: { testID: string; thanks: string; mine: "sprout" | "seed"; alone?: boolean; children: ReactNode }) {
+  const wide = useWindowDimensions().width >= sizes.wide;
+  const active = useScreenActive();
+  const [tall, setTall] = useState(false);
+  return (
+    <Card testID={testID} padded={false}>
+      <Band variant="strip" sky={!tall} foot={<MeadowGround wide={wide} mine={mine} neighbours={!alone} active={active} />}>
+        {/* The band's own padding is 16 above and below. */}
+        <View style={{ minHeight: meadowGround.words - 32 }} className="justify-center">
+          <View
+            className="items-center gap-4"
+            onLayout={(event) => {
+              setTall(event.nativeEvent.layout.height > meadowGround.skyWords);
+            }}
+          >
+            <Text variant="label" tone="onBand" className="text-center font-semibold">
+              {thanks}
+            </Text>
+            {children}
+          </View>
+        </View>
+      </Band>
+    </Card>
+  );
+}
+
 export function TogetherMoment({
   logged,
   title,
@@ -91,40 +118,31 @@ export function TogetherMoment({
   const words = momentWords(logged, title, units);
   const toGoal = useAddsToGoal(logged.goal_contribution);
   return (
-    <Card testID="together-moment" padded={false}>
-      <Band variant="strip">
-        <Text variant="heading" tone="onBand" className="text-center">
-          Counted. Thank you.
+    <MomentCard testID="together-moment" thanks="Counted. Thank you." mine="sprout" alone={words.people === 1}>
+      {/* One sentence, said once: the lead large, the rest under it. */}
+      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading" className="w-full items-center gap-1">
+        <Text variant="title" tone="bandAccent" numeric className="text-center">
+          {words.lead}
         </Text>
-      </Band>
-      <View className="items-center gap-4 px-6 pt-6">
-        {/* One sentence, said once: the lead large, the rest under it. */}
-        <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading" className="w-full items-center gap-1">
-          <Text variant="title" tone="accent" numeric className="text-center">
-            {words.lead}
-          </Text>
-          <Text variant="subheading" numberOfLines={3} className="text-center">
-            {words.rest}
-          </Text>
-        </View>
-        {words.together.length > 0 ? (
-          <View className="items-center gap-1">
-            {words.together.map((line) => (
-              <Text key={line} variant="body" numeric className="text-center">
-                {line}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-        {words.yours.length > 0 ? (
-          <Text variant="small" tone="muted" numeric className="text-center">
-            {`${words.yoursLabel} ${words.yours.join(" · ")}${toGoal ? ", added to our goal" : ""}`}
-          </Text>
-        ) : null}
+        <Text variant="subheading" tone="onBand" numberOfLines={6} className="text-center">
+          {words.rest}
+        </Text>
       </View>
-      {/* Along the bottom edge: a sprout that grows and settles among the others. */}
-      <SproutScene settle height={120} />
-    </Card>
+      {words.together.length > 0 ? (
+        <View className="items-center gap-1">
+          {words.together.map((line) => (
+            <Text key={line} variant="body" tone="onBand" numeric className="text-center">
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {words.yours.length > 0 ? (
+        <Text variant="small" tone="onBand" numeric className="text-center">
+          {`${words.yoursLabel} ${words.yours.join(" · ")}${toGoal ? ", added to our goal" : ""}`}
+        </Text>
+      ) : null}
+    </MomentCard>
   );
 }
 
@@ -136,25 +154,19 @@ export function queuedWords(reason: QueuedReason, title: string): { headline: st
   };
 }
 
-/** The moment for a log made offline: saved on this phone, counted once it's sent. */
+/** The moment for a log made offline: saved on this phone, a seed until it's sent. */
 export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReason; title: string; headingRef?: Ref<FocusTarget> }) {
   const words = queuedWords(reason, title);
   return (
-    <Card testID="queued-moment" padded={false}>
-      <Band variant="strip">
-        <Text variant="heading" tone="onBand">
-          Saved on this phone
-        </Text>
-      </Band>
-      <View className="gap-4 px-6 pt-6">
-        <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
-          <Text variant="heading">{words.headline}</Text>
-        </View>
-        <Text variant="body" tone="muted">
-          {words.detail}
+    <MomentCard testID="queued-moment" thanks="Saved on this phone" mine="seed">
+      <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
+        <Text variant="heading" tone="bandAccent" className="text-center">
+          {words.headline}
         </Text>
       </View>
-      <SproutScene height={96} />
-    </Card>
+      <Text variant="body" tone="onBand" className="text-center">
+        {words.detail}
+      </Text>
+    </MomentCard>
   );
 }

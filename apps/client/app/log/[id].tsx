@@ -29,39 +29,39 @@ export default function LogOne() {
 
   let body;
   if (activity) {
-    body = (
-      <>
-        {/* After logging, the moment is the headline: the activity steps back. */}
-        <View className="gap-2">
-          <View className="flex-row items-center gap-2">
-            <CategoryBadge category={activity.category} size={32} />
-            <Text variant="caption" tone="muted">
-              {categoryLabel(activity.category)}
-            </Text>
-          </View>
-          <Text variant={logged ? "subheading" : "title"} numberOfLines={3}>
-            {activity.title}
+    const header = (
+      <View className="gap-2">
+        <View className="flex-row items-center gap-3">
+          <CategoryBadge category={activity.category} size={32} />
+          <Text variant="caption" tone="muted">
+            {categoryLabel(activity.category)}
           </Text>
-          {activity.description && !logged ? (
-            <Text variant="body" tone="muted">
-              {activity.description}
-            </Text>
-          ) : null}
         </View>
-        <PanelBoundary what="this form">
-          <LogActivity
-            key={round}
-            activity={activity}
-            units={units}
-            logged={logged}
-            onLogged={setLogged}
-            onAnother={() => {
-              setLogged(null);
-              setRound((value) => value + 1);
-            }}
-          />
-        </PanelBoundary>
-      </>
+        <Text variant="title" numberOfLines={3}>
+          {activity.title}
+        </Text>
+        {activity.description ? (
+          <Text variant="body" tone="muted">
+            {activity.description}
+          </Text>
+        ) : null}
+      </View>
+    );
+    body = (
+      <PanelBoundary what="this form">
+        <LogActivity
+          key={round}
+          activity={activity}
+          header={header}
+          units={units}
+          logged={logged}
+          onLogged={setLogged}
+          onAnother={() => {
+            setLogged(null);
+            setRound((value) => value + 1);
+          }}
+        />
+      </PanelBoundary>
     );
   } else if (fetched.isPending && id) {
     body = (

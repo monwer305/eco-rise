@@ -135,6 +135,46 @@ test("the meadow: hills without a count at first, then sprouts, and again for an
   await check(page, "together-scene");
 });
 
+const ride = {
+  id: "a1",
+  title: "Cycle instead of driving",
+  description: "Any trip you'd otherwise drive.",
+  category: "TRANSPORT",
+  points: 5,
+  image_url: null,
+  metadata_schema: { type: "object", properties: { distance_km: { type: "number", minimum: 0.1, maximum: 500 } }, required: ["distance_km"] },
+  impact: { co2_kg: { per: "distance_km", amount: 0.17 } },
+  scoring_rule: "fixed",
+  daily_limit: null,
+  cooldown_seconds: null,
+  is_active: true,
+};
+const counted = {
+  id: "s1",
+  activity_id: "a1",
+  earned_points: 5,
+  impact: { co2_kg: 0.85 },
+  today: { day: "2026-12-25", logs: 1, impact: { co2_kg: 0.85 } },
+  together: { activity_id: "a1", people: 48, others: 47, logs: 61, impact: { co2_kg: 141 }, others_logs: 60, others_impact: { co2_kg: 140 }, includes_this_log: true, cheers: 3 },
+};
+
+test("logging with the keyboard: the form on its meadow, then the moment with your sprout", async ({ page }) => {
+  await serveApi(page, { ...routes, "GET /v1/activities/a1": ok(ride), "POST /v1/activities/log": { status: 201, body: counted } });
+  await page.goto("/log/a1");
+  await check(page, "log-form");
+  await page.getByLabel("Distance (km)").fill("5");
+  await page.getByRole("button", { name: "Log it" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("moment-heading")).toBeFocused();
+  await expect(page.getByTestId("moment-heading")).toHaveText(/You and 47 others/);
+  await expect(page.getByTestId("ground-mine-sprout")).toBeVisible();
+  await check(page, "log-moment");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "See everyone together" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/together");
+});
+
 test("scrolling: a finger on the meadow scrolls the page, and the hills behind sink a little", async ({ page, isMobile }) => {
   await serveApi(page, { ...routes, "GET /v1/community/impact": impact });
   await page.setViewportSize({ width: isMobile ? 320 : 1000, height: 560 });

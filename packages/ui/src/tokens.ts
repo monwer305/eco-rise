@@ -406,6 +406,13 @@ export const meadowScene = {
   skyFrom: 375,
 } as const;
 
+/**
+ * The strip of meadow under the log form and the moment after it (`MeadowGround`), your own sprout in
+ * it, and the least room for the moment's words above it. The moon or sun goes when they need more
+ * than `skyWords`: it would stand behind them.
+ */
+export const meadowGround = { height: 132, mine: 46, flower: 14, words: 300, skyWords: 228 } as const;
+
 /** Motion: eases in and settles. Everything here turns off with the system's reduce motion. */
 export const motion = {
   duration: {

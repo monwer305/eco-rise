@@ -311,6 +311,9 @@ describe("logging offline on a phone", () => {
     const { session } = await signedIn({});
     await renderWithApp(<App />, session);
     await logOffline();
+    // Not counted yet: a seed, not a sprout.
+    expect(screen.getByTestId("ground-mine-seed", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId("ground-mine-sprout", { includeHiddenElements: true })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Log another" }));
     await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "7");
     await fireEvent.changeText(screen.getByLabelText("Anything to add? (optional)"), "To the market");

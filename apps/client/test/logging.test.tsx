@@ -468,6 +468,46 @@ describe("logging one activity", () => {
   });
 });
 
+describe("the meadow under the form and the moment", () => {
+  const hidden = { includeHiddenElements: true };
+  const neighbours = () => screen.queryAllByTestId("ground-neighbour", hidden).length;
+
+  async function logIt(answer: object) {
+    const { session } = await signedIn({ "GET /v1/activities/a-bike": bike, "POST /v1/activities/log": json(201, answer) });
+    await renderWithApp(<LogOne />, session);
+    const form = await screen.findByTestId("log-form");
+    // What's being logged is on the form's card, and nothing in its meadow is yours yet.
+    expect(within(form).getByText("Any trip you'd otherwise drive.")).toBeOnTheScreen();
+    expect(neighbours()).toBeGreaterThan(0);
+    expect(screen.queryByTestId("ground-mine-sprout", hidden)).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    await screen.findByTestId("together-moment");
+  }
+
+  it("your sprout stands among the others, and the moment speaks for the activity", async () => {
+    await logIt(logged());
+    expect(screen.getByTestId("ground-mine-sprout", hidden)).toBeTruthy();
+    expect(neighbours()).toBeGreaterThan(0);
+    expect(screen.queryByText("Cycled instead of driving")).toBeNull();
+    expect(screen.getAllByRole("button").map((button) => (button.props as { accessibilityLabel?: string }).accessibilityLabel)).toEqual(
+      expect.arrayContaining(["See everyone together", "Log another"]),
+    );
+  });
+
+  it("first today: only yours", async () => {
+    await logIt(logged({ together: { ...together("today", 1), activity_id: bike.id, others: 0, cheered: null, others_logs: 0, others_impact: {}, includes_this_log: true } }));
+    expect(screen.getByTestId("ground-mine-sprout", hidden)).toBeTruthy();
+    expect(neighbours()).toBe(0);
+  });
+
+  it("counters missing: the full meadow, never as if you were alone", async () => {
+    await logIt(logged({ together: null }));
+    expect(screen.getByText("It's counted.")).toBeOnTheScreen();
+    expect(neighbours()).toBeGreaterThan(0);
+  });
+});
+
 describe("the moment's words", () => {
   const log = logged() as Parameters<typeof momentWords>[0];
   const counters = { ...logged().together, period: "today" as const };

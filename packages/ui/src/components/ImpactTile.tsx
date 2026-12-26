@@ -29,20 +29,22 @@ export interface ImpactTileProps {
   unit: string;
   /** The number and its unit for screen readers. */
   accessibilityLabel: string;
+  /** On the hero band, where it's a little lower. */
+  inBand?: boolean;
   testID?: string;
 }
 
 /** Fills the width it's given (`ImpactTiles`). */
-export function ImpactTile({ kind, name, value, format, unit, accessibilityLabel, testID }: ImpactTileProps) {
+export function ImpactTile({ kind, name, value, format, unit, accessibilityLabel, inBand = false, testID }: ImpactTileProps) {
   const { colors, scheme } = useTheme();
   const { hovered, hoverProps, style, iconMoves } = useFeedback({ lift: motion.hover.tile });
   const { fill, icon, light, moves } = LOOKS[kind];
-  const { minHeight, icon: size, top, glow } = impactTile;
+  const { icon: size, top, glow } = impactTile;
   return (
     <View testID={testID} style={{ flexGrow: 1 }} {...hoverProps}>
       <Animated.View
         style={[
-          { flexGrow: 1, minHeight, padding: spacing[4], justifyContent: "space-between", borderRadius: radius.lg, backgroundColor: colors[fill] },
+          { flexGrow: 1, minHeight: inBand ? impactTile.inBand : impactTile.minHeight, padding: spacing[4], justifyContent: "space-between", borderRadius: radius.lg, backgroundColor: colors[fill] },
           hovered ? { boxShadow: `0px 10px 26px ${colors[fill]}${glow}` } : null,
           style,
         ]}

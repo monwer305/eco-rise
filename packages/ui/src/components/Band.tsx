@@ -21,23 +21,25 @@ export interface BandProps {
   foot?: ReactNode;
   /** `strip`: a smaller band across the top of a card (no bleeding, no rounding of its own). */
   variant?: "hero" | "strip";
-  /** The moon or sun in the top-right corner. */
+  /** The moon or sun in the top-right corner (`BandSky` puts it beside a number instead). */
   sky?: boolean;
   testID?: string;
 }
 
 /**
- * The moon (dark) or the sun (light) in the band's top-right corner: decorative, still, behind the
- * content. Left out where words could reach it (narrow phones, large text): the sun is pale.
+ * The moon (dark) or the sun (light) in the band's top-right corner, or `beside` a hero number: at the
+ * right edge of the box that number starts. Decorative, still, behind the content. Left out where
+ * words could reach it (narrow phones, large text): the sun is pale.
  */
-function BandSky({ wide, top, testID }: { wide: boolean; top: number; testID?: string }) {
+export function BandSky({ top = 0, beside = false, testID }: { top?: number; beside?: boolean; testID?: string }) {
   const { scheme, colors } = useTheme();
   const { width, fontScale } = useWindowDimensions();
+  const wide = width >= sizes.wide;
   if (fontScale > (wide ? 1.3 : 1) || width < meadowScene.skyFrom) return null;
   const { size, top: from, right } = (wide ? meadowScene.wide : meadowScene.phone).sky;
   const disc = (r: number, opacity: number) => <Circle cx="40" cy="40" r={r} fill={scheme === "dark" ? colors.onBand : colors.sunSoft} fillOpacity={opacity} />;
   return (
-    <View {...decorative} testID={testID} style={{ position: "absolute", top: top + from, right, width: size, height: size }}>
+    <View {...decorative} testID={testID} style={{ position: "absolute", top: beside ? meadowScene.skyBeside : top + from, right: beside ? 0 : right, width: size, height: size }}>
       <Svg width="100%" height="100%" viewBox="0 0 80 80">
         {scheme === "dark" ? (
           <>
@@ -83,7 +85,7 @@ export function Band({ children, foot, variant = "hero", sky = false, testID }: 
           <Rect width="100" height="100" fill={`url(#${id})`} />
         </Svg>
       </View>
-      {sky ? <BandSky wide={wide} top={wide || strip ? 0 : insets.top} testID={testID ? `${testID}-sky` : undefined} /> : null}
+      {sky ? <BandSky top={wide || strip ? 0 : insets.top} testID={testID ? `${testID}-sky` : undefined} /> : null}
       {/* Above the foot: a scene may reach up behind the words, and still hears a pointer between them. */}
       <View pointerEvents="box-none" className={`gap-4 ${padding}`} style={{ zIndex: 1 }}>{children}</View>
       {foot}

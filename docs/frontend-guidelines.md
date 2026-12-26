@@ -141,7 +141,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   progress; no neon, metallic or green-to-gold "reward" sweeps.
 - **Together's scene** (`MeadowScene`): three hills (`meadowFar`, `meadowMid`, `meadow`), one sprout
   per so many people, grass and flowers, and the moon (dark) or sun (light) in the band's top-right
-  corner. 240 px high on wide screens, 140 on phones, plus the caption, reaching 64 / 14 px up
+  corner, or beside the big number while the impact tiles stand in that corner. 240 px high on wide
+  screens, 140 on phones, plus the caption, reaching 64 / 14 px up
   behind the words. Only the sprouts count anything: grass and flowers are decoration, always the
   same, never a count or a reward. A sprout's place comes from its index, so it never moves when
   others arrive. While loading, with an error or with nobody yet, the hills, grass and flowers are
@@ -173,7 +174,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   leaves, 10-14 px) stand where the next ones will grow, two each; a sprout takes the place of its
   own and nothing else moves. They are decoration: never explained, never read out, never "to go".
   No number to show: only grass, no caption. Together has no tufts.
-- **The hero band** is as tall as its content (no minimum height, nothing stretches in it). On
+- **The hero band** is as tall as its content (nothing stretches in it; only from 1220 px does it
+  always keep room for two rows of impact tiles, so the page under it stays still when they change). On
   Together: the title at heading 22, a one-line intro at small 13, the period switch, the number
   at the `hero` step (60/64, phones 52/56, tracking -1.8/-1.5; ExtraBold, lime, tabular; it grows
   with system font size up to 1.3x and, on iOS/Android, shrinks to fit its line), 12 px, then
@@ -185,7 +187,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
 - **Impact tiles** (`ImpactTile`): the one place a card is a full tint, a fixed colour per metric
   (`impactCo2`, `impactWater`, `impactWaste`, `impactTrees`) with `onImpact` text; only metrics with
   something to show. Under the band, two in a row (an odd last one goes across), one row from
-  1080 px, plain tiles from 1220 px. They aren't controls: hovering only lifts them.
+  1080 px. From 1220 px they stand in the band instead, on its right (404 px wide, two in a row,
+  138 px high); with none, that side is sky. They aren't controls: hovering only lifts them.
 - **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
   ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
   CO₂e per km, UK DESNZ/Defra conversion factors).

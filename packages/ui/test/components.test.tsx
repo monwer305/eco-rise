@@ -7,6 +7,7 @@ import {
   ActivityTiles,
   Avatar,
   Band,
+  BandSky,
   Button,
   Card,
   Checkbox,
@@ -65,6 +66,15 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Back" });
     expect(button).toHaveProp("hitSlop", { left: 12, right: 12 });
     expect(String(button.props.className)).toContain("px-0");
+  });
+
+  it("an arrow back is for the eye only, and only when asked for", async () => {
+    const arrows = () => screen.root?.queryAll((node) => node.props.d === "M9.5 6l6 6-6 6") ?? [];
+    const view = await render(withTheme(<Button variant="quiet" inline label="Back" onPress={jest.fn()} />));
+    expect(arrows()).toHaveLength(0);
+    await view.rerender(withTheme(<Button variant="quiet" inline backArrow label="Back" onPress={jest.fn()} />));
+    expect(arrows()).toHaveLength(1);
+    expect(screen.getByRole("button")).toHaveAccessibleName("Back");
   });
 
   it("is a labelled button that calls onPress", async () => {
@@ -415,6 +425,18 @@ describe("Band", () => {
   });
 });
 
+it.each([
+  [1220, 1.3, true],
+  [1220, 1.31, false],
+])("the moon beside a number, at %d px and %d times the text: %s", async (width, fontScale, shown) => {
+  jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 900, scale: 1, fontScale });
+  await render(withTheme(<BandSky beside testID="sky" />));
+  const sky = screen.queryByTestId("sky", { includeHiddenElements: true });
+  expect(sky !== null).toBe(shown);
+  if (sky) expect(sky).toHaveStyle({ top: meadowScene.skyBeside, right: 0, width: meadowScene.wide.sky.size });
+  jest.restoreAllMocks();
+});
+
 describe("MeadowScene", () => {
   const hidden = { includeHiddenElements: true };
   const scene = (people: number | null, phrase = "took part today") => withTheme(<MeadowScene wide people={people} peopleLabel={`${String(people)} people`} phrase={phrase} testID="scene" />);
@@ -655,6 +677,14 @@ describe("ImpactTile", () => {
     // The unit and the digits are only seen, the label says both: all else that's read out is the name.
     expect(screen.getAllByText(/./).map((node) => node.props.children as string)).toEqual(["Water"]);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("a little lower on the band", async () => {
+    const heights = () => screen.toJSON() && JSON.stringify(screen.toJSON()).match(/"minHeight":1\d\d/g);
+    const view = await render(withTheme(tile("water")));
+    expect(heights()).toEqual(['"minHeight":150']);
+    await view.rerender(withTheme(<ImpactTile inBand kind="water" name="Water" value={1} format={String} unit="litres" accessibilityLabel="1 L" />));
+    expect(heights()).toEqual(['"minHeight":138']);
   });
 
   it("two in a row, or all in one; alone in a row it stays a tile", async () => {

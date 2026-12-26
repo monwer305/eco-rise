@@ -93,7 +93,7 @@ export default function LogOne() {
 
   return (
     <Screen testID="log-activity">
-      <BackButton fallback="/log" />
+      <BackButton fallback="/log" arrow />
       <OfflineNotice />
       {body}
     </Screen>

@@ -160,13 +160,59 @@ describe("Together", () => {
   it.each([
     [390, "straight under the band", ["metric-co2_kg", "metric-trees", "recent", "comparison"]],
     [1219, "straight under the band", ["metric-co2_kg", "metric-trees", "recent", "comparison"]],
-    [1220, "after what people are doing", ["recent", "metric-co2_kg", "metric-trees", "comparison"]],
+    [1220, "in the band", ["metric-co2_kg", "metric-trees", "recent", "comparison"]],
   ])("at %d px: a tile per metric, once, %s", async (width, _, order) => {
     const size = jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 900, scale: 1, fontScale: 1 });
     const { session } = await signedIn(communityRoutes(214));
     await renderWithApp(<Together />, session);
     await screen.findByText(/^That's about/);
     expect(screen.getAllByTestId(/^(metric-.+|recent|comparison)$/).map((node) => node.props.testID as string)).toEqual(order);
+    expect(within(screen.getByTestId("together-band")).queryAllByTestId(/^metric-/)).toHaveLength(width === 1220 ? 2 : 0);
+    size.mockRestore();
+  });
+
+  const hidden = { includeHiddenElements: true };
+  it.each([
+    ["with tiles, the moon leaves its corner for the number", 214, { co2_kg: 359 }, 0],
+    ["nobody yet: no tiles, the moon in its corner", 0, {}, "9%"],
+    ["nothing saved: no tiles, the moon in its corner", 3, { co2_kg: 0, trees: 0.4 }, "9%"],
+  ])("on the widest windows, %s", async (_, people, saved, right) => {
+    const size = jest.spyOn(Dimensions, "get").mockReturnValue({ width: 1280, height: 900, scale: 1, fontScale: 1 });
+    let answer: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const { session } = await signedIn({
+      ...communityRoutes(people),
+      "GET /v1/community/impact": async () => {
+        await held;
+        return json(200, together("today", people, { impact: saved }));
+      },
+    });
+    await renderWithApp(<Together />, session);
+    // While the tiles load, it already stands beside the number.
+    expect(screen.getByTestId("together-band-sky", hidden)).toHaveStyle({ right: 0 });
+    answer?.();
+    await screen.findByTestId(people > 0 ? "impact" : "impact-empty");
+    expect(screen.getByTestId("together-band-sky", hidden)).toHaveStyle({ right });
+    expect(screen.queryAllByTestId("impact-tiles")).toHaveLength(right === 0 ? 1 : 0);
+    size.mockRestore();
+  });
+
+  it("on the widest windows, old numbers stay in the band and say so once, under it", async () => {
+    const size = jest.spyOn(Dimensions, "get").mockReturnValue({ width: 1280, height: 900, scale: 1, fontScale: 1 });
+    let fail = false;
+    const { session } = await signedIn({
+      ...communityRoutes(5),
+      "GET /v1/community/impact": () => (fail ? apiError(503, "unavailable", "x") : json(200, together("today", 5, { impact: { co2_kg: 359 } }))),
+    });
+    const { queryClient } = await renderWithApp(<Together />, session);
+    await screen.findByTestId("impact-tiles");
+    fail = true;
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ["community", "impact"] });
+    });
+    expect(await screen.findAllByText("We couldn't refresh these numbers. They're the last ones we had.")).toHaveLength(1);
+    expect(within(screen.getByTestId("together-band")).getByTestId("metric-co2_kg")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("together-band")).queryByText(/^We couldn't refresh/)).toBeNull();
     size.mockRestore();
   });
 

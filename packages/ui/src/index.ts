@@ -23,7 +23,7 @@ export {
   type CategoryKind,
 } from "./components/Icons";
 export { SproutScene, fieldUnit, type SproutSceneProps } from "./components/Illustrations";
-export { Band, Meadow, MEADOW_MAX, tuftSpots, sproutSpot, type BandProps, type MeadowProps, type SproutSpot } from "./components/Band";
+export { Band, BandSky, Meadow, MEADOW_MAX, tuftSpots, sproutSpot, type BandProps, type MeadowProps, type SproutSpot } from "./components/Band";
 export { MeadowScene, sceneSpot, type MeadowSceneProps } from "./components/MeadowScene";
 export { ImpactTile, ImpactTiles, type ImpactKind, type ImpactTileProps } from "./components/ImpactTile";
 export { ActivityTile, ActivityTiles, useActivityTileSize, type ActivityTileProps } from "./components/ActivityTile";

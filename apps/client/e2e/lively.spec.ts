@@ -248,7 +248,8 @@ test("Me: your profile on a meadow that grows in once and isn't read out", async
 
 test("impact tiles: under the band, side by side, filling their rows at every width", async ({ page }) => {
   const three = { co2_kg: 359, water_l: 1520, waste_kg: 52.7 };
-  const goal = { id: "g", title: "10,000 kg of CO₂ saved in December", metric: "co2_kg", target: 10000, progress: 6840, starts_on: "2026-12-01", ends_on: "2026-12-31", state: "in_progress" };
+  const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
+  const goal = { id: "g", title: "10,000 kg of CO₂ saved together", metric: "co2_kg", target: 10000, progress: 6840, starts_on: day(-20), ends_on: day(7), state: "in_progress" };
   await serveApi(page, { ...routes, "GET /v1/community/impact": ok({ ...impact.body, impact: three }), "GET /v1/community/goal": ok({ goal }) });
   await page.goto("/together");
   const place = async (id: string) => {
@@ -271,6 +272,9 @@ test("impact tiles: under the band, side by side, filling their rows at every wi
   }
   await page.setViewportSize({ width: 390, height: 900 });
   await check(page, "impact-tiles");
+  // The smallest phone still shows the top of the first tiles.
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect((await place("metric-co2_kg")).y + 16).toBeLessThanOrEqual((await place("tab-together")).y);
   // The widest windows keep the plain tiles for now.
   await page.setViewportSize({ width: 1280, height: 900 });
   const [bar, co2] = [await place("goal-bar"), await place("metric-co2_kg")];

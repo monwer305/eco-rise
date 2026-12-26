@@ -12,6 +12,7 @@ from app.logging_config import get_logger
 log = get_logger(__name__)
 
 _redis_client: Redis | None = None
+REDIS_TIMEOUT_SECONDS = 0.5  # to connect, and for each answer
 _memory_cache: dict[str, tuple[float, Any]] = {}
 
 
@@ -28,16 +29,22 @@ async def get_cache_client() -> Redis | None:
     if _redis_client is not None:
         return _redis_client
 
+    timeouts = {"socket_timeout": REDIS_TIMEOUT_SECONDS, "socket_connect_timeout": REDIS_TIMEOUT_SECONDS}
+    client = Redis.from_url(settings.REDIS_URL, decode_responses=True, **timeouts)
     try:
-        _redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
-        await _redis_client.ping()
-        log.info("Redis client initialised for leaderboard cache")
+        await client.ping()
+        # Kept only once it has answered; another request may have been first meanwhile.
+        if _redis_client is None:
+            _redis_client = client
+            log.info("Redis client initialised for leaderboard cache")
     except Exception as exc:  # pragma: no cover - connectivity issues
         log.warning(
             "Redis unavailable; falling back to in-memory cache",
             extra={"error": str(exc)},
         )
-        _redis_client = None
+    finally:  # also when cancelled: a caller's own timeout
+        if client is not _redis_client:
+            await client.aclose()
     return _redis_client
 
 

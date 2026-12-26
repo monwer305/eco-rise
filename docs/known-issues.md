@@ -224,12 +224,6 @@ The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `
 `PATCH /users/me` takes for "not changed"; only `""` clears it. The name comes back after a moment.
 Fix: send `""`, or let an explicit null clear it.
 
-### 60. The public counters per activity have no floor for small numbers
-
-`GET /v1/community/activities` and `/activities/{id}` publish exact, live amounts without a login, also when only one or
-two people are behind them, and with them give away what `/v1/community/impact` leaves out. The rule is decided
-([ADR 0016](adr/0016-amounts-need-three-people.md)) and applies to the totals and the goal so far.
-
 ### 61. Abandoned story counts can use up community-service's database connections
 
 A count for `GET /v1/me/story` that takes over 10 seconds is given up: the request answers 503 and the
@@ -271,6 +265,13 @@ limited. Fix: a second, higher limit per email alone, as verification emails hav
 in, however few people are behind it. `/v1/community/impact` leaves such a metric out ([ADR 0016](adr/0016-amounts-need-three-people.md)),
 so the milestones give it away. Fix idea: leave a metric out of `next` until three people contributed to it.
 
+### 71. Counters per activity read the whole period on every request
+
+`GET /v1/community/activities` and `/activities/{id}` count every activity of the period each time, also for one activity
+or an id nobody knows: which amounts are hidden depends on all of them ([ADR 0016](adr/0016-amounts-need-three-people.md)).
+They need no login and nothing is cached. With a million rows, `period=all` took 1.5 s; fine at beta size. Fix idea: keep the answer
+without the viewer's part for a few seconds.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -291,6 +292,10 @@ so the milestones give it away. Fix idea: leave a metric out of `next` until thr
   session and is audited; logout ends the whole family too (ADR 0008).
 - **Simultaneous refreshes with one token could all succeed, and a refresh or login in flight could survive a
   password change** (was #16): everything that issues or revokes refresh tokens now locks the person's row first.
+
+- **The public community counters had no floor for small numbers** (was #60): `/v1/community/impact`, `/activities` and
+  `/goal` gave exact amounts of one or two people. Amounts now need three people, and what is hidden can't be read as the total
+  minus the rest; the number of people always shows. What it doesn't stop is in [ADR 0016](adr/0016-amounts-need-three-people.md).
 - **The leaderboard failed if Redis went away after it was connected** (was #59): reading a board was a 500.
   With `REDIS_URL` set, an outage or a timeout (0.5 s) is now a miss, writes and clears are skipped, and nothing is
   kept in the process instead (replicas would disagree). After a missed clear, also that of an account

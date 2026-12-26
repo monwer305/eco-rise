@@ -79,7 +79,7 @@ class TogetherOut(BaseModel):
     )
     amounts_shown: bool = Field(
         description="False when too few people (under COMMUNITY_MIN_PEOPLE) are behind logs and impact to show "
-        "them (ADR 0016; not yet applied per activity). Check it before using either"
+        "them, or when showing them would give away another activity's (ADR 0016). Check it before using either"
     )
     cheers: int = Field(default=0, description="Cheers given to the people who did it, over the period")
 
@@ -94,10 +94,10 @@ class ActivityTogetherOut(TogetherOut):
         default=None, description="Whether the caller cheered this activity today; only when logged in"
     )
     others_logs: int | None = Field(
-        default=None, description="Logs by everyone but the caller over the period; only when logged in"
+        default=None, description="Logs by everyone but the caller over the period; only when logged in and amounts_shown"
     )
     others_impact: dict[str, float] | None = Field(
-        default=None, description="Impact of everyone but the caller over the period; only when logged in"
+        default=None, description="Impact of everyone but the caller over the period; only when logged in and amounts_shown"
     )
 
 

@@ -49,6 +49,8 @@ Point aggregation and rankings. Read the root `CLAUDE.md` first. Design rational
   add names and `avatar_url` after the board cache, and on any lookup failure show everyone
   anonymously, never the other way round.
 - Community endpoints expose people only as counts: never list who did something or who cheered.
+- Community amounts need `COMMUNITY_MIN_PEOPLE` people behind them (ADR 0016, `app/services/small_groups.py`), and
+  must not follow from others shown: a new route or field with logs or impact applies it, sort order included.
 - `monthly_points` only counts for `monthly_period`; anything reading the monthly board must
   filter on the current period (see `_query_leaderboard`).
 - The consumer retries a message once, then dead-letters it. Don't requeue forever.

@@ -2,7 +2,7 @@ import uuid
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user, AuthenticatedUser, GENERIC_AUTH_REQUIRED
@@ -632,15 +632,17 @@ async def test_log_activity_returns_404_for_missing_activity(client: AsyncClient
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("redis_url", [None, "redis://127.0.0.1:1"])  # unset, nothing listening
 async def test_configured_rate_limit_applies_to_submissions(
-    client: AsyncClient, db_session: AsyncSession, session_factory, monkeypatch
+    client: AsyncClient, db_session: AsyncSession, session_factory, monkeypatch, redis_url
 ):
     """Regression: submissions used the import-time default limiter (1/min) instead of
-    the one configured from settings, so every user was limited to one log per minute."""
+    the one configured from settings, so every user was limited to one log per minute.
+    And a Redis that's away never fails a log (known issue #63): the limit holds without it."""
 
     from app.utils import rate_limit
 
-    rate_limit.configure_submission_rate_limiter(2, 60, None)  # restored by the autouse fixture
+    rate_limit.configure_submission_rate_limiter(2, 60, redis_url)  # restored by the autouse fixture
 
     activity = Activity(
         title=f"Rate limited {uuid.uuid4()}",
@@ -666,12 +668,17 @@ async def test_configured_rate_limit_applies_to_submissions(
     app.dependency_overrides[get_current_user] = override_user
     app.dependency_overrides[get_session_dep] = _session_override(session_factory)
 
-    statuses = [
-        (await client.post("/activities/log", json={"activity_id": str(activity.id)})).status_code
-        for _ in range(3)
-    ]
+    async def log() -> tuple[int, int]:
+        answer = await client.post("/activities/log", json={"activity_id": str(activity.id)})
+        answers.append(answer)
+        saved = select(func.count()).select_from(UserActivity).where(UserActivity.activity_id == activity.id)
+        return answer.status_code, await db_session.scalar(saved)
+
+    answers: list = []
+    results = [await log() for _ in range(3)]
     app.dependency_overrides.clear()
-    assert statuses == [201, 201, 429]
+    assert results == [(201, 1), (201, 2), (429, 2)]
+    assert 1 <= int(answers[-1].headers["Retry-After"]) <= 60
 
 
 @pytest.mark.asyncio

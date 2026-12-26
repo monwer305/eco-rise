@@ -16,7 +16,7 @@ async def _allowed_hits(limiter, key: str, attempts: int) -> int:
             await limiter.hit(key)
             allowed += 1
         except HTTPException as exc:
-            assert exc.status_code == 429
+            assert exc.status_code == 429 and 59 <= int(exc.headers["Retry-After"]) <= 60
     return allowed
 
 

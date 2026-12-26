@@ -3882,6 +3882,19 @@
       "ProfileUpdate": {
         "description": "Only the fields sent change.",
         "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The password as it is now; needed with `password` (400 `current_password_required`, 403 `current_password_wrong`), ignored without it",
+            "title": "Current Password"
+          },
           "display_name": {
             "anyOf": [
               {
@@ -3906,7 +3919,7 @@
               }
             ],
             "default": null,
-            "description": "A new password, checked by the password policy: 400 `weak_password`",
+            "description": "A new password, checked by the password policy: 400 `weak_password`. Needs `current_password`",
             "title": "Password"
           },
           "visibility": {
@@ -15127,7 +15140,7 @@
         ]
       },
       "patch": {
-        "description": "A password change revokes every refresh token of the account, the caller's too: each device logs in again. Access tokens stay valid until they expire.",
+        "description": "A new `password` needs `current_password`; if that is refused, nothing in the request is changed. A password change revokes every refresh token of the account, the caller's too: each device logs in again. Access tokens stay valid until they expire.",
         "operationId": "update_me_v1_users_me_patch",
         "parameters": [
           {
@@ -15185,7 +15198,7 @@
                 }
               }
             },
-            "description": "`weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them",
+            "description": "`weak_password`: the password misses some rules of `GET /v1/auth/password-policy`; the message lists them; or `current_password_required`: `password` without `current_password`",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
@@ -15221,6 +15234,25 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`current_password_wrong`: `current_password` isn't the account's password",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15231,6 +15263,32 @@
             },
             "description": "The request is invalid (`validation_error`, with `fields`)",
             "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests (`rate_limited`); try again later",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
                 "schema": {

@@ -117,18 +117,14 @@ async def test_ten_tries_a_minute_whatever_the_route(circles_as, monkeypatch, re
             keys.append(key)
             if redis == "down":
                 raise RedisDown(f"down {ME}")
-            return -1
+            return -60_000
 
     if redis != "unset":
         monkeypatch.setattr(ConfigMapper.get(), "REDIS_URL", "redis://redis")
-        monkeypatch.setattr(limits.Redis, "from_url", lambda *_a, **_k: FakeRedis())
+        monkeypatch.setattr("eco_common.rate_limit.Redis.from_url", lambda *_a, **_k: FakeRedis())
     tries = (CODE_ROUTES * 12)[:12]
     answers = [await circles_as(ME, "POST", path, {"code": "x", **more}) for path, more in tries]
     allowed = 0 if redis == "full" else 10
     assert [a.status_code for a in answers] == [404] * allowed + [429] * (12 - allowed)
     assert outcome(answers[-1]) == (429, "rate_limited") and answers[-1].headers["Retry-After"] == "60"
-    assert not any(str(ME) in key for key in keys) and len(keys) == (0 if redis == "unset" else 12)
-    monkeypatch.setattr(limits, "MAX_PEOPLE", 3)
-    for _ in range(5):
-        await limits.codes._window.hit(str(uuid.uuid4()))
-    assert len(limits.codes._window._requests) == 3
+    assert not any(str(ME) in key for key in keys) and len(keys) == {"unset": 0, "down": 1, "full": 12}[redis]

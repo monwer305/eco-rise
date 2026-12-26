@@ -91,8 +91,7 @@ async def _together(week: StoryWeek) -> StoryTogether | None:
             return None if kept["together"] is None else StoryTogether.model_validate(kept["together"])
         except ValidationError:
             pass  # another shape: count again
-    task = _counting.get(key)
-    if task is None:
+    if (task := _counting.get(key)) is None:
         task = _counting[key] = asyncio.create_task(_count_and_keep(key, week))
         task.add_done_callback(lambda done: (_counting.pop(key), done.cancelled() or done.exception()))
     return await asyncio.shield(task)  # a request that is cancelled doesn't stop it for the others

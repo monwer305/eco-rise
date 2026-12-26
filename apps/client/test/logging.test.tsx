@@ -4,7 +4,8 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Animated } from "react-native";
+import { motion } from "@ecorise/ui";
 import Log from "../app/(tabs)/log";
 import LogOne from "../app/log/[id]";
 import Onboarding from "../app/onboarding";
@@ -505,6 +506,52 @@ describe("the meadow under the form and the moment", () => {
     await logIt(logged({ together: null }));
     expect(screen.getByText("It's counted.")).toBeOnTheScreen();
     expect(neighbours()).toBeGreaterThan(0);
+  });
+});
+
+describe("planting it as you watch", () => {
+  const hidden = { includeHiddenElements: true };
+  beforeEach(() => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: bike.id });
+  });
+  const submit = async () => {
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+  };
+
+  it("the words, the focus and the haptic are there while the seed still falls; the next log plants its own", async () => {
+    const { gateway, session } = await signedIn({ "GET /v1/activities/a-bike": bike, "POST /v1/activities/log": () => json(201, logged()) });
+    // Motion is off in these tests unless asked for. A drop that never ends:
+    const reduce = jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const timing = jest.spyOn(Animated, "timing").mockReturnValue({ start: jest.fn(), stop: jest.fn(), reset: jest.fn() });
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    const drops = () => timing.mock.calls.filter(([, config]) => (config as { duration: number }).duration === motion.seedDrop.duration).length;
+    await renderWithApp(<LogOne />, session);
+    await submit();
+    expect(await screen.findByText("You and 213 others")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "See everyone together" })).toBeEnabled();
+    expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+    expect(drops()).toBe(1);
+    // At once, mid-fall.
+    await fireEvent.press(screen.getByRole("button", { name: "Log another" }));
+    expect(screen.queryByTestId("ground-falling", hidden)).toBeNull();
+    await submit();
+    await screen.findByTestId("together-moment");
+    expect(drops()).toBe(2);
+    expect(gateway.callsTo("POST /v1/activities/log")).toHaveLength(2);
+    timing.mockRestore();
+    focus.mockRestore();
+    reduce.mockResolvedValue(true);
+  });
+
+  it("reduce motion: already planted, nothing falls", async () => {
+    const { session } = await signedIn({ "GET /v1/activities/a-bike": bike, "POST /v1/activities/log": json(201, logged()) });
+    await renderWithApp(<LogOne />, session);
+    await submit();
+    await screen.findByTestId("together-moment");
+    expect(screen.getByTestId("ground-mine-sprout", hidden)).toBeTruthy();
+    expect(screen.queryByTestId("ground-falling", hidden)).toBeNull();
   });
 });
 

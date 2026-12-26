@@ -19,9 +19,12 @@ import {
   progressPercent,
   Screen,
   MEADOW_MAX,
+  MeadowGround,
+  type MeadowGroundProps,
   MeadowScene,
   type MeadowSceneProps,
   meadowScene,
+  motion,
   sceneSpot,
   sproutSpot,
   tuftSpots,
@@ -632,6 +635,62 @@ describe("MeadowScene in motion", () => {
     expect(targets()).toEqual([]);
     const { transform } = StyleSheet.flatten(screen.getAllByTestId("scene-sprout", hidden)[0]?.props.style as object) as { transform: object[] };
     expect(transform.at(-1)).toEqual({ scale: 1 });
+  });
+});
+
+describe("MeadowGround: planting yours", () => {
+  const hidden = { includeHiddenElements: true };
+  const ground = (props: Partial<MeadowGroundProps> = {}) => withTheme(<MeadowGround wide mine="sprout" drop {...props} />);
+  const style = (testID: string) => StyleSheet.flatten(screen.getAllByTestId(testID, hidden)[0]?.props.style as object) as { opacity: number; transform: Record<string, unknown>[] };
+  let clock: Animated.Value;
+  let stop: jest.Mock;
+  beforeEach(() => {
+    stop = jest.fn();
+    // The clock stands still: the tests turn it.
+    jest.spyOn(Animated, "timing").mockImplementation((value) => {
+      clock = value as Animated.Value;
+      return { start: jest.fn(), stop, reset: jest.fn() };
+    });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+  const at = async (ms: number) => {
+    await act(() => {
+      clock.setValue(ms / motion.seedDrop.duration);
+    });
+    return { button: style("ground-button").opacity, seed: style("ground-falling").opacity, fallen: style("ground-falling").transform[0]?.translateY as number, mine: style("ground-mine-sprout").transform.at(-1)?.scale as number, leaning: style("ground-neighbour").transform.at(-1)?.rotate };
+  };
+
+  it("the button fades, a seed falls and is gone, then yours grows while the others lean in and stand up", async () => {
+    await render(ground());
+    expect(await at(0)).toMatchObject({ button: 1, seed: 0, fallen: 0, mine: 0, leaning: "0deg" });
+    expect(await at(120)).toMatchObject({ button: 0, seed: 1, mine: 0 });
+    const halfway = await at(390);
+    expect(halfway.fallen).toBeGreaterThan(10);
+    const landed = await at(660);
+    expect(landed).toMatchObject({ seed: 1, mine: expect.closeTo(0.05, 1) as number });
+    expect(halfway.fallen).toBeLessThan(landed.fallen / 2); // it speeds up
+    expect(parseFloat((await at(816)).leaning as string)).toBeGreaterThan(3);
+    expect(await at(1200)).toMatchObject({ button: 0, seed: 0, mine: 1, leaning: "0deg" });
+  });
+
+  it.each<[string, Partial<MeadowGroundProps>]>([
+    ["the screen is left", { active: false }],
+    ["the same for one waiting to be sent", { active: false, mine: "seed" }],
+  ])("planted at once when %s mid-fall", async (_, change) => {
+    const view = await render(ground());
+    await at(300);
+    await view.rerender(ground(change));
+    expect(stop).toHaveBeenCalled();
+    expect(style(`ground-mine-${change.mine ?? "sprout"}`).transform.at(-1)).toEqual({ scale: 1 });
+    expect(style("ground-falling").opacity).toBe(0);
+  });
+
+  it("without a drop there's nothing to fall", async () => {
+    await render(ground({ drop: false }));
+    expect(screen.queryByTestId("ground-falling", hidden)).toBeNull();
+    expect(Animated.timing).not.toHaveBeenCalled();
   });
 });
 

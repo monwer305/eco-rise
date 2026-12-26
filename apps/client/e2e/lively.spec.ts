@@ -175,6 +175,77 @@ test("logging with the keyboard: the form on its meadow, then the moment with yo
   await expect(page).toHaveURL("/together");
 });
 
+test("the seed drop: words and focus first, and right however it's cut short", async ({ page }) => {
+  let logs = 0;
+  await serveApi(page, {
+    ...routes,
+    "GET /v1/activities/": ok(pageOf([ride])),
+    "GET /v1/activities/a1": ok(ride),
+    "POST /v1/activities/log": async () => {
+      logs += 1;
+      await page.waitForTimeout(200); // time for a second tap
+      return { status: 201, body: counted };
+    },
+  });
+  await page.goto("/log/a1");
+  // What's there in the first frame of the moment.
+  await page.evaluate(() => {
+    const look = () => {
+      const heading = document.querySelector('[data-testid="moment-heading"]');
+      const mine = document.querySelector<HTMLElement>('[data-testid="ground-mine-sprout"]');
+      if (!heading || !mine) return requestAnimationFrame(look);
+      Object.assign(window, { first: { words: heading.textContent, focused: document.activeElement === heading, scale: Number(/scale\(([^)]+)\)/.exec(mine.style.transform)?.[1]) } });
+      return undefined;
+    };
+    look();
+  });
+  const grown = () => page.getByTestId("ground-mine-sprout").evaluate((node) => Number(/scale\(([^)]+)\)/.exec((node as HTMLElement).style.transform)?.[1] ?? 1));
+  await page.getByLabel("Distance (km)").fill("5");
+  await page.getByRole("button", { name: "Log it" }).dblclick();
+  await expect(page.getByTestId("moment-heading")).toBeFocused();
+  const first = await page.evaluate(() => (window as unknown as { first: { words: string; focused: boolean; scale: number } }).first);
+  expect(first.words).toContain("You and 47 others");
+  expect(first.focused).toBe(true);
+  expect(first.scale, "yours is still to grow").toBeLessThan(0.1);
+  // Mid-fall: another one, which plants its own.
+  await page.getByRole("button", { name: "Log another" }).click();
+  await page.getByLabel("Distance (km)").fill("7");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByTestId("together-moment")).toBeVisible();
+  // Mid-fall again: away, and back to a clean form.
+  await page.getByText("Back", { exact: true }).click();
+  await expect(page).toHaveURL("/log");
+  await page.getByRole("button", { name: /^Cycle instead of driving/ }).click();
+  await expect(page).toHaveURL("/log/a1");
+  await expect(page.getByLabel("Distance (km)")).toHaveValue("");
+  await page.getByLabel("Distance (km)").fill("2");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect.poll(grown, { timeout: 15_000 }).toBe(1);
+  await expect(page.getByTestId("ground-falling")).toHaveCSS("opacity", "0");
+  expect(logs, "one for each, never two for a double tap").toBe(3);
+});
+
+const long = "Cycle to the farmers' market by the river with the children and their grandparents instead of driving";
+for (const [name, title, together] of [
+  ["first today", ride.title, { ...counted.together, people: 1, others: 0, others_logs: 0, others_impact: {} }],
+  ["counts missing", ride.title, null],
+  ["a long name", long, counted.together],
+  ["a long name, counts missing", long, null],
+] as const) {
+  test(`the fading button never covers words: ${name}`, async ({ page }) => {
+    await serveApi(page, { ...routes, "GET /v1/activities/a1": ok({ ...ride, title }), "POST /v1/activities/log": { status: 201, body: { ...counted, together } } });
+    await page.goto("/log/a1");
+    await page.getByLabel("Distance (km)").fill("5");
+    await page.getByRole("button", { name: "Log it" }).click();
+    const moment = page.getByTestId("together-moment");
+    await expect(moment.getByText(/^Your part/)).toBeVisible();
+    // It fades where it stands, so its place says it all.
+    const button = await page.getByTestId("ground-button").boundingBox();
+    const words = await moment.evaluate((card) => Math.max(...Array.from(card.querySelectorAll("*")).filter((node) => node.children.length === 0 && node.textContent).map((node) => node.getBoundingClientRect().bottom)));
+    expect(button?.y).toBeGreaterThanOrEqual(words);
+  });
+}
+
 test("scrolling: a finger on the meadow scrolls the page, and the hills behind sink a little", async ({ page, isMobile }) => {
   await serveApi(page, { ...routes, "GET /v1/community/impact": impact });
   await page.setViewportSize({ width: isMobile ? 320 : 1000, height: 560 });

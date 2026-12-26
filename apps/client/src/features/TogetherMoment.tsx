@@ -77,13 +77,13 @@ export function momentWords(logged: Logged, title: string, units: Units): Moment
 }
 
 /** The moment's card: a line of thanks, its words, and the meadow with your sprout (or seed) in it. */
-function MomentCard({ testID, thanks, mine, alone = false, children }: { testID: string; thanks: string; mine: "sprout" | "seed"; alone?: boolean; children: ReactNode }) {
+function MomentCard({ testID, thanks, mine, drop, alone = false, children }: { testID: string; thanks: string; mine: "sprout" | "seed"; drop: boolean; alone?: boolean; children: ReactNode }) {
   const wide = useWindowDimensions().width >= sizes.wide;
   const active = useScreenActive();
   const [tall, setTall] = useState(false);
   return (
     <Card testID={testID} padded={false}>
-      <Band variant="strip" sky={!tall} foot={<MeadowGround wide={wide} mine={mine} neighbours={!alone} active={active} />}>
+      <Band variant="strip" sky={!tall} foot={<MeadowGround wide={wide} mine={mine} neighbours={!alone} drop={drop} active={active} />}>
         {/* The band's own padding is 16 above and below. */}
         <View style={{ minHeight: meadowGround.words - 32 }} className="justify-center">
           <View
@@ -107,18 +107,21 @@ export function TogetherMoment({
   logged,
   title,
   units,
+  drop = false,
   headingRef,
 }: {
   logged: Logged;
   title: string;
   units: Units;
+  /** Your sprout is planted as you watch. */
+  drop?: boolean;
   /** Focus moves here once it appears (web: tabIndex -1; native: screen reader focus). */
   headingRef?: Ref<FocusTarget>;
 }) {
   const words = momentWords(logged, title, units);
   const toGoal = useAddsToGoal(logged.goal_contribution);
   return (
-    <MomentCard testID="together-moment" thanks="Counted. Thank you." mine="sprout" alone={words.people === 1}>
+    <MomentCard testID="together-moment" thanks="Counted. Thank you." mine="sprout" drop={drop} alone={words.people === 1}>
       {/* One sentence, said once: the lead large, the rest under it. */}
       <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading" className="w-full items-center gap-1">
         <Text variant="title" tone="bandAccent" numeric className="text-center">
@@ -155,10 +158,10 @@ export function queuedWords(reason: QueuedReason, title: string): { headline: st
 }
 
 /** The moment for a log made offline: saved on this phone, a seed until it's sent. */
-export function QueuedMoment({ reason, title, headingRef }: { reason: QueuedReason; title: string; headingRef?: Ref<FocusTarget> }) {
+export function QueuedMoment({ reason, title, drop = false, headingRef }: { reason: QueuedReason; title: string; drop?: boolean; headingRef?: Ref<FocusTarget> }) {
   const words = queuedWords(reason, title);
   return (
-    <MomentCard testID="queued-moment" thanks="Saved on this phone" mine="seed">
+    <MomentCard testID="queued-moment" thanks="Saved on this phone" mine="seed" drop={drop}>
       <View ref={headingRef} tabIndex={-1} accessible={Platform.OS !== "web"} testID="moment-heading">
         <Text variant="heading" tone="bandAccent" className="text-center">
           {words.headline}

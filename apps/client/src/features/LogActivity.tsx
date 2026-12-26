@@ -5,7 +5,7 @@
 // queue with its key and sent when the device is back online (src/offline); on web, or when the
 // queue is full, everything entered stays on screen instead. A failed submit moves focus to the
 // first problem; a logged or saved one, to the moment's heading.
-import { Button, Card, MeadowGround, Notice, sizes, Text, TextField } from "@ecorise/ui";
+import { Button, Card, MeadowGround, Notice, sizes, Text, TextField, useReducedMotionSetting } from "@ecorise/ui";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -124,6 +124,8 @@ export function LogActivity({
   const register = useCallback<RegisterFocus>((key, handle) => {
     focus.current[key] = handle;
   }, []);
+  // Asked for here: known by the time the moment appears, so a still one never starts to move.
+  const drop = useReducedMotionSetting() === false;
   const momentHeading = useRef<FocusTarget>(null);
   const log = useLogActivity();
   const [queued, setQueued] = useState<QueuedReason | null>(null);
@@ -195,7 +197,7 @@ export function LogActivity({
   if (queued) {
     return (
       <View className="gap-4">
-        <QueuedMoment reason={queued} title={activity.title} headingRef={momentHeading} />
+        <QueuedMoment reason={queued} title={activity.title} drop={drop} headingRef={momentHeading} />
         <View className="gap-3">
           <Button block label="Log another" onPress={onAnother} />
           <Button
@@ -214,7 +216,7 @@ export function LogActivity({
   if (logged) {
     return (
       <View className="gap-4">
-        <TogetherMoment logged={logged} title={activity.title} units={units} headingRef={momentHeading} />
+        <TogetherMoment logged={logged} title={activity.title} units={units} drop={drop} headingRef={momentHeading} />
         <View className="gap-3">
           <Button
             block

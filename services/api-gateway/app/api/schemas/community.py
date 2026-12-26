@@ -12,7 +12,15 @@ from eco_common.pagination import Page
 
 from app.api.schemas.common import ImpactMetric, Period
 
-_IMPACT = "Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`"
+_IMPACT = (
+    "Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`. A metric fewer than three people contributed to is "
+    "left out; empty when `amounts_shown` is false"
+)
+
+
+def _shown(description: str) -> Any:
+    """A boolean that is optional in the spec (added after /v1 was published), never null and always sent."""
+    return Field(default=None, description=description, json_schema_extra=lambda schema: schema.pop("default", None))
 
 
 class LeaderboardEntry(BaseModel):
@@ -47,8 +55,12 @@ class Together(BaseModel):
     period: Period
     since: date | None = Field(description="First UTC day counted; null for all time")
     people: int = Field(description="Different people who logged something")
-    logs: int
+    logs: int = Field(description="Not the real figure when `amounts_shown` is false: then the number of people")
     impact: dict[str, float] = Field(description=_IMPACT)
+    amounts_shown: bool = _shown(
+        "Check it before using `logs` or `impact`. False when fewer than three people (by default) are behind them, "
+        "or when they would give away another activity's: say how many people, not how much"
+    )
     cheers: int = Field(description="Cheers given to the people who did it, over the period")
 
 
@@ -60,11 +72,12 @@ class ActivityTogether(Together):
     cheered: bool | None = Field(description="Whether the caller cheered this activity today; null without a token")
     # Optional in the spec (added after /v1 was published), always sent by current services.
     others_logs: int | None = Field(
-        default=None, description="Logs by everyone but the caller over the period; null without a token"
+        default=None, description="Logs by everyone but the caller over the period; null without a token or when `amounts_shown` is false"
     )
     others_impact: dict[str, float] | None = Field(
         default=None,
-        description="What everyone but the caller added up to over the period; null without a token",
+        description="What everyone but the caller added up to over the period; null without a token or when "
+        "`amounts_shown` is false",
     )
     includes_this_log: bool | None = Field(
         default=None,
@@ -150,7 +163,14 @@ class CommunityGoal(BaseModel):
     target: float = Field(description="In the metric's unit")
     starts_on: date = Field(description="First UTC day")
     ends_on: date = Field(description="Last UTC day (included)")
-    progress: float = Field(description="Everyone's impact in the metric over the period; may exceed target")
+    progress: float = Field(
+        description="Everyone's impact in the metric over the period; may exceed target. Not the real figure when "
+        "`progress_shown` is false: then 0, or the target once `reached`"
+    )
+    progress_shown: bool = _shown(
+        "Check it before using `progress`. False when fewer than three people (by default) contributed; `state` is "
+        "true either way"
+    )
     state: Literal["in_progress", "reached", "ended"] = Field(
         description="`reached` once progress >= target (during or after the period); `ended`: over, not reached"
     )

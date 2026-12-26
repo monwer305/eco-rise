@@ -1,7 +1,7 @@
 """How often one person may try invite codes, report, and create challenges: 10 a minute each (ADR 0013).
 
 Only to limit load: a code's 80 random bits are what stops guessing. So Redis is used when it's
-there and answers, and otherwise a window in this process, which may forget people under pressure.
+there and answers, and otherwise a window in this process, which may forget people under pressure (``FallbackRateLimiter``).
 """
 
 from __future__ import annotations

@@ -26,7 +26,7 @@ AUTH_SERVICE_URL: "http://auth-service:8000"
 LEADERBOARD_SERVICE_URL: "http://community-service:8000"
 RATE_LIMIT_SUBMISSION_PER_MINUTE: 1
 RATE_LIMIT_SUBMISSION_WINDOW_SECONDS: 60
-RATE_LIMIT_REDIS_URL: #"redis://redis:6379/0"  # optional; omit or null for in-process limiting
+RATE_LIMIT_REDIS_URL: #"redis://redis:6379/0"  # optional; null, or Redis away: counted per process
 RABBITMQ_URL: null                      # optional; enables async publishing when set
 RABBITMQ_EXCHANGE: "eco.events"
 RABBITMQ_ROUTING_KEY: "activity.logged"
@@ -58,7 +58,7 @@ The service exposes a health endpoint at `GET /health` and the activity API unde
 - Submissions must include an `attributes` object that satisfies the activity schema. Validation errors are returned with `422` responses.
 - Calculated points (never negative) are persisted per submission and forwarded to the leaderboard service with `event_id` = the submission id, so a re-send can't count twice.
 - A log may say how long ago it was done (`done_seconds_ago`, at most 35 days); it's stored as `done_at` (null when unknown) and sent with the event. Limits, points and daily counters use the time the log was accepted.
-- Users may log the same activity repeatedly, limited by `RATE_LIMIT_SUBMISSION_PER_MINUTE`.
+- Users may log the same activity repeatedly, limited by `RATE_LIMIT_SUBMISSION_PER_MINUTE`: 429 with `Retry-After`. It's counted in Redis while that answers, else per process, so an outage can give someone a second allowance but never fails a log.
 
 ## Project Structure
 ```

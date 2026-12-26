@@ -143,7 +143,8 @@
 - Depends on Auth Service (`AUTH_SERVICE_URL`) for token verification.
 - Saves each award in `award_outbox` in the same transaction as the submission (transactional outbox), then sends it with `event_id` = submission id right after the response and from a worker until delivered: publishes `activity.logged` v1 (event envelope, ADR 0010; the legacy flat fields kept for one release) to RabbitMQ (persistent, `mandatory`, publisher confirms) when `RABBITMQ_URL` is set, otherwise calls `POST /internal/leaderboard/update` with `X-Internal-Secret`. Delivery is at-least-once; the leaderboard's `score_events` makes repeats no-ops. Every submission is sent, 0 points included; the event carries `activity_id` and `impact` for the shared counters.
 - `formula` scoring rules are evaluated by a whitelisting AST evaluator (`app/services/safe_expression.py`), validated when the activity is saved.
-- Optional Redis rate limiter configured through `RATE_LIMIT_REDIS_URL`.
+- Submission rate limit counted in Redis (`RATE_LIMIT_REDIS_URL`) while it answers, else in each process (an outage can give
+  someone a second allowance); its 429 has `Retry-After`.
 
 ### 3.3 Community Service (`services/community-service`)
 **Purpose**: Aggregate global and monthly point totals, expose leaderboard endpoints, and accept point increments from the Activity Service.
@@ -364,6 +365,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 - **Rate Limiting**: 
   - In-memory `SlidingWindowRateLimiter` for single-node dev/tests.
   - `RedisSlidingWindowRateLimiter` for distributed environments, exposed via shared API.
+  - `FallbackRateLimiter`: Redis while it answers (0.5 s per call), else in-process. Used for submissions and circles.
 - **Enums**: Common role definitions (`UserRole`) and audit event taxonomy.
 
 ## 5. Testing & Quality

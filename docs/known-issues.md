@@ -239,12 +239,6 @@ database timeouts (`statement_timeout`, TCP keepalives) that free a dead connect
 deleted. There is also no index on `user_id`, which logout-all, password changes and account
 deletion filter by. Fix: an index, and a periodic delete of rows some days past `expires_at`.
 
-### 63. Logging an activity fails when activity-service's Redis is away
-With `RATE_LIMIT_REDIS_URL` set, a dead Redis makes `POST` of a submission fail, and a hanging one holds the request
-(`app/api/routes/submissions.py`: no fallback, no socket timeout). The one that hangs may still be saved
-after the person got an error, so a retry without the same `Idempotency-Key` counts twice. Without Redis, the in-process limiter never forgets
-its keys, so memory slowly grows. Fix: as in auth-service (`app/utils/rate_limiter.py`).
-
 ### 64. The time a login takes tells whether an account exists
 `POST /auth/login` skips bcrypt for an unknown email, so it answers faster. Fix: verify against a dummy hash.
 
@@ -278,6 +272,10 @@ without the viewer's part for a few seconds.
 Progress is shown in the target's unit (`goalWords` in `apps/client/src/features/CommunityGoal.tsx`), so 42 kg of a
 10 t goal rounds to 0 t. A small community sees this for days. Fix: use the amount's own unit while it rounds to 0.
 
+### 75. A log can be saved although the person got an error
+The gateway answers 504 after `REQUEST_TIMEOUT_SECONDS` (10 s), while activity-service may still save the log (a slow database, for
+example). A retry with the same `Idempotency-Key`, as the app sends, is safe; one without it counts twice. Fix: require the key in `/v2`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -290,6 +288,8 @@ Progress is shown in the target's unit (`goalWords` in `apps/client/src/features
 
 ## Fixed
 
+- **Logging an activity failed when activity-service's Redis was away** (was #63), and hung when Redis did. It now
+  waits at most 0.5 s and counts in the process instead, bounded (`eco_common` `FallbackRateLimiter`, also used by the circles limits).
 - **auth-service had no rate limits without Redis** (was #8): with `REDIS_URL` unset, or Redis down or slow, the same
   limits now count in each process. What remains then: N replicas allow up to N times the limit, a
   restart forgets the counts, and a flood of 10,000 made-up identifiers per action can push out counters.

@@ -273,11 +273,6 @@ or an id nobody knows: which amounts are hidden depends on all of them ([ADR 001
 They need no login and nothing is cached. With a million rows, `period=all` took 1.5 s; fine at beta size. Fix idea: keep the answer
 without the viewer's part for a few seconds.
 
-### 72. The goal card says "0 t CO₂ saved together" at the start of a big goal
-
-Progress is shown in the target's unit (`goalWords` in `apps/client/src/features/CommunityGoal.tsx`), so 42 kg of a
-10 t goal rounds to 0 t. A small community sees this for days. Fix: use the amount's own unit while it rounds to 0.
-
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -290,6 +285,8 @@ Progress is shown in the target's unit (`goalWords` in `apps/client/src/features
 
 ## Fixed
 
+- **The goal card said "0 t CO₂ saved together" at the start of a big goal** (was #72): an amount that rounds to 0 in the
+  target's unit now shows in its own ("42 kg CO₂ saved together"), or as "less than 0.1 kg".
 - **auth-service had no rate limits without Redis** (was #8): with `REDIS_URL` unset, or Redis down or slow, the same
   limits now count in each process. What remains then: N replicas allow up to N times the limit, a
   restart forgets the counts, and a flood of 10,000 made-up identifiers per action can push out counters.

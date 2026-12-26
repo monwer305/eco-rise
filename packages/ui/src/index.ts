@@ -2,7 +2,7 @@
 export * from "./tokens";
 export { blend, contrastRatio, relativeLuminance } from "./contrast";
 export { ThemeProvider, useTheme, type ThemeProviderProps } from "./theme";
-export { useReducedMotion } from "./motion";
+export { useReducedMotion, useReducedMotionSetting } from "./motion";
 export { useFeedback, type Feedback } from "./feedback";
 export { Text, type TextProps, type TextTone, type TextVariant } from "./components/Text";
 export { Button, type ButtonProps, type ButtonVariant } from "./components/Button";

@@ -1,6 +1,6 @@
 // A low strip of meadow with nothing to count: the foot of the log form and of the moment after it.
 // Always the same plants, decorative, never read out. In the moment, yours stands in the middle: a
-// sprout, or a seed while the log waits to be sent.
+// sprout, or a seed while the log waits to be sent; `drop` plants it as you watch (SeedDrop).
 import { Animated, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useReducedMotion } from "../motion";
@@ -10,6 +10,7 @@ import { random } from "./Band";
 import { SeedMark, SproutMark, TuftMark } from "./Icons";
 import { FlowerMark, HILL_FOOT, hillPath, stand, turns, type Spot } from "./MeadowScene";
 import { useSceneMotion } from "./sceneMotion";
+import { FallingSeed, growing, leaningIn, useSeedDrop } from "./SeedDrop";
 import { decorative } from "./SoftField";
 
 const hill = (x: number) => 0.4 - 0.1 * Math.cos(2 * Math.PI * (x - 0.5) * 0.8);
@@ -38,18 +39,21 @@ export interface MeadowGroundProps {
   mine?: "sprout" | "seed";
   /** The other sprouts; off when you're the first. */
   neighbours?: boolean;
-  /** Off while the screen is hidden. */
+  /** Plant yours as you watch, once: decided when it appears. Never with reduce motion. */
+  drop?: boolean;
+  /** Off while the screen is hidden: whatever moves is at its end. */
   active?: boolean;
   testID?: string;
 }
 
-export function MeadowGround({ wide, mine, neighbours = true, active = true, testID }: MeadowGroundProps) {
+export function MeadowGround({ wide, mine, neighbours = true, drop = false, active = true, testID }: MeadowGroundProps) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const moves = useSceneMotion(active && !reduced, false);
+  const clock = useSeedDrop(drop, active && !reduced);
   const { height, mine: tall, flower } = meadowGround;
   const plants = wide ? plans.wide : plans.phone;
-  const sway = (key: string, spot: Spot, size: number) => ({ transformOrigin: "bottom" as const, transform: turns(moves, key, spot, size, height) });
+  const sway = (key: string, spot: Spot, size: number, ...more: object[]) => ({ transformOrigin: "bottom" as const, transform: [...turns(moves, key, spot, size, height), ...more] });
   return (
     <View
       {...decorative}
@@ -77,15 +81,16 @@ export function MeadowGround({ wide, mine, neighbours = true, active = true, tes
         </Animated.View>
       ))}
       {(neighbours ? plants.neighbours : []).map((spot, index) => (
-        <Animated.View key={`sprout-${String(index)}`} testID="ground-neighbour" style={[stand(spot, spot.size, spot.size, 1), sway(`sprout-${String(index)}`, spot, spot.size)]}>
+        <Animated.View key={`sprout-${String(index)}`} testID="ground-neighbour" style={[stand(spot, spot.size, spot.size, 1), sway(`sprout-${String(index)}`, spot, spot.size, ...(drop ? [leaningIn(clock, spot.x)] : []))]}>
           <SproutMark size={spot.size} leaf={colors.bandAccent} />
         </Animated.View>
       ))}
       {mine ? (
-        <Animated.View testID={`ground-mine-${mine}`} style={[stand(MINE, tall, tall, 1), sway("mine", MINE, tall)]}>
+        <Animated.View testID={`ground-mine-${mine}`} style={[stand(MINE, tall, tall, 1), sway("mine", MINE, tall, ...(drop ? [growing(clock)] : []))]}>
           {mine === "seed" ? <SeedMark size={tall} color={colors.bandAccent} /> : <SproutMark size={tall} leaf={colors.bandAccent} />}
         </Animated.View>
       ) : null}
+      {drop ? <FallingSeed clock={clock} to={MINE.y * height} /> : null}
     </View>
   );
 }

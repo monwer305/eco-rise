@@ -175,6 +175,54 @@ test("logging with the keyboard: the form on its meadow, then the moment with yo
   await expect(page).toHaveURL("/together");
 });
 
+test("the seed drop: words and focus first, and right however it's cut short", async ({ page }) => {
+  let logs = 0;
+  await serveApi(page, {
+    ...routes,
+    "GET /v1/activities/a1": ok(ride),
+    "POST /v1/activities/log": async () => {
+      logs += 1;
+      await page.waitForTimeout(200); // time for a second tap
+      return { status: 201, body: counted };
+    },
+  });
+  await page.goto("/log/a1");
+  // What's there in the first frame of the moment.
+  await page.evaluate(() => {
+    const look = () => {
+      const heading = document.querySelector('[data-testid="moment-heading"]');
+      const mine = document.querySelector<HTMLElement>('[data-testid="ground-mine-sprout"]');
+      if (!heading || !mine) return requestAnimationFrame(look);
+      Object.assign(window, { first: { words: heading.textContent, focused: document.activeElement === heading, scale: Number(/scale\(([^)]+)\)/.exec(mine.style.transform)?.[1]) } });
+      return undefined;
+    };
+    look();
+  });
+  const grown = () => page.getByTestId("ground-mine-sprout").evaluate((node) => Number(/scale\(([^)]+)\)/.exec((node as HTMLElement).style.transform)?.[1] ?? 1));
+  await page.getByLabel("Distance (km)").fill("5");
+  await page.getByRole("button", { name: "Log it" }).dblclick();
+  await expect(page.getByTestId("moment-heading")).toBeFocused();
+  const first = await page.evaluate(() => (window as unknown as { first: { words: string; focused: boolean; scale: number } }).first);
+  expect(first.words).toContain("You and 47 others");
+  expect(first.focused).toBe(true);
+  expect(first.scale, "yours is still to grow").toBeLessThan(0.1);
+  // Mid-fall: another one, which plants its own.
+  await page.getByRole("button", { name: "Log another" }).click();
+  await page.getByLabel("Distance (km)").fill("7");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByTestId("together-moment")).toBeVisible();
+  // Mid-fall again: away, and back to a clean form.
+  await page.getByText("Back", { exact: true }).click();
+  await expect(page).toHaveURL("/log");
+  await page.goto("/log/a1");
+  await expect(page.getByLabel("Distance (km)")).toHaveValue("");
+  await page.getByLabel("Distance (km)").fill("2");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect.poll(grown, { timeout: 15_000 }).toBe(1);
+  await expect(page.getByTestId("ground-falling")).toHaveCSS("opacity", "0");
+  expect(logs, "one for each, never two for a double tap").toBe(3);
+});
+
 test("scrolling: a finger on the meadow scrolls the page, and the hills behind sink a little", async ({ page, isMobile }) => {
   await serveApi(page, { ...routes, "GET /v1/community/impact": impact });
   await page.setViewportSize({ width: isMobile ? 320 : 1000, height: 560 });

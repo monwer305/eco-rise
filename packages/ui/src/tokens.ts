@@ -429,6 +429,12 @@ export const motion = {
     grow: 500,
     growSpread: 400,
   },
+  /**
+   * After logging, in ms from the answer: the button fades, a seed (`size` px) falls from its place
+   * (`above` the ground, px) and lands, it's gone, and yours has grown by the end, with the
+   * neighbours leaning in (degrees).
+   */
+  seedDrop: { duration: 1200, fade: 120, land: 660, gone: 720, grow: 650, lean: 9, above: 32, size: 14 },
   /** How far a control shrinks while pressed. */
   pressScale: 0.97,
   /** The same for a full-width row, where 0.97 would look like a jump. */

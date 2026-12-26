@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -144,6 +145,41 @@ async def metric_total(session: AsyncSession, metric: str, first: dt.date, last:
         select(func.coalesce(func.sum(column), 0)).where(ActivityDailyTotal.day.between(first, last))
     )
     return round(float(total or 0), 3)
+
+
+async def first_days_at(
+    session: AsyncSession, thresholds: Mapping[str, Sequence[int]]
+) -> dict[str, tuple[float, dict[int, dt.date]]]:
+    """Per metric, everyone's total so far, and for each threshold it has reached the first UTC day
+    it was at or above it. All from one statement, so they agree."""
+    daily = (
+        select(ActivityDailyTotal.day, *(func.sum(getattr(ActivityDailyTotal, m)).label(m) for m in thresholds))
+        .group_by(ActivityDailyTotal.day)
+        .subquery()
+    )
+    running = select(daily.c.day, *(func.sum(daily.c[m]).over(order_by=daily.c.day).label(m) for m in thresholds)).subquery()
+    asked = [(metric, threshold) for metric, values in thresholds.items() for threshold in values]
+    row = (
+        await session.execute(
+            select(
+                *(func.coalesce(func.max(running.c[m]), 0) for m in thresholds),
+                *(func.min(running.c.day).filter(running.c[m] >= threshold) for m, threshold in asked),
+            )
+        )
+    ).one()
+    found = {metric: (round(float(row[i]), 3), {}) for i, metric in enumerate(thresholds)}
+    for (metric, threshold), day in zip(asked, row[len(thresholds):], strict=True):
+        if day is not None:
+            found[metric][1][threshold] = day
+    return found
+
+
+async def first_days_with(session: AsyncSession, user_id: UUID) -> dict[str, dt.date | None]:
+    """Per metric, the UTC day of the person's first log that had any of it, by the same time as
+    the daily totals."""
+    firsts = [func.min(ScoreEvent.occurred_at).filter(ScoreEvent.impact[m].as_float() > 0) for m in IMPACT_METRICS]
+    row = (await session.execute(select(*firsts).where(ScoreEvent.user_id == user_id))).one()
+    return {m: at.astimezone(dt.UTC).date() if at else None for m, at in zip(IMPACT_METRICS, row, strict=True)}
 
 
 async def together(session: AsyncSession, period: Period) -> Together:

@@ -441,25 +441,48 @@ describe("MeadowScene", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
-  it("puts all 40 on their hill, inside the scene", () => {
-    const spots = Array.from({ length: MEADOW_MAX }, (_, index) => sceneSpot(index));
-    expect(spots.filter((spot) => spot.far)).toHaveLength(12);
-    for (const { x, y } of spots) {
-      expect(x > 0.02 && x < 0.98 && y > 0.29 && y < 0.99).toBe(true);
-    }
-    expect(new Set(spots.map(({ x }) => x.toFixed(3))).size).toBeGreaterThan(35);
+  it.each([
+    ["wide", true, 240],
+    ["phone", false, 140],
+  ])("stands every plant on the edge of its hill, in px (%s)", async (_, wide, height) => {
+    await render(withTheme(<MeadowScene wide={wide} people={MEADOW_MAX} peopleLabel="40 people" phrase="today" testID="scene" />));
+    // The hill as drawn: its path is in hundredths of a box 14 px taller than the scene.
+    const edge = (hill: string) => {
+      const d = String(screen.getByTestId(`scene-hill-${hill}`, hidden).props.d);
+      const points = [...d.matchAll(/L([\d.]+) ([\d.]+)/g)].map((match) => [Number(match[1]), (Number(match[2]) * (height + 14)) / 100] as const);
+      return (x: number) => {
+        const at = Math.min(39, Math.floor(x / 2.5));
+        const [[from = 0, top = 0] = [], [, next = 0] = []] = [points[at], points[at + 1]];
+        return top + ((next - top) * (x - from)) / 2.5;
+      };
+    };
+    const tops = { mid: edge("mid"), near: edge("near") };
+    /** How far below the edge its base is, in px. */
+    const depths = (testID: string, hill?: "mid" | "near") =>
+      screen.getAllByTestId(testID, hidden).map((plant) => {
+        const { left, top, opacity } = StyleSheet.flatten(plant.props.style as object) as { left: string; top: string; opacity: number };
+        return (parseFloat(top) * height) / 100 - tops[hill ?? (opacity === 1 ? "near" : "mid")](parseFloat(left));
+      });
+    const sprouts = depths("scene-sprout");
+    expect(sprouts).toHaveLength(MEADOW_MAX);
+    for (const depth of [...sprouts, ...depths("scene-grass-mid", "mid"), ...depths("scene-grass-near", "near")]) expect(depth).toBeGreaterThan(1);
+    expect(Array.from({ length: MEADOW_MAX }, (__, index) => sceneSpot(index)).filter((spot) => spot.far)).toHaveLength(12);
   });
 
-  it("reduce motion: already grown", async () => {
-    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+  it("waits to hear about reduce motion before anything grows", async () => {
+    let answer: (value: boolean) => void = () => undefined;
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const run = growth();
-    const view = await render(scene(null));
+    const scale = () => (StyleSheet.flatten(screen.getAllByTestId("scene-sprout", hidden)[0]?.props.style as object) as { transform: { scale?: number }[] }).transform.at(-1)?.scale;
+    // The count is there at once, from the cache.
+    const view = await render(scene(12));
+    expect([run.mock.calls.length, scale()]).toEqual([0, 0]);
+    await act(async () => {
+      answer(true);
+      await Promise.resolve();
+    });
     await view.rerender(scene(12));
-    expect(run).not.toHaveBeenCalled();
-    for (const sprout of screen.getAllByTestId("scene-sprout", hidden)) {
-      const { transform } = StyleSheet.flatten(sprout.props.style as object) as { transform: { scale?: number }[] };
-      expect(transform[1]?.scale).toBe(1);
-    }
+    expect([run.mock.calls.length, scale()]).toEqual([0, 1]);
   });
 });
 

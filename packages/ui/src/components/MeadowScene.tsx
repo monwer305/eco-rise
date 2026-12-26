@@ -218,6 +218,8 @@ export interface MeadowSceneProps {
   people: number | null;
   /** The count is on its way: room for the caption, so nothing jumps. */
   loading?: boolean;
+  /** Room for the caption with nobody to count too, so nothing under the band moves. */
+  captionRoom?: boolean;
   /** "481 people". */
   peopleLabel: string;
   /** "took part today"; the sprouts grow in again when it changes. */
@@ -235,7 +237,7 @@ export interface MeadowSceneProps {
 const grouped = (value: number) => new Intl.NumberFormat("en").format(value);
 
 /** For a Band's `foot`: it reaches up a little behind the band's content. */
-export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide, active = true, scrollY, formatCount = grouped, testID }: MeadowSceneProps) {
+export function MeadowScene({ people, loading = false, captionRoom = false, peopleLabel, phrase, wide, active = true, scrollY, formatCount = grouped, testID }: MeadowSceneProps) {
   const { colors } = useTheme();
   // Asked for here, before there is a count: the answer takes a moment.
   const reduced = useReducedMotionSetting();
@@ -287,7 +289,7 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
           </Animated.View>
         ))}
       </View>
-      {count > 0 || loading ? (
+      {count > 0 || loading || captionRoom ? (
         <View {...decorative} className="items-center bg-meadow px-4 pb-3">
           <Text variant="caption" tone="onBand" numeric className="text-center font-semibold">
             {count > 0 ? each(formatCount) : "\u00A0"}

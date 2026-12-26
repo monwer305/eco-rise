@@ -246,7 +246,7 @@ test("Me: your profile on a meadow that grows in once and isn't read out", async
   await check(page, "me-meadow");
 });
 
-test("impact tiles: under the band, side by side, filling their rows at every width", async ({ page }) => {
+test("impact tiles: under the band or in it, side by side, filling their rows at every width", async ({ page }) => {
   const three = { co2_kg: 359, water_l: 1520, waste_kg: 52.7 };
   const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
   const goal = { id: "g", title: "10,000 kg of CO₂ saved together", metric: "co2_kg", target: 10000, progress: 6840, starts_on: day(-20), ends_on: day(7), state: "in_progress" };
@@ -281,10 +281,73 @@ test("impact tiles: under the band, side by side, filling their rows at every wi
   // The smallest phone still shows the top of the first tiles.
   await page.setViewportSize({ width: 320, height: 640 });
   expect((await place("metric-co2_kg")).y + 16).toBeLessThanOrEqual((await place("tab-together")).y);
-  // The widest windows keep the plain tiles for now.
+  // On the widest, in the band: beside the number, the odd one across.
   await page.setViewportSize({ width: 1280, height: 900 });
-  const [bar, co2] = [await place("goal-bar"), await place("metric-co2_kg")];
-  expect(co2.y).toBeGreaterThan(bar.y);
+  // They leave the page and come back inside the band: measured only once they're there.
+  await expect(page.getByTestId("together-band").getByTestId("metric-waste_kg")).toBeVisible();
+  await expect.poll(async () => (await place("metric-co2_kg")).height).toBe(138);
+  const [band, co2, water, waste] = [await place("together-band"), await place("metric-co2_kg"), await place("metric-water_l"), await place("metric-waste_kg")];
+  expect(co2.y - band.y).toBe(32);
+  expect(band.right - water.right).toBe(32);
+  expect(waste).toMatchObject({ x: co2.x, width: 404 });
+  await check(page, "band-tiles");
+});
+
+test("the widest band: nothing touches the moon, and the page under it never moves", async ({ page, isMobile }) => {
+  test.skip(isMobile, "tiles stand in the band from 1220 px");
+  const four = { co2_kg: 98765, water_l: 1234567, waste_kg: 9876, trees: 1234567 };
+  const periods: Record<string, object> = {
+    today: { people: 9_999, logs: 1_234_567, cheers: 1_234_567, impact: four },
+    week: { people: 123_456_789, logs: 123_456_789, cheers: 123_456_789, impact: { co2_kg: 1 } },
+    month: { people: 0, logs: 0, cheers: 0, impact: {} },
+    all: { people: 2, logs: 2, cheers: 0, impact: { co2_kg: 3, trees: 2 } },
+  };
+  let open: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => (open = resolve));
+  await serveApi(page, {
+    ...routes,
+    "GET /v1/users/me": ok({ ...profile, settings: { ...profile.settings, units: "imperial" } }),
+    "GET /v1/community/impact": async (query) => {
+      const period = query.get("period") ?? "today";
+      if (period === "today") await held;
+      return ok({ period, since: null, ...periods[period] });
+    },
+  });
+  await page.setViewportSize({ width: 1220, height: 900 });
+  await page.goto("/together");
+  const box = async (id: string) => {
+    const found = await page.getByTestId(id).first().boundingBox();
+    if (!found) throw new Error(`no ${id}`);
+    return found;
+  };
+  await expect(page.getByLabel("Loading what it adds up to")).toBeVisible();
+  const loading = { moon: await box("together-band-sky"), band: await box("together-band") };
+  open?.();
+  await expect(page.getByTestId("impact")).toBeVisible();
+  expect({ moon: await box("together-band-sky"), band: await box("together-band") }, "loading takes the same room").toEqual(loading);
+  for (const width of [1220, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [name, words] of [["Today", "today"], ["This week", "this week"], ["This month", null], ["All time", "so far"]] as const) {
+      await page.getByRole("radio", { name }).click();
+      await expect(words ? page.getByText(`people took part ${words}`, { exact: true }) : page.getByTestId("impact-empty")).toBeVisible();
+      expect((await box("together-band")).height, `${name} at ${String(width)}`).toBe(loading.band.height);
+      if (!words) continue;
+      const moon = await box("together-band-sky");
+      // Every word, digit and tile in the band, by the room its letters take.
+      const touching = await page.getByTestId("together-band").evaluate((band, { x, y, width: wide, height }) => {
+        const range = document.createRange();
+        const words = document.createTreeWalker(band, NodeFilter.SHOW_TEXT);
+        const rects: DOMRect[] = Array.from(band.querySelectorAll('[data-testid^="metric-"], [role="radiogroup"]')).map((node) => node.getBoundingClientRect());
+        while (words.nextNode()) {
+          range.selectNodeContents(words.currentNode);
+          rects.push(...Array.from(range.getClientRects()));
+        }
+        return rects.filter((rect) => rect.left < x + wide && rect.right > x && rect.top < y + height && rect.bottom > y).length;
+      }, moon);
+      expect(touching, `${name} at ${String(width)}`).toBe(0);
+    }
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1920);
 });
 
 const long = "Cycle to the farmers' market by the river with the children and their grandparents instead of driving";

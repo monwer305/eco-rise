@@ -391,9 +391,7 @@ export const sizes = {
   sideNav: 256,
   /** The widest a segmented switch gets on wide screens (phones: the full width). */
   switch: 440,
-  /** The narrowest a metric tile gets before tiles wrap to the next row. */
-  tile: 150,
-  /** From this window width on, the impact tiles share one row; from the next, they aren't tiles of colour yet. */
+  /** From this window width on, the impact tiles share one row under the band; from the next, they stand in it. */
   tilesRow: 1080,
   tilesWide: 1220,
   /** The raised Log button in the phone tab bar (the main action), its border included. */
@@ -424,10 +422,15 @@ export const meadowScene = {
   scroll: { far: 0.05, mid: 0.025, over: 240 },
   /** On phones narrower than this the moon would touch the intro. */
   skyFrom: 375,
+  /** With the tiles in its corner, the moon stands beside the big number: this far down from the number's top. */
+  skyBeside: -4,
 } as const;
 
-/** An impact tile: its icon, the room for its name beside it, and one tile alone in a row (px). Hovered, it glows (alpha). */
-export const impactTile = { minHeight: 150, icon: 56, top: 52, alone: 404, opacity: { dark: 0.55, light: 0.8 }, glow: "4D" } as const;
+/**
+ * An impact tile: its height (`inBand`, lower), its icon, the room for its name beside it, and how wide one
+ * alone in a row, or all of them in the band, get (px). Hovered, it glows (alpha).
+ */
+export const impactTile = { minHeight: 150, inBand: 138, icon: 56, top: 52, alone: 404, opacity: { dark: 0.55, light: 0.8 }, glow: "4D" } as const;
 
 /**
  * The strip of meadow under the log form and the moment after it (`MeadowGround`), your own sprout in

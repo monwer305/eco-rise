@@ -253,6 +253,16 @@ counters, so its floor is no guarantee. The progress of the community goal (`GET
 floor either. Decide for all of them together: a floor would also hide the "you
 and 2 others" a small community starts with.
 
+### 61. Abandoned story counts can use up community-service's database connections
+
+A count for `GET /v1/me/story` that takes over 10 seconds is given up: the request answers 503 and the
+task is cancelled and forgotten (`services/community-service/app/story/service.py`, `_together`). On a
+dead connection psycopg can hang even when cancelled, so the abandoned task may keep its connection. While
+the database stays unreachable, each new count can leave one more behind until the pool is empty, and
+then the service's other requests wait or fail too, possibly for a while after the database is back. Read
+from the code, not reproduced. Fix ideas: a limit on abandoned counts, a small pool of their own, or
+database timeouts (`statement_timeout`, TCP keepalives) that free a dead connection.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.

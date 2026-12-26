@@ -78,6 +78,12 @@ One Expo (React Native + Expo Router) codebase builds iOS, Android and web. Mono
 Order: circles with one shared challenge each ([ADR 0013](adr/0013-circles-and-shared-challenges.md)),
 milestones (no streaks), weekly story, push notifications, local view.
 
+**Paused 2026-12-26 by the owner.** The livelier look (the living meadow, impact tiles and the Log
+picture grid) is finished. The rest waits until the owner says to go on; next would be the milestones
+and weekly story screens (their APIs are ready), then push notifications and the local view. Before
+circles open to people, the owner decides the minimum age, who receives reports and the final consent
+text, and known issue 54 is settled.
+
 - [ ] Circles: friends, family, a neighbourhood or club
 - [ ] Shared challenges: one progress bar the whole circle fills ("100 bike rides in May")
 - [ ] Local view, opt-in and coarse: "37 people near you recycled this week"

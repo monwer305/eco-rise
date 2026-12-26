@@ -14382,7 +14382,7 @@
                 }
               }
             },
-            "description": "Milestones, newest first",
+            "description": "Newest first; never cached (`Cache-Control: no-store`)",
             "headers": {
               "X-Request-ID": {
                 "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",

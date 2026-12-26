@@ -231,7 +231,8 @@ only, 1 MB elsewhere.
 - **`/me/summary`** calls the three services concurrently. A bad token fails the whole call;
   if only stats or rank fail, that field is `null` and named in `unavailable`.
 - **`/me/milestones`** (ADR 0014) calls activity-service (`weeks`, `personal`) and community-service
-  (`shared`) concurrently; a part that fails is `null` and named in `unavailable`. A 401 from
+  (`shared`) concurrently; a part that fails (or answers 200 with something else) is `null` and named in
+  `unavailable`. Sent with `Cache-Control: no-store`. A 401 from
   activity-service is the answer; a 401 only from community-service just makes `shared` unavailable.
   If both fail: community-service's 401 if it gave one, else activity-service's error.
 - **`/me/export`** calls the export of every entry in the shared personal-data registry

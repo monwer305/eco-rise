@@ -29,6 +29,8 @@ def _error(status: int, code: str) -> Response:
 
 
 UNAUTHORIZED = _error(401, "unauthorized")
+WRONG = [Response(200, text="<html>"), Response(200, json=[]), Response(200, json={}),
+         Response(200, json={"weeks": None, "personal": None, "reached": None, "next": None})]
 DOWN, SLOW = httpx.ConnectError("down"), httpx.ReadTimeout("slow")
 
 
@@ -47,6 +49,7 @@ def get(client):
 async def test_both_parts_in_one_answer(get, spec):  # noqa: F811
     response = await get(Response(200, json=OWN), Response(200, json=SHARED))
     assert (response.status_code, response.json()) == (200, {**OWN, "shared": SHARED, "unavailable": []})
+    assert response.headers["Cache-Control"] == "no-store"
     _assert_valid(spec, _response_schema(spec, "/v1/me/milestones", "get", 200), response.json())
     for call in respx.calls:
         assert call.request.headers["authorization"] == BEARER["Authorization"]
@@ -64,17 +67,18 @@ async def test_a_new_person(get, spec):  # noqa: F811
 
 @pytest.mark.asyncio
 @respx.mock
-@pytest.mark.parametrize("failure", [DOWN, SLOW, Response(500), _error(404, "not_found")])
+@pytest.mark.parametrize("failure", [DOWN, SLOW, Response(500), _error(404, "not_found"), *WRONG])
 async def test_without_activity_service(get, spec, failure):  # noqa: F811
     response = await get(failure, Response(200, json=SHARED))
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == {"weeks": None, "personal": None, "shared": SHARED, "unavailable": ["personal"]}
     _assert_valid(spec, _response_schema(spec, "/v1/me/milestones", "get", 200), response.json())
 
 
 @pytest.mark.asyncio
 @respx.mock
-@pytest.mark.parametrize("failure", [DOWN, SLOW, Response(500), _error(404, "not_found"), UNAUTHORIZED])
+@pytest.mark.parametrize("failure", [DOWN, SLOW, Response(500), _error(404, "not_found"), UNAUTHORIZED, *WRONG])
 async def test_without_community_service_or_with_a_401_only_from_it(get, spec, failure):  # noqa: F811
     response = await get(Response(200, json=OWN), failure)
     assert response.status_code == 200
@@ -88,6 +92,7 @@ async def test_without_community_service_or_with_a_401_only_from_it(get, spec, f
     (UNAUTHORIZED, Response(200, json=SHARED), 401), (UNAUTHORIZED, DOWN, 401), (UNAUTHORIZED, UNAUTHORIZED, 401),
     (DOWN, UNAUTHORIZED, 401), (Response(500), UNAUTHORIZED, 401),
     (DOWN, Response(500), 503), (SLOW, DOWN, 504), (Response(500), SLOW, 502),
+    (WRONG[0], WRONG[2], 502), (WRONG[2], UNAUTHORIZED, 401),
 ])
 async def test_when_there_is_nothing_to_answer_with(get, own, shared, status):
     response = await get(own, shared)

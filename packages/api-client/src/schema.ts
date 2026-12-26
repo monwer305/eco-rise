@@ -8587,7 +8587,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Milestones, newest first */
+            /** @description Newest first; never cached (`Cache-Control: no-store`) */
             200: {
                 headers: {
                     /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */

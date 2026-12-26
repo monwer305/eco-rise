@@ -74,6 +74,12 @@ export interface ColorTokens {
   /** The meadow's hill at the foot of the band. */
   meadow: string;
   /** The scene's two hills behind it: the farthest, and the middle one. */
+  /** The impact tiles, one colour per metric, and all that's written on them. */
+  impactCo2: string;
+  impactWater: string;
+  impactWaste: string;
+  impactTrees: string;
+  onImpact: string;
   meadowFar: string;
   meadowMid: string;
   /** The scene's flowers (decorative). */
@@ -131,6 +137,11 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onBand: "#F3FBE8",
     bandAccent: "#9FE870",
     meadow: "#2B5A14",
+    impactCo2: "#FFE6A6",
+    impactWater: "#D9EAF8",
+    impactWaste: "#DDF3C4",
+    impactTrees: "#9FE870",
+    onImpact: "#132A0B",
     meadowFar: "#234F0F",
     meadowMid: "#255210",
     flowerSky: "#D9EAF8",
@@ -176,6 +187,11 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onBand: "#F3FBE8",
     bandAccent: "#9FE870",
     meadow: "#163300",
+    impactCo2: "#F2C870",
+    impactWater: "#93C6F2",
+    impactWaste: "#B8E38A",
+    impactTrees: "#AEEB85",
+    onImpact: "#163300",
     meadowFar: "#386E21",
     meadowMid: "#1E460A",
     flowerSky: "#93C6F2",
@@ -257,6 +273,7 @@ export const contrastPairs: readonly {
   ...(["onBand", "bandAccent"] as const).flatMap((foreground) =>
     (["band", "bandTo"] as const).map((background) => ({ foreground, background, minimum: 4.5 as const })),
   ),
+  ...(["impactCo2", "impactWater", "impactWaste", "impactTrees"] as const).map((background) => ({ foreground: "onImpact" as const, background, minimum: 4.5 as const })),
   { foreground: "bandAccent", background: "meadow", minimum: 3 },
   { foreground: "onBand", background: "meadow", minimum: 4.5 },
   // The scene: sprouts on every hill, and words the far hill can rise behind (large text sizes).
@@ -376,6 +393,9 @@ export const sizes = {
   switch: 440,
   /** The narrowest a metric tile gets before tiles wrap to the next row. */
   tile: 150,
+  /** From this window width on, the impact tiles share one row; from the next, they aren't tiles of colour yet. */
+  tilesRow: 1080,
+  tilesWide: 1220,
   /** The raised Log button in the phone tab bar (the main action), its border included. */
   tabAction: 56,
   /** Icons next to a label (tab bar). */
@@ -405,6 +425,9 @@ export const meadowScene = {
   /** On phones narrower than this the moon would touch the intro. */
   skyFrom: 375,
 } as const;
+
+/** An impact tile: its icon, the room for its name beside it, and one tile alone in a row (px). Hovered, it glows (alpha). */
+export const impactTile = { minHeight: 150, icon: 56, top: 52, alone: 404, opacity: { dark: 0.55, light: 0.8 }, glow: "4D" } as const;
 
 /**
  * The strip of meadow under the log form and the moment after it (`MeadowGround`), your own sprout in
@@ -447,8 +470,8 @@ export const motion = {
   pressScale: 0.97,
   /** The same for a full-width row, where 0.97 would look like a jump. */
   rowPressScale: 0.985,
-  /** With a pointer over them: a primary button rises (px), a badge or tab icon grows, a chevron moves (px). */
-  hover: { lift: 1, badge: 1.08, icon: 1.12, chevron: 3 },
+  /** With a pointer over them: a primary button or a tile rises (px), a badge or icon grows, a chevron or a tile's icon moves (px). */
+  hover: { lift: 1, tile: 3, badge: 1.08, icon: 1.12, chevron: 3, across: 7, down: 5 },
   /** The one curve: starts at once, eases out, never overshoots. */
   easeOut: [0.33, 1, 0.68, 1],
   /** For sheets and modals: settles without bouncing (critically damped). */

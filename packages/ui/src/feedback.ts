@@ -23,6 +23,8 @@ export interface Feedback {
   badgeStyle: Moving;
   iconStyle: Moving;
   chevronStyle: Moving;
+  /** For a tile's icon: a few px across or down, or a little larger. */
+  iconMoves: Record<"across" | "down" | "grows", Moving>;
 }
 
 /** 0 to 1 while `on`, and back. Nothing runs until it first changes. */
@@ -47,6 +49,7 @@ export function useFeedback({ press = motion.pressScale, lift = 0, enabled = tru
   const hovering = useProgress(hovered, motion.duration.hover);
   const between = (value: Animated.Value, from: number, to: number) => value.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
   const moves = reduced ? undefined : true;
+  const iconStyle = moves && { transform: [{ scale: between(hovering, 1, motion.hover.icon) }] };
   return {
     hovered,
     hoverProps: {
@@ -67,7 +70,12 @@ export function useFeedback({ press = motion.pressScale, lift = 0, enabled = tru
     },
     style: moves && { transform: [{ translateY: between(hovering, 0, -lift) }, { scale: between(pressing, 1, press) }] },
     badgeStyle: moves && { transform: [{ scale: between(hovering, 1, motion.hover.badge) }] },
-    iconStyle: moves && { transform: [{ scale: between(hovering, 1, motion.hover.icon) }] },
+    iconStyle,
     chevronStyle: moves && { transform: [{ translateX: between(hovering, 0, motion.hover.chevron) }] },
+    iconMoves: {
+      across: moves && { transform: [{ translateX: between(hovering, 0, motion.hover.across) }] },
+      down: moves && { transform: [{ translateY: between(hovering, 0, motion.hover.down) }] },
+      grows: iconStyle,
+    },
   };
 }

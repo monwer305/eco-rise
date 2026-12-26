@@ -37,6 +37,11 @@ type ColorName =
   | "on-band"
   | "band-accent"
   | "meadow"
+  | "impact-co2"
+  | "impact-water"
+  | "impact-waste"
+  | "impact-trees"
+  | "on-impact"
   | "meadow-far"
   | "meadow-mid"
   | "flower-sky"
@@ -83,6 +88,11 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "on-band": "onBand",
   "band-accent": "bandAccent",
   meadow: "meadow",
+  "impact-co2": "impactCo2",
+  "impact-water": "impactWater",
+  "impact-waste": "impactWaste",
+  "impact-trees": "impactTrees",
+  "on-impact": "onImpact",
   "meadow-far": "meadowFar",
   "meadow-mid": "meadowMid",
   "flower-sky": "flowerSky",

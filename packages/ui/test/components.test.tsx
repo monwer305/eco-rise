@@ -19,6 +19,8 @@ import {
   progressPercent,
   Screen,
   MEADOW_MAX,
+  ImpactTile,
+  ImpactTiles,
   MeadowGround,
   type MeadowGroundProps,
   MeadowScene,
@@ -636,6 +638,28 @@ describe("MeadowScene in motion", () => {
     expect(targets()).toEqual([]);
     const { transform } = StyleSheet.flatten(screen.getAllByTestId("scene-sprout", hidden)[0]?.props.style as object) as { transform: object[] };
     expect(transform.at(-1)).toEqual({ scale: 1 });
+  });
+});
+
+describe("ImpactTile", () => {
+  const tile = (key: string) => <ImpactTile key={key} testID={key} kind="water" name="Water" value={1520} format={(value) => Math.round(value).toLocaleString("en")} unit="litres of water saved" accessibilityLabel="1,520 L of water saved" />;
+  const box = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).parent?.props.style as object) as { maxWidth?: number; flex?: number; flexBasis?: string };
+
+  it("says its number once, and is no control", async () => {
+    await render(withTheme(tile("water")));
+    expect(screen.getByLabelText("1,520 L of water saved")).toBeOnTheScreen();
+    expect(screen.getByText("Water")).toBeOnTheScreen();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("two in a row, or all in one; alone in a row it stays a tile", async () => {
+    const view = await render(withTheme(<ImpactTiles>{[tile("a"), tile("b"), tile("c")]}</ImpactTiles>));
+    expect(box("c")).toMatchObject({ flexGrow: 1, flexBasis: "40%" });
+    await view.rerender(withTheme(<ImpactTiles row>{[tile("a"), tile("b"), tile("c")]}</ImpactTiles>));
+    expect(box("c")).toMatchObject({ flex: 1 });
+    expect(box("c").maxWidth).toBeUndefined();
+    await view.rerender(withTheme(<ImpactTiles row>{[tile("a")]}</ImpactTiles>));
+    expect(box("a").maxWidth).toBe(404);
   });
 });
 

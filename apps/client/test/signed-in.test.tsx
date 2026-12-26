@@ -1,5 +1,6 @@
 // Signed-in screens: onboarding, Together, Me, delete account.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
 import Me from "../app/(tabs)/me";
 import Together from "../app/(tabs)/together";
 import DeleteAccount from "../app/delete-account";
@@ -154,6 +155,16 @@ describe("Together", () => {
     await waitFor(() => {
       expect(screen.queryByText(/We divide the CO₂ everyone saved/)).toBeNull();
     });
+  });
+
+  // Their order at each width is checked in the browser (lively.spec.ts).
+  it.each([390, 1219, 1220])("at %d px: each metric and the comparison, once", async (width) => {
+    const size = jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 900, scale: 1, fontScale: 1 });
+    const { session } = await signedIn(communityRoutes(214));
+    await renderWithApp(<Together />, session);
+    await screen.findByText(/^That's about/);
+    expect(screen.getAllByTestId(/^(metric-.+|comparison)$/).map((node) => node.props.testID as string)).toEqual(["metric-co2_kg", "metric-trees", "comparison"]);
+    size.mockRestore();
   });
 
   it("switches period", async () => {

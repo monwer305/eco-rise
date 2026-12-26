@@ -9,11 +9,11 @@ export interface SkeletonProps {
   width?: DimensionValue;
   /** One of the type scale's line heights, or a block height in px from the spacing scale. */
   height: number;
-  rounded?: "sm" | "md" | "full";
+  rounded?: "sm" | "md" | "lg" | "full";
   className?: string;
 }
 
-const roundedClass = { sm: "rounded-sm", md: "rounded-md", full: "rounded-full" } as const;
+const roundedClass = { sm: "rounded-sm", md: "rounded-md", lg: "rounded-lg", full: "rounded-full" } as const;
 
 export function Skeleton({ width = "100%", height, rounded = "sm", className }: SkeletonProps) {
   const reduced = useReducedMotion();

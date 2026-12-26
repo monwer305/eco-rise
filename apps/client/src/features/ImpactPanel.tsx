@@ -1,8 +1,9 @@
 // Together's numbers. In the hero band: people first (the count, counting up once) and the
 // meadow, which only grows. Under it: one tile per metric, always in the same order (never
-// ranked), each with its icon and name in a tinted strip, and one honest comparison (CO₂ as
-// distance not driven, "about", with how we work it out). Old numbers stay while new ones load.
-import { Button, Card, Icon, IconBadge, LoadingRegion, MeadowScene, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
+// ranked), each in its own colour, and one honest comparison (CO₂ as distance not driven, "about",
+// with how we work it out). Old numbers stay while new ones load. From `sizes.tilesWide` on the
+// tiles are still the plain ones, beside what people did (`ImpactPanel`).
+import { Button, Card, Icon, IconBadge, ImpactTile, ImpactTiles, impactTile, LoadingRegion, MeadowScene, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type ImpactKind, type Tint } from "@ecorise/ui";
 import { useState } from "react";
 import { useWindowDimensions, View, type Animated } from "react-native";
 import { messageFor } from "../api/errors";
@@ -24,11 +25,11 @@ import {
   type Units,
 } from "../format";
 
-const METRIC_LOOK: Record<ImpactMetric, { icon: IconName; tint: Tint; name: string }> = {
-  co2_kg: { icon: "air", tint: "sky", name: "CO₂" },
-  water_l: { icon: "water", tint: "sky", name: "Water" },
-  waste_kg: { icon: "waste", tint: "leaf", name: "Waste" },
-  trees: { icon: "nature", tint: "leaf", name: "Trees" },
+const METRIC_LOOK: Record<ImpactMetric, { icon: IconName; tint: Tint; name: string; kind: ImpactKind }> = {
+  co2_kg: { icon: "air", tint: "sky", name: "CO₂", kind: "co2" },
+  water_l: { icon: "water", tint: "sky", name: "Water", kind: "water" },
+  waste_kg: { icon: "waste", tint: "leaf", name: "Waste", kind: "waste" },
+  trees: { icon: "nature", tint: "leaf", name: "Trees", kind: "trees" },
 };
 
 /** A phrase that never breaks inside: its spaces become non-breaking ones. */
@@ -122,7 +123,68 @@ export function BandMeadow({ period, scrollY }: { period: Period; scrollY?: Anim
   );
 }
 
-/** Under the band: a tile per metric and the one comparison. */
+/** The numbers under the band are the last ones we had. Given the query: asking again as it appears would fetch twice. */
+function StaleNotice({ impact }: { impact: ReturnType<typeof useCommunityImpact> }) {
+  if (!impact.isError) return null;
+  return (
+    <Notice
+      tone="warning"
+      message="We couldn't refresh these numbers. They're the last ones we had."
+      action={{
+        label: "Try again",
+        loading: impact.isFetching,
+        onPress: () => {
+          void impact.refetch();
+        },
+      }}
+    />
+  );
+}
+
+/** Straight under the band: a tile of colour per metric with something to show. */
+export function ImpactInColour({ period, units }: { period: Period; units: Units }) {
+  const impact = useCommunityImpact(period);
+  const row = useWindowDimensions().width >= sizes.tilesRow;
+  if (impact.isPending) {
+    return (
+      <LoadingRegion label="Loading what it adds up to">
+        <ImpactTiles row={row}>
+          {IMPACT_METRICS.map((metric) => (
+            <Skeleton key={metric} height={impactTile.minHeight} rounded="lg" />
+          ))}
+        </ImpactTiles>
+      </LoadingRegion>
+    );
+  }
+  // The band says it when the numbers can't load or nobody took part yet.
+  if (!impact.data || impact.data.people === 0) return null;
+  const totals = impact.data.impact;
+  const metrics = IMPACT_METRICS.filter((metric) => hasImpact(metric, totals[metric]));
+  if (metrics.length === 0 && !impact.isError) return null;
+  return (
+    <View className="gap-4">
+      {metrics.length > 0 ? (
+        <ImpactTiles testID="impact-tiles" row={row}>
+          {metrics.map((metric) => {
+            const total = totals[metric] ?? 0;
+            const { format, unit } = metricDisplay(metric, total, units);
+            const { kind, name } = METRIC_LOOK[metric];
+            return <ImpactTile key={metric} testID={`metric-${metric}`} kind={kind} name={name} value={total} format={format} unit={unit} accessibilityLabel={formatImpact(metric, total, units)} />;
+          })}
+        </ImpactTiles>
+      ) : null}
+      <StaleNotice impact={impact} />
+    </View>
+  );
+}
+
+/** The one comparison, on its own; nothing while there's no CO₂ to compare. */
+export function ImpactComparison({ period, units }: { period: Period; units: Units }) {
+  const { data } = useCommunityImpact(period);
+  return data && data.people > 0 ? <DistanceComparison co2Kg={data.impact.co2_kg ?? 0} units={units} /> : null;
+}
+
+/** On the widest windows, for now: a plain tile per metric and the one comparison. */
 export function ImpactPanel({ period, units }: { period: Period; units: Units }) {
   const impact = useCommunityImpact(period);
   if (impact.isPending) {
@@ -149,19 +211,7 @@ export function ImpactPanel({ period, units }: { period: Period; units: Units })
         </View>
       ) : null}
       <DistanceComparison co2Kg={data.impact.co2_kg ?? 0} units={units} />
-      {impact.isError ? (
-        <Notice
-          tone="warning"
-          message="We couldn't refresh these numbers. They're the last ones we had."
-          action={{
-            label: "Try again",
-            loading: impact.isFetching,
-            onPress: () => {
-              void impact.refetch();
-            },
-          }}
-        />
-      ) : null}
+      <StaleNotice impact={impact} />
     </View>
   );
 }

@@ -244,6 +244,37 @@ test("Me: your profile on a meadow that grows in once and isn't read out", async
   await check(page, "me-meadow");
 });
 
+test("impact tiles: under the band, side by side, filling their rows at every width", async ({ page }) => {
+  const three = { co2_kg: 359, water_l: 1520, waste_kg: 52.7 };
+  const goal = { id: "g", title: "10,000 kg of CO₂ saved in December", metric: "co2_kg", target: 10000, progress: 6840, starts_on: "2026-12-01", ends_on: "2026-12-31", state: "in_progress" };
+  await serveApi(page, { ...routes, "GET /v1/community/impact": ok({ ...impact.body, impact: three }), "GET /v1/community/goal": ok({ goal }) });
+  await page.goto("/together");
+  const place = async (id: string) => {
+    const box = await page.getByTestId(id).boundingBox();
+    if (!box) throw new Error(`no ${id}`);
+    return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+  };
+  for (const width of [320, 900, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByTestId("metric-waste_kg")).toBeVisible();
+    const [band, co2, water, waste, bar] = await Promise.all(["together-band", "metric-co2_kg", "metric-water_l", "metric-waste_kg", "goal-bar"].map(place));
+    if (!band || !co2 || !water || !waste || !bar) throw new Error("missing");
+    expect(co2.y).toBeGreaterThan(band.bottom);
+    expect(water).toMatchObject({ y: co2.y, height: co2.height });
+    expect(waste.bottom, "the goal comes after").toBeLessThan(bar.y);
+    expect(Math.abs((width === 1100 ? waste : water).right - waste.right)).toBeLessThan(1);
+    if (width === 1100) expect(waste.y).toBe(co2.y);
+    else expect(waste).toMatchObject({ x: co2.x });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await check(page, "impact-tiles");
+  // The widest windows keep the plain tiles for now.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const [bar, co2] = [await place("goal-bar"), await place("metric-co2_kg")];
+  expect(co2.y).toBeGreaterThan(bar.y);
+});
+
 test("scrolling: a finger on the meadow scrolls the page, and the hills behind sink a little", async ({ page, isMobile }) => {
   await serveApi(page, { ...routes, "GET /v1/community/impact": impact });
   await page.setViewportSize({ width: isMobile ? 320 : 1000, height: 560 });

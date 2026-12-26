@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCatalogue, useCommunityImpact, useMyLogs, useMyStats } from "../api/queries";
-import { formatCount, formatImpact, hasImpact, IMPACT_METRICS, impactLines, times, type ImpactMetric, type Units } from "../format";
+import { formatCount, formatImpact, hasImpact, IMPACT_METRICS, impactLines, shownImpact, times, type ImpactMetric, type Units } from "../format";
 
 /** "2%", "less than 1%", or null when there's no shared number to compare with. */
 export function shareOf(mine: number, everyone: number): string | null {
@@ -111,7 +111,8 @@ export function MyImpact({ units }: { units: Units }) {
     );
   } else {
     const lines = impactLines(stats.data.impact, units);
-    const share = everyone.data ? shareLine(stats.data.impact, everyone.data.impact, units) : null;
+    const all = shownImpact(everyone.data);
+    const share = all ? shareLine(stats.data.impact, all, units) : null;
     body = (
       <View className="gap-3" testID="my-impact-numbers">
         <Tally

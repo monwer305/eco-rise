@@ -9,7 +9,7 @@ import { apiError, json, makeSession, memoryStore, mockGateway, profile, renderW
 type Goal = Schemas["CommunityGoal"];
 
 function goal(extra: Partial<Goal> = {}): Goal {
-  return { id: "g-1", title: "A tonne together", metric: "co2_kg", target: 10000, progress: 6400, starts_on: "2026-12-01", ends_on: "2026-12-31", state: "in_progress", ...extra };
+  return { id: "g-1", title: "A tonne together", metric: "co2_kg", target: 10000, progress: 6400, progress_shown: true, starts_on: "2026-12-01", ends_on: "2026-12-31", state: "in_progress", ...extra };
 }
 
 async function signedIn(routes: Record<string, Handler | object>, units: "metric" | "imperial" = "metric") {

@@ -3,7 +3,8 @@
 // saved."). Every number comes from a field documented to include this log:
 // - people = you + `others` (everyone but you, so it never depends on timing);
 // - the shared impact is `together.impact` when `includes_this_log` is true, otherwise
-//   `others_impact` plus your own day (`today`), and left out if neither is there;
+//   `others_impact` plus your own day (`today`), and left out if neither is there, or if the
+//   server doesn't show amounts yet (`amounts_shown`): with one other, it says when it will;
 // - "your part" is `today` (your logs of this activity today, this one included).
 // When the counters couldn't be loaded, it still says thank you warmly: the log has succeeded.
 // It's the emotional peak, so it's the calmest, warmest screen: the band's green, the people front
@@ -16,15 +17,14 @@ import type { FocusTarget } from "../components/focus";
 import { useScreenActive } from "../components/useScreenActive";
 import type { QueuedReason } from "../offline/logQueue";
 import { useAddsToGoal } from "./GoalContribution";
-import { formatCount, impactLines, times, type Units } from "../format";
+import { formatCount, impactLines, MIN_PEOPLE, shownImpact, times, type Units } from "../format";
 
 type Logged = Schemas["LoggedSubmission"];
 type Impact = Partial<Record<string, number>>;
 
-function add(a: Impact, b: Impact): Record<string, number> {
-  const sum: Record<string, number> = {};
-  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) sum[key] = (a[key] ?? 0) + (b[key] ?? 0);
-  return sum;
+/** Everyone else's with yours, only for metrics theirs has: a missing one isn't shown, and yours alone isn't "together". */
+function withMine(others: Record<string, number>, mine: Impact): Record<string, number> {
+  return Object.fromEntries(Object.entries(others).map(([metric, value]) => [metric, value + (mine[metric] ?? 0)]));
 }
 
 export interface MomentWords {
@@ -35,6 +35,7 @@ export interface MomentWords {
   rest: string;
   /** Everyone who did it today, you included; null when unknown. */
   people: number | null;
+  /** What it adds up to together, or when that will show; empty when there's nothing to say. */
   together: string[];
   yoursLabel: string;
   yours: string[];
@@ -65,12 +66,16 @@ export function momentWords(logged: Logged, title: string, units: Units): Moment
   if (others === 0) {
     return { ...sentence("You're the first", `to do "${title}" today. Others will join you.`), people: 1, together: [], yoursLabel, yours };
   }
-  const shared = includes ? counters.impact : counters.others_impact ? add(counters.others_impact, mine) : null;
+  const shown = shownImpact(counters);
+  const shared = shown && (includes ? shown : counters.others_impact ? withMine(counters.others_impact, mine) : null);
   const lines = shared ? impactLines(shared, units) : [];
+  // Only while it's true (more than one other can be hidden too), and when there's something to add up.
+  const soon = !shown && others + 1 < MIN_PEOPLE && yours.length > 0;
   return {
     ...sentence(`You and ${formatCount(others)} ${others === 1 ? "other" : "others"}`, `did "${title}" today.`),
     people: others + 1,
-    together: lines.length > 0 ? [`Together that's ${lines[0] ?? ""}`, ...lines.slice(1)] : [],
+    // "joined in" stays together: no line with only "in.".
+    together: soon ? ["We'll add it up once three of us have joined\u00A0in."] : lines.length > 0 ? [`Together that's ${lines[0] ?? ""}`, ...lines.slice(1)] : [],
     yoursLabel,
     yours,
   };

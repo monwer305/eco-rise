@@ -2,6 +2,7 @@
 // "your share". On Together, a card under the band (on wide screens, above the impact tiles): in
 // progress (one bar, what we did first, then the goal and the days left in gentle words, no
 // countdown), reached (warm: "We did it"), or ended short of it (what we did, never shame).
+// While `progress_shown` isn't true, `progress` is a stand-in: no bar and no amount of ours.
 import type { Schemas } from "@ecorise/api-client";
 import { Band, Card, Notice, ProgressBar, progressPercent, Text } from "@ecorise/ui";
 import { View } from "react-native";
@@ -48,8 +49,8 @@ function share(goal: Goal): number {
 const THANKS = "Thank you, everyone who joined in.";
 
 export interface GoalWords {
-  /** The bar's value in words: "6.4 of 10 t CO₂". */
-  valueText: string;
+  /** The bar's value in words: "6.4 of 10 t CO₂". Null: the progress isn't shown, so no bar. */
+  valueText: string | null;
   /** What we did, first and large: "6.4 t CO₂ saved together", "We did it: …", "Together we saved …". */
   lead: string;
   /** Under it, small: "of our 10 t goal" (the card adds the days left), or how far and thanks. */
@@ -59,10 +60,15 @@ export interface GoalWords {
 /** What the card says, as plain sentences. Never a share of anyone's, never shame. */
 export function goalWords(goal: Goal, units: Units): GoalWords {
   const target = goalAmount(goal.metric, goal.target, units);
+  const ourGoal = `our ${target.amount} ${target.short} goal`;
+  if (goal.progress_shown !== true) {
+    if (goal.state === "reached") return { valueText: null, lead: `We did it: we reached ${ourGoal}`, detail: THANKS };
+    if (goal.state === "ended") return { valueText: null, lead: "This goal has ended", detail: THANKS };
+    return { valueText: null, lead: `Our goal: ${target.amount} ${target.unit}`, detail: "The total shows once three people have added to it." };
+  }
   const progress = goalAmount(goal.metric, goal.progress, units, goal.target);
   const total = goalAmount(goal.metric, goal.progress, units);
   const valueText = `${progress.amount} of ${target.amount} ${target.unit}`;
-  const ourGoal = `our ${target.amount} ${target.short} goal`;
   if (goal.state === "reached") return { valueText, lead: `We did it: ${total.amount} ${total.unit} together`, detail: THANKS };
   if (goal.state === "ended") {
     // With nothing to show, just thanks; otherwise how far, never 100% (it fell short).
@@ -73,8 +79,9 @@ export function goalWords(goal: Goal, units: Units): GoalWords {
   return { valueText, lead: `${progress.amount} ${progress.unit} ${progress.done} together`, detail: `of ${ourGoal}` };
 }
 
-function GoalBar({ goal, valueText }: { goal: Goal; valueText: string }) {
+function GoalBar({ goal, valueText }: { goal: Goal; valueText: string | null }) {
   const active = useScreenActive();
+  if (valueText === null) return null;
   return <ProgressBar arrives active={active} testID="goal-bar" value={share(goal)} accessibilityLabel={`Progress towards ${goal.title}`} valueText={valueText} />;
 }
 
@@ -142,7 +149,8 @@ export function GoalCard({ units }: { units: Units }) {
           {words.lead}
         </Text>
         <Text variant="small" tone="muted" numeric>
-          {daysLeft ? `${words.detail} · ${daysLeft}` : words.detail}
+          {/* The longer words wrap on phones: never a line that starts with the dot. */}
+          {daysLeft ? `${words.detail}${words.valueText === null ? "\u00A0" : " "}· ${daysLeft}` : words.detail}
         </Text>
       </View>
     </Card>

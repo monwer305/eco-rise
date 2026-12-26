@@ -114,8 +114,8 @@ describe("Together", () => {
     const { gateway, session } = await signedIn(
       communityRoutes(214, [
         { activity_id: "a-1", people: 120 },
-        { activity_id: "gone", people: 1 },
-        { activity_id: "gone-too", people: 2 },
+        { activity_id: "gone", people: 3 },
+        { activity_id: "gone-too", people: 4 },
       ]),
     );
     await renderWithApp(<Together />, session);
@@ -135,10 +135,10 @@ describe("Together", () => {
     expect(screen.getByText("Week")).toBeOnTheScreen();
     expect(screen.getByText("Everything everyone logged. Nobody is named.")).toBeOnTheScreen();
     expect(await screen.findByText("Cycled instead of driving")).toBeOnTheScreen();
-    // Two retired activities: one line, their logs added up (1×2 + 2×2), not their people.
+    // Two retired activities: one line, their logs added up (3×2 + 4×2), not their people.
     expect(await screen.findByText("Activities that are no longer listed")).toBeOnTheScreen();
     expect(screen.getAllByTestId("community-activity-unlisted")).toHaveLength(1);
-    expect(screen.getByText("Logged 6 times")).toBeOnTheScreen();
+    expect(screen.getByText("Logged 14 times")).toBeOnTheScreen();
     expect(screen.queryByText("Ada")).toBeNull();
     expect(gateway.calls.filter((request) => new URL(request.url).pathname.startsWith("/v1/activities/"))).toHaveLength(0);
   });

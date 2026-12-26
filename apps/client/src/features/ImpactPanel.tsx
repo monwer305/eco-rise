@@ -17,9 +17,11 @@ import {
   hasImpact,
   IMPACT_METRICS,
   metricDisplay,
+  MIN_PEOPLE,
   nothingYet,
   people,
   PERIOD_PHRASE,
+  shownImpact,
   type ImpactMetric,
   type Period,
   type Units,
@@ -85,6 +87,11 @@ export function BandNumbers({ period }: { period: Period }) {
       </View>
     );
   }
+  // Each fact keeps its words together (non-breaking spaces): the line wraps only at the dot.
+  const facts = [
+    ...(shownImpact(data) ? [`${formatCount(data.logs)} good ${data.logs === 1 ? "thing" : "things"} done together`] : []),
+    ...(data.cheers > 0 ? [`${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given`] : []),
+  ].map(together);
   return (
     <View testID="impact" className="gap-3">
       <Tally size="hero" value={data.people} format={formatCount} tone="bandAccent" duration={600} accessibilityLabel={`${people(data.people)} took part ${phrase}`} />
@@ -92,11 +99,16 @@ export function BandNumbers({ period }: { period: Period }) {
         <Text variant="subheading" tone="onBand" className="font-semibold">
           {data.people === 1 ? "person" : "people"} took part {phrase}
         </Text>
-        {/* Each fact keeps its words together (non-breaking spaces): the line wraps only at the dot. */}
-        <Text variant="small" tone="onBand" numeric>
-          {together(`${formatCount(data.logs)} good ${data.logs === 1 ? "thing" : "things"} done together`)}
-          {data.cheers > 0 ? ` · ${together(`${formatCount(data.cheers)} ${data.cheers === 1 ? "cheer" : "cheers"} given`)}` : ""}
-        </Text>
+        {facts.length > 0 ? (
+          <Text variant="small" tone="onBand" numeric>
+            {facts.join(" · ")}
+          </Text>
+        ) : null}
+        {!shownImpact(data) && data.people < MIN_PEOPLE ? (
+          <Text variant="small" tone="onBand">
+            Totals show once three people have joined in.
+          </Text>
+        ) : null}
       </View>
     </View>
   );
@@ -143,9 +155,10 @@ function StaleNotice({ impact }: { impact: Impact }) {
   );
 }
 
-/** The metrics with something to show, in their fixed order. */
+/** The metrics with something to show, in their fixed order; none while amounts aren't shown. */
 function metricsOf({ data }: Impact): ImpactMetric[] {
-  return data && data.people > 0 ? IMPACT_METRICS.filter((metric) => hasImpact(metric, data.impact[metric])) : [];
+  const totals = shownImpact(data);
+  return totals && data && data.people > 0 ? IMPACT_METRICS.filter((metric) => hasImpact(metric, totals[metric])) : [];
 }
 
 /** Whether there are tiles, or there may be in a moment. If not, the moon keeps the band's corner. */
@@ -204,7 +217,7 @@ export function ImpactUnderBand({ period, units, tilesInBand }: { period: Period
 /** The one comparison, on its own; nothing while there's no CO₂ to compare. */
 export function ImpactComparison({ period, units }: { period: Period; units: Units }) {
   const { data } = useCommunityImpact(period);
-  return data && data.people > 0 ? <DistanceComparison co2Kg={data.impact.co2_kg ?? 0} units={units} /> : null;
+  return data && data.people > 0 ? <DistanceComparison co2Kg={shownImpact(data)?.co2_kg ?? 0} units={units} /> : null;
 }
 
 function DistanceComparison({ co2Kg, units }: { co2Kg: number; units: Units }) {

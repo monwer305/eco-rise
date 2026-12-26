@@ -7,7 +7,7 @@ import { ok, page as pageOf, profile, refused, serveApi } from "./fakeApi";
 const cycling = { activity_id: "a1", title: "Cycle instead of driving", category: "TRANSPORT", people: 12, window: "last_hour" };
 const routes = { "GET /v1/community/recent": ok(pageOf([cycling])), "GET /v1/activities/": ok(pageOf([])) };
 
-const impact = ok({ period: "today", since: null, people: 209, logs: 464, impact: { co2_kg: 359 }, cheers: 49 });
+const impact = ok({ period: "today", since: null, people: 209, amounts_shown: true, logs: 464, impact: { co2_kg: 359 }, cheers: 49 });
 
 /** How many plants lean or sway: their second and third turns (the first is how they stand). */
 const turned = (page: Page) =>
@@ -98,7 +98,7 @@ test("the meadow: hills without a count at first, then sprouts, and again for an
   served["GET /v1/community/impact"] = async (query) => {
     const period = query.get("period") ?? "";
     if (period === "week") await page.waitForTimeout(400); // long enough to see what stands in for it
-    return ok({ period, since: null, people: people[period] ?? 0, logs: 464, impact: { co2_kg: 359 }, cheers: 49 });
+    return ok({ period, since: null, people: people[period] ?? 0, amounts_shown: true, logs: 464, impact: { co2_kg: 359 }, cheers: 49 });
   };
   await page.getByTestId("together-band").getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("img", { name: "209 people took part today, shown as a meadow. Each sprout is 10 people." })).toBeVisible();
@@ -155,7 +155,7 @@ const counted = {
   earned_points: 5,
   impact: { co2_kg: 0.85 },
   today: { day: "2026-12-25", logs: 1, impact: { co2_kg: 0.85 } },
-  together: { activity_id: "a1", people: 48, others: 47, logs: 61, impact: { co2_kg: 141 }, others_logs: 60, others_impact: { co2_kg: 140 }, includes_this_log: true, cheers: 3 },
+  together: { activity_id: "a1", people: 48, amounts_shown: true, others: 47, logs: 61, impact: { co2_kg: 141 }, others_logs: 60, others_impact: { co2_kg: 140 }, includes_this_log: true, cheers: 3 },
 };
 
 test("logging with the keyboard: the form on its meadow, then the moment with your sprout", async ({ page }) => {
@@ -304,7 +304,7 @@ test("Me: your profile on a meadow that grows in once and isn't read out", async
 test("impact tiles: under the band or in it, side by side, filling their rows at every width", async ({ page }) => {
   const three = { co2_kg: 359, water_l: 1520, waste_kg: 52.7 };
   const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
-  const goal = { id: "g", title: "10,000 kg of CO₂ saved together", metric: "co2_kg", target: 10000, progress: 6840, starts_on: day(-20), ends_on: day(7), state: "in_progress" };
+  const goal = { id: "g", title: "10,000 kg of CO₂ saved together", metric: "co2_kg", target: 10000, progress: 6840, progress_shown: true, starts_on: day(-20), ends_on: day(7), state: "in_progress" };
   await serveApi(page, { ...routes, "GET /v1/community/impact": ok({ ...impact.body, impact: three }), "GET /v1/community/goal": ok({ goal }) });
   await page.goto("/together");
   const place = async (id: string) => {
@@ -353,10 +353,10 @@ test("the widest band: nothing touches the moon, and the page under it never mov
   test.skip(isMobile, "tiles stand in the band from 1220 px");
   const four = { co2_kg: 98765, water_l: 1234567, waste_kg: 9876, trees: 1234567 };
   const periods: Record<string, object> = {
-    today: { people: 9_999, logs: 1_234_567, cheers: 1_234_567, impact: four },
-    week: { people: 123_456_789, logs: 123_456_789, cheers: 123_456_789, impact: { co2_kg: 1 } },
-    month: { people: 0, logs: 0, cheers: 0, impact: {} },
-    all: { people: 2, logs: 2, cheers: 0, impact: { co2_kg: 3, trees: 2 } },
+    today: { people: 9_999, amounts_shown: true, logs: 1_234_567, cheers: 1_234_567, impact: four },
+    week: { people: 123_456_789, amounts_shown: true, logs: 123_456_789, cheers: 123_456_789, impact: { co2_kg: 1 } },
+    month: { people: 0, amounts_shown: true, logs: 0, cheers: 0, impact: {} },
+    all: { people: 3, amounts_shown: true, logs: 3, cheers: 0, impact: { co2_kg: 3, trees: 2 } },
   };
   let open: (() => void) | undefined;
   const held = new Promise<void>((resolve) => (open = resolve));
@@ -408,7 +408,7 @@ test("the widest band: nothing touches the moon, and the page under it never mov
 
 const long = "Cycle to the farmers' market by the river with the children and their grandparents instead of driving";
 for (const [name, title, together] of [
-  ["first today", ride.title, { ...counted.together, people: 1, others: 0, others_logs: 0, others_impact: {} }],
+  ["first today", ride.title, { ...counted.together, people: 1, amounts_shown: false, others: 0, others_logs: null, others_impact: null }],
   ["counts missing", ride.title, null],
   ["a long name", long, counted.together],
   ["a long name, counts missing", long, null],

@@ -4467,6 +4467,223 @@
         "title": "SnapshotEntryExport",
         "type": "object"
       },
+      "Story": {
+        "description": "The last full week: what everyone did together, and the caller's part in it.",
+        "properties": {
+          "shared_milestones": {
+            "description": "What everyone reached together that week",
+            "items": {
+              "$ref": "#/components/schemas/StoryMilestone"
+            },
+            "title": "Shared Milestones",
+            "type": "array"
+          },
+          "together": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoryTogether"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is too little to tell without pointing at people"
+          },
+          "week": {
+            "$ref": "#/components/schemas/StoryWeek"
+          },
+          "your_part": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoryPart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without logs that week"
+          }
+        },
+        "required": [
+          "week",
+          "together",
+          "shared_milestones",
+          "your_part"
+        ],
+        "title": "Story",
+        "type": "object"
+      },
+      "StoryActivity": {
+        "properties": {
+          "activity_id": {
+            "format": "uuid",
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its category; null when it's no longer listed",
+            "title": "Category"
+          },
+          "people": {
+            "description": "Different people who logged it that week",
+            "title": "People",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The activity's title; null when it's no longer listed",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "activity_id",
+          "title",
+          "category",
+          "people"
+        ],
+        "title": "StoryActivity",
+        "type": "object"
+      },
+      "StoryMilestone": {
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/ImpactMetric"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "you_were_part": {
+            "description": "The caller had logged some of this metric by the end of the day it was reached",
+            "title": "You Were Part",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "metric",
+          "threshold",
+          "you_were_part"
+        ],
+        "title": "StoryMilestone",
+        "type": "object"
+      },
+      "StoryPart": {
+        "description": "The caller's own part of that week.",
+        "properties": {
+          "activities": {
+            "description": "How many different ones",
+            "title": "Activities",
+            "type": "integer"
+          },
+          "cheers_received": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cheers by others for what they logged; null when there were none",
+            "title": "Cheers Received"
+          },
+          "impact": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Sum per metric",
+            "title": "Impact",
+            "type": "object"
+          },
+          "logs": {
+            "title": "Logs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "logs",
+          "activities",
+          "impact",
+          "cheers_received"
+        ],
+        "title": "StoryPart",
+        "type": "object"
+      },
+      "StoryTogether": {
+        "description": "What everyone logged that week, the caller included.",
+        "properties": {
+          "activities": {
+            "description": "Up to three, most people first",
+            "items": {
+              "$ref": "#/components/schemas/StoryActivity"
+            },
+            "title": "Activities",
+            "type": "array"
+          },
+          "impact": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Sum per metric; not necessarily every metric that was logged",
+            "title": "Impact",
+            "type": "object"
+          },
+          "logs": {
+            "title": "Logs",
+            "type": "integer"
+          },
+          "people": {
+            "description": "Different people",
+            "title": "People",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "people",
+          "logs",
+          "impact",
+          "activities"
+        ],
+        "title": "StoryTogether",
+        "type": "object"
+      },
+      "StoryWeek": {
+        "properties": {
+          "ends_on": {
+            "description": "The Sunday after it",
+            "format": "date",
+            "title": "Ends On",
+            "type": "string"
+          },
+          "starts_on": {
+            "description": "A Monday. The week is in UTC and by when logs were accepted",
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_on",
+          "ends_on"
+        ],
+        "title": "StoryWeek",
+        "type": "object"
+      },
       "Submission": {
         "description": "One logged activity.",
         "properties": {
@@ -14439,6 +14656,99 @@
           }
         },
         "summary": "What I reached, and what everyone reached together",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/v1/me/story": {
+      "get": {
+        "description": "What everyone did together from Monday to Sunday (UTC), and the caller's part in it. It switches to the next week on Monday at 01:00 UTC. No parameters: only the last week, and only the caller's own part.",
+        "operationId": "get_my_story_v1_me_story_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Story"
+                }
+              }
+            },
+            "description": "The last full week; never cached (`Cache-Control: no-store`)",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token (`unauthorized`; the same answer whatever the reason)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "`Bearer` when the token is missing",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem",
+                "schema": {
+                  "maxLength": 128,
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The story of the last full week",
         "tags": [
           "gateway"
         ]

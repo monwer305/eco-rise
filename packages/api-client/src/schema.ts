@@ -1069,6 +1069,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The story of the last full week
+         * @description What everyone did together from Monday to Sunday (UTC), and the caller's part in it. It switches to the next week on Monday at 01:00 UTC. No parameters: only the last week, and only the caller's own part.
+         */
+        get: operations["get_my_story_v1_me_story_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/summary": {
         parameters: {
             query?: never;
@@ -3445,6 +3465,121 @@ export interface components {
             snapshot_type: string;
             /** Total Points */
             total_points: number | null;
+        };
+        /**
+         * Story
+         * @description The last full week: what everyone did together, and the caller's part in it.
+         */
+        Story: {
+            /**
+             * Shared Milestones
+             * @description What everyone reached together that week
+             */
+            shared_milestones: components["schemas"]["StoryMilestone"][];
+            /** @description Null when there is too little to tell without pointing at people */
+            together: components["schemas"]["StoryTogether"] | null;
+            week: components["schemas"]["StoryWeek"];
+            /** @description Null without logs that week */
+            your_part: components["schemas"]["StoryPart"] | null;
+        };
+        /** StoryActivity */
+        StoryActivity: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /**
+             * Category
+             * @description Its category; null when it's no longer listed
+             */
+            category: string | null;
+            /**
+             * People
+             * @description Different people who logged it that week
+             */
+            people: number;
+            /**
+             * Title
+             * @description The activity's title; null when it's no longer listed
+             */
+            title: string | null;
+        };
+        /** StoryMilestone */
+        StoryMilestone: {
+            metric: components["schemas"]["ImpactMetric"];
+            /** Threshold */
+            threshold: number;
+            /**
+             * You Were Part
+             * @description The caller had logged some of this metric by the end of the day it was reached
+             */
+            you_were_part: boolean;
+        };
+        /**
+         * StoryPart
+         * @description The caller's own part of that week.
+         */
+        StoryPart: {
+            /**
+             * Activities
+             * @description How many different ones
+             */
+            activities: number;
+            /**
+             * Cheers Received
+             * @description Cheers by others for what they logged; null when there were none
+             */
+            cheers_received: number | null;
+            /**
+             * Impact
+             * @description Sum per metric
+             */
+            impact: {
+                [key: string]: number;
+            };
+            /** Logs */
+            logs: number;
+        };
+        /**
+         * StoryTogether
+         * @description What everyone logged that week, the caller included.
+         */
+        StoryTogether: {
+            /**
+             * Activities
+             * @description Up to three, most people first
+             */
+            activities: components["schemas"]["StoryActivity"][];
+            /**
+             * Impact
+             * @description Sum per metric; not necessarily every metric that was logged
+             */
+            impact: {
+                [key: string]: number;
+            };
+            /** Logs */
+            logs: number;
+            /**
+             * People
+             * @description Different people
+             */
+            people: number;
+        };
+        /** StoryWeek */
+        StoryWeek: {
+            /**
+             * Ends On
+             * Format: date
+             * @description The Sunday after it
+             */
+            ends_on: string;
+            /**
+             * Starts On
+             * Format: date
+             * @description A Monday. The week is in UTC and by when logs were accepted
+             */
+            starts_on: string;
         };
         /**
          * Submission
@@ -8596,6 +8731,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyMilestones"];
+                };
+            };
+            /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */
+            401: {
+                headers: {
+                    /** @description `Bearer` when the token is missing */
+                    "WWW-Authenticate"?: string;
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Any other error, in the standard format. From the gateway itself: 502 `bad_gateway` (a service failed), 503 `service_unavailable` (unreachable), 504 `gateway_timeout`. */
+            default: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_my_story_v1_me_story_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last full week; never cached (`Cache-Control: no-store`) */
+            200: {
+                headers: {
+                    /** @description The request's id (the caller's `X-Request-ID` if it was a safe string, else a new one); quote it when reporting a problem */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
                 };
             };
             /** @description No valid access token (`unauthorized`; the same answer whatever the reason) */

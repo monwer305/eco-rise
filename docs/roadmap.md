@@ -88,7 +88,9 @@ milestones (no streaks), weekly story, push notifications, local view.
       - [ ] App
 - [ ] Push notifications (a small notification worker: the one new service worth adding, it
       only consumes events)
-- [ ] A weekly story: "This week you and 3,200 others…"
+- [ ] A weekly story: "Last week you and 3,200 others…" ([ADR 0015](adr/0015-weekly-story.md))
+      - [x] API (`GET /v1/me/story`)
+      - [ ] App
 
 ## Phase 5: Organisations
 

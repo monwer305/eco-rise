@@ -685,6 +685,9 @@ describe("ActivityTile", () => {
       ["Cycle instead of driving", "TRANSPORT", "transport", "sky"],
       // Words inside other words don't count.
       ["Business training without glitter", "CARBON", "sprout", "green"],
+      ["Washington trail walk", "TRANSPORT", "transport", "sky"],
+      ["Plant a dry garden", "NATURE", "nature", "leaf"],
+      ["Dry January", "FOOD", "food", "sun"],
     ];
     for (const [title, category, icon, tint] of pictures) expect([title, activityLook(title, category)]).toEqual([title, { icon, tint }]);
   });

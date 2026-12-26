@@ -133,12 +133,12 @@ export const categoryLook: Record<CategoryKind, { icon: IconName; tint: Tint }> 
 const pictureWords: readonly [ActivityPicture, RegExp][] = [
   ["bus", /\b(bus(es)?|trains?)\b/i],
   ["bottle", /\b(bottle|refill)/i],
-  // Before washing: "Line-dry the washing" is about the drying.
-  ["shirt", /\b(laundry|dry)/i],
+  // Before washing: "Line-dry the washing" is about the drying. "Dry" alone isn't enough ("Dry January").
+  ["shirt", /\blaundry\b|\b(line|air|hang|rack)\b.*\b(dry|dried|drying)\b/i],
   ["bag", /\blitter/i],
   ["compost", /\bcompost/i],
   ["shower", /\bshower/i],
-  ["washer", /\bwash/i],
+  ["washer", /\bwash(es|ed|ing)?\b/i],
 ];
 
 /** An activity's picture: by the words of its title, otherwise its category's icon. The tint is the category's. */

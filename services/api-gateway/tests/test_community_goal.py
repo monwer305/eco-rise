@@ -19,7 +19,8 @@ from tests.test_openapi_schemas import _assert_valid, _response_schema
 BEARER = {"Authorization": "Bearer admin-token"}
 GOAL_ID = str(uuid.uuid4())
 GOAL = {"id": GOAL_ID, "title": "A tonne together", "metric": "co2_kg", "target": 1000.0,
-        "starts_on": "2026-12-01", "ends_on": "2026-12-31", "progress": 412.5, "state": "in_progress"}
+        "starts_on": "2026-12-01", "ends_on": "2026-12-31", "progress": 412.5, "progress_shown": True,
+        "state": "in_progress"}
 GOAL_URL = f"{LEADERBOARD}/community/goal"
 ADMIN_URL = f"{LEADERBOARD}/admin/community/goals"
 CREATE = {"title": "A tonne together", "metric": "co2_kg", "target": 1000, "starts_on": "2026-12-01",

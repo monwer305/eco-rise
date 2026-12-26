@@ -442,7 +442,7 @@ def _counters(activity_id: str, *, people: int, logs: int, impact: dict, others:
               others_impact: dict, since: str = "2026-12-23") -> dict:
     return {"activity_id": activity_id, "period": "today", "since": since, "people": people, "logs": logs,
             "impact": impact, "cheers": 3, "cheered": False, "others": others, "others_logs": others_logs,
-            "others_impact": others_impact}
+            "others_impact": others_impact, "amounts_shown": True}
 
 
 @pytest.mark.asyncio
@@ -475,28 +475,35 @@ async def test_a_second_log_the_same_day_counts_me_once(client, arrived):
     )
     mine = [0.0, 2.1, 3.15][arrived]
     respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json=_counters(
-        activity_id, people=1 + (arrived > 0), logs=1 + arrived, impact={"co2_kg": round(4.2 + mine, 3)},
-        others=1, others_logs=1, others_impact={"co2_kg": 4.2})))
+        activity_id, people=3 + (arrived > 0), logs=3 + arrived, impact={"co2_kg": round(4.2 + mine, 3)},
+        others=3, others_logs=3, others_impact={"co2_kg": 4.2})))
 
     together = (await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)).json()["together"]
 
     assert together["includes_this_log"] is True
-    assert (together["people"], together["others"], together["logs"]) == (2, 1, 3)
-    assert together["impact"] == {"co2_kg": 7.35, "trees": 1.0}
+    assert (together["people"], together["others"], together["logs"]) == (4, 3, 5)
+    # The trees aren't in the leaderboard's impact: too few people planted any, so my own doesn't show there
+    assert together["impact"] == {"co2_kg": 7.35}
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_first_person_today(client):
+@pytest.mark.parametrize("others", [0, 1, 2])
+@pytest.mark.parametrize("arrived", [False, True])
+@pytest.mark.parametrize("flag", [{"amounts_shown": False}, {}], ids=["hidden", "older-service"])
+async def test_my_own_log_never_makes_hidden_amounts_appear(client, others, arrived, flag):
     activity_id = str(uuid.uuid4())
-    respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=_logged(activity_id, 1, {})))
-    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json=_counters(
-        activity_id, people=0, logs=0, impact={}, others=0, others_logs=0, others_impact={})))
+    respx.post(f"{ACTIVITY}/activities/log").mock(
+        return_value=Response(201, json=_logged(activity_id, 2, {"co2_kg": 2.1})))
+    people = others + arrived
+    raw = _counters(activity_id, people=people, logs=people, impact={}, others=others, others_logs=None, others_impact=None)
+    del raw["amounts_shown"]
+    respx.get(f"{LEADERBOARD}/community/activities/{activity_id}").mock(return_value=Response(200, json={**raw, **flag}))
 
     together = (await client.post("/v1/activities/log", json={"activity_id": activity_id}, headers=BEARER)).json()["together"]
 
-    assert (together["people"], together["others"], together["logs"], together["impact"]) == (1, 0, 1, {})
-    assert together["includes_this_log"] is True
+    assert together == {**raw, "people": others + 1, "logs": others + 1, "impact": {}, "amounts_shown": False,
+                        "includes_this_log": True}
 
 
 @pytest.mark.asyncio

@@ -93,7 +93,9 @@ instead the gateway (`app/services/together.py`) takes everyone else from commun
 (`others`, `others_logs`, `others_impact`, the same either way) and adds the caller's own day for
 the activity, which activity-service returns with the log (`today`: `{day, logs, impact}`):
 `people = others + 1`, `logs = others_logs + today.logs`, `impact = others_impact + today.impact`,
-and `includes_this_log: true`. A second log the same day still counts the person once. If the
+and `includes_this_log: true`. While community-service doesn't show the activity's amounts
+(`amounts_shown` false, fewer than three people: ADR 0016), only the people are added up: `logs` is
+their number and `impact` empty. The caller's log never makes amounts, or a metric that was left out, appear. A second log the same day still counts the person once. If the
 pieces don't fit (different UTC days around midnight, an older service), `together` is the
 leaderboard's counters as they are with `includes_this_log: false`. It's one extra call with the
 caller's token and a `TOGETHER_TIMEOUT_SECONDS` (1 s) limit; if it fails, `together` is `null`

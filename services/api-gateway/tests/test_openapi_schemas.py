@@ -222,6 +222,7 @@ TOGETHER = {
     "cheered": False,
     "others_logs": 229,
     "others_impact": {"co2_kg": 510.3},
+    "amounts_shown": True,
 }
 STATS = {"total_points": 42, "total_logs": 7, "impact": {"co2_kg": 10.0}}
 RANK = {"user_id": USER_ID, "rank_global": 10, "rank_monthly": None, "total_points": 42, "monthly_points": 0}
@@ -229,7 +230,9 @@ RANK = {"user_id": USER_ID, "rank_global": 10, "rank_monthly": None, "total_poin
 
 @pytest.mark.asyncio
 @respx.mock
-@pytest.mark.parametrize("together", [TOGETHER, None])
+@pytest.mark.parametrize("together", [
+    TOGETHER, {**TOGETHER, "amounts_shown": False, "impact": {}, "others_logs": None, "others_impact": None}, None,
+])
 async def test_logged_submission_matches_its_schema(client, spec, together):
     logged = {**SUBMISSION, "today": {"day": "2026-12-22", "logs": 1, "impact": {"co2_kg": 2.52}}}
     respx.post(f"{ACTIVITY}/activities/log").mock(return_value=Response(201, json=logged))

@@ -117,8 +117,12 @@ tests:
         together.period: today
         today.logs: 1
         today.impact: {co2_kg: 2.52}
+        # Exact at once, whether or not the leaderboard has her log yet
+        together.includes_this_log: true
         together.others: 0
+        together.people: 1
         together.amounts_shown: false   # her own numbers are in today; nobody else sees them
+        together.logs: 1
         together.impact: {}
 
   - name: alice's log reaches the shared counters
@@ -130,7 +134,7 @@ tests:
     request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 30}}}
     expect:
       status: 201
-      body: {impact: {co2_kg: 6.3}, together.others: 1, together.amounts_shown: false, together.impact: {}}
+      body: {impact: {co2_kg: 6.3}, together.others: 1, together.people: 2, together.amounts_shown: false, together.logs: 2, together.impact: {}}
 
   - name: together, two people; how much stays between them, as each could work out the other's
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}", query: {period: today}}
@@ -190,8 +194,11 @@ tests:
       body:
         today.logs: 2
         today.impact: {co2_kg: 8.4}
+        together.includes_this_log: true
+        together.people: 2
         together.others: 1
         together.others_logs: null
+        together.logs: 2   # not his third log: only how many people
         together.impact: {}
 
   - name: and once more straight after, before anything reaches the leaderboard
@@ -201,7 +208,10 @@ tests:
       body:
         today.logs: 3
         today.impact: {co2_kg: 9.45}
+        together.includes_this_log: true
+        together.people: 2
         together.others: 1
+        together.logs: 2
         together.impact: {}
 
   - name: alice's own contribution adds up
@@ -278,7 +288,7 @@ tests:
     request: {method: POST, path: /v1/activities/log, auth: "{{carol_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 10}}}
     expect:
       status: 201
-      body: {together.others: 2, together.amounts_shown: {type: bool}}
+      body: {together.others: 2, together.people: 3, together.amounts_shown: {type: bool}}
 
   - name: from three people on, everyone sees what it adds up to
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}"}

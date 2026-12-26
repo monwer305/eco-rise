@@ -175,6 +175,61 @@ test("logging with the keyboard: the form on its meadow, then the moment with yo
   await expect(page).toHaveURL("/together");
 });
 
+test("logging on a wide window: the side navigation stays, and an item goes to its tab without piling up history", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones have the back arrow only");
+  await serveApi(page, { ...routes, "GET /v1/activities/": ok(pageOf([ride])), "GET /v1/activities/a1": ok(ride), "POST /v1/activities/log": { status: 201, body: counted } });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const open = async () => {
+    await page.getByRole("button", { name: /^Cycle instead of driving/ }).click();
+    await expect(page).toHaveURL("/log/a1");
+  };
+  await page.goto("/log");
+  const tab = await page.getByTestId("tab-log").boundingBox();
+  await open();
+  await expect(nav.getByRole("link")).toHaveText([/Together$/, /Log something good$/, /Me$/]); // an icon first
+  await expect(nav.getByRole("link", { name: "Log something good" })).toHaveAttribute("aria-current", "true");
+  expect(await page.getByTestId("nav-log").boundingBox(), "nothing jumps").toEqual(tab);
+  // The form is in the middle of what's left, and keeps its values at every width.
+  const form = await page.getByTestId("log-form").boundingBox();
+  expect(form && form.x + form.width / 2).toBeCloseTo(256 + (1280 - 256) / 2, 0);
+  await page.getByLabel("Distance (km)").fill("5");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(nav).toHaveCount(0);
+  await expect(page.getByLabel("Distance (km)")).toHaveValue("5");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.getByLabel("Distance (km)")).toHaveValue("5");
+  await check(page, "log-wide");
+  // By keyboard: the navigation, then Back.
+  await page.getByTestId("nav-me").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
+  // Log goes to the grid, and the next form is a clean one.
+  await nav.getByRole("link", { name: "Log something good" }).click();
+  await expect(page).toHaveURL("/log");
+  await expect(page.getByTestId("tab-log")).toHaveAttribute("aria-selected", "true");
+  const before = await page.evaluate(() => history.length);
+  for (let round = 0; round < 3; round += 1) {
+    await open();
+    await expect(page.getByLabel("Distance (km)")).toHaveValue("");
+    await nav.getByRole("link", { name: "Log something good" }).click();
+    await expect(page).toHaveURL("/log");
+  }
+  expect(await page.evaluate(() => history.length), "history doesn't grow").toBeLessThanOrEqual(before + 1);
+  // From the moment, by keyboard; and from an address opened directly, with no tabs behind it.
+  await open();
+  await page.getByLabel("Distance (km)").fill("5");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByTestId("moment-heading")).toBeFocused();
+  await page.getByTestId("nav-me").focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/me");
+  await expect(page.getByTestId("tab-me")).toHaveAttribute("aria-selected", "true");
+  await page.goto("/log/a1");
+  await nav.getByRole("link", { name: "Together" }).click();
+  await expect(page).toHaveURL("/together");
+  await expect(page.getByTestId("tab-together")).toHaveAttribute("aria-selected", "true");
+});
+
 test("the seed drop: words and focus first, and right however it's cut short", async ({ page }) => {
   let logs = 0;
   await serveApi(page, {

@@ -10,8 +10,12 @@ jest.mock("@react-native-community/netinfo", () => jest.requireActual<object>("@
 jest.mock("expo-router", () => {
   const focusEffects = new Set<() => (() => void) | undefined>();
   const cleanups = new Map<() => unknown, (() => void) | undefined>();
+  const router = { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => false), setParams: jest.fn() };
   return {
-    router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => false), setParams: jest.fn() },
+    router,
+    /** `dismissTo asChild`, the only way it's used: the child, going there when pressed. */
+    Link: ({ href, children }: { href: string; children: ReactTypes.ReactElement<object> }) =>
+      jest.requireActual<typeof ReactTypes>("react").cloneElement(children, { role: "link", onPress: () => { router.dismissTo(href); } } as object),
     useLocalSearchParams: jest.fn(() => ({})),
     Stack: () => null,
     useNavigation: jest.fn(() => ({ dispatch: jest.fn() })),

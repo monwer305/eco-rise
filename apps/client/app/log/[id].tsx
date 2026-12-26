@@ -1,17 +1,19 @@
 // Log one activity (/log/<id>), opened from the Log tab or a favourite: the form, then the
 // moment with everyone who did the same today. The activity comes from the catalogue already
-// loaded, or is fetched; one that's no longer listed says so kindly.
+// loaded, or is fetched; one that's no longer listed says so kindly. Wide windows keep the side
+// navigation beside it; phones have the back arrow only.
 import type { Schemas } from "@ecorise/api-client";
-import { Button, CategoryBadge, LoadingRegion, Notice, Screen, Skeleton, Text, typeScale } from "@ecorise/ui";
+import { Button, CategoryBadge, LoadingRegion, Notice, Screen, Skeleton, sizes, Text, typeScale } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "../../src/api/errors";
 import { queryKeys, useActivity, useProfile, type Catalogue } from "../../src/api/queries";
 import { BackButton } from "../../src/components/BackButton";
 import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
+import { AppSideNav } from "../../src/components/SideNav";
 import { LogActivity } from "../../src/features/LogActivity";
 import { categoryLabel } from "../../src/features/catalogueFilter";
 
@@ -26,6 +28,7 @@ export default function LogOne() {
   // A new form (fresh values and key) after "Log another".
   const [round, setRound] = useState(0);
   const activity = known ?? fetched.data ?? null;
+  const wide = useWindowDimensions().width >= sizes.wide;
 
   let body;
   if (activity) {
@@ -91,11 +94,17 @@ export default function LogOne() {
     );
   }
 
+  // The screen keeps its place in the tree at every width: resizing never loses what was entered.
   return (
-    <Screen testID="log-activity">
-      <BackButton fallback="/log" arrow />
-      <OfflineNotice />
-      {body}
-    </Screen>
+    <View className="flex-1 flex-row bg-surface">
+      {wide ? <AppSideNav current="log" /> : null}
+      <View className="flex-1">
+        <Screen testID="log-activity" edges={wide ? ["top", "right", "bottom"] : undefined}>
+          <BackButton fallback="/log" arrow />
+          <OfflineNotice />
+          {body}
+        </Screen>
+      </View>
+    </View>
   );
 }

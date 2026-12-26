@@ -234,7 +234,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
 - **Layout:** phones get a bottom tab bar with Log as a raised 56 px green button (`sizes.tabAction`;
   the owner chose this size on 2026-12-25, over the 38 px in the approved images). Log is the main
   action; Together stays the landing tab. From 900 px wide, a side navigation with the
-  EcoRise mark and Log as a filled pill. The order is Together, Circles (only while circles are
+  EcoRise mark and Log as a filled pill, also beside the log form and the moment after it (on
+  phones these have the back arrow and no bottom bar). The order is Together, Circles (only while circles are
   switched on), Log, Me. Pages go up to 1080 px with two columns where it helps. Never a
   phone column in the middle of a desktop screen.
 - **Motion:** answers a person (touch, pointer, keyboard focus, scroll) or marks an arrival (a

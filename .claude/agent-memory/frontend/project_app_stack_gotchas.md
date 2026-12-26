@@ -85,3 +85,6 @@ Built on branch feature/app-foundation (2026-12-22/23). Things that cost time an
 
 **How to apply:** check these before debugging a similar failure in apps/ or packages/ui.
 Related: [[api-client-tooling]]
+
+- RN-web leaves Enter on `role="link"` to the browser: without an `href` the key does nothing (a
+  click works, axe passes). Use expo-router's `<Link asChild>`, and press Enter in the e2e.

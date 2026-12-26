@@ -8,6 +8,7 @@ import { Tabs } from "expo-router/js-tabs";
 import { useWindowDimensions } from "react-native";
 import { useCirclesOn } from "../../src/api/circles";
 import { AppTabBar } from "../../src/components/AppTabBar";
+import { TABS } from "../../src/components/SideNav";
 import { sizes, useTheme } from "@ecorise/ui";
 
 // Open on Together (tabs are otherwise ordered by file name).
@@ -27,10 +28,9 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.surface },
       }}
     >
-      <Tabs.Screen name="together" options={{ title: "Together" }} />
-      <Tabs.Screen name="circles" options={{ title: "Circles" }} />
-      <Tabs.Screen name="log" options={{ title: "Log" }} />
-      <Tabs.Screen name="me" options={{ title: "Me" }} />
+      {TABS.map(({ name, title }) => (
+        <Tabs.Screen key={name} name={name} options={{ title }} />
+      ))}
     </Tabs>
   );
 }

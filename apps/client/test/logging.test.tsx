@@ -4,7 +4,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { AccessibilityInfo, Animated } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions } from "react-native";
 import { motion } from "@ecorise/ui";
 import Log from "../app/(tabs)/log";
 import LogOne from "../app/log/[id]";
@@ -495,6 +495,91 @@ describe("logging one activity", () => {
     expect(router.dismissTo).toHaveBeenCalledWith("/together");
     await fireEvent.press(screen.getByRole("button", { name: "Log another" }));
     expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("");
+  });
+});
+
+describe("the side navigation beside the log form", () => {
+  const start = Dimensions.get("window");
+  const resize = (width: number) => act(() => { Dimensions.set({ window: { ...start, width }, screen: { ...start, width } }); });
+  const items = () => screen.queryAllByTestId(/^nav-/).map((item) => item.props.testID as string);
+
+  beforeEach(() => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: bike.id });
+  });
+  afterEach(() => resize(start.width));
+
+  it("isn't there on a phone, and doesn't ask about circles", async () => {
+    const { gateway, session } = await signedIn({ "GET /v1/activities/a-bike": bike });
+    await resize(899);
+    await renderWithApp(<LogOne />, session);
+    await screen.findByLabelText("Distance (km)");
+    expect(items()).toEqual([]);
+    expect(gateway.callsTo("GET /v1/circles")).toHaveLength(0);
+  });
+
+  it("keeps Back, marks Log, and each item closes the form for its tab", async () => {
+    const { session } = await signedIn({ "GET /v1/activities/a-bike": bike });
+    await resize(900);
+    await renderWithApp(<LogOne />, session);
+    await screen.findByLabelText("Distance (km)");
+    expect(items()).toEqual(["nav-together", "nav-log", "nav-me"]); // circles are off
+    expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+    expect(screen.getByRole("link", { name: "Log something good" })).toBeSelected();
+    expect(screen.getByRole("link", { name: "Me" })).not.toBeSelected();
+    for (const [name, href] of [["Together", "/together"], ["Log something good", "/log"], ["Me", "/me"]] as const) {
+      await fireEvent.press(screen.getByRole("link", { name }));
+      expect(router.dismissTo).toHaveBeenLastCalledWith(href);
+    }
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("has Circles in its place while they're on", async () => {
+    const { session } = await signedIn({ "GET /v1/activities/a-bike": bike, "GET /v1/circles": { items: [], total: 0, limit: 200, offset: 0 } });
+    await resize(1280);
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.press(await screen.findByRole("link", { name: "Circles" }));
+    expect(router.dismissTo).toHaveBeenLastCalledWith("/circles");
+    expect(items()).toEqual(["nav-together", "nav-circles", "nav-log", "nav-me"]);
+  });
+
+  it("is there while loading, after an error, when the activity is gone, and beside the moment", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const routes: Record<string, Handler | object> = {
+      "GET /v1/activities/a-bike": () => new Promise<Response>((resolve) => { answer = resolve; }),
+      "POST /v1/activities/log": json(201, logged()),
+    };
+    const { gateway, session } = await signedIn(routes);
+    await resize(1280);
+    const view = await renderWithApp(<LogOne />, session);
+    expect(await screen.findByLabelText("Loading the activity")).toBeOnTheScreen();
+    expect(items()).toHaveLength(3);
+    await act(() => { answer(apiError(422, "validation_error", "No")); });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(items()).toHaveLength(3);
+    gateway.routes["GET /v1/activities/a-bike"] = bike;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Log it" }));
+    expect(await screen.findByTestId("together-moment")).toBeOnTheScreen();
+    expect(items()).toHaveLength(3);
+    await view.unmount();
+    gateway.routes["GET /v1/activities/a-bike"] = apiError(404, "not_found", "Gone");
+    await renderWithApp(<LogOne />, session);
+    expect(await screen.findByTestId("activity-gone")).toBeOnTheScreen();
+    expect(items()).toHaveLength(3);
+  });
+
+  it("a half-filled form keeps its values when the window crosses the breakpoint", async () => {
+    const { session } = await signedIn({ "GET /v1/activities/a-bike": bike });
+    await resize(1280);
+    await renderWithApp(<LogOne />, session);
+    await fireEvent.changeText(await screen.findByLabelText("Distance (km)"), "12");
+    await resize(390);
+    expect(items()).toEqual([]);
+    expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("12");
+    await resize(1280);
+    expect(items()).toHaveLength(3);
+    expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("12");
   });
 });
 

@@ -134,10 +134,12 @@ and components in `packages/ui`). Fonts: Figtree (SIL OFL, `@expo-google-fonts/f
 loaded in `app/_layout.tsx`; the system font until it's in). Icons and illustrations are our own
 SVGs (react-native-svg), plus Ionicons for navigation.
 
-- **Navigation** (`src/components/AppTabBar.tsx`): phones get a bottom bar with Log as a raised
+- **Navigation** (`src/components/AppTabBar.tsx`, `SideNav.tsx`): phones get a bottom bar with Log as a raised
   green button; from 900 px wide, a side navigation (EcoRise mark, Together, Circles while
   they're switched on, "Log something good", Me). Together is where the app opens. Tabs are `tab` roles with their
-  selected state (iOS: buttons, as React Navigation does).
+  selected state (iOS: buttons, as React Navigation does). The log form and the moment after it are
+  outside the tabs: on wide screens they have the same side navigation, as links that close the
+  screen (`AppSideNav`); on phones, the back arrow only.
 - **Wide screens:** Together, Log and Me become pages up to 1080 px with two columns (numbers
   beside the list, favourites beside the catalogue, you beside your settings); the welcome puts
   its morning scene beside the way in. Forms stay a 640 px reading column.

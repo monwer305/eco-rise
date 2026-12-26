@@ -270,7 +270,7 @@ tests:
     request: {method: GET, path: /v1/community/impact, query: {period: week}}
     expect:
       status: 200
-      body: {period: week, since: {type: str}, people: {gte: 2}, logs: {gte: 3}, impact.co2_kg: {gte: 8.82}, impact.trees: {gte: 1}}
+      body: {period: week, since: {type: str}, people: {gte: 2}, amounts_shown: {type: bool}, logs: {gte: 2}, impact: {type: dict}}
 
   - name: an unknown period is a validation error
     request: {method: GET, path: /v1/community/impact, query: {period: year}}

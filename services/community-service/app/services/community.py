@@ -17,13 +17,14 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, desc, func, select
+from sqlalchemy import Select, and_, desc, func, select, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import IMPACT_METRICS
 
 from app.models import ActivityDailyCheer, ActivityDailyPerson, ActivityDailyTotal, ScoreEvent, utcnow
+from app.services.small_groups import min_people
 
 # Mirrors activity-service's per-log cap; anything bigger is a bug or abuse, not a bike ride.
 MAX_IMPACT_PER_EVENT = 10_000.0
@@ -112,6 +113,7 @@ class Together:
     others_impact: dict[str, float] | None = None
     cheers: int = 0  # cheers given to the people who did it, over the period
     cheered: bool | None = None  # whether the viewer cheered it today, when the viewer is known
+    amounts_shown: bool = True  # only everyone's total is ever hidden so far
 
 
 def _since(column, since: dt.date | None):
@@ -135,16 +137,28 @@ def _cheers_count(since: dt.date | None) -> Select:
     )
 
 
-async def metric_total(session: AsyncSession, metric: str, first: dt.date, last: dt.date) -> float:
-    """Everyone's impact in one metric over UTC days first..last (both included): a community
-    goal's progress, from the same daily counters as every together view."""
+def _people_and_totals() -> Any:
+    """Who did what on a day, joined to that activity's totals of the day."""
+    same = and_(ActivityDailyTotal.day == ActivityDailyPerson.day,
+                ActivityDailyTotal.activity_id == ActivityDailyPerson.activity_id)
+    return ActivityDailyPerson.__table__.join(ActivityDailyTotal.__table__, same)
+
+
+async def metric_total(session: AsyncSession, metric: str, first: dt.date, last: dt.date) -> tuple[float, int]:
+    """Everyone's impact in one metric over UTC days first..last (both included), and how many
+    people contributed to it: a community goal's progress, from the same daily counters as every
+    together view. One statement, so the two agree."""
     if metric not in IMPACT_METRICS:
         raise ValueError(metric)
     column = getattr(ActivityDailyTotal, metric)
-    total = await session.scalar(
-        select(func.coalesce(func.sum(column), 0)).where(ActivityDailyTotal.day.between(first, last))
+    in_scope = ActivityDailyTotal.day.between(first, last)
+    total = select(func.coalesce(func.sum(column), 0)).where(in_scope).scalar_subquery()
+    people = (
+        select(func.count(func.distinct(ActivityDailyPerson.user_id)))
+        .select_from(_people_and_totals()).where(in_scope, column > 0).scalar_subquery()
     )
-    return round(float(total or 0), 3)
+    row = (await session.execute(select(total, people))).one()
+    return round(float(row[0]), 3), int(row[1])
 
 
 async def first_days_at(
@@ -182,17 +196,41 @@ async def first_days_with(session: AsyncSession, user_id: UUID) -> dict[str, dt.
     return {m: at.astimezone(dt.UTC).date() if at else None for m, at in zip(IMPACT_METRICS, row, strict=True)}
 
 
-async def together(session: AsyncSession, period: Period) -> Together:
-    """Everyone, every activity."""
-    since = period_start(period)
-    totals = (await session.execute(_totals_query(since))).one()
-    people = await session.scalar(
-        select(func.count(func.distinct(ActivityDailyPerson.user_id))).where(
-            _since(ActivityDailyPerson.day, since)
-        )
+def _each_person(since: dt.date | None, *per: Any) -> Select:
+    """One row per person (and ``per``), with whether they contributed to each metric: they did an
+    activity on a day it had some of it. The daily counters don't know whose it was, so somebody
+    whose own log had none counts too (ADR 0016)."""
+    return (
+        select(*per, ActivityDailyPerson.user_id,
+               *(func.bool_or(getattr(ActivityDailyTotal, m) > 0).label(m) for m in IMPACT_METRICS))
+        .select_from(_people_and_totals())
+        .where(_since(ActivityDailyPerson.day, since), _since(ActivityDailyTotal.day, since))
+        .group_by(*per, ActivityDailyPerson.user_id)
     )
-    cheers = int(await session.scalar(_cheers_count(since)) or 0)
-    return Together(period, since, int(people or 0), int(totals.logs), _impact(totals), cheers=cheers)
+
+
+def _people_counts(each: Any) -> list[Any]:
+    count = func.count()  # pylint: disable=not-callable
+    return [count.label("people"), *(count.filter(each.c[m]).label(f"{m}_people") for m in IMPACT_METRICS)]
+
+
+async def together(session: AsyncSession, period: Period) -> Together:
+    """Everyone, every activity. One statement, so the amounts and the people behind them agree."""
+    since = period_start(period)
+    totals = _totals_query(since).subquery()
+    each = _each_person(since).subquery()
+    counts = select(*_people_counts(each)).subquery()
+    row = (
+        await session.execute(
+            select(totals, counts, _cheers_count(since).scalar_subquery().label("cheers"))
+            .select_from(totals.join(counts, true()))
+        )
+    ).one()
+    floor, people = min_people(), int(row.people)
+    if people < floor:
+        return Together(period, since, people, people, cheers=int(row.cheers), amounts_shown=False)
+    impact = {m: value for m, value in _impact(row).items() if getattr(row, f"{m}_people") >= floor}
+    return Together(period, since, people, int(row.logs), impact, cheers=int(row.cheers), amounts_shown=True)
 
 
 async def together_for_activity(

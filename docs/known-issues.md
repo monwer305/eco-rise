@@ -224,15 +224,11 @@ The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `
 `PATCH /users/me` takes for "not changed"; only `""` clears it. The name comes back after a moment.
 Fix: send `""`, or let an explicit null clear it.
 
-### 60. The public community counters have no floor for small numbers
+### 60. The public counters per activity have no floor for small numbers
 
-`GET /v1/community/impact` and `/v1/community/activities` publish exact, live numbers without a login,
-also when only one or two people are behind them. Whoever knows that someone was the only one to log an
-activity can read off how often they did and the impact; polling shows when. Nobody is named. The weekly
-story leaves out numbers of fewer than 10 people (ADR 0015), but the same can be worked out from these
-counters, so its floor is no guarantee. The progress of the community goal (`GET /v1/community/goal`) has no
-floor either. Decide for all of them together: a floor would also hide the "you
-and 2 others" a small community starts with.
+`GET /v1/community/activities` and `/activities/{id}` publish exact, live amounts without a login, also when only one or
+two people are behind them, and with them give away what `/v1/community/impact` leaves out. The rule is decided
+([ADR 0016](adr/0016-amounts-need-three-people.md)) and applies to the totals and the goal so far.
 
 ### 61. Abandoned story counts can use up community-service's database connections
 
@@ -268,6 +264,12 @@ logout or a password change, a thief that reuse detection missed too (ADR 0008).
 ### 67. No login or forgot-password limit per account
 Both limits count per IP and email together, so guesses from many addresses at one account aren't
 limited. Fix: a second, higher limit per email alone, as verification emails have.
+
+### 70. Shared milestones give everyone's exact totals without a floor
+
+`GET /v1/me/milestones` returns `shared.next[].total`, everyone's all-time total per metric, to anyone signed
+in, however few people are behind it. `/v1/community/impact` leaves such a metric out ([ADR 0016](adr/0016-amounts-need-three-people.md)),
+so the milestones give it away. Fix idea: leave a metric out of `next` until three people contributed to it.
 
 ## Tech debt
 

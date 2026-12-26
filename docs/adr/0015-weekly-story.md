@@ -34,12 +34,11 @@ fewer than 10 people contributed to is left out, and nothing says so. The up to 
 with the most people, carry only the number of people: their logs or impact, taken from the total, would
 give away what was left out. The floor is applied before anything is cached.
 
-**The floor is not a guarantee.** `/v1/community/impact` and `/v1/community/activities` publish exact,
-live numbers to anyone, without a floor. The same facts can be worked out from them, though rebuilding a
-week takes polling them during it. `shared_milestones` has no floor either, as in `/v1/me/milestones`, so
-it can show that a metric was logged by only a few. And of ten people, nine who compare notes can work out
-the tenth's part. The floor keeps the story from pointing at people; it doesn't make the numbers anonymous.
-For the public counters, that is [known issue 60](../known-issues.md).
+**The floor is not a guarantee.** `/v1/community/impact` and `/v1/community/activities` publish live numbers to
+anyone, from three people on ([ADR 0016](0016-amounts-need-three-people.md)). Numbers of three to nine people can be worked
+out from them, though rebuilding a week takes polling them during it. `shared_milestones` has no floor either, as in
+`/v1/me/milestones`, so it can show that a metric was logged by only a few. And of ten people, nine who compare notes can work
+out the tenth's part. The floor keeps the story from pointing at people; it doesn't make the numbers anonymous.
 
 **Caching.** `together` is the same for everyone and is kept for 5 minutes. Requests that arrive
 while a process counts it wait for that count instead of starting their own. The caller's part is never cached.

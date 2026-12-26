@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.security import get_token_payload
-from app.models import ActivityDailyTotal, CommunityGoal, utcnow
+from app.models import ActivityDailyPerson, ActivityDailyTotal, CommunityGoal, utcnow
 
 TODAY = utcnow().date()
 DAY = dt.timedelta(days=1)
@@ -36,10 +36,12 @@ def _body(start: dt.date = TODAY - DAY, end: dt.date = TODAY + DAY, **changes) -
     return {**body, **changes}
 
 
-async def _totals(session_factory, *rows: tuple[dt.date, dict]) -> None:
+async def _totals(session_factory, *rows: tuple[dt.date, dict], people: int = 3) -> None:
     async with session_factory() as session:
         for day, impact in rows:
-            session.add(ActivityDailyTotal(day=day, activity_id=uuid.uuid4(), logs=1,
+            activity = uuid.uuid4()
+            session.add_all(ActivityDailyPerson(day=day, activity_id=activity, user_id=uuid.UUID(int=n)) for n in range(people))
+            session.add(ActivityDailyTotal(day=day, activity_id=activity, logs=people,
                                            **{m: impact.get(m, 0) for m in ("co2_kg", "water_l", "waste_kg", "trees")}))
         await session.commit()
 
@@ -274,3 +276,22 @@ async def test_deadlocks_and_check_violations_map_to_4xx_errors(sqlstate: str, r
 
     with pytest.raises(getattr(goals, raised)):
         await goals._flush(Session())  # pylint: disable=protected-access
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("people", [2, 3])
+@pytest.mark.parametrize(
+    ("amount", "ended", "state", "stand_in"),
+    [(40, False, "in_progress", 0), (150, False, "reached", 100), (150, True, "reached", 100), (40, True, "ended", 0)],
+)
+async def test_progress_needs_three_contributors_but_the_state_stays_true(
+    admin: TestClient, session_factory, people: int, amount: float, ended: bool, state: str, stand_in: float
+) -> None:
+    end = TODAY - DAY if ended else TODAY
+    await _totals(session_factory, (end, {"co2_kg": amount}), people=people)
+    # Neither others without the metric nor contributors outside the goal's days make up the number
+    await _totals(session_factory, (end, {"water_l": 5}), (end - 9 * DAY, {"co2_kg": 7}), (end + DAY, {"co2_kg": 7}), people=9)
+    created = admin.post(GOALS, json=_body(end - DAY, end)).json()
+    goal = admin.get("/community/goal").json()["goal"]
+    assert goal == created and goal["state"] == state
+    assert (goal["progress_shown"], goal["progress"]) == ((True, amount) if people == 3 else (False, stand_in))

@@ -47,6 +47,7 @@ def _as_out(item, model):
         logs=item.logs,
         impact=item.impact,
         cheers=item.cheers,
+        amounts_shown=item.amounts_shown,
         **(
             {
                 "activity_id": item.activity_id,
@@ -65,14 +66,16 @@ def _as_out(item, model):
 async def community_impact(
     period: Period = PERIOD, session: AsyncSession = Depends(get_session)
 ) -> TogetherOut:
-    """Everyone together: people, logs and impact over the period."""
+    """Everyone together: people, logs and impact over the period. Amounts need enough people
+    behind them: see `amounts_shown`."""
     return _as_out(await together(session, period), TogetherOut)
 
 
 @router.get("/goal", response_model=CommunityGoalOut)
 async def community_goal(session: AsyncSession = Depends(get_session)) -> CommunityGoalOut:
     """The community goal for today, else one that ended in the last 3 days (to celebrate or
-    close it), else `{"goal": null}`. Progress is everyone's impact in the goal's metric."""
+    close it), else `{"goal": null}`. Progress is everyone's impact in the goal's metric, once
+    enough people contributed: see `progress_shown`."""
     found = await current_goal(session)
     return CommunityGoalOut(goal=None if found is None else goal_out(found))
 
@@ -83,7 +86,7 @@ async def community_recent(
     session: AsyncSession = Depends(get_session),
 ) -> Page[RecentGroupOut]:
     """Groups who did the same activity lately: `last_hour` (10-70 min ago) first, then `earlier`
-    (up to 24 h), by activity_id. Only groups of at least COMMUNITY_RECENT_MIN_PEOPLE different
+    (up to 24 h), by activity_id. Only groups of at least COMMUNITY_MIN_PEOPLE different
     people; nothing from the last 10 minutes. `total` = items returned. Cached 60 s."""
     groups = await recent.cached_recent_groups(session, limit)
     items = [RecentGroupOut(activity_id=g.activity_id, people=g.people, window=g.window) for g in groups]

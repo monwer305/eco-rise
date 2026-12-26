@@ -22,8 +22,8 @@ AUTH_SERVICE_URL: null
 PROFILE_LOOKUP_TIMEOUT_SECONDS: 1.0
 PROFILE_CACHE_SECONDS: 30
 
-# GET /community/recent: fewest different people a group needs to be shown
-COMMUNITY_RECENT_MIN_PEOPLE: 3
+# Fewest different people behind an amount or a /community/recent group to show it (ADR 0016); at least 3
+COMMUNITY_MIN_PEOPLE: 3
 
 # Circles (ADR 0013); off = its routes answer like unknown ones
 CIRCLES_ENABLED: false

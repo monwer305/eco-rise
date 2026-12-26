@@ -43,6 +43,13 @@ def _event(
     return response.json()
 
 
+def _two_more(client: TestClient, *activities: uuid.UUID) -> None:
+    """Two more people log each activity, without impact: enough for its amounts to show (ADR 0016)."""
+    for user in (uuid.uuid4(), uuid.uuid4()):
+        for activity in activities:
+            _event(client, user, activity)
+
+
 def _as(client: TestClient, user: uuid.UUID | None) -> None:
     overrides = client.app.dependency_overrides
     if user is None:
@@ -57,15 +64,16 @@ def test_people_logs_and_impact_add_up_together(client: TestClient) -> None:
     _event(client, alice, BIKE, impact={"co2_kg": 1.05})  # same person twice: 1 person, 2 logs
     _event(client, bob, BIKE, impact={"co2_kg": 4.2})
     _event(client, bob, TREES, impact={"trees": 1})
+    _two_more(client, BIKE, TREES)
 
     bike = client.get(f"/community/activities/{BIKE}").json()
-    assert bike["people"] == 2 and bike["logs"] == 3
+    assert bike["people"] == 4 and bike["logs"] == 5
     assert bike["impact"] == {"co2_kg": 7.35}
     assert bike["period"] == "today" and bike["since"] == dt.datetime.now(dt.UTC).date().isoformat()
     assert bike["others"] is None  # anonymous caller
 
     everyone = client.get("/community/impact").json()
-    assert everyone["people"] == 2 and everyone["logs"] == 4
+    assert everyone["people"] == 4 and everyone["logs"] == 8
     assert everyone["impact"] == {"co2_kg": 7.35, "trees": 1.0}
 
 
@@ -147,12 +155,15 @@ def test_periods(client: TestClient) -> None:
     now = dt.datetime.now(dt.UTC)
     _event(client, user, BIKE, impact={"co2_kg": 1})
     _event(client, user, BIKE, impact={"co2_kg": 10}, occurred_at=now - dt.timedelta(days=40))
+    _two_more(client, BIKE)
+    for _ in range(2):
+        _event(client, uuid.uuid4(), BIKE, occurred_at=now - dt.timedelta(days=40))
 
     today = client.get("/community/impact", params={"period": "today"}).json()
     month = client.get("/community/impact", params={"period": "month"}).json()
     every = client.get("/community/impact", params={"period": "all"}).json()
     assert today["impact"] == {"co2_kg": 1.0} and month["impact"] == {"co2_kg": 1.0}
-    assert every["impact"] == {"co2_kg": 11.0} and every["since"] is None and every["logs"] == 2
+    assert every["impact"] == {"co2_kg": 11.0} and every["since"] is None and every["logs"] == 6
     assert client.get("/community/impact", params={"period": "year"}).status_code == 422
 
 

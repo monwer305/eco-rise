@@ -1,6 +1,6 @@
 import { blend, contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, meadowScene, shadows, spacing, typeScale, type ColorScheme } from "../src/tokens";
+import { activityTile, colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, meadowScene, shadows, spacing, tintRoles, typeScale, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -60,6 +60,16 @@ describe.each(schemes)("%s theme", (scheme) => {
     for (const behind of [meadowMid, meadowFar]) {
       expect(contrastRatio(blend(bandAccent, behind, meadowScene.opacity.farSprout), meadowMid)).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it.each(["sky", "sun", "leaf", "green"] as const)("keeps an activity tile's words and picture clear on its %s tint", (tint) => {
+    const { text, textMuted, [tintRoles[tint].icon]: ink, [tintRoles[tint].background]: tile } = colors[scheme];
+    const { disc, hill } = activityTile.opacity;
+    const onDisc = blend(ink, tile, disc);
+    // A long title can stand on the hill, the disc, and where they overlap. The category is only ever on the tile.
+    for (const behind of [tile, onDisc, blend(ink, tile, hill), blend(ink, onDisc, hill)]) expect(contrastRatio(text, behind)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(textMuted, tile)).toBeGreaterThanOrEqual(4.5);
+    for (const behind of [onDisc, blend(ink, onDisc, hill)]) expect(contrastRatio(ink, behind)).toBeGreaterThanOrEqual(3);
   });
 
   it("publishes every role as a CSS variable", () => {

@@ -8,7 +8,10 @@ import { useTheme } from "../theme";
 import { tintRoles, type Tint } from "../tokens";
 import { decorative } from "./SoftField";
 
-export type IconName = "transport" | "water" | "energy" | "nature" | "waste" | "food" | "sprout" | "air" | "people" | "chevron";
+export type IconName = "transport" | "water" | "energy" | "nature" | "waste" | "food" | "sprout" | "air" | "people" | "chevron" | ActivityPicture;
+
+/** What a tile shows for one kind of activity, when its category's icon would say less. */
+type ActivityPicture = "bus" | "bottle" | "shirt" | "bag" | "compost" | "shower" | "washer";
 
 const strokes: Record<IconName, readonly string[]> = {
   // A bicycle.
@@ -29,6 +32,14 @@ const strokes: Record<IconName, readonly string[]> = {
   air: ["M7 17.5h9.5a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 6.5 9.6 4 4 0 0 0 7 17.5Z", "M4 21h9"],
   // A chevron pointing on: the row opens something.
   chevron: ["M9.5 6l6 6-6 6"],
+  // The activity tiles' own pictures.
+  bus: ["M5 17V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v10H5Z", "M5 12h14", "M7.5 17v2.5", "M16.5 17v2.5", "M8.3 14.6h.4", "M15.3 14.6h.4"],
+  bottle: ["M9.5 3h5v3L16 8.5V19a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8.5L9.5 6V3Z", "M8 12h8", "M8 16.5h8"],
+  shirt: ["M8.5 4 4 6.5l1.8 4 1.7-.7V20h9V9.8l1.7.7 1.8-4L15.5 4c-.6 1.5-1.9 2.3-3.5 2.3S9.1 5.5 8.5 4Z"],
+  bag: ["M8 8c-2 2-3 4.6-3 7.5C5 19 7.5 20.5 12 20.5s7-1.5 7-5c0-2.9-1-5.5-3-7.5", "M8 8h8", "M9.5 8 8.5 4.5l3.5 1.2 3.5-1.2-1 3.5", "M9.6 14.2l1.7 1.7 3.2-3.4"],
+  compost: ["M4.5 13h15c0 4-3 7-7.5 7s-7.5-3-7.5-7Z", "M12 13V9", "M12 9c0-2.5-1.8-4.3-4.6-4.3C7.4 7.3 9.2 9 12 9Z", "M12 8c0-2 1.6-3.5 4-3.5C16 6.7 14.4 8 12 8Z"],
+  shower: ["M5 21V7.5a3.5 3.5 0 0 1 7 0", "M8.5 11c0-2 1.6-3.5 3.5-3.5s3.5 1.5 3.5 3.5h-7Z", "M9.5 14v1.5", "M12 14v3", "M14.5 14v1.5", "M12 19.6v.6"],
+  washer: ["M7 3.5h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z", "M12 17.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M8 6.5h.4", "M14 6.5h2", "M8.4 13.4c1.2-.9 2.4.9 3.6 0s2.4-.9 3.6 0"],
   // People.
   people: ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", "M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5", "M16 4.3a3.5 3.5 0 0 1 0 6.4", "M18 14.8c1.9.7 3.1 2.5 3.5 5.2"],
 };
@@ -38,14 +49,16 @@ export interface IconProps {
   /** Default: the tab bar's icon size. */
   size?: number;
   color: string;
+  /** Line width on the 24 px grid; big pictures use a finer one. */
+  stroke?: number;
 }
 
-export function Icon({ name, size = 22, color }: IconProps) {
+export function Icon({ name, size = 22, color, stroke = 1.75 }: IconProps) {
   return (
     <View {...decorative} style={{ width: size, height: size }}>
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         {strokes[name].map((d) => (
-          <Path key={d} d={d} stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+          <Path key={d} d={d} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
         ))}
       </Svg>
     </View>
@@ -116,6 +129,23 @@ export const categoryLook: Record<CategoryKind, { icon: IconName; tint: Tint }> 
   waste: { icon: "waste", tint: "leaf" },
   other: { icon: "sprout", tint: "green" },
 };
+
+const pictureWords: readonly [ActivityPicture, RegExp][] = [
+  ["bus", /\b(bus(es)?|trains?)\b/i],
+  ["bottle", /\b(bottle|refill)/i],
+  // Before washing: "Line-dry the washing" is about the drying. "Dry" alone isn't enough ("Dry January").
+  ["shirt", /\blaundry\b|\b(line|air|hang|rack)\b.*\b(dry|dried|drying)\b/i],
+  ["bag", /\blitter/i],
+  ["compost", /\bcompost/i],
+  ["shower", /\bshower/i],
+  ["washer", /\bwash(es|ed|ing)?\b/i],
+];
+
+/** An activity's picture: by the words of its title, otherwise its category's icon. The tint is the category's. */
+export function activityLook(title: string, category: string): { icon: IconName; tint: Tint } {
+  const look = categoryLook[categoryKind(category)];
+  return { icon: pictureWords.find(([, words]) => words.test(title))?.[0] ?? look.icon, tint: look.tint };
+}
 
 /** An icon on its soft tint, in a rounded square: a category or a metric. Decorative. */
 export function IconBadge({ icon, tint, size = 44, testID }: { icon: IconName; tint: Tint; size?: number; testID?: string }) {

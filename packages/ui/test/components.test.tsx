@@ -2,6 +2,9 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
+  activityLook,
+  ActivityTile,
+  ActivityTiles,
   Avatar,
   Band,
   BandSky,
@@ -692,6 +695,71 @@ describe("ImpactTile", () => {
     expect(box("c").maxWidth).toBeUndefined();
     await view.rerender(withTheme(<ImpactTiles row>{[tile("a")]}</ImpactTiles>));
     expect(box("a").maxWidth).toBe(404);
+  });
+});
+
+describe("ActivityTile", () => {
+  const tile = (props: object = {}) => <ActivityTile key="a" testID="tile" title="Cycle instead of driving" category="TRANSPORT" categoryName="Transport" accessibilityHint="Opens the form to log it" onPress={jest.fn()} {...props} />;
+  const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style as object) as { borderColor: string };
+  const window = (width: number, fontScale = 1) => jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 800, scale: 1, fontScale });
+
+  it("picks a picture by the title's words, else the category's; the tint is always the category's", () => {
+    const pictures: [string, string, string, string][] = [
+      ["Take the bus or train", "TRANSPORT", "bus", "sky"],
+      ["Refill a water bottle", "WASTE", "bottle", "leaf"],
+      ["Line-dry the washing", "ENERGY", "shirt", "sun"],
+      ["Pick up litter", "WASTE", "bag", "leaf"],
+      ["Compost food scraps", "WASTE", "compost", "leaf"],
+      ["Take a shorter shower", "WATER", "shower", "sky"],
+      ["Wash clothes cold", "ENERGY", "washer", "sun"],
+      ["Cycle instead of driving", "TRANSPORT", "transport", "sky"],
+      // Words inside other words don't count.
+      ["Business training without glitter", "CARBON", "sprout", "green"],
+      ["Washington trail walk", "TRANSPORT", "transport", "sky"],
+      ["Plant a dry garden", "NATURE", "nature", "leaf"],
+      ["Dry January", "FOOD", "food", "sun"],
+    ];
+    for (const [title, category, icon, tint] of pictures) expect([title, activityLook(title, category)]).toEqual([title, { icon, tint }]);
+  });
+
+  it("is one button that says its title and category, whole; the small one doesn't show the category", async () => {
+    const onPress = jest.fn();
+    const long = "Cycle to the farmers' market by the river with the children and their grandparents instead of driving";
+    const view = await render(withTheme(tile({ title: long, onPress })));
+    const button = screen.getByRole("button", { name: `${long}. Transport` });
+    expect(button).toHaveProp("accessibilityHint", "Opens the form to log it");
+    expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText("Transport")).toBeOnTheScreen();
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    await view.rerender(withTheme(tile({ small: true })));
+    expect(screen.queryByText("Transport")).toBeNull();
+    expect(screen.getByRole("button", { name: "Cycle instead of driving. Transport" })).toBeOnTheScreen();
+  });
+
+  it("answers the keyboard as it does a pointer: its edge at once, and it rises", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    await render(withTheme(tile()));
+    const rest = flat("tile").borderColor;
+    await fireEvent(screen.getByTestId("tile"), "focus");
+    expect(flat("tile").borderColor).not.toBe(rest);
+    expect(timing.mock.calls.map(([, config]) => config.toValue)).toEqual([1]);
+    await fireEvent(screen.getByTestId("tile"), "blur");
+    expect(flat("tile").borderColor).toBe(rest);
+  });
+
+  it.each([
+    [1280, 1, "33%", "25%"],
+    [390, 1, "50%", "50%"],
+    [339, 1, "100%", "100%"],
+    [390, 1.4, "100%", "100%"],
+  ])("at %i px and text x%f: %s wide, small ones %s", async (width, fontScale, normal, small) => {
+    window(width, fontScale);
+    const cell = () => parseInt((StyleSheet.flatten(screen.getByTestId("tile").parent?.parent?.parent?.props.style as object) as { width: string }).width, 10);
+    const view = await render(withTheme(<ActivityTiles>{[tile()]}</ActivityTiles>));
+    expect(`${String(cell())}%`).toBe(normal);
+    await view.rerender(withTheme(<ActivityTiles small>{[tile({ small: true })]}</ActivityTiles>));
+    expect(`${String(cell())}%`).toBe(small);
   });
 });
 

@@ -83,7 +83,7 @@ export function goalAmount(metric: ImpactMetric, value: number, units: Units = "
     case "waste_kg":
       return units === "imperial" ? at(KG_PER_LB, "lb of waste", "lb", "kept out") : at(1, "kg of waste", "kg", "kept out");
     case "trees":
-      return at(1, shownAmount("trees", reference) === 1 || (something && value < 1 && shownAmount("trees", value) === 0) ? "tree" : "trees", "tree", "planted");
+      return at(1, something && shownAmount("trees", value) <= 1 ? "tree" : "trees", "tree", "planted");
   }
 }
 

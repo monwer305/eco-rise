@@ -60,14 +60,17 @@ describe("the goal's words", () => {
     const words = (extra: Partial<Goal>, units: "metric" | "imperial" = "metric") => goalWords(goal(extra), units);
     expect(words({ progress: 42 })).toEqual({ valueText: "42 kg of 10 t CO₂", lead: "42 kg CO₂ saved together", detail: "of our 10 t goal" });
     expect(words({ progress: 49.9 }).lead).toBe("49.9 kg CO₂ saved together");
-    // From 0.1 t on, the target's unit, as before.
+    // From 50 kg on it rounds to 0.1 t: the target's unit, as before.
     expect(words({ progress: 50 })).toMatchObject({ valueText: "0.1 of 10 t CO₂", lead: "0.1 t CO₂ saved together" });
     expect(words({ progress: 0.02 })).toMatchObject({ valueText: "less than 0.1 kg of 10 t CO₂", lead: "Less than 0.1 kg CO₂ saved together" });
     expect(words({ progress: 0.02 }, "imperial")).toMatchObject({ valueText: "less than 0.1 of 22K lb CO₂", lead: "Less than 0.1 lb CO₂ saved together" });
     expect(words({ metric: "water_l", target: 2000, progress: 0.1 }, "imperial").lead).toBe("Less than 0.1 gal of water saved together");
     expect(words({ metric: "waste_kg", target: 50, progress: 0.04 }).valueText).toBe("less than 0.1 of 50 kg of waste");
     expect(words({ metric: "trees", target: 10, progress: 0.9 })).toMatchObject({ valueText: "less than 1 of 10 trees", lead: "Less than 1 tree planted together" });
+    expect(words({ metric: "trees", target: 10, progress: 1 })).toMatchObject({ valueText: "1 of 10 trees", lead: "1 tree planted together" });
     expect(words({ state: "ended", progress: 0.02 }).lead).toBe("Together we saved less than 0.1 kg CO₂");
+    expect(words({ state: "ended", progress: 42 })).toMatchObject({ lead: "Together we saved 42 kg CO₂", detail: "Less than 1% of our 10 t goal. Thank you, everyone who joined in." });
+    expect(words({ state: "ended", progress: 100 }).detail).toMatch(/^1% of our 10 t goal/);
     // A real 0 (or no number) stays one.
     expect(words({ progress: 0 })).toMatchObject({ valueText: "0 of 10 t CO₂", lead: "0 t CO₂ saved together" });
     expect(words({ progress: Number.NaN }).valueText).toBe("0 of 10 t CO₂");

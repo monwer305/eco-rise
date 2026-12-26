@@ -75,7 +75,8 @@ export function goalWords(goal: Goal, units: Units): GoalWords {
     // With nothing to show, just thanks; otherwise how far, never 100% (it fell short).
     if (!hasImpact(goal.metric, goal.progress)) return { valueText, lead: "This goal has ended", detail: THANKS };
     const percent = Math.min(progressPercent(share(goal)), 99);
-    return { valueText, lead: `Together we ${total.done} ${total.amount} ${total.unit}`, detail: `${String(percent)}% of ${ourGoal}. ${THANKS}` };
+    const part = percent === 0 && share(goal) > 0 ? "Less than 1%" : `${String(percent)}%`;
+    return { valueText, lead: `Together we ${total.done} ${total.amount} ${total.unit}`, detail: `${part} of ${ourGoal}. ${THANKS}` };
   }
   const lead = `${progress.amount} ${progress.unit} ${progress.done} together`;
   return { valueText, lead: lead.charAt(0).toUpperCase() + lead.slice(1), detail: `of ${ourGoal}` };

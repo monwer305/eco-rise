@@ -385,6 +385,8 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
   await check(page, "log");
   // On a used stack the long word is past the first tiles: search finds it all the same.
   const everything = page.getByTestId("catalogue");
+  // (The search field comes with the activities, and `search` doesn't wait for it.)
+  await expect(everything.getByTestId("catalogue-activity").first()).toBeVisible();
   await search(page, testActivity().title);
   await expect(everything.getByRole("button", { name: `${testActivity().title}. Transport`, exact: true })).toBeVisible();
   await fitsWidth(page);

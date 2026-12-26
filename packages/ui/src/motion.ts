@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+/** Null until the system has answered (a moment after mounting): wait with motion that starts by itself. */
+export function useReducedMotionSetting(): boolean | null {
+  const [reduced, setReduced] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
     AccessibilityInfo.isReduceMotionEnabled()
@@ -13,6 +14,7 @@ export function useReducedMotion(): boolean {
       })
       .catch(() => {
         // Not available on this platform: keep motion on, as the system default.
+        if (active) setReduced(false);
       });
     const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
     return () => {
@@ -21,4 +23,9 @@ export function useReducedMotion(): boolean {
     };
   }, []);
   return reduced;
+}
+
+/** For motion that answers a person: on until the system says otherwise. */
+export function useReducedMotion(): boolean {
+  return useReducedMotionSetting() ?? false;
 }

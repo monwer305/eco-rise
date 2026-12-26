@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
-import { useReducedMotion } from "../motion";
+import { useReducedMotionSetting } from "../motion";
 import { useTheme } from "../theme";
 import { meadowScene, motion } from "../tokens";
 import { MEADOW_MAX, random } from "./Band";
@@ -21,11 +21,16 @@ const hills = {
   near: (x: number) => 0.56 - 0.07 * Math.cos(2 * Math.PI * (x - 0.62) * 0.9),
 };
 
-const hillPath = (top: (x: number) => number) =>
-  `M0 100${Array.from({ length: 41 }, (_, step) => `L${String(step * 2.5)} ${(top(step / 40) * 100).toFixed(2)}`).join("")}L100 100Z`;
-const paths = { far: hillPath(hills.far), mid: hillPath(hills.mid), near: hillPath(hills.near) };
 /** The hills run on this far under the caption, so no edge shows where they meet. */
 const HILL_FOOT = 14;
+
+/** Drawn in a box HILL_FOOT taller than the scene, so scaled back: plants stand on the edge that's drawn. */
+function hillPath(top: (x: number) => number, height: number) {
+  const scale = (100 * height) / (height + HILL_FOOT);
+  return `M0 100${Array.from({ length: 41 }, (_, step) => `L${String(step * 2.5)} ${(top(step / 40) * scale).toFixed(2)}`).join("")}L100 100Z`;
+}
+const hillPaths = (height: number) => ({ far: hillPath(hills.far, height), mid: hillPath(hills.mid, height), near: hillPath(hills.near, height) });
+const paths = { wide: hillPaths(meadowScene.wide.height), phone: hillPaths(meadowScene.phone.height) };
 
 interface Spot {
   /** Across, and down to the plant's base: 0 to 1 of the scene. */
@@ -113,10 +118,12 @@ const stand = (spot: Spot, width: number, height: number, opacity: number) => ({
 const COLUMNS = 8;
 
 /** The count, growing in once when it appears; `key` it by what it counts to see that again. */
-function Sprouts({ whole, rest, near, reduced }: { whole: number; rest: boolean; near: number; reduced: boolean }) {
+function Sprouts({ whole, rest, near, reduced }: { whole: number; rest: boolean; near: number; reduced: boolean | null }) {
   const { colors } = useTheme();
   const [columns] = useState(() => Array.from({ length: COLUMNS }, () => new Animated.Value(reduced ? 1 : 0)));
   useEffect(() => {
+    // Not known yet: still in the ground, rather than growing and then jumping.
+    if (reduced === null) return undefined;
     if (reduced) {
       for (const column of columns) column.setValue(1);
       return undefined;
@@ -168,8 +175,8 @@ const grouped = (value: number) => new Intl.NumberFormat("en").format(value);
 /** For a Band's `foot`: it reaches up a little behind the band's content. */
 export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide, formatCount = grouped, testID }: MeadowSceneProps) {
   const { colors } = useTheme();
-  // Asked for here, before there is a count: the answer takes a moment, and the sprouts need it at once.
-  const reduced = useReducedMotion();
+  // Asked for here, before there is a count: the answer takes a moment.
+  const reduced = useReducedMotionSetting();
   const measures = wide ? meadowScene.wide : meadowScene.phone;
   const plants = wide ? decoration.wide : decoration.phone;
   const count = people !== null && Number.isFinite(people) && people > 0 ? Math.floor(people) : 0;
@@ -187,12 +194,12 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
         {(["far", "mid", "near"] as const).map((hill) => (
           <View key={hill} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: -HILL_FOOT }}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-              <Path d={paths[hill]} fill={{ far: colors.meadowFar, mid: colors.meadowMid, near: colors.meadow }[hill]} />
+              <Path testID={`scene-hill-${hill}`} d={(wide ? paths.wide : paths.phone)[hill]} fill={{ far: colors.meadowFar, mid: colors.meadowMid, near: colors.meadow }[hill]} />
             </Svg>
           </View>
         ))}
         {plants.grass.map((spot, index) => (
-          <View key={`grass-${String(index)}`} style={[stand(spot, spot.size, spot.size, spot.far ? meadowScene.opacity.farGrass : meadowScene.opacity.grass), { transform: [{ rotate: `${String(spot.tilt)}deg` }] }]}>
+          <View key={`grass-${String(index)}`} testID={spot.far ? "scene-grass-mid" : "scene-grass-near"} style={[stand(spot, spot.size, spot.size, spot.far ? meadowScene.opacity.farGrass : meadowScene.opacity.grass), { transform: [{ rotate: `${String(spot.tilt)}deg` }] }]}>
             <TuftMark size={spot.size} color={colors.bandAccent} />
           </View>
         ))}

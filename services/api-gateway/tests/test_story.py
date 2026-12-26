@@ -55,6 +55,17 @@ async def test_the_story_with_names_if_there_are_any(get, spec, catalogue, title
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_a_field_nobody_documented_stays_inside(get):
+    more = copy.deepcopy(STORY)
+    for part in (more, more["week"], more["together"], more["together"]["activities"][0],
+                 more["shared_milestones"][0], more["your_part"]):
+        part["user_id"] = "leak"
+    response = await get(Response(200, json=more))
+    assert response.status_code == 200 and "leak" not in response.text and "user_id" not in response.text
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_a_quiet_week(get, spec):  # noqa: F811
     response = await get(Response(200, json=QUIET))
     assert (response.status_code, response.json()) == (200, QUIET)

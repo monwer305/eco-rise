@@ -238,7 +238,8 @@ only, 1 MB elsewhere.
   If both fail: community-service's 401 if it gave one, else activity-service's error.
 - **`/me/story`** (ADR 0015) is community-service's answer with each activity's `title` and `category` from
   the names cache (null when it isn't listed or the catalogue can't be read), sent with `Cache-Control:
-  no-store`. An error of community-service is the answer; a 200 that isn't a story is a 502.
+  no-store`. An error of community-service is the answer; a 200 that isn't a story is a 502, and a field
+  the schema doesn't have is left out.
 - **`/me/export`** calls the export of every entry in the shared personal-data registry
   (`eco_common.personal_data.PERSONAL_DATA_SERVICES`, ADR 0012: today `/users/me/export`,
   `/activities/my/export`, `/leaderboard/me/export`) with the caller's token, puts each answer

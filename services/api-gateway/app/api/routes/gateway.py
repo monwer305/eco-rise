@@ -220,12 +220,12 @@ async def get_my_story(
         found = await names.lookup({str(activity["activity_id"]) for activity in activities})
         for activity in activities:
             names.add_names(activity, found)
-        Story.model_validate(story)
+        known = Story.model_validate(story).model_dump(mode="json")  # what isn't documented stays here
     except (ValueError, TypeError, KeyError) as exc:  # a 200, but not a story
         log.warning("Story not understood", extra={"error": type(exc).__name__})
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Upstream service error") from None
     response.headers["Cache-Control"] = "no-store"  # what the person did
-    return story
+    return known
 
 
 EXPORT_FILENAME = "ecorise-export.json"

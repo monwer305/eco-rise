@@ -444,6 +444,29 @@ export const meadowGround = {
   me: { wide: { height: 120, sprouts: 8, grass: 28, flowers: 8 }, phone: { height: 92, sprouts: 5, grass: 13, flowers: 4 }, sizes: [20, 34] },
 } as const;
 
+/**
+ * A tile that opens an activity (`ActivityTile`), in px: its least height, padding, the middle and size
+ * of the disc behind its picture, the picture, the `room` kept clear for them above the title (a longer
+ * title makes the tile taller), and the hill behind the title: its height, and how far above the
+ * title's end it stops. `gap` is between tiles. The opacities of the tint are checked in the tests.
+ */
+export const activityTile = {
+  normal: {
+    wide: { minHeight: 204, padding: 16, middle: 76, disc: 108, icon: 68, room: 122, hill: 58, above: 0 },
+    phone: { minHeight: 188, padding: 12, middle: 62, disc: 88, icon: 56, room: 110, hill: 58, above: 14 },
+  },
+  small: {
+    wide: { minHeight: 132, padding: 16, middle: 46, disc: 72, icon: 44, room: 70, hill: 44, above: 2 },
+    phone: { minHeight: 132, padding: 12, middle: 42, disc: 64, icon: 40, room: 70, hill: 44, above: 14 },
+  },
+  gap: { wide: 16, phone: 12 },
+  opacity: { disc: 0.15, hill: 0.13, edge: 0.22 },
+  /** Hovered or focused: the tint's shadow (alpha). */
+  glow: "33",
+  /** One column on windows narrower than this, or with text larger than this. */
+  single: { below: 340, fontScale: 1.3 },
+} as const;
+
 /** Motion: eases in and settles. Everything here turns off with the system's reduce motion. */
 export const motion = {
   duration: {
@@ -474,6 +497,8 @@ export const motion = {
   rowPressScale: 0.985,
   /** With a pointer over them: a primary button or a tile rises (px), a badge or icon grows, a chevron or a tile's icon moves (px). */
   hover: { lift: 1, tile: 3, badge: 1.08, icon: 1.12, chevron: 3, across: 7, down: 5 },
+  /** With a pointer over it or the keyboard on it, some of a tile's pictures turn or tip instead (degrees). */
+  turn: { turns: 22, tips: -9 },
   /** The one curve: starts at once, eases out, never overshoots. */
   easeOut: [0.33, 1, 0.68, 1],
   /** For sheets and modals: settles without bouncing (critically damped). */

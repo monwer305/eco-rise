@@ -12,6 +12,8 @@ import { motion } from "./tokens";
 
 type Moving = ComponentProps<typeof Animated.View>["style"];
 
+export type IconMove = "across" | "down" | "grows" | "turns" | "tips";
+
 export interface Feedback {
   /** A pointer is over it (never a finger): for colours. */
   hovered: boolean;
@@ -23,8 +25,8 @@ export interface Feedback {
   badgeStyle: Moving;
   iconStyle: Moving;
   chevronStyle: Moving;
-  /** For a tile's icon: a few px across or down, or a little larger. */
-  iconMoves: Record<"across" | "down" | "grows", Moving>;
+  /** For a tile's icon: a few px across or down, a little larger, or a slight turn. */
+  iconMoves: Record<IconMove, Moving>;
 }
 
 /** 0 to 1 while `on`, and back. Nothing runs until it first changes. */
@@ -39,16 +41,17 @@ function useProgress(on: boolean, duration: number): Animated.Value {
   return value;
 }
 
-export function useFeedback({ press = motion.pressScale, lift = 0, enabled = true }: { press?: number; lift?: number; enabled?: boolean } = {}): Feedback {
+export function useFeedback({ press = motion.pressScale, lift = 0, enabled = true, focused = false }: { press?: number; lift?: number; enabled?: boolean; /** The keyboard is on it: it moves as under a pointer. */ focused?: boolean } = {}): Feedback {
   const reduced = useReducedMotion();
   const [over, setOver] = useState(false);
   const [held, setHeld] = useState(false);
   const hovered = over && enabled;
   // A button that turns itself off while pressed ("Log in", now busy) comes back to full size.
   const pressing = useProgress(held && enabled, motion.duration.fast);
-  const hovering = useProgress(hovered, motion.duration.hover);
+  const hovering = useProgress(hovered || (focused && enabled), motion.duration.hover);
   const between = (value: Animated.Value, from: number, to: number) => value.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
   const moves = reduced ? undefined : true;
+  const turning = (degrees: number) => moves && { transform: [{ rotate: hovering.interpolate({ inputRange: [0, 1], outputRange: ["0deg", `${String(degrees)}deg`] }) }] };
   const iconStyle = moves && { transform: [{ scale: between(hovering, 1, motion.hover.icon) }] };
   return {
     hovered,
@@ -76,6 +79,8 @@ export function useFeedback({ press = motion.pressScale, lift = 0, enabled = tru
       across: moves && { transform: [{ translateX: between(hovering, 0, motion.hover.across) }] },
       down: moves && { transform: [{ translateY: between(hovering, 0, motion.hover.down) }] },
       grows: iconStyle,
+      turns: turning(motion.turn.turns),
+      tips: turning(motion.turn.tips),
     },
   };
 }

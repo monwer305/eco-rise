@@ -90,6 +90,7 @@ app/
 | POST   | `/activities/log` | Log a completed activity | User JWT |
 | GET    | `/activities/my` | List current user activity logs | User JWT |
 | GET    | `/activities/my/stats` | Aggregate user stats (`total_points`, `total_logs`) | User JWT |
+| GET    | `/activities/my/milestones` | What the caller's logs reached (logs, weeks taken part, impact) and on which day (ADR 0014) | User JWT |
 | GET    | `/activities/my/export` | Every log of the caller's with all fields, plus stats and favourites (data export) | User JWT |
 | GET, PUT | `/activities/my/favourites` | The caller's favourite activities in order (PUT replaces: max 12, active ones only) | User JWT |
 | DELETE | `/internal/users/{id}` | Delete a deleted account's logs, favourites and unsent awards, and tombstone the id (auth-service's outbox) | Internal secret |
@@ -98,7 +99,7 @@ app/
 ## Future Enhancements
 - Externalised rate limiting (Redis) and request tracing
 - Event-driven leaderboard updates via message broker
-- Rich analytics (streaks, badges, sustainability impact estimations)
+- Rich analytics (sustainability impact estimations)
 - Notification hooks for new activity logs or leaderboard awards
 
 ## License

@@ -105,6 +105,7 @@ Require bearer token for the end user.
 | `POST` | `/activities/log` | Log completion of an activity |
 | `GET` | `/activities/my` | List user’s activity logs |
 | `GET` | `/activities/my/stats` | Summary statistics (`total_points`, `total_logs`, `impact`) |
+| `GET` | `/activities/my/milestones` | What the caller's logs have reached, and when |
 | `GET` | `/activities/my/export` | Everything kept about the caller (data export), not paginated |
 | `GET`, `PUT` | `/activities/my/favourites` | The caller's favourite activities, in their order |
 
@@ -177,6 +178,22 @@ Require bearer token for the end user.
     "impact": {"co2_kg": 3.15, "trees": 1.0}
   }
   ```
+
+### `GET /activities/my/milestones`
+- For the gateway's `GET /v1/me/milestones` (ADR 0014). Only the caller's own; no parameters.
+  ```json
+  {"weeks": {"total": 14},
+   "personal": [{"kind": "impact", "metric": "co2_kg", "threshold": 50, "reached_on": "2026-11-03"},
+                {"kind": "logs", "metric": null, "threshold": 100, "reached_on": "2026-11-03"}]}
+  ```
+- `weeks.total`: different weeks with a log, from Monday, UTC. It only grows; there is no streak.
+- `personal`: everything reached, newest first (on one day in a fixed order), `[]` without logs. `kind`:
+  `logs` (1, 10, 25, 50, 100, 250, 500, 1000), `weeks` (2, 4, 12, 26, 52, 104) or `impact`, with its
+  `metric`: `co2_kg` (10, 50, 100, 500, 1000), `trees` (1, 10, 50, 100), `water_l` (100, 1000, 10000),
+  `waste_kg` (1, 10, 50, 100). The lists only ever get longer.
+- `reached_on`: the UTC day the log that reached it was done (accepted, if the app didn't say). Logs are
+  counted in the order they were accepted, so one sent late never moves a date. Worked out from the
+  logs on each call, nothing is stored; editing or retiring an activity changes nothing.
 
 ### `GET /activities/my/export`
 - For the gateway's `GET /v1/me/export` (ADR 0007). Every submission of the caller's, oldest

@@ -35,12 +35,14 @@ with the most people, carry only the number of people: their logs or impact, tak
 give away what was left out. The floor is applied before anything is cached.
 
 **The floor is not a guarantee.** `/v1/community/impact` and `/v1/community/activities` publish exact,
-live numbers to anyone, without a floor, and the same facts can be worked out from them. The floor keeps
-the story from pointing at people; it doesn't make the numbers anonymous. That is
-[known issue 60](../known-issues.md).
+live numbers to anyone, without a floor. The same facts can be worked out from them, though rebuilding a
+week takes polling them during it. `shared_milestones` has no floor either, as in `/v1/me/milestones`, so
+it can show that a metric was logged by only a few. And of ten people, nine who compare notes can work out
+the tenth's part. The floor keeps the story from pointing at people; it doesn't make the numbers anonymous.
+For the public counters, that is [known issue 60](../known-issues.md).
 
-**Caching.** `together` is the same for everyone and is kept for 5 minutes. The caller's part is
-never cached.
+**Caching.** `together` is the same for everyone and is kept for 5 minutes. Requests that arrive
+while a process counts it wait for that count instead of starting their own. The caller's part is never cached.
 
 **Never in it,** in a field, a name or a text: another week, a change or trend, a rank, a percentage, share
 or average, a time of day, anyone's id or name, or that somebody was away. Without logs that week the

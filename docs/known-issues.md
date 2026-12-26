@@ -249,7 +249,8 @@ Fix: send `""`, or let an explicit null clear it.
 also when only one or two people are behind them. Whoever knows that someone was the only one to log an
 activity can read off how often they did and the impact; polling shows when. Nobody is named. The weekly
 story leaves out numbers of fewer than 10 people (ADR 0015), but the same can be worked out from these
-counters, so its floor is no guarantee. Decide for all of them together: a floor would also hide the "you
+counters, so its floor is no guarantee. The progress of the community goal (`GET /v1/community/goal`) has no
+floor either. Decide for all of them together: a floor would also hide the "you
 and 2 others" a small community starts with.
 
 ## Tech debt

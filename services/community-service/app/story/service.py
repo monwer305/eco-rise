@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from eco_common.enums import IMPACT_METRICS
 
 from app.cache import cache_get, cache_set
+from app.db import get_session_factory
 from app.milestones.service import shared_milestones
 from app.models import ScoreEvent, utcnow
 from app.services.community import _impact, cheers_received_between
@@ -23,6 +25,7 @@ SETTLE = dt.timedelta(hours=1)  # events come through an outbox: the week switch
 TOP_ACTIVITIES = 3
 CACHE_KEY = "story:together:v1:{}"  # and the week's Monday; a new version for another shape or floor
 CACHE_SECONDS = 300
+_counting: dict[str, asyncio.Task[StoryTogether | None]] = {}  # by cache key, only while it runs
 
 
 def last_full_week(now: dt.datetime) -> StoryWeek:
@@ -72,7 +75,15 @@ async def _count_together(session: AsyncSession, week: StoryWeek) -> StoryTogeth
     )
 
 
-async def _together(session: AsyncSession, week: StoryWeek) -> StoryTogether | None:
+async def _count_and_keep(key: str, week: StoryWeek) -> StoryTogether | None:
+    async with get_session_factory()() as session:  # its own: it may outlive the request that started it
+        together = await _count_together(session, week)
+    await cache_set(key, {"together": together and together.model_dump(mode="json")}, CACHE_SECONDS)
+    return together
+
+
+async def _together(week: StoryWeek) -> StoryTogether | None:
+    """Kept, or from one count at a time: whoever comes during a count waits for its result."""
     key = CACHE_KEY.format(week.starts_on)
     kept = await cache_get(key)
     if isinstance(kept, dict) and "together" in kept:  # in an object, as null is an answer too
@@ -80,9 +91,11 @@ async def _together(session: AsyncSession, week: StoryWeek) -> StoryTogether | N
             return None if kept["together"] is None else StoryTogether.model_validate(kept["together"])
         except ValidationError:
             pass  # another shape: count again
-    together = await _count_together(session, week)
-    await cache_set(key, {"together": together and together.model_dump(mode="json")}, CACHE_SECONDS)
-    return together
+    task = _counting.get(key)
+    if task is None:
+        task = _counting[key] = asyncio.create_task(_count_and_keep(key, week))
+        task.add_done_callback(lambda done: (_counting.pop(key), done.cancelled() or done.exception()))
+    return await asyncio.shield(task)  # a request that is cancelled doesn't stop it for the others
 
 
 async def _your_part(session: AsyncSession, week: StoryWeek, user_id: UUID) -> StoryPart | None:
@@ -100,10 +113,12 @@ async def _your_part(session: AsyncSession, week: StoryWeek, user_id: UUID) -> S
 
 async def weekly_story(session: AsyncSession, viewer: UUID) -> Story:
     week = last_full_week(utcnow())
+    # First, before this session holds a connection: the count it may wait for needs one
+    together = await _together(week)
     milestones = (await shared_milestones(session, viewer)).reached
     return Story(
         week=week,
-        together=await _together(session, week),
+        together=together,
         shared_milestones=[
             StoryMilestone(**m.model_dump()) for m in milestones if week.starts_on <= m.reached_on <= week.ends_on
         ],

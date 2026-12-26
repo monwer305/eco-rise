@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import uuid
 
@@ -124,6 +125,41 @@ def test_cheers_by_others_that_week(client, add, get, session_factory):
     client.portal.call(cheer)
     # Not my own, not those for a walk I didn't log, not the next week's
     assert get()["your_part"] == {"logs": 1, "activities": 1, "impact": {}, "cheers_received": 2}
+
+
+def test_only_milestones_reached_in_the_week(add, get):
+    for day, metric in ((-1, "co2_kg"), (0, "trees"), (6, "waste_kg"), (7, "water_l")):
+        add([ME], at=MONDAY + dt.timedelta(days=day), **{metric: 10_000 if metric == "water_l" else 100})
+    assert [m["metric"] for m in get()["shared_milestones"]] == ["waste_kg", "trees"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_requests_during_a_count_share_it(monkeypatch, session_factory, fails):
+    release, counts, sessions = asyncio.Event(), [], []
+
+    async def count(session, _week):
+        counts.append(session)
+        await release.wait()
+        if fails:
+            raise RuntimeError("count failed")
+    async def ask():
+        async with session_factory() as session:
+            sessions.append(session)
+            return await service.weekly_story(session, ME)
+    monkeypatch.setattr(service, "_count_together", count)
+    asked = [asyncio.create_task(ask()) for _ in range(20)]
+    await asyncio.sleep(0.05)
+    assert len(counts) == 1 and counts[0] not in sessions
+    assert not any(session.in_transaction() for session in sessions)  # none holds a connection while it waits
+    asked[0].cancel()  # the one that started it
+    release.set()
+    first, *others = await asyncio.gather(*asked, return_exceptions=True)
+    assert isinstance(first, asyncio.CancelledError) and service._counting == {}
+    assert all(isinstance(other, RuntimeError if fails else service.Story) for other in others)
+    cache._memory_cache.clear()
+    await asyncio.gather(ask(), return_exceptions=True)
+    assert len(counts) == 2  # one for all of them, and the next one counts again
 
 
 def test_a_deleted_person_still_counts(client, add, get):

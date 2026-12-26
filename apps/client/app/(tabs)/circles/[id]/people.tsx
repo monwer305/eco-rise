@@ -8,6 +8,8 @@ import { messageFor } from "../../../../src/api/errors";
 import { BackButton } from "../../../../src/components/BackButton";
 import { OfflineNotice } from "../../../../src/components/OfflineNotice";
 import { useSheet } from "../../../../src/components/useSheet";
+import { CancelChallenge } from "../../../../src/features/CancelChallenge";
+import type { Challenge } from "../../../../src/features/challengeWords";
 import { CircleGone } from "../../../../src/features/CircleGone";
 import { LeaveSheet } from "../../../../src/features/LeaveSheet";
 import { MemberRow } from "../../../../src/features/MemberRow";
@@ -23,6 +25,8 @@ export default function CirclePeople() {
   const listed = useCircles().data?.find((circle) => circle.id === id);
   const circle = one.data ?? listed;
   const sheet = useSheet<"report" | "leave" | { member: Member; name: string }>();
+  // As it was when asked: a refusal's message stays until closed, though the challenge (or owning the circle) is gone.
+  const cancelling = useSheet<Challenge>();
   const people = members.data;
   const names = distinctNames(people ?? []);
   const retry = { label: "Try again", loading: members.isFetching, onPress: () => void members.refetch() };
@@ -76,7 +80,7 @@ export default function CirclePeople() {
           <Skeleton height={typeScale.body.lineHeight * 8} rounded="md" />
         </LoadingRegion>
       )}
-      {circle?.my_role === "owner" ? <OwnerCard circle={circle} challenge={one.data?.challenge} retry={again} members={people} /> : null}
+      {circle?.my_role === "owner" ? <OwnerCard circle={circle} challenge={one.data?.challenge} retry={again} members={people} onCancel={cancelling.show} /> : null}
       <Card>
         <Text variant="heading">If something's wrong</Text>
         <Button
@@ -96,6 +100,7 @@ export default function CirclePeople() {
           }}
         />
       ) : null}
+      {cancelling.open ? <CancelChallenge circleId={id} challenge={cancelling.open} onClose={cancelling.close} /> : null}
       {sheet.open === "report" ? (
         <Sheet visible title="Report this circle" onClose={sheet.close} testID="report-sheet">
           <ReportForm circleId={id} />

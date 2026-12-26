@@ -13,7 +13,7 @@ import { ChallengeCard } from "../../../src/features/ChallengeCard";
 import { CircleBand } from "../../../src/features/CircleBand";
 import { PeopleCard, WeeksCard } from "../../../src/features/CircleCards";
 import { CircleGone } from "../../../src/features/CircleGone";
-import { weekRows } from "../../../src/features/circleWords";
+import { heroWords, weekRows } from "../../../src/features/circleWords";
 import { InviteSheet } from "../../../src/features/InviteSheet";
 import { PairNumbers } from "../../../src/features/PairNumbers";
 
@@ -86,7 +86,7 @@ export default function CirclePage() {
       ) : null}
       {detail?.numbers.state === "shown" ? (
         <Text variant="small" tone="muted">
-          Updated once a day. Today's logs join after midnight.
+          {heroWords(detail)?.saysWhen ? "Updated once a day." : "Updated once a day. Today's logs join after midnight."}
         </Text>
       ) : null}
       {circle && invite.open && circle.my_role === "owner" ? <InviteSheet circle={circle} onClose={invite.close} /> : null}

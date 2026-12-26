@@ -25,3 +25,6 @@
 - [Approved screenshots are the spec](feedback_approved_screenshots.md): compare side by side, take deviations back to the owner
 - [Fast local runs](project_fast_local_runs.md): build in /tmp, fakeApi.ts for e2e without a stack, dropped off-scale classes
 - [Focus in forms](feedback_form_focus.md): once per try, not on error change; quiet buttons on green cards
+- Numbers published once a day: 0 means "nothing counted yet", never "nobody did anything". Test the first day of
+  every window (a "No bike rides yet" was false all day). When an error triggers a refetch, mock the server's state
+  *after* the refusal, or the test misses a message that disappears.

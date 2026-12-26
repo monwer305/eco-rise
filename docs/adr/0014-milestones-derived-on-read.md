@@ -53,7 +53,8 @@ a milestone is a question about them.
 removing or raising one would take something away from people who reached it.
 
 **Privacy:** only the caller's own milestones, from their token; no parameter takes a person. They
-don't appear in circles, leaderboards or profiles. No new personal data, so export and account
+don't appear in circles, leaderboards or profiles. A shared `reached_on` tells on which past day a
+total was crossed, slightly more than `/community/impact` does, and names nobody. No new personal data, so export and account
 deletion ([ADR 0007](0007-account-deletion.md)) stay as they are: with the logs gone, the answer is empty.
 
 ## Alternatives considered

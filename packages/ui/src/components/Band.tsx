@@ -190,7 +190,7 @@ export function Meadow({ people, noun = PEOPLE, unit: fixedUnit, tufts = false, 
   const unit = fixedUnit ?? fieldUnit(count, MEADOW_MAX);
   const whole = Math.min(Math.floor(count / unit), MEADOW_MAX);
   // With a fixed unit, a full meadow stays full: nothing is added past MEADOW_MAX.
-  const rest = whole < MEADOW_MAX ? count - whole * unit : 0;
+  const rest = fixedUnit !== undefined && whole >= MEADOW_MAX ? 0 : count - whole * unit;
   const each = unit === 1 ? `Each sprout is one ${noun.one}` : `Each sprout is ${formatCount(unit)} ${noun.many}`;
   // Read out in full digits: "50M" can be read as "50 metres".
   const spoken = unit === 1 ? each : `Each sprout is ${grouped(unit)} ${noun.many}`;

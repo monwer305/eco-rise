@@ -261,6 +261,19 @@ describe("illustrations", () => {
     expect(screen.getByLabelText("1 bike ride so far, shown as a meadow. Each sprout is one bike ride.")).toBeOnTheScreen();
   });
 
+  it("draws a seed for the rest, but nothing past a full meadow of a fixed unit", async () => {
+    const hidden = { includeHiddenElements: true };
+    const marks = async (people: number, unit?: number) => {
+      await render(withTheme(<Meadow people={people} unit={unit} peopleLabel="" phrase="" height={112} testID="meadow" />));
+      const hill = screen.getByTestId("meadow", hidden).children[0] as never;
+      await fireEvent(hill, "layout", { nativeEvent: { layout: { width: 390, height: 112 } } });
+      return (screen.getByTestId("meadow", hidden).children[0] as unknown as { children: unknown[] }).children.length - 1;
+    };
+    expect(await marks(80)).toBe(40);
+    expect(await marks(81)).toBe(41);
+    expect(await marks(81, 2)).toBe(40);
+  });
+
   it("has two tufts for each missing sprout up to 7, which never move as sprouts come", () => {
     expect([0, 1, 6, 7, 40].map((sprouts) => tuftSpots(sprouts).length)).toEqual([14, 12, 2, 0, 0]);
     expect(tuftSpots(1)).toEqual(tuftSpots(0).slice(2));

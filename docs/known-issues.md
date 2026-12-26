@@ -243,11 +243,6 @@ The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `
 `PATCH /users/me` takes for "not changed"; only `""` clears it. The name comes back after a moment.
 Fix: send `""`, or let an explicit null clear it.
 
-### 59. The leaderboard fails if Redis goes away after it was connected
-`cache_get`, `cache_set` and `cache_clear` in community-service (`app/cache.py`) fall back to memory
-only if the first connection fails. Once connected, an error or a timeout (0.5 s) of Redis is raised
-to the caller: reading a board is a 500. They should treat it as a miss.
-
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -260,6 +255,10 @@ to the caller: reading a board is a 500. They should treat it as a miss.
 
 ## Fixed
 
+- **The leaderboard failed if Redis went away after it was connected** (was #59): reading a board was a 500.
+  With `REDIS_URL` set, an outage or a timeout (0.5 s) is now a miss, writes and clears are skipped, and nothing is
+  kept in the process instead (replicas would disagree). After a missed clear, also that of an account
+  deletion, Redis can serve the old board for up to `CACHE_TTL_SECONDS`.
 - **The app's Log button was smaller than designed** (was #55): it used `h-14 w-14`, which isn't a
   step of our spacing scale, so Tailwind dropped both classes and the button shrank to its icon
   (about 38 px). It's a 56 px circle now, from a size token (`sizes.tabAction`), as the owner chose.

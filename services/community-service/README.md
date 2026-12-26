@@ -23,7 +23,7 @@ poetry install
 Update `config.yml` (or set `CONFIG_FILE` env var). Key settings:
 ```yaml
 DATABASE_URL: "postgresql+psycopg://eco:eco123@localhost:5432/leaderboard"
-REDIS_URL: null                        # optional cache
+REDIS_URL: null                        # optional cache; null: in this process. While it is down or slow: no cache
 AUTH_PUBLIC_KEY_PATH: "./keys/public.pem"
 INTERNAL_SECRET: "change-me"
 CACHE_TTL_SECONDS: 60

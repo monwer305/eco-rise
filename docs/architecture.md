@@ -345,7 +345,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `circle_reports` | who reported whom, why, when, the circle's name | `/admin/circles/reports` (`super_admin`) | yes (`circle_reports`: the person's open ones, without whom) | the person's id is cleared, as either side; the report stays. Both ids are also cleared once it is handled |
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
-| leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion |
+| leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion; if Redis is away then, gone after `CACHE_TTL_SECONDS` (60 s) |
 | leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | leaderboard | in-process circle names cache | names of people in circles, whatever their visibility | none | n/a | expires in 30 s |

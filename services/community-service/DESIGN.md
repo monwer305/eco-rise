@@ -205,7 +205,8 @@ Uses `sub` claim from JWT.
   ```
 - Monthly ranks swap `total_points` for `monthly_points` and only include rows whose
   `monthly_period` is the current month, so nobody needs to reset anything at month end.
-- Redis cache keys: `leaderboard:global`, `leaderboard:monthly:<YYYY-MM-01>` storing top-N results (expires per `CACHE_TTL_SECONDS`; invalidated after each applied event).
+- Redis cache keys: `leaderboard:global`, `leaderboard:monthly:<YYYY-MM-01>` storing top-N results (expires per `CACHE_TTL_SECONDS`; invalidated after each applied event). While Redis is away
+  or slow, boards are read from the database; a missed invalidation is stale for one TTL at most.
 
 ### RabbitMQ Integration
 - When `RABBITMQ_URL` is supplied the service declares/consumes:

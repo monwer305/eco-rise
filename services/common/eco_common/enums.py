@@ -17,6 +17,7 @@ class AuditEventType(StrEnum):
     """Audit event types captured for monitoring and forensics."""
 
     AUTH_LOGIN_FAILURE = "auth.login.failure"
+    AUTH_REFRESH_REUSE = "auth.refresh.reuse"
     AUTH_PASSWORD_RESET_REQUEST = "auth.password.reset.request"
     AUTH_PASSWORD_RESET_SUCCESS = "auth.password.reset.success"
     AUTH_PASSWORD_RESET_FAILURE = "auth.password.reset.failure"

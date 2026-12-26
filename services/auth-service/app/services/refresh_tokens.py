@@ -8,11 +8,13 @@ refresh in flight is about to insert. Never hash a password while holding the lo
 
 from __future__ import annotations
 
+from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.models import RefreshToken, User
+from app.config_utils import ConfigMapper
+from app.models import RefreshToken, User, utcnow
 
 
 def lock_user(db: Session, user_id: UUID) -> User | None:
@@ -32,6 +34,25 @@ def find_refresh_token(db: Session, user_id: UUID, jti: str | None, token_hash: 
         db.query(RefreshToken)
         .filter(RefreshToken.jti == jti, RefreshToken.user_id == user_id, RefreshToken.token_hash == token_hash)
         .first()
+    )
+
+
+def is_reuse(token: RefreshToken) -> bool:
+    """Whether presenting ``token`` means that someone kept a copy: it was exchanged for a new
+    one longer than REFRESH_REUSE_GRACE_SECONDS ago. Within the grace it's two tabs racing, or a
+    retry after a lost answer. Tokens revoked any other way are never a reuse."""
+    if token.rotated_at is None:
+        return False
+    grace = ConfigMapper.get().REFRESH_REUSE_GRACE_SECONDS
+    return grace == 0 or utcnow() - token.rotated_at >= timedelta(seconds=grace)
+
+
+def revoke_family(db: Session, token: RefreshToken) -> int:
+    """Revoke every live token of the login ``token`` came from (the caller commits); how many."""
+    return (
+        db.query(RefreshToken)
+        .filter(RefreshToken.family_id == token.family_id, RefreshToken.revoked.is_(False))
+        .update({RefreshToken.revoked: True}, synchronize_session=False)
     )
 
 

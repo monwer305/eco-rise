@@ -81,6 +81,7 @@ def _ending(name: str, db_session, email: str, session: dict[str, str]):
     calls = {
         "reset": ("POST", "/auth/reset-password", {"token": reset, "new_password": NEW_PASSWORD}),
         "change": ("PATCH", "/users/me", {"password": NEW_PASSWORD}),
+        "logout": ("POST", "/auth/logout", {"refresh_token": session["refresh_token"]}),
         "logout-all": ("POST", "/auth/logout-all", None),
         "delete": ("DELETE", "/users/me", {"password": PASSWORD}),
     }
@@ -114,7 +115,7 @@ def _during(monkeypatch, module, function: str, first, second, wait: float):
     return results["first"], results["second"]
 
 
-@pytest.mark.parametrize("ending", ["reset", "change", "logout-all", "delete"])
+@pytest.mark.parametrize("ending", ["reset", "change", "logout", "logout-all", "delete"])
 def test_a_refresh_in_flight_leaves_no_live_token(db_session, monkeypatch, ending):
     email = _register()
     session = _login(email).json()

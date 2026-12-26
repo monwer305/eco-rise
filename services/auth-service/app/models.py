@@ -3,7 +3,7 @@ import uuid
 
 from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Index
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -116,6 +116,9 @@ class RefreshToken(Base):
         jti (str): JWT ID, unique identifier for the token.
         token_hash (str): Hashed value of the refresh token.
         revoked (bool): Indicates if the token is revoked.
+        family_id (UUID): The login it descends from; a rotation keeps it (ADR 0008).
+        rotated_at (datetime | None): When it was exchanged for a new token; None when it is
+            live or was revoked otherwise (logout, password change).
         user_id (UUID): Foreign key referencing the user.
         created_at (datetime): Timestamp when the token was created.
         expires_at (datetime): Expiration timestamp of the token.
@@ -127,6 +130,10 @@ class RefreshToken(Base):
     jti = Column(String(64), nullable=False)  # JWT ID; unique via uq_refresh_jti
     token_hash = Column(String(255), nullable=False)
     revoked = Column(Boolean, default=False, nullable=False)
+    family_id = Column(
+        UUID(as_uuid=True), default=uuid.uuid4, server_default=text("gen_random_uuid()"), nullable=False
+    )
+    rotated_at = Column(DateTime(timezone=True), nullable=True)
     user_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
@@ -134,7 +141,10 @@ class RefreshToken(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
 
     user = relationship("User", back_populates="refresh_tokens")
-    __table_args__ = (UniqueConstraint("jti", name="uq_refresh_jti"),)
+    __table_args__ = (
+        UniqueConstraint("jti", name="uq_refresh_jti"),
+        Index("ix_refresh_tokens_family_id", "family_id"),
+    )
 
 
 class AuditEvent(Base):

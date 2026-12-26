@@ -61,6 +61,7 @@ def test_settings(tmp_path_factory):
         "HEALTH_DB_TIMEOUT_SECONDS": 2.0,
         "ACCESS_TOKEN_EXPIRES_MIN": 15,
         "REFRESH_TOKEN_EXPIRES_DAYS": 7,
+        "REFRESH_REUSE_GRACE_SECONDS": 30,
         "JWT_PRIVATE_KEY_PATH": str(private_path),
         "JWT_PUBLIC_KEY_PATH": str(public_path),
         "JWT_KEY_ID": "test-key",

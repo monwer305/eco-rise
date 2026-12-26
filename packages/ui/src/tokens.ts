@@ -73,6 +73,12 @@ export interface ColorTokens {
   bandAccent: string;
   /** The meadow's hill at the foot of the band. */
   meadow: string;
+  /** The scene's two hills behind it: the farthest, and the middle one. */
+  meadowFar: string;
+  meadowMid: string;
+  /** The scene's flowers (decorative). */
+  flowerSky: string;
+  flowerSun: string;
   /** The period switch's track on the band: a light pill (its labels are `text`, never `onBand`). */
   bandTrack: string;
   /**
@@ -125,6 +131,10 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onBand: "#F3FBE8",
     bandAccent: "#9FE870",
     meadow: "#2B5A14",
+    meadowFar: "#234F0F",
+    meadowMid: "#255210",
+    flowerSky: "#D9EAF8",
+    flowerSun: "#FFE6A6",
     bandTrack: "#F3FBE8",
     selected: "#163300",
     onSelected: "#FFFFFF",
@@ -166,6 +176,10 @@ export const colors: Record<ColorScheme, ColorTokens> = {
     onBand: "#F3FBE8",
     bandAccent: "#9FE870",
     meadow: "#163300",
+    meadowFar: "#386E21",
+    meadowMid: "#1E460A",
+    flowerSky: "#93C6F2",
+    flowerSun: "#F2C870",
     bandTrack: "#0F2606",
     selected: "#9FE870",
     onSelected: "#163300",
@@ -245,6 +259,10 @@ export const contrastPairs: readonly {
   ),
   { foreground: "bandAccent", background: "meadow", minimum: 3 },
   { foreground: "onBand", background: "meadow", minimum: 4.5 },
+  // The scene: sprouts on every hill, and words the far hill can rise behind (large text sizes).
+  { foreground: "bandAccent", background: "meadowFar", minimum: 3 },
+  { foreground: "bandAccent", background: "meadowMid", minimum: 3 },
+  { foreground: "onBand", background: "meadowFar", minimum: 4.5 },
   // The period switch: labels on both tracks, and the selected segment (fill 3:1 against the
   // track it sits on, its label 4.5:1 on the fill). A state shown by colour alone needs both.
   // Unselected labels are `text` (Choice's Segment), so `onBand` is never drawn on the track.
@@ -368,6 +386,21 @@ export const sizes = {
 } as const;
 
 /**
+ * The scene at the foot of Together's band (`MeadowScene`): its height, how far it reaches up behind
+ * the numbers, how much grass and how many flowers (decoration: never a count), the sprouts' sizes from
+ * far to near, and the moon or sun in the band's top-right corner. Opacities are checked in the tests.
+ */
+export const meadowScene = {
+  wide: { height: 240, overlap: 64, grass: 34, flowers: 11, near: 40, sky: { size: 76, top: 36, right: "9%" } },
+  phone: { height: 140, overlap: 14, grass: 15, flowers: 4, near: 30, sky: { size: 46, top: 26, right: 28 } },
+  far: 24,
+  /** Sprouts and grass on the middle hill are a little fainter: they're farther away. */
+  opacity: { farSprout: 0.86, grass: 0.42, farGrass: 0.34 },
+  /** On phones narrower than this the moon would touch the intro. */
+  skyFrom: 375,
+} as const;
+
+/**
  * The still leaf shapes in the hero band's top-right corner (`bandAccent`, decorative). The box
  * is anchored to the corner and short enough to end above the big number: wide, above it; phones,
  * above the period switch (plus the top safe area). Text that can sit over them (the title and
@@ -392,6 +425,9 @@ export const motion = {
     tally: 900,
     /** The sprout after logging, growing and settling. */
     settle: 700,
+    /** Each sprout growing in, and how long after the first one the last starts. */
+    grow: 500,
+    growSpread: 400,
   },
   /** How far a control shrinks while pressed. */
   pressScale: 0.97,

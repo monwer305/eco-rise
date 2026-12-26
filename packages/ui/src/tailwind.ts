@@ -37,6 +37,10 @@ type ColorName =
   | "on-band"
   | "band-accent"
   | "meadow"
+  | "meadow-far"
+  | "meadow-mid"
+  | "flower-sky"
+  | "flower-sun"
   | "band-track"
   | "selected"
   | "on-selected"
@@ -79,6 +83,10 @@ export const colorClassNames: Record<ColorName, keyof ColorTokens> = {
   "on-band": "onBand",
   "band-accent": "bandAccent",
   meadow: "meadow",
+  "meadow-far": "meadowFar",
+  "meadow-mid": "meadowMid",
+  "flower-sky": "flowerSky",
+  "flower-sun": "flowerSun",
   "band-track": "bandTrack",
   selected: "selected",
   "on-selected": "onSelected",

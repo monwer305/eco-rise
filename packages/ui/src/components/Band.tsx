@@ -83,7 +83,7 @@ export function Band({ children, foot, variant = "hero", leaves = false, testID 
 export const MEADOW_MAX = 40;
 
 /** A small deterministic random number generator (mulberry32): the same seed, the same meadow. */
-function random(seed: number): () => number {
+export function random(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

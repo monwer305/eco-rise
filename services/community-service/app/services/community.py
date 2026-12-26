@@ -384,6 +384,20 @@ class CheersReceived:
     people: int  # different people who cheered any of them
 
 
+_RECEIVED = and_(
+    ActivityDailyCheer.day == ActivityDailyPerson.day,
+    ActivityDailyCheer.activity_id == ActivityDailyPerson.activity_id,
+    ActivityDailyCheer.user_id != ActivityDailyPerson.user_id,  # your own cheer isn't one you received
+)
+
+
+async def cheers_received_between(session: AsyncSession, user_id: UUID, first: dt.date, last: dt.date) -> int:
+    """How many cheers their logs received on these UTC days, by the rule of ``cheers_received``."""
+    cheers = select(func.count()).select_from(ActivityDailyPerson).join(ActivityDailyCheer, _RECEIVED)  # pylint: disable=not-callable
+    mine = (ActivityDailyPerson.user_id == user_id, ActivityDailyPerson.day.between(first, last))
+    return await session.scalar(cheers.where(*mine)) or 0
+
+
 async def cheers_received(
     session: AsyncSession, user_id: UUID, days: int, limit: int, offset: int
 ) -> CheersReceived:
@@ -398,11 +412,7 @@ async def cheers_received(
         select(mine.day, mine.activity_id, cheer_row.user_id.label("cheerer"))
         .join(
             cheer_row,
-            and_(
-                cheer_row.day == mine.day,
-                cheer_row.activity_id == mine.activity_id,
-                cheer_row.user_id != mine.user_id,  # your own cheer isn't one you received
-            ),
+            _RECEIVED,
         )
         .where(mine.user_id == user_id, mine.day >= since)
         .subquery()

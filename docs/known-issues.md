@@ -26,11 +26,6 @@ before starting the new community-service. Fresh brokers (`make deps-reset`, the
 The shared counters (ADR 0005) group by UTC day, so for people far from UTC "today" starts and
 ends at the wrong hour. Fix later by keeping a time zone per user (or per place) and grouping by it.
 
-### 8. auth-service rate limits need Redis
-`app/utils/rate_limiter.py` returns "allowed" when `REDIS_URL` is unset or Redis is down, so
-login, forgot-password and verification-email limits are off without Redis (`ENDPOINTS.md` used
-to say there was an in-process fallback; there isn't). Every deployment must set `REDIS_URL`.
-
 ### 12. Audit `user_agent` is the gateway's, not the caller's
 The gateway doesn't forward `User-Agent`, so auth-service records the gateway's httpx client
 (`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
@@ -55,7 +50,7 @@ nginx in front of it (`infra/k8s/base/seaweedfs-s3-proxy.conf`) narrows anonymou
 GET/HEAD of `avatars/<id>/<uuid>.webp` without a query, but the bucket should still hold
 nothing but pictures.
 
-### 19. Profile picture uploads cost memory and CPU; the per-person limit needs Redis
+### 19. Profile picture uploads cost memory and CPU; the per-person limit is weaker without Redis
 `PUT /users/me/avatar` decodes pictures in auth-service. Memory is bounded: JPEGs up to
 `AVATAR_MAX_PIXELS` (16.8 MP) are decoded at 1/8 scale (about +2 MiB), PNG/WebP up to
 `AVATAR_MAX_PIXELS_FULL_DECODE` (3072x3072) at full size (about +40 MiB), only on a dedicated
@@ -63,8 +58,8 @@ pool of `AVATAR_MAX_CONCURRENT` (2) threads, with `malloc_trim` after each and
 `MALLOC_ARENA_MAX=2`; the rest wait up to 5 s and then get 503 `avatars_busy`. Measured with 40
 parallel uploads: about +85 MiB at the peak, back to the baseline afterwards (ADR 0009). CPU is
 not bounded the same way: each picture at the cap takes a few hundred ms.
-The per-person limit (`AVATAR_UPLOAD_RATE_LIMIT`, 10 an hour) uses `check_rate_limit`, which
-does nothing without Redis (#8), and many accounts can still keep both slots busy. Fine at our
+The per-person limit (`AVATAR_UPLOAD_RATE_LIMIT`, 10 an hour) counts per
+process while Redis is unavailable, and many accounts can still keep both slots busy. Fine at our
 size; with real traffic, move decoding to a worker or a separate small service.
 
 ### 21. openapi.json marks `is_active` of `PATCH /v1/activities/{id}/activate` optional
@@ -254,6 +249,26 @@ database timeouts (`statement_timeout`, TCP keepalives) that free a dead connect
 deleted. There is also no index on `user_id`, which logout-all, password changes and account
 deletion filter by. Fix: an index, and a periodic delete of rows some days past `expires_at`.
 
+### 63. Logging an activity fails when activity-service's Redis is away
+With `RATE_LIMIT_REDIS_URL` set, a dead Redis makes `POST` of a submission fail, and a hanging one holds the request
+(`app/api/routes/submissions.py`: no fallback, no socket timeout). Without Redis, the in-process limiter never forgets
+its keys, so memory slowly grows. Fix: as in auth-service (`app/utils/rate_limiter.py`).
+
+### 64. The time a login takes tells whether an account exists
+`POST /auth/login` skips bcrypt for an unknown email, so it answers faster. Fix: verify against a dummy hash.
+
+### 65. Changing the password doesn't ask for the current one
+`PATCH /users/me` needs only an access token, so whoever steals one (15 minutes) can take the account over.
+Fix: require the current password, as deleting the account does.
+
+### 66. A session can be renewed for ever
+A refresh-token family has no maximum age: someone who refreshes in time stays signed in until a
+logout or a password change, a thief that reuse detection missed too (ADR 0008).
+
+### 67. No login or forgot-password limit per account
+Both limits count per IP and email together, so guesses from many addresses at one account aren't
+limited. Fix: a second, higher limit per email alone, as verification emails have.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -266,6 +281,9 @@ deletion filter by. Fix: an index, and a periodic delete of rows some days past 
 
 ## Fixed
 
+- **auth-service had no rate limits without Redis** (was #8): with `REDIS_URL` unset, or Redis down or slow, the same
+  limits now count in each process. What remains then: N replicas allow up to N times the limit, a
+  restart forgets the counts, and a flood of 10,000 made-up identifiers per action can push out counters.
 - **A stolen refresh token could outlive the real one** (was #15): tokens now belong to a family, one per
   login. Presenting a token again more than `REFRESH_REUSE_GRACE_SECONDS` after it was exchanged ends that login's
   session and is audited; logout ends the whole family too (ADR 0008).

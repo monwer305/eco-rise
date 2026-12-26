@@ -37,6 +37,9 @@ def create_app() -> FastAPI:
         dispose_all_pools()
         logger.info("Shutdown complete: database pools disposed")
 
+    if not settings.REDIS_URL:
+        logger.warning("REDIS_URL is not set; rate limits count per process and reset on restart")
+
     init_error_tracking("auth-service", ConfigMapper.get())  # Sentry, only if SENTRY_DSN is set
     app = FastAPI(title="Auth Service", version="1.0.0", lifespan=lifespan)
     install_error_handlers(app)  # one error format for every service (eco_common.errors)

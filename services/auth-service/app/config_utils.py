@@ -63,6 +63,7 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     PASSWORD_REQUIRE_SYMBOL: bool = True
     ALLOWED_EMAIL_DOMAINS: list[str] = Field(default_factory=list)
 
+    # Rate limits: shared by every process in Redis; unset or down: counted in each process.
     REDIS_URL: str | None = None
     # Shared with community-service, which asks /internal/users/profiles for names to show
     INTERNAL_SECRET: str = ""
@@ -117,7 +118,7 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     # AVATAR_BUSY_TIMEOUT_SECONDS for a slot, then get 503 avatars_busy.
     AVATAR_MAX_CONCURRENT: int = 2
     AVATAR_BUSY_TIMEOUT_SECONDS: float = 5.0
-    # Uploads per person per window (429 above; like every auth rate limit, needs Redis).
+    # Uploads per person per window (429 above).
     AVATAR_UPLOAD_RATE_LIMIT: int = 10
     AVATAR_UPLOAD_RATE_WINDOW_SECONDS: int = 3600
 

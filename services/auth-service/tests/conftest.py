@@ -167,6 +167,14 @@ def client(test_settings):
 
 
 @pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    """No attempts carried over from another test (without Redis they're counted in this process)."""
+    from app.utils import rate_limiter
+
+    rate_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def sent_emails(monkeypatch):
     """Every email the app sends in a test, as (to, subject, body); nothing goes to SMTP."""
     outbox: list[tuple[str, str, str]] = []

@@ -8,7 +8,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 - PostgreSQL persistence with UUID primary keys and hashed refresh tokens.
 - RS256 JWT signing with published `/.well-known/jwks.json` for other services.
 - Bcrypt password hashing with enforced entropy policy.
-- Redis-backed rate limiting for login, forgot-password and verification emails (off without Redis).
+- Rate limiting for login, forgot-password and verification emails, shared through Redis (per process without it).
 - Email verification (link at registration; optional requirement at login).
 - Optional AWS SSM Parameter Store integration for secret overrides.
 - Audit trail for failed logins and password reset workflows.
@@ -47,7 +47,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 
 6. **Configure settings**
    - Update `config.yml` or point `CONFIG_FILE` env var to a deployment-specific file.
-   - Set `REDIS_URL` to your Redis instance to keep rate limiting enforced.
+   - Set `REDIS_URL` to your Redis instance to share rate limits between replicas; without it each process counts by itself and a restart forgets.
    - Ensure SMTP credentials are populated if password reset emails are required.
    - For production, set `CONFIG_SSM_PARAMETER_PATH` (and optionally `CONFIG_SSM_REGION`) so secrets are pulled from AWS Systems Manager Parameter Store. Keys should follow `/<path>/<SETTING_NAME>` naming (e.g. `/eco-rise/auth-service/POSTGRES_PASSWORD`).
 

@@ -1,13 +1,13 @@
 // "Lately, together": on Together, under the goal, groups of people who did one activity in
 // the last hour or earlier today. Only a count, never who, in the API's order (never by count),
-// with no rank, no score look and no motion. Always today, whatever the period switch says.
-// Refreshes when the screen comes back into focus and on pull-to-refresh, never by polling.
+// with no rank and no score look; a row only moves to answer a press or a pointer. Always today,
+// whatever the period switch says. Refreshes when the screen comes back into focus and on pull-to-refresh, never by polling.
 import type { Schemas } from "@ecorise/api-client";
-import { Button, Card, CategoryBadge, Icon, LoadingRegion, Skeleton, Text, typeScale, useFocusRing, useTheme } from "@ecorise/ui";
+import { Button, Card, CategoryBadge, Icon, LoadingRegion, motion, Skeleton, Text, typeScale, useFeedback, useFocusRing, useTheme, type Feedback } from "@ecorise/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
-import { Pressable, View } from "react-native";
+import { Animated, Pressable, View } from "react-native";
 import { queryKeys, RECENT_FRESH_MS, useCommunityRecent } from "../api/queries";
 import { people } from "../format";
 
@@ -35,11 +35,13 @@ export function recentRows(groups: readonly Group[]): Group[] {
   return (listed.length > 0 ? listed : groups).slice(0, MAX_ROWS);
 }
 
-function RowBody({ group }: { group: Group }) {
+function RowBody({ group, badgeStyle }: { group: Group; badgeStyle?: Feedback["badgeStyle"] }) {
   const words = recentWords(group);
   return (
     <>
-      <CategoryBadge category={group.category ?? ""} size={36} />
+      <Animated.View style={badgeStyle}>
+        <CategoryBadge category={group.category ?? ""} size={36} />
+      </Animated.View>
       <View className="min-w-0 flex-1 gap-1">
         <Text variant="body" className="font-medium">
           {words.title}
@@ -54,6 +56,7 @@ function RowBody({ group }: { group: Group }) {
 
 function RecentRow({ group, first }: { group: Group; first: boolean }) {
   const ring = useFocusRing();
+  const feedback = useFeedback({ press: motion.rowPressScale });
   const { colors } = useTheme();
   const words = recentWords(group);
   const separator = first ? "" : "border-t border-border-subtle";
@@ -68,22 +71,27 @@ function RecentRow({ group, first }: { group: Group; first: boolean }) {
   return (
     <View role="listitem" className={separator}>
       {/* -mx-3 undoes the ring (4 px) and the row's padding (8 px): the pressed wash reaches past the content, not the card's edge. */}
-      <View className={`-mx-3 rounded-md ${ring.ringClass}`}>
-        <Pressable
-          testID="recent-row"
-          accessibilityRole="link"
-          accessibilityLabel={words.label}
-          accessibilityHint="Opens the form to log it"
-          onFocus={ring.onFocus}
-          onBlur={ring.onBlur}
-          onPress={() => {
-            router.push({ pathname: "/log/[id]", params: { id: group.activity_id } });
-          }}
-          className="min-h-touch flex-row items-center gap-3 rounded-md px-2 py-3 active:bg-surface-sunken"
-        >
-          <RowBody group={group} />
-          <Icon name="chevron" size={16} color={colors.textMuted} />
-        </Pressable>
+      <View {...feedback.hoverProps} className={`-mx-3 rounded-md ${ring.ringClass}`}>
+        <Animated.View style={feedback.style}>
+          <Pressable
+            testID="recent-row"
+            accessibilityRole="link"
+            accessibilityLabel={words.label}
+            accessibilityHint="Opens the form to log it"
+            onFocus={ring.onFocus}
+            onBlur={ring.onBlur}
+            onPress={() => {
+              router.push({ pathname: "/log/[id]", params: { id: group.activity_id } });
+            }}
+            {...feedback.pressProps}
+            className={`min-h-touch flex-row items-center gap-3 rounded-md px-2 py-3 active:bg-surface-sunken ${feedback.hovered ? "bg-accent-soft" : ""}`}
+          >
+            <RowBody group={group} badgeStyle={feedback.badgeStyle} />
+            <Animated.View style={feedback.chevronStyle}>
+              <Icon name="chevron" size={16} color={feedback.hovered ? colors.accent : colors.textMuted} />
+            </Animated.View>
+          </Pressable>
+        </Animated.View>
       </View>
     </View>
   );

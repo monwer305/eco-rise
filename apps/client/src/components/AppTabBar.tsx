@@ -2,9 +2,9 @@
 // navigation (see app/(tabs)/_layout.tsx). Each item is a tab (iOS: a button, as React
 // Navigation does) with its selected state, 44 pt or larger, with a visible focus ring.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { SproutMark, Text, sizes, useFocusRing, useTheme } from "@ecorise/ui";
+import { motion, SproutMark, Text, sizes, useFeedback, useFocusRing, useTheme } from "@ecorise/ui";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { Platform, Pressable, View } from "react-native";
+import { Animated, Platform, Pressable, View } from "react-native";
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
@@ -83,37 +83,45 @@ const role = Platform.OS === "ios" ? "button" : "tab";
 function BottomItem({ name, title, focused, onPress }: ItemProps) {
   const { colors } = useTheme();
   const ring = useFocusRing();
+  const feedback = useFeedback();
   const icon = ICONS[name] ?? ICONS.together;
   const primary = name === "log";
   return (
-    <View className={`flex-1 items-center rounded-lg ${ring.ringClass}`}>
-      <Pressable
-        role={role}
-        aria-selected={focused}
-        accessibilityLabel={title}
-        testID={`tab-${name}`}
-        onPress={onPress}
-        onFocus={ring.onFocus}
-        onBlur={ring.onBlur}
-        className="min-h-touch w-full items-center gap-1 pb-1"
-      >
-        {primary ? (
-          <View
-            testID="log-action"
-            style={{ width: sizes.tabAction, height: sizes.tabAction }}
-            className="-mt-6 items-center justify-center rounded-full border-4 border-surface-elevated bg-primary"
-          >
-            <Ionicons name="add" size={30} color={colors.onPrimary} />
-          </View>
-        ) : (
-          <View className={`h-8 w-16 items-center justify-center rounded-full ${focused ? "bg-accent-soft" : ""}`}>
-            <Ionicons name={focused ? (icon?.on ?? "ellipse") : (icon?.off ?? "ellipse-outline")} size={sizes.icon} color={focused ? colors.accent : colors.textMuted} />
-          </View>
-        )}
-        <Text variant="caption" tone={focused ? "accent" : "muted"} className={focused ? "font-semibold" : "font-medium"}>
-          {title}
-        </Text>
-      </Pressable>
+    <View {...feedback.hoverProps} className={`flex-1 items-center rounded-lg ${ring.ringClass}`}>
+      <Animated.View style={[{ width: "100%" }, feedback.style]}>
+        <Pressable
+          role={role}
+          aria-selected={focused}
+          accessibilityLabel={title}
+          testID={`tab-${name}`}
+          onPress={onPress}
+          onFocus={ring.onFocus}
+          onBlur={ring.onBlur}
+          {...feedback.pressProps}
+          className="min-h-touch w-full items-center gap-1 pb-1"
+        >
+          {primary ? (
+            <View
+              testID="log-action"
+              style={{ width: sizes.tabAction, height: sizes.tabAction }}
+              className={`-mt-6 items-center justify-center rounded-full border-4 border-surface-elevated ${feedback.hovered ? "bg-primary-hover" : "bg-primary"}`}
+            >
+              <Animated.View style={feedback.iconStyle}>
+                <Ionicons name="add" size={30} color={colors.onPrimary} />
+              </Animated.View>
+            </View>
+          ) : (
+            <View className={`h-8 w-16 items-center justify-center rounded-full ${focused || feedback.hovered ? "bg-accent-soft" : ""}`}>
+              <Animated.View style={feedback.iconStyle}>
+                <Ionicons name={focused ? (icon?.on ?? "ellipse") : (icon?.off ?? "ellipse-outline")} size={sizes.icon} color={focused ? colors.accent : colors.textMuted} />
+              </Animated.View>
+            </View>
+          )}
+          <Text variant="caption" tone={focused ? "accent" : "muted"} className={focused ? "font-semibold" : "font-medium"}>
+            {title}
+          </Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
@@ -121,29 +129,35 @@ function BottomItem({ name, title, focused, onPress }: ItemProps) {
 function SideItem({ name, title, focused, onPress }: ItemProps) {
   const { colors } = useTheme();
   const ring = useFocusRing();
+  const feedback = useFeedback({ lift: name === "log" ? motion.hover.lift : 0 });
   const icon = ICONS[name] ?? ICONS.together;
   const primary = name === "log";
-  const background = primary ? "bg-primary" : focused ? "bg-accent-soft" : "active:bg-surface-sunken";
+  const background = primary ? (feedback.hovered ? "bg-primary-hover" : "bg-primary") : focused || feedback.hovered ? "bg-accent-soft" : "active:bg-surface-sunken";
   const tint = primary ? colors.onPrimary : focused ? colors.accent : colors.textMuted;
   // The name says what's shown (WCAG 2.5.3) and still starts with the tab's title.
   const label = primary ? "Log something good" : title;
   return (
-    <View className={`rounded-full ${ring.ringClass} ${primary ? "my-2" : ""}`}>
-      <Pressable
-        role={role}
-        aria-selected={focused}
-        accessibilityLabel={label}
-        testID={`tab-${name}`}
-        onPress={onPress}
-        onFocus={ring.onFocus}
-        onBlur={ring.onBlur}
-        className={`min-h-touch flex-row items-center gap-2 rounded-full px-3 py-2 ${background}`}
-      >
-        <Ionicons name={focused ? (icon?.on ?? "ellipse") : (icon?.off ?? "ellipse-outline")} size={sizes.icon} color={tint} />
-        <Text variant="body" tone={primary ? "onPrimary" : focused ? "accent" : "default"} className="font-semibold">
-          {label}
-        </Text>
-      </Pressable>
+    <View {...feedback.hoverProps} className={`rounded-full ${ring.ringClass} ${primary ? "my-2" : ""}`}>
+      <Animated.View style={feedback.style}>
+        <Pressable
+          role={role}
+          aria-selected={focused}
+          accessibilityLabel={label}
+          testID={`tab-${name}`}
+          onPress={onPress}
+          onFocus={ring.onFocus}
+          onBlur={ring.onBlur}
+          {...feedback.pressProps}
+          className={`min-h-touch flex-row items-center gap-2 rounded-full px-3 py-2 ${background}`}
+        >
+          <Animated.View style={feedback.iconStyle}>
+            <Ionicons name={focused ? (icon?.on ?? "ellipse") : (icon?.off ?? "ellipse-outline")} size={sizes.icon} color={tint} />
+          </Animated.View>
+          <Text variant="body" tone={primary ? "onPrimary" : focused ? "accent" : "default"} className="font-semibold">
+            {label}
+          </Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }

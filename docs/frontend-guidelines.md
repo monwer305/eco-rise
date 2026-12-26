@@ -207,7 +207,9 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   their selected state by the label (accent, semibold) and the icon, never an extra ring. The
   focus ring (2 px, 2 px outside the control) shows only for keyboard focus (`:focus-visible` on
   web). Quiet text links that start a line ("Back", "Change favourites") line up with the content
-  edge (`Button inline`: no side padding, the 44 pt target kept).
+  edge (`Button inline`: no side padding, the 44 pt target kept). On the log form and the moment after it,
+  which have no tab bar, a decorative chevron stands before "Back" (`BackButton arrow`); everywhere
+  else it's the plain word.
 - **Typography:** Figtree (SIL OFL, `@expo-google-fonts/figtree`), a friendly open geometric
   sans, for everything: ExtraBold for the big shared numbers and the title, Bold for headings,
   SemiBold for labels, Regular for body text; `tabular-nums` for every metric and counter. Type

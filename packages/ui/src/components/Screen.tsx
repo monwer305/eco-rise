@@ -47,7 +47,7 @@ export function Screen({ children, scroll = true, refreshControl, edges = allEdg
             contentContainerClassName="grow"
             keyboardShouldPersistTaps="handled"
             refreshControl={refreshControl}
-            scrollEventThrottle={16}
+            scrollEventThrottle={scrollY ? 16 : undefined}
             onScroll={
               scrollY
                 ? (event) => {

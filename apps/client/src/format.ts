@@ -65,20 +65,25 @@ export function formatImpact(metric: ImpactMetric, value: number, units: Units =
 /**
  * An amount for the community goal: the number, its unit ("t CO₂", "trees"), the unit alone
  * ("t", "tree": "our 10 t goal") and what was done ("saved", "planted"). The scale follows
- * formatImpact's rules for `reference` (the target, so "0.3 t" sits with "1,000 t").
+ * formatImpact's rules for `reference` (the target, so "0.3 t" sits with "1,000 t"), unless the
+ * amount would round to 0 there: then its own ("42 kg"). Something is never "0": "less than 0.1".
  */
 export function goalAmount(metric: ImpactMetric, value: number, units: Units = "metric", reference = value): { amount: string; unit: string; short: string; done: string } {
-  const at = (divisor: number, unit: string, short: string, done = "saved") => ({ amount: formatAmount(shownAmount(metric, value) / divisor), unit, short, done });
+  const something = Number.isFinite(value) && value > 0;
+  const at = (divisor: number, unit: string, short: string, done = "saved") => {
+    const amount = formatAmount(shownAmount(metric, value) / divisor);
+    return { amount: something && amount === "0" ? `less than ${metric === "trees" ? "1" : "0.1"}` : amount, unit, short, done };
+  };
   switch (metric) {
     case "co2_kg":
       if (units === "imperial") return at(KG_PER_LB, "lb CO₂", "lb");
-      return Math.abs(reference) >= 1000 ? at(1000, "t CO₂", "t") : at(1, "kg CO₂", "kg");
+      return Math.abs(reference) >= 1000 && !(something && formatAmount(value / 1000) === "0") ? at(1000, "t CO₂", "t") : at(1, "kg CO₂", "kg");
     case "water_l":
       return units === "imperial" ? at(L_PER_GAL, "gal of water", "gal") : at(1, "L of water", "L");
     case "waste_kg":
       return units === "imperial" ? at(KG_PER_LB, "lb of waste", "lb", "kept out") : at(1, "kg of waste", "kg", "kept out");
     case "trees":
-      return at(1, shownAmount("trees", reference) === 1 ? "tree" : "trees", "tree", "planted");
+      return at(1, something && shownAmount("trees", value) <= 1 ? "tree" : "trees", "tree", "planted");
   }
 }
 

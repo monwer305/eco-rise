@@ -155,10 +155,11 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   Together, under the band (on wide screens, at the top of the numbers' column; hidden when there's
   no goal): one flat `goalFill` bar in a `goalTrack` well (`ProgressBar`: a progressbar with min,
   max, now and the amounts as its value text). What we did leads ("6.4 t CO₂ saved together",
-  subheading, accent), then "of our 10 t goal · 12 days to go" (small, muted; days left in gentle
+  subheading, accent; "42 kg CO₂ saved together" while it would round to 0 t, never a rounded 0), then
+  "of our 10 t goal · 12 days to go" (small, muted; days left in gentle
   words, "Ends tomorrow", "Last day", never a countdown), all in the person's units. Reached: "We
   did it: 10.4 t CO₂ together" in a band strip; ended short: "Together we saved 8.2 t CO₂", then
-  "82% of our 10 t goal. Thank you, everyone who joined in.", never shame. Aggregates only: no
+  "82% of our 10 t goal. Thank you, everyone who joined in." ("Less than 1%", never a rounded 0%), never shame. Aggregates only: no
   names, no "your share". After a log, the "Your part" line ends ", added to our goal" while the
   goal is in progress (or this log reached it).
   No other bars, rings or fills that imply a target. Collective visuals only grow and have no "remaining" part: the **meadow** at the foot of

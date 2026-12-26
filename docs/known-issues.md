@@ -266,11 +266,6 @@ or an id nobody knows: which amounts are hidden depends on all of them ([ADR 001
 They need no login and nothing is cached. With a million rows, `period=all` took 1.5 s; fine at beta size. Fix idea: keep the answer
 without the viewer's part for a few seconds.
 
-### 72. The goal card says "0 t CO₂ saved together" at the start of a big goal
-
-Progress is shown in the target's unit (`goalWords` in `apps/client/src/features/CommunityGoal.tsx`), so 42 kg of a
-10 t goal rounds to 0 t. A small community sees this for days. Fix: use the amount's own unit while it rounds to 0.
-
 ### 74. Registering tells whether an email has an account
 `POST /auth/register` answers 409 for an email that has an account and 201 otherwise, and has no rate limit, so anyone
 can test who is here. Fix: the same answer for both, with a mail to the owner of an existing account, and a limit per
@@ -295,6 +290,8 @@ address. Do it before the first invitation, with #67.
   Registering still tells (#74).
 - **A new password with a NUL character was a 500** (was #73), and one with half a surrogate pair: bcrypt takes neither.
   Register, reset and `PATCH /users/me` now answer 400 `weak_password`.
+- **The goal card said "0 t CO₂ saved together" at the start of a big goal** (was #72): an amount that rounds to 0 in the
+  target's unit now shows in its own ("42 kg CO₂ saved together"), or as "less than 0.1 kg".
 - **auth-service had no rate limits without Redis** (was #8): with `REDIS_URL` unset, or Redis down or slow, the same
   limits now count in each process. What remains then: N replicas allow up to N times the limit, a
   restart forgets the counts, and a flood of 10,000 made-up identifiers per action can push out counters.

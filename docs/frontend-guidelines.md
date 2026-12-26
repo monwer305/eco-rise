@@ -182,6 +182,10 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
 - **Whole trees:** trees are whole things: shown floored to an integer ("2 trees planted", never
   "2.5"), and a total under one tree shows nothing for that metric (like a metric at 0), in every
   list, tile, the moment after logging and any goal amount (`shownAmount`, `hasImpact`).
+- **Impact tiles** (`ImpactTile`): the one place a card is a full tint, a fixed colour per metric
+  (`impactCo2`, `impactWater`, `impactWaste`, `impactTrees`) with `onImpact` text; only metrics with
+  something to show. Under the band, two in a row (an odd last one goes across), one row from
+  1080 px, plain tiles from 1220 px. They aren't controls: hovering only lifts them.
 - **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
   ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
   CO₂e per km, UK DESNZ/Defra conversion factors).
@@ -190,8 +194,7 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   morning scene for welcome, onboarding and Circles.
 - **The meadow under the log form** (`MeadowGround`): one low hill, always with the same plants, and a
   count of nothing. In the moment after logging, your own sprout stands in its middle (a seed while
-  the log waits to be sent); the others go when you're the first today. Me
-  has a lower one under your profile, always with as many plants.
+  the log waits to be sent); the others go when you're the first today. Me has a lower one under your profile, always with as many plants.
 - **Selection:** a segmented switch is a full-width pill track (`surfaceSunken`, on the band
   `bandTrack`) with equal segments, one line each in small 13 semibold: visible labels are short
   ("Today", "Week", "Month", "All time") and the full name ("This week") is the accessible label,

@@ -1,5 +1,6 @@
 // Signed-in screens: onboarding, Together, Me, delete account.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
 import Me from "../app/(tabs)/me";
 import Together from "../app/(tabs)/together";
 import DeleteAccount from "../app/delete-account";
@@ -121,7 +122,7 @@ describe("Together", () => {
     expect(await screen.findByLabelText("214 people took part today")).toBeOnTheScreen();
     // A tile per metric, in a fixed order (never ranked), each read as one phrase.
     expect(screen.getByLabelText("3.4 t CO₂ saved")).toBeOnTheScreen();
-    expect(screen.getByText("tonnes of CO₂ saved")).toBeOnTheScreen();
+    expect(screen.getByText("tonnes of CO₂ saved", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.getByLabelText("1 tree planted")).toBeOnTheScreen();
     expect(screen.getAllByTestId(/^metric-/).map((tile) => tile.props.testID as string)).toEqual(["metric-co2_kg", "metric-trees"]);
     // The meadow: 214 people at 10 per sprout (40 sprouts at most), read as one sentence.
@@ -154,6 +155,19 @@ describe("Together", () => {
     await waitFor(() => {
       expect(screen.queryByText(/We divide the CO₂ everyone saved/)).toBeNull();
     });
+  });
+
+  it.each([
+    [390, "straight under the band", ["metric-co2_kg", "metric-trees", "recent", "comparison"]],
+    [1219, "straight under the band", ["metric-co2_kg", "metric-trees", "recent", "comparison"]],
+    [1220, "after what people are doing", ["recent", "metric-co2_kg", "metric-trees", "comparison"]],
+  ])("at %d px: a tile per metric, once, %s", async (width, _, order) => {
+    const size = jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 900, scale: 1, fontScale: 1 });
+    const { session } = await signedIn(communityRoutes(214));
+    await renderWithApp(<Together />, session);
+    await screen.findByText(/^That's about/);
+    expect(screen.getAllByTestId(/^(metric-.+|recent|comparison)$/).map((node) => node.props.testID as string)).toEqual(order);
+    size.mockRestore();
   });
 
   it("switches period", async () => {

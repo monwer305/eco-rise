@@ -51,6 +51,11 @@ for the system's light or dark scheme. Components that need a raw value use `use
 | `meadow` | `bg-meadow` | `#2B5A14` (5.53:1) | `#163300` (9.45:1) | bandAccent sprouts on it |
 | `meadowFar` | `bg-meadow-far` | `#234F0F` (6.48:1) | `#386E21` (4.16:1) | bandAccent sprouts on it |
 | `meadowMid` | `bg-meadow-mid` | `#255210` (6.21:1) | `#1E460A` (7.36:1) | bandAccent sprouts on it |
+| `impactCo2` | `bg-impact-co2` | `#FFE6A6` (12.55:1) | `#F2C870` (8.80:1) | onImpact on it |
+| `impactWater` | `bg-impact-water` | `#D9EAF8` (12.52:1) | `#93C6F2` (7.69:1) | onImpact on it |
+| `impactWaste` | `bg-impact-waste` | `#DDF3C4` (12.97:1) | `#B8E38A` (9.54:1) | onImpact on it |
+| `impactTrees` | `bg-impact-trees` | `#9FE870` (10.45:1) | `#AEEB85` (9.96:1) | onImpact on it |
+| `onImpact` | `text-on-impact` | `#132A0B` (10.45:1) | `#163300` (7.69:1) | on the impact tiles (worst) |
 | `flowerSky` / `flowerSun` | `MeadowScene` | `#D9EAF8` / `#FFE6A6` | `#93C6F2` / `#F2C870` | decorative |
 | `shadow` | `bg-shadow` | `#132A0B` | `#000000` | decorative |
 

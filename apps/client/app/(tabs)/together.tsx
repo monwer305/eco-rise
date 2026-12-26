@@ -9,7 +9,7 @@ import { OfflineNotice } from "../../src/components/OfflineNotice";
 import { PanelBoundary } from "../../src/components/PanelBoundary";
 import { ActivitiesPanel } from "../../src/features/ActivitiesPanel";
 import { GoalCard } from "../../src/features/CommunityGoal";
-import { BandMeadow, BandNumbers, ImpactPanel } from "../../src/features/ImpactPanel";
+import { BandMeadow, BandNumbers, ImpactComparison, ImpactInColour, ImpactPanel } from "../../src/features/ImpactPanel";
 import { LatelyTogether } from "../../src/features/LatelyTogether";
 import { PERIOD_LABEL, PERIOD_SHORT, type Period } from "../../src/format";
 
@@ -24,7 +24,14 @@ export default function Together() {
   const { colors } = useTheme();
   const profile = useProfile();
   const units = profile.data?.settings.units ?? "metric";
-  const wide = useWindowDimensions().width >= sizes.wide;
+  const { width } = useWindowDimensions();
+  const wide = width >= sizes.wide;
+  const inColour = width < sizes.tilesWide;
+  const comparison = inColour ? (
+    <PanelBoundary what="the comparison">
+      <ImpactComparison period={period} units={units} />
+    </PanelBoundary>
+  ) : null;
 
   async function refresh() {
     setRefreshing(true);
@@ -68,6 +75,11 @@ export default function Together() {
         </PanelBoundary>
       </Band>
       <OfflineNotice />
+      {inColour ? (
+        <PanelBoundary what="what it adds up to">
+          <ImpactInColour period={period} units={units} />
+        </PanelBoundary>
+      ) : null}
       <View className={wide ? "flex-row items-start gap-8" : "gap-6"}>
         {/* The goal first: on wide screens it heads the numbers' column, at the column's width. */}
         <View className={wide ? "min-w-0 flex-1 gap-6" : "gap-6"}>
@@ -78,11 +90,15 @@ export default function Together() {
           <PanelBoundary what="what people are doing lately">
             <LatelyTogether wide={wide} />
           </PanelBoundary>
-          <PanelBoundary what="what it adds up to">
-            <ImpactPanel period={period} units={units} />
-          </PanelBoundary>
+          {inColour ? null : (
+            <PanelBoundary what="what it adds up to">
+              <ImpactPanel period={period} units={units} />
+            </PanelBoundary>
+          )}
+          {wide ? null : comparison}
         </View>
-        <View className={wide ? "min-w-0 flex-1" : ""}>
+        <View className={wide ? "min-w-0 flex-1 gap-6" : ""}>
+          {wide ? comparison : null}
           <PanelBoundary what="what people did">
             <ActivitiesPanel
               period={period}

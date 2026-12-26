@@ -24,6 +24,7 @@ export {
 export { SproutScene, fieldUnit, type SproutSceneProps } from "./components/Illustrations";
 export { Band, Meadow, MEADOW_MAX, tuftSpots, sproutSpot, type BandProps, type MeadowProps, type SproutSpot } from "./components/Band";
 export { MeadowScene, sceneSpot, type MeadowSceneProps } from "./components/MeadowScene";
+export { ImpactTile, ImpactTiles, type ImpactKind, type ImpactTileProps } from "./components/ImpactTile";
 export { MeadowGround, type MeadowGroundProps } from "./components/MeadowGround";
 export { Sheet, type SheetProps } from "./components/Sheet";
 export { Tally, useCountUp, type TallyProps } from "./components/Tally";

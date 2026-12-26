@@ -4,7 +4,7 @@ import type { ComponentRef, Ref } from "react";
 import { Platform, Text as RNText, type TextProps as RNTextProps } from "react-native";
 
 export type TextVariant = "hero" | "heroPhone" | "display" | "title" | "heading" | "subheading" | "body" | "small" | "caption" | "label";
-export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onPrimary" | "onDanger" | "onBand" | "bandAccent" | "onSelected";
+export type TextTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "info" | "onPrimary" | "onDanger" | "onBand" | "bandAccent" | "onSelected" | "onImpact";
 
 const variantClass: Record<TextVariant, string> = {
   hero: "font-display text-hero",
@@ -31,6 +31,7 @@ const toneClass: Record<TextTone, string> = {
   onBand: "text-on-band",
   bandAccent: "text-band-accent",
   onSelected: "text-on-selected",
+  onImpact: "text-on-impact",
   onDanger: "text-on-danger",
 };
 

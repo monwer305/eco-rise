@@ -194,18 +194,19 @@ async function wordsHaveRoom(page: Page) {
 
 /**
  * On a phone the band leaves room: the whole meadow and the top of the first card under it
- * (the goal if there is one, else "Lately, together"; the impact tiles come after) show above the
+ * (the impact tiles, else the goal if there is one, else "Lately, together") show above the
  * tab bar. Keeps a screenshot of just the screen (not the full page) at 320 px.
  */
 async function bandLeavesRoom(page: Page) {
   const viewport = page.viewportSize();
   const bar = await page.getByTestId("tab-together").boundingBox();
   const band = await page.getByTestId("together-band").boundingBox();
-  // A community goal (the goal e2e may have one up) is the first card, else "Lately, together",
-  // which always shows (its header at least). The impact tiles follow, further down.
+  // Whatever the stack holds: tiles only if a log saved something, a community goal only if one is
+  // up (the goal e2e may have one); "Lately, together" always shows (its header at least).
+  const tiles = page.getByTestId("impact-tiles");
   const goal = page.locator('[data-testid="goal-in-progress"], [data-testid="goal-reached"], [data-testid="goal-ended"]').first();
-  const first = await ((await goal.count()) > 0 ? goal : page.getByTestId("together").getByTestId("recent")).boundingBox();
-  await expect(page.getByTestId("impact-tiles")).toBeAttached();
+  const lately = page.getByTestId("together").getByTestId("recent");
+  const first = await ((await tiles.count()) > 0 ? tiles : (await goal.count()) > 0 ? goal : lately).boundingBox();
   expect(viewport && bar && band && first, "phone viewport, tab bar, band and the first card").toBeTruthy();
   if (!viewport || !bar || !band || !first) return;
   expect(band.y + band.height, "the band's foot (the meadow) above the tab bar").toBeLessThanOrEqual(bar.y);

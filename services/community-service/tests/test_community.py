@@ -101,20 +101,24 @@ def test_others_logs_and_impact_are_the_same_before_and_after_my_events_arrive(c
     _event(client, alice, BIKE, impact={"co2_kg": 1.05})
     _event(client, bob, BIKE, impact={"co2_kg": 4.2})
     _event(client, me, other_bike, impact={"co2_kg": 9})  # another activity: never subtracted
+    _two_more(client, other_bike)
     _event(client, me, BIKE, impact={"co2_kg": 5}, occurred_at=dt.datetime.now(dt.UTC) - dt.timedelta(days=2))
 
     _as(client, me)
     try:
+        hidden = client.get(f"/community/activities/{BIKE}").json()
+        assert (hidden["others"], hidden["others_logs"], hidden["others_impact"]) == (2, None, None)
+        _event(client, uuid.uuid4(), BIKE)
         before = client.get(f"/community/activities/{BIKE}").json()
-        assert (before["others"], before["others_logs"], before["others_impact"]) == (2, 3, {"co2_kg": 7.35})
+        assert (before["others"], before["others_logs"], before["others_impact"]) == (3, 4, {"co2_kg": 7.35})
         _event(client, me, BIKE, impact={"co2_kg": 1.0})
         _event(client, me, BIKE, impact={"co2_kg": 0.5})
         after = client.get(f"/community/activities/{BIKE}").json()
-        assert (after["others"], after["others_logs"], after["others_impact"]) == (2, 3, {"co2_kg": 7.35})
-        assert after["people"] == 3 and after["logs"] == 5
+        assert (after["others"], after["others_logs"], after["others_impact"]) == (3, 4, {"co2_kg": 7.35})
+        assert after["people"] == 4 and after["logs"] == 6
         # Over all time, my older log is left out too
         whole = client.get(f"/community/activities/{BIKE}", params={"period": "all"}).json()
-        assert (whole["others_logs"], whole["others_impact"]) == (3, {"co2_kg": 7.35})
+        assert (whole["others_logs"], whole["others_impact"]) == (4, {"co2_kg": 7.35})
     finally:
         _as(client, None)
     anonymous = client.get(f"/community/activities/{BIKE}").json()
@@ -127,7 +131,7 @@ def test_only_me_means_nobody_else(client: TestClient) -> None:
     _as(client, me)
     try:
         data = client.get(f"/community/activities/{BIKE}").json()
-        assert (data["others"], data["others_logs"], data["others_impact"]) == (0, 0, {})
+        assert (data["others"], data["others_logs"], data["others_impact"]) == (0, None, None)
     finally:
         _as(client, None)
 
@@ -136,9 +140,10 @@ def test_a_redelivered_event_never_counts_twice(client: TestClient) -> None:
     user, event_id = uuid.uuid4(), uuid.uuid4()
     _event(client, user, BIKE, impact={"co2_kg": 3}, event_id=event_id)
     _event(client, user, BIKE, impact={"co2_kg": 3}, event_id=event_id, expected_status=200)
+    _two_more(client, BIKE)
 
     data = client.get(f"/community/activities/{BIKE}").json()
-    assert data["logs"] == 1 and data["impact"] == {"co2_kg": 3.0}
+    assert data["logs"] == 3 and data["impact"] == {"co2_kg": 3.0}
 
 
 def test_an_activity_worth_no_points_counts_but_scores_nothing(client: TestClient) -> None:
@@ -200,6 +205,7 @@ def test_bad_impact_is_rejected_and_unknown_metrics_ignored(client: TestClient) 
     assert response.json()["error"]["code"] == "validation_error"
 
     _event(client, user, BIKE, impact={"co2_kg": 1, "smiles": 3})
+    _two_more(client, BIKE)
     assert client.get(f"/community/activities/{BIKE}").json()["impact"] == {"co2_kg": 1.0}
 
 

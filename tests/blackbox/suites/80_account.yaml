@@ -149,7 +149,7 @@ tests:
   - name: they're still counted among the people who did it; their cheer is gone
     request: {method: GET, path: "/v1/community/activities/{{activity_id}}", query: {period: today}}
     retry: {timeout: 30, interval: 0.5}
-    expect: {status: 200, body: {people: 1, logs: 1, impact: {waste_kg: 0.05}, cheers: 0}}
+    expect: {status: 200, body: {people: 1, logs: 1, amounts_shown: false, impact: {}, cheers: 0}}
 
   - name: the same email can sign up again, as a new person
     request: {method: POST, path: /v1/auth/register, json: {email: "{{email}}", password: "{{user_password}}"}}

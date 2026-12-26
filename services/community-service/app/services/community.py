@@ -17,14 +17,14 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, desc, func, select, true
+from sqlalchemy import Select, and_, desc, func, or_, select, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import IMPACT_METRICS
 
 from app.models import ActivityDailyCheer, ActivityDailyPerson, ActivityDailyTotal, ScoreEvent, utcnow
-from app.services.small_groups import min_people
+from app.services.small_groups import LOGS, Behind, min_people, shown_amounts
 
 # Mirrors activity-service's per-log cap; anything bigger is a bug or abuse, not a bike ride.
 MAX_IMPACT_PER_EVENT = 10_000.0
@@ -98,7 +98,8 @@ def period_start(period: Period, today: dt.date | None = None) -> dt.date | None
 
 @dataclass
 class Together:
-    """What a group of people did together over a period."""
+    """What a group of people did together over a period, as it may be shown: with too few people
+    behind them ``amounts_shown`` is false, ``logs`` is the number of people and ``impact`` empty."""
 
     period: Period
     since: dt.date | None
@@ -113,7 +114,7 @@ class Together:
     others_impact: dict[str, float] | None = None
     cheers: int = 0  # cheers given to the people who did it, over the period
     cheered: bool | None = None  # whether the viewer cheered it today, when the viewer is known
-    amounts_shown: bool = True  # only everyone's total is ever hidden so far
+    amounts_shown: bool = False
 
 
 def _since(column, since: dt.date | None):
@@ -228,7 +229,7 @@ async def together(session: AsyncSession, period: Period) -> Together:
     ).one()
     floor, people = min_people(), int(row.people)
     if people < floor:
-        return Together(period, since, people, people, cheers=int(row.cheers), amounts_shown=False)
+        return Together(period, since, people, people, cheers=int(row.cheers))
     impact = {m: value for m, value in _impact(row).items() if getattr(row, f"{m}_people") >= floor}
     return Together(period, since, people, int(row.logs), impact, cheers=int(row.cheers), amounts_shown=True)
 
@@ -236,38 +237,18 @@ async def together(session: AsyncSession, period: Period) -> Together:
 async def together_for_activity(
     session: AsyncSession, activity_id: UUID, period: Period, viewer: UUID | None = None
 ) -> Together:
-    """Everyone who did one activity; `others` leaves the viewer out ("you and 213 others")."""
-    since = period_start(period)
-    totals = (
-        await session.execute(_totals_query(since).where(ActivityDailyTotal.activity_id == activity_id))
-    ).one()
-    in_scope = and_(ActivityDailyPerson.activity_id == activity_id, _since(ActivityDailyPerson.day, since))
-    people = int(
-        await session.scalar(select(func.count(func.distinct(ActivityDailyPerson.user_id))).where(in_scope))
-        or 0
-    )
-    others = None
-    cheered = None
-    others_logs: int | None = None
-    others_impact: dict[str, float] | None = None
-    if viewer is not None:
-        others = int(
-            await session.scalar(
-                select(func.count(func.distinct(ActivityDailyPerson.user_id))).where(
-                    in_scope, ActivityDailyPerson.user_id != viewer
-                )
-            )
-            or 0
-        )
-        cheered = await _has_cheered(session, activity_id, viewer, utcnow().date())
-        others_logs, others_impact = await _others_totals(session, activity_id, since, viewer)
-    cheers = int(
-        await session.scalar(_cheers_count(since).where(ActivityDailyCheer.activity_id == activity_id)) or 0
-    )
-    return Together(
-        period, since, people, int(totals.logs), _impact(totals), activity_id, others,
-        others_logs, others_impact, cheers, cheered,
-    )
+    """Everyone who did one activity; `others` leaves the viewer out ("you and 213 others").
+    Whether its amounts show depends on every activity of the period, so all are counted."""
+    everything = await _every_activity(session, period, viewer)
+    item = next((i for i in everything if i.activity_id == activity_id), None)
+    if item is None:
+        known = viewer is not None
+        return Together(period, period_start(period), activity_id=activity_id,
+                        others=0 if known else None, cheered=False if known else None)
+    if viewer is not None and item.amounts_shown:
+        item.others_logs, others_impact = await _others_totals(session, activity_id, item.since, viewer)
+        item.others_impact = {m: value for m, value in others_impact.items() if m in item.impact}
+    return item
 
 
 async def _others_totals(
@@ -298,12 +279,6 @@ async def _others_totals(
     return max(int(row.logs), 0), impact
 
 
-async def _has_cheered(session: AsyncSession, activity_id: UUID, user_id: UUID, day: dt.date) -> bool:
-    return (
-        await session.get(ActivityDailyCheer, {"day": day, "activity_id": activity_id, "user_id": user_id})
-    ) is not None
-
-
 class NothingToCheer(LookupError):
     """Nobody has logged the activity today, so there's no one to cheer yet."""
 
@@ -330,81 +305,80 @@ async def uncheer(session: AsyncSession, activity_id: UUID, user_id: UUID) -> No
         await session.delete(cheer_row)
 
 
-async def together_by_activity(
-    session: AsyncSession, period: Period, limit: int, offset: int, viewer: UUID | None = None
-) -> tuple[list[Together], int]:
-    """One entry per activity done in the period, most people first. With a viewer, each entry
-    also has `others` (people minus the viewer, if they did it in the period) and `cheered`
-    (whether the viewer cheered it today), as for one activity."""
-    since = period_start(period)
-    people = (
-        select(
-            ActivityDailyPerson.activity_id,
-            func.count(func.distinct(ActivityDailyPerson.user_id)).label("people"),
-        )
-        .where(_since(ActivityDailyPerson.day, since))
-        .group_by(ActivityDailyPerson.activity_id)
+async def _every_activity(session: AsyncSession, period: Period, viewer: UUID | None) -> list[Together]:
+    """One entry per activity done in the period, most people first, with only the amounts that may
+    be shown. One statement, so the amounts and the people behind them agree. With a viewer, each
+    entry has `others` (people minus the viewer, if they did it) and `cheered` (by them, today)."""
+    since, floor = period_start(period), min_people()
+    each = _each_person(since, ActivityDailyPerson.activity_id).cte("each_person")
+    counts = (
+        select(each.c.activity_id, *_people_counts(each), func.bool_or(each.c.user_id == viewer).label("did_it"))
+        .group_by(each.c.activity_id)
+        .cte("counts")
+    )
+    # Who is behind the small amounts (fewer than ``floor`` ids each); used below, never returned.
+    small = {LOGS: counts.c.people < floor}
+    small |= {m: and_(each.c[m], counts.c[f"{m}_people"] < floor) for m in IMPACT_METRICS}
+    few = (
+        select(each.c.activity_id, *(func.array_agg(each.c.user_id).filter(s).label(f"{a}_few") for a, s in small.items()))
+        .join(counts, counts.c.activity_id == each.c.activity_id)
+        .where(or_(*small.values()))
+        .group_by(each.c.activity_id)
         .subquery()
     )
     totals = (
-        select(
-            ActivityDailyTotal.activity_id,
-            func.sum(ActivityDailyTotal.logs).label("logs"),
-            *(func.sum(getattr(ActivityDailyTotal, m)).label(m) for m in IMPACT_METRICS),
-        )
-        .where(_since(ActivityDailyTotal.day, since))
-        .group_by(ActivityDailyTotal.activity_id)
-        .subquery()
+        _totals_query(since).add_columns(ActivityDailyTotal.activity_id)
+        .group_by(ActivityDailyTotal.activity_id).subquery()
     )
     cheers = (
-        select(ActivityDailyCheer.activity_id, func.count().label("cheers"))  # pylint: disable=not-callable
-        .where(_since(ActivityDailyCheer.day, since))
+        _cheers_count(since).with_only_columns(
+            ActivityDailyCheer.activity_id,
+            func.count().label("cheers"),  # pylint: disable=not-callable
+            func.bool_or(and_(ActivityDailyCheer.user_id == viewer, ActivityDailyCheer.day == utcnow().date())).label("cheered"),
+        )
         .group_by(ActivityDailyCheer.activity_id)
         .subquery()
     )
-    total = await session.scalar(select(func.count()).select_from(totals))  # pylint: disable=not-callable
-    query = (
-        select(totals, people.c.people, func.coalesce(cheers.c.cheers, 0).label("cheers"))
-        .join(people, people.c.activity_id == totals.c.activity_id)
-        .outerjoin(cheers, cheers.c.activity_id == totals.c.activity_id)
-    )
-    if viewer is not None:
-        mine = (
-            select(ActivityDailyPerson.activity_id)
-            .where(ActivityDailyPerson.user_id == viewer, _since(ActivityDailyPerson.day, since))
-            .distinct()
-            .subquery()
-        )
-        my_cheers = (
-            select(ActivityDailyCheer.activity_id)
-            .where(ActivityDailyCheer.user_id == viewer, ActivityDailyCheer.day == utcnow().date())
-            .subquery()
-        )
-        query = (
-            query.add_columns(
-                mine.c.activity_id.is_not(None).label("did_it"),
-                my_cheers.c.activity_id.is_not(None).label("cheered"),
-            )
-            .outerjoin(mine, mine.c.activity_id == totals.c.activity_id)
-            .outerjoin(my_cheers, my_cheers.c.activity_id == totals.c.activity_id)
-        )
     rows = (
         await session.execute(
-            query.order_by(desc(people.c.people), desc(totals.c.logs), totals.c.activity_id)
-            .limit(limit)
-            .offset(offset)
+            select(
+                totals, *(c for c in counts.c if c.key != "activity_id"), *(c for c in few.c if c.key != "activity_id"),
+                func.coalesce(cheers.c.cheers, 0).label("cheers"), cheers.c.cheered,
+            )
+            .join(counts, counts.c.activity_id == totals.c.activity_id)
+            .outerjoin(few, few.c.activity_id == totals.c.activity_id)
+            .outerjoin(cheers, cheers.c.activity_id == totals.c.activity_id)
         )
     ).all()
+
+    def behind(row: Any, amount: str) -> Behind:
+        people = row.people if amount == LOGS else getattr(row, f"{amount}_people")
+        return Behind(int(people), frozenset(getattr(row, f"{amount}_few") or ()))
+
+    shown = shown_amounts({r.activity_id: {a: behind(r, a) for a in (LOGS, *_impact(r))} for r in rows}, floor)
     items = [
         Together(
-            period, since, int(r.people), int(r.logs), _impact(r), r.activity_id,
+            period, since, int(r.people),
+            logs=int(r.logs) if LOGS in shown[r.activity_id] else int(r.people),
+            impact={m: value for m, value in _impact(r).items() if m in shown[r.activity_id]},
+            activity_id=r.activity_id,
             others=None if viewer is None else int(r.people) - int(bool(r.did_it)),
             cheers=int(r.cheers),
             cheered=None if viewer is None else bool(r.cheered),
+            amounts_shown=LOGS in shown[r.activity_id],
         )
         for r in rows
     ]
-    return items, int(total or 0)
+    # By the logs as shown: the order must not tell which hidden activity has more.
+    return sorted(items, key=lambda i: (-i.people, -i.logs, i.activity_id))
+
+
+async def together_by_activity(
+    session: AsyncSession, period: Period, limit: int, offset: int, viewer: UUID | None = None
+) -> tuple[list[Together], int]:
+    """A page of the activities done in the period, and how many there are."""
+    items = await _every_activity(session, period, viewer)
+    return items[offset:offset + limit], len(items)
 
 
 MAX_CHEERS_DAYS = 365

@@ -4,12 +4,14 @@ description: >
   log returns who else did it today, the impact reaches each person's stats and the shared
   counters (asynchronously), and an activity worth 0 points still counts. The activities are
   created for this run, so their counters start at zero even on a shared environment.
+  Amounts show only from three people on (ADR 0016); how many people did it always shows.
   Cleanup deactivates them; users and counters stay (no API deletes them).
 tags: [community, impact]
 
 vars:
   alice: "bbt.together.a.{{run_id}}@{{email_domain}}"
   bob: "bbt.together.b.{{run_id}}@{{email_domain}}"
+  carol: "bbt.together.c.{{run_id}}@{{email_domain}}"
   notes_500: "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
   notes_501: "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
 
@@ -36,9 +38,17 @@ setup:
       method: POST
       path: /v1/activities/
       auth: "{{admin_token}}"
-      json: {title: "BBT {{run_id}} Plant a tree", category: OTHER, points: 0, impact: {trees: 1}}
+      json: {title: "BBT {{run_id}} Plant a tree", category: OTHER, points: 0, impact: {trees: 1, co2_kg: 1}}
     expect: {status: 201}
     capture: {tree_id: body.id}
+  - name: walking, 1 kg CO₂
+    request:
+      method: POST
+      path: /v1/activities/
+      auth: "{{admin_token}}"
+      json: {title: "BBT {{run_id}} Walk", category: OTHER, points: 1, impact: {co2_kg: 1}}
+    expect: {status: 201}
+    capture: {walk_id: body.id}
   - name: register alice
     request: {method: POST, path: /v1/auth/register, json: {email: "{{alice}}", password: "{{user_password}}"}}
     expect: {status: 201}
@@ -53,6 +63,13 @@ setup:
     request: {method: POST, path: /v1/auth/login, json: {email: "{{bob}}", password: "{{user_password}}"}}
     expect: {status: 200}
     capture: {bob_token: body.access_token}
+  - name: register carol
+    request: {method: POST, path: /v1/auth/register, json: {email: "{{carol}}", password: "{{user_password}}"}}
+    expect: {status: 201}
+  - name: carol logs in
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{carol}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {carol_token: body.access_token}
 
 tests:
   - name: an invalid impact definition is refused with a clear message
@@ -100,28 +117,25 @@ tests:
         together.period: today
         today.logs: 1
         today.impact: {co2_kg: 2.52}
-        # Exact at once, whether or not the leaderboard has her log yet
-        together.includes_this_log: true
         together.others: 0
-        together.people: 1
-        together.logs: 1
-        together.impact: {co2_kg: 2.52}
+        together.amounts_shown: false   # her own numbers are in today; nobody else sees them
+        together.impact: {}
 
   - name: alice's log reaches the shared counters
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}"}
     retry: {timeout: 30, interval: 0.5}
-    expect: {status: 200, body: {people: 1, logs: 1, impact: {co2_kg: 2.52}, others: null}}
+    expect: {status: 200, body: {people: 1, amounts_shown: false, logs: 1, impact: {}, others: null}}
 
   - name: bob cycles 30 km and is told he's not alone
     request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 30}}}
     expect:
       status: 201
-      body: {impact: {co2_kg: 6.3}, together.others: 1, together.people: 2, together.logs: 2, together.impact: {co2_kg: 8.82}}
+      body: {impact: {co2_kg: 6.3}, together.others: 1, together.amounts_shown: false, together.impact: {}}
 
-  - name: together, two people and 8.82 kg CO₂
+  - name: together, two people; how much stays between them, as each could work out the other's
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}", query: {period: today}}
     retry: {timeout: 30, interval: 0.5}
-    expect: {status: 200, body: {people: 2, logs: 2, impact: {co2_kg: 8.82}}}
+    expect: {status: 200, body: {people: 2, amounts_shown: false, logs: 2, impact: {}}}
 
   - name: the feed names the activity (title and category, no extra call per row)
     request: {method: GET, path: "/v1/community/activities/{{bike_id}}", query: {period: today}}
@@ -162,12 +176,12 @@ tests:
 
   - name: alice plants a tree; 0 points still counts
     request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}"}}
-    expect: {status: 201, body: {earned_points: 0, impact: {trees: 1}}}
+    expect: {status: 201, body: {earned_points: 0, impact: {trees: 1, co2_kg: 1}}}
     verify:
       - name: the tree reaches the shared counters
         request: {method: GET, path: "/v1/community/activities/{{tree_id}}"}
         retry: {timeout: 30, interval: 0.5}
-        expect: {status: 200, body: {people: 1, impact: {trees: 1}}}
+        expect: {status: 200, body: {people: 1, amounts_shown: false, impact: {}}}
 
   - name: bob cycles again at once; he counts once, his logs twice
     request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 10}}}
@@ -176,12 +190,9 @@ tests:
       body:
         today.logs: 2
         today.impact: {co2_kg: 8.4}
-        together.includes_this_log: true
-        together.people: 2
         together.others: 1
-        together.others_logs: 1
-        together.logs: 3
-        together.impact: {co2_kg: 10.92}
+        together.others_logs: null
+        together.impact: {}
 
   - name: and once more straight after, before anything reaches the leaderboard
     request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 5}}}
@@ -190,15 +201,12 @@ tests:
       body:
         today.logs: 3
         today.impact: {co2_kg: 9.45}
-        together.includes_this_log: true
-        together.people: 2
         together.others: 1
-        together.logs: 4
-        together.impact: {co2_kg: 11.97}
+        together.impact: {}
 
   - name: alice's own contribution adds up
     request: {method: GET, path: /v1/activities/my/stats, auth: "{{alice_token}}"}
-    expect: {status: 200, body: {total_points: 5, total_logs: 2, impact: {co2_kg: 2.52, trees: 1}}}
+    expect: {status: 200, body: {total_points: 5, total_logs: 2, impact: {co2_kg: 3.52, trees: 1}}}
 
   - name: notes up to 500 characters are fine
     request: {method: POST, path: /v1/activities/log, auth: "{{alice_token}}", json: {activity_id: "{{tree_id}}", notes: "{{notes_500}}"}}
@@ -252,6 +260,41 @@ tests:
         request: {method: GET, path: /v1/leaderboard/global, query: {offset: "10000001"}}
         expect: {status: 422, body: {error.code: validation_error}}
 
+  # Two small activities with three people between them (alice's tree, this walk): then no bigger
+  # one has to be hidden to protect them, whatever else happened today.
+  - name: bob walks
+    request: {method: POST, path: /v1/activities/log, auth: "{{bob_token}}", json: {activity_id: "{{walk_id}}"}}
+    expect: {status: 201}
+  - name: carol walks
+    request: {method: POST, path: /v1/activities/log, auth: "{{carol_token}}", json: {activity_id: "{{walk_id}}"}}
+    expect: {status: 201}
+    verify:
+      - name: both walks are counted
+        request: {method: GET, path: "/v1/community/activities/{{walk_id}}"}
+        retry: {timeout: 30, interval: 0.5}
+        expect: {status: 200, body: {people: 2, amounts_shown: false}}
+
+  - name: carol cycles too, the third (amounts show once her log has arrived, maybe not yet)
+    request: {method: POST, path: /v1/activities/log, auth: "{{carol_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 10}}}
+    expect:
+      status: 201
+      body: {together.others: 2, together.amounts_shown: {type: bool}}
+
+  - name: from three people on, everyone sees what it adds up to
+    request: {method: GET, path: "/v1/community/activities/{{bike_id}}"}
+    retry: {timeout: 30, interval: 0.5}
+    expect: {status: 200, body: {people: 3, amounts_shown: true, logs: 5, impact: {co2_kg: 14.07}}}
+    verify:
+      - name: the same in the list
+        request: {method: GET, path: /v1/community/activities, query: {period: today, limit: 200}}
+        expect: {status: 200, body: {items: {any_item: {activity_id: "{{bike_id}}", amounts_shown: true, logs: 5}}}}
+
+  - name: and a new log is added to it at once
+    request: {method: POST, path: /v1/activities/log, auth: "{{carol_token}}", json: {activity_id: "{{bike_id}}", attributes: {distance_km: 10}}}
+    expect:
+      status: 201
+      body: {together.people: 3, together.amounts_shown: true, together.logs: 6, together.impact: {co2_kg: 16.17}, together.others_logs: 4}
+
   # This run's logs are under 10 minutes old, so they never show here; a fresh stack has no groups.
   - name: recent activity is groups only, maybe none
     request: {method: GET, path: /v1/community/recent}
@@ -270,7 +313,7 @@ tests:
     request: {method: GET, path: /v1/community/impact, query: {period: week}}
     expect:
       status: 200
-      body: {period: week, since: {type: str}, people: {gte: 2}, amounts_shown: {type: bool}, logs: {gte: 2}, impact: {type: dict}}
+      body: {period: week, since: {type: str}, people: {gte: 3}, amounts_shown: true, logs: {gte: 5}, impact.co2_kg: {gte: 14.07}}
 
   - name: an unknown period is a validation error
     request: {method: GET, path: /v1/community/impact, query: {period: year}}
@@ -282,6 +325,9 @@ cleanup:
     expect: {status: [200, 404]}
   - name: deactivate tree planting
     request: {method: PATCH, path: "/v1/activities/{{tree_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
+    expect: {status: [200, 404]}
+  - name: deactivate walking
+    request: {method: PATCH, path: "/v1/activities/{{walk_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}
     expect: {status: [200, 404]}
   - name: deactivate the invalid one, if it was created
     request: {method: PATCH, path: "/v1/activities/{{bad_id}}/activate", query: {is_active: false}, auth: "{{admin_token}}"}

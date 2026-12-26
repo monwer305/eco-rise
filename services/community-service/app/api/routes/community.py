@@ -101,7 +101,8 @@ async def community_activities(
     session: AsyncSession = Depends(get_session),
 ) -> Page[ActivityTogetherOut]:
     """Per activity done in the period, most people first. With a token, each item's `others`
-    leaves the caller out and `cheered` says whether they cheered it today."""
+    leaves the caller out and `cheered` says whether they cheered it today. Which amounts are
+    hidden (`amounts_shown`) is the same for everyone, whatever the page."""
     viewer = viewer_id(payload) if payload is not None else None
     items, total = await together_by_activity(session, period, page.limit, page.offset, viewer)
     return Page.of([_as_out(i, ActivityTogetherOut) for i in items], total, page)

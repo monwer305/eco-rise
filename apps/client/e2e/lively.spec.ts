@@ -2,7 +2,7 @@
 // (fakeApi.ts). The hover tests need a mouse, so they run on the desktop project.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { check } from "./check";
-import { ok, page as pageOf, refused, serveApi } from "./fakeApi";
+import { ok, page as pageOf, profile, refused, serveApi } from "./fakeApi";
 
 const cycling = { activity_id: "a1", title: "Cycle instead of driving", category: "TRANSPORT", people: 12, window: "last_hour" };
 const routes = { "GET /v1/community/recent": ok(pageOf([cycling])), "GET /v1/activities/": ok(pageOf([])) };
@@ -223,6 +223,27 @@ test("the seed drop: words and focus first, and right however it's cut short", a
   await expect.poll(grown, { timeout: 15_000 }).toBe(1);
   await expect(page.getByTestId("ground-falling")).toHaveCSS("opacity", "0");
   expect(logs, "one for each, never two for a double tap").toBe(3);
+});
+
+test("Me: your profile on a meadow that grows in once and isn't read out", async ({ page }) => {
+  await serveApi(page, { ...routes, "GET /v1/users/me": ok({ ...profile, display_name: "Maximiliana Wolfeschlegelsteinhausenbergerdorff de la Vega y Montenegro-Bartholomew" }) });
+  await page.goto("/me");
+  const header = page.getByTestId("profile-header");
+  await expect(header).toBeVisible();
+  // The narrow phone has no moon at all.
+  const sky = page.getByTestId("me-band-sky");
+  const [name, moon] = [await header.boundingBox(), (await sky.count()) > 0 ? await sky.boundingBox() : null];
+  if (name && moon) expect(name.x + name.width <= moon.x || name.y >= moon.y + moon.height, "a long name stays clear of the moon").toBe(true);
+  const smallest = () =>
+    page.getByTestId("ground-neighbour").evaluateAll((all) => Math.min(...all.map((node) => Number(/scale\(([^)]+)\)/.exec((node as HTMLElement).style.transform)?.[1] ?? 1))));
+  await expect.poll(smallest, { timeout: 15_000 }).toBe(1);
+  await expect(page.getByTestId("me-meadow")).toHaveAttribute("aria-hidden", "true");
+  // Away and back: still grown.
+  await page.getByTestId("tab-together").click();
+  await expect(page.getByTestId("scene-sprout").first()).toBeVisible();
+  await page.getByTestId("tab-me").click();
+  expect(await smallest()).toBe(1);
+  await check(page, "me-meadow");
 });
 
 const long = "Cycle to the farmers' market by the river with the children and their grandparents instead of driving";

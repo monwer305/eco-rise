@@ -130,13 +130,13 @@ interface Layer {
 }
 
 /** The sprouts grow in from the left, in this many steps. */
-const COLUMNS = 8;
+export const COLUMNS = 8;
 
 /**
  * The sprouts growing in, a value per column; again when `picture` (what they count) changes. Not
  * `known` yet whether motion is welcome: still in the ground, rather than growing and then jumping.
  */
-function useGrowth(picture: string | null, known: boolean, moving: boolean): Animated.Value[] {
+export function useGrowth(picture: string | null, known: boolean, moving: boolean): Animated.Value[] {
   const [columns] = useState(() => Array.from({ length: COLUMNS }, () => new Animated.Value(0)));
   const grown = useRef<string | null>(null);
   // Before the frame is drawn: a new picture never shows full-grown and then starts over.

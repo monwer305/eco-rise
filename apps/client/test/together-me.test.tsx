@@ -2,6 +2,8 @@
 // you received in Me, and the privacy and settings screen (each field saved on its own, rolled
 // back on its own).
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { sizes } from "@ecorise/ui";
+import { Dimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import Me from "../app/(tabs)/me";
@@ -220,6 +222,16 @@ describe("cheers received", () => {
     fail = false;
     await fireEvent.press(within(screen.getByTestId("cheers-received")).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/No cheers in the last 30 days yet/)).toBeOnTheScreen();
+  });
+
+  it("your profile stands on a meadow that says nothing, also when it can't load", async () => {
+    const meadow = () => screen.getByTestId("me-meadow", { includeHiddenElements: true });
+    const { session } = await signedIn({ "GET /v1/users/me": apiError(500, "internal_error", "boom") });
+    await renderWithApp(<Me />, session);
+    expect(await screen.findByText("We couldn't load your profile")).toBeOnTheScreen();
+    expect(within(meadow()).getAllByTestId("ground-neighbour", { includeHiddenElements: true })).toHaveLength(Dimensions.get("window").width >= sizes.wide ? 8 : 5);
+    expect(meadow().props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" });
+    expect(within(meadow()).queryByText(/./)).toBeNull();
   });
 
   it("Me opens privacy and settings", async () => {

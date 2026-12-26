@@ -62,7 +62,7 @@ Identity provider microservice that issues RS256-signed JWTs, manages user lifec
 | POST | `/auth/register` | Create a new user (`user` role) | Public |
 | POST | `/auth/login` | Issue access & refresh tokens | Public |
 | POST | `/auth/refresh` | Rotate refresh token & mint new access token | Public (refresh token) |
-| POST | `/auth/logout` | Revoke that refresh token; 204 for any token | Public (refresh token) |
+| POST | `/auth/logout` | End that token's session; 204 for any token | Public (refresh token) |
 | POST | `/auth/logout-all` | Revoke all of the caller's refresh tokens, 204 | Bearer access token |
 | POST | `/auth/forgot-password` | Send reset email (generic response) | Public |
 | POST | `/auth/reset-password` | Reset password with valid reset token (each link works once) | Public |
@@ -94,7 +94,8 @@ fixture is an in-memory `AvatarStorage` (`app/services/avatar_storage.py`).
 
 ## Security Defaults
 - Access tokens: 15 minutes (configurable).
-- Refresh tokens: 7 days (configurable) with hashed storage & rotation.
+- Refresh tokens: 7 days (configurable) with hashed storage & rotation. A token presented again
+  over `REFRESH_REUSE_GRACE_SECONDS` (30) after it was exchanged ends its session (ADR 0008).
 - Password policy: minimum length 8, requires mixed case, digit, and symbol.
 - Tokens signed via RS256; `JWT_KEY_ID` advertised via JWKS for downstream caches.
 - CORS allows localhost origins only—tighten for production deployments.

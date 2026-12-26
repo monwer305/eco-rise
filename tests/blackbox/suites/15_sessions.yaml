@@ -40,6 +40,33 @@ tests:
     request: {method: POST, path: /v1/auth/logout, json: {refresh_token: "not-a-token"}}
     expect: {status: 204}
 
+  - name: log in to refresh twice with one token
+    request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
+    expect: {status: 200}
+    capture: {used_token: body.refresh_token}
+
+  - name: a refresh exchanges the token
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{used_token}}"}}
+    expect: {status: 200, body: {refresh_token: {type: str, ne: "{{used_token}}"}}}
+    capture: {newest_token: body.refresh_token}
+
+  - name: using it again right away is a 401 that ends nothing (REFRESH_REUSE_GRACE_SECONDS)
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{used_token}}"}}
+    expect: {status: 401, body: {error.message: Authentication failed}}
+
+  - name: the newest token still works
+    request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{newest_token}}"}}
+    expect: {status: 200}
+    capture: {after_newest_token: body.refresh_token}
+
+  - name: logging out with a token that was just exchanged ends the session
+    request: {method: POST, path: /v1/auth/logout, json: {refresh_token: "{{newest_token}}"}}
+    expect: {status: 204}
+    verify:
+      - name: the token it was exchanged for is revoked too
+        request: {method: POST, path: /v1/auth/refresh, json: {refresh_token: "{{after_newest_token}}"}}
+        expect: {status: 401}
+
   - name: log in on a phone
     request: {method: POST, path: /v1/auth/login, json: {email: "{{email}}", password: "{{user_password}}"}}
     expect: {status: 200}

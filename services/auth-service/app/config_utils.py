@@ -31,6 +31,10 @@ class Settings(ObservabilitySettings):  # + METRICS_PORT, SENTRY_* (eco_common.o
     JWT_ISSUER: str | None = None
     ACCESS_TOKEN_EXPIRES_MIN: int
     REFRESH_TOKEN_EXPIRES_DAYS: int
+    # Presenting a refresh token this long after it was exchanged ends its session (ADR 0008).
+    # Sooner is a plain 401: the app's request timeout is 15 s, and browser tabs without Web
+    # Locks can race. 0: no grace.
+    REFRESH_REUSE_GRACE_SECONDS: int = Field(default=30, ge=0)
 
     APP_HOST: str
     APP_PORT: int

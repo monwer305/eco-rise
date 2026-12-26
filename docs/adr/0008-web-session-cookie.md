@@ -59,3 +59,22 @@ brings CSRF risk, and CORS with credentials is dangerous with a wildcard origin.
   immediate revocation is ever needed, it takes an access-token denylist checked by every
   service (leaderboard-service verifies locally), which is a new decision.
 - Changing the cookie name or path logs every web user out once (the old cookie is no longer read).
+
+## Addition, 2026-12-26: refresh-token families
+- Each login starts a **family** (`refresh_tokens.family_id`) and a rotation stays in it. Of several
+  simultaneous refreshes with one token, exactly one succeeds. Logout ends the whole family, so a
+  refresh racing it leaves nothing behind.
+- **Reuse**: a token presented again after it was exchanged means that someone kept a copy. We can't
+  tell the thief from the owner, so auth-service ends the family, writes the audit event
+  `auth.refresh.reuse` and gives the usual generic 401. Other logins of the account go on.
+- **Grace** (`REFRESH_REUSE_GRACE_SECONDS`, 30; 0 turns it off): within it, the old token gets only
+  the 401. The app's requests time out after 15 s and may be retried, and tabs without Web Locks can
+  refresh the same cookie at once: the loser's 401 must not end the session the winner just
+  renewed. It never gets a new token. The cost: a thief who replays a token within 30 s of its rotation
+  isn't noticed (and gets nothing).
+- **What it can't see**: if a thief rotates the token first and the owner's own client presents the old
+  one within the grace, the owner just gets a 401 and signs in again, and nobody is told. The same
+  if the owner comes back only after their old token expired. A family has no maximum age, so
+  that thief stays signed in until a logout-all or a password change.
+- Every path that issues, rotates or revokes refresh tokens locks the person's row first, then the tokens.
+  A lock on the token alone would let a password change miss the token a refresh is inserting.

@@ -36,12 +36,6 @@ The gateway doesn't forward `User-Agent`, so auth-service records the gateway's 
 (`python-httpx/...`) in `audit_events.user_agent` for every request through it. Forward the
 header (it isn't personal beyond what the audit log already keeps) or drop the column.
 
-### 15. No refresh-token reuse detection
-Refresh tokens are rotated, but presenting an already-rotated (revoked) token only gets a 401.
-It doesn't revoke the rest of that token's chain ("family"), so if a stolen token and the real
-one race, whoever rotated last keeps a valid session. Track a family id per login and revoke the
-whole family when a revoked token is reused (mind web tabs racing legitimately, ADR 0008).
-
 ### 17. minikube overlay: the "never pull" patch misses the Deployments
 `infra/k8s/overlays/minikube/kustomization.yaml` sets `imagePullPolicy: Never` on Deployments
 selected by `app.kubernetes.io/component in (backend,gateway)`, but that label is only on the pod
@@ -272,6 +266,9 @@ deletion filter by. Fix: an index, and a periodic delete of rows some days past 
 
 ## Fixed
 
+- **A stolen refresh token could outlive the real one** (was #15): tokens now belong to a family, one per
+  login. Presenting a token again more than `REFRESH_REUSE_GRACE_SECONDS` after it was exchanged ends that login's
+  session and is audited; logout ends the whole family too (ADR 0008).
 - **Simultaneous refreshes with one token could all succeed, and a refresh or login in flight could survive a
   password change** (was #16): everything that issues or revokes refresh tokens now locks the person's row first.
 - **The leaderboard failed if Redis went away after it was connected** (was #59): reading a board was a 500.

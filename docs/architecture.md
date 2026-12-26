@@ -81,7 +81,7 @@
 - `users` table (UUID PK, hashed credentials, role enum, audit fields, `settings` JSONB, `avatar_url`).
 - Object storage bucket `AVATAR_BUCKET` (`avatars/<user_id>/...`): profile pictures only, written by
   auth-service alone with a bucket-only key; anonymous reads of objects by key, no listing (SeaweedFS S3 identities, and an nginx in front that is the only open port and lets anonymous requests only GET/HEAD a picture).
-- `refresh_tokens` (hashed token storage with rotation support).
+- `refresh_tokens` (hashed tokens, rotated on use; `family_id` groups those of one login).
 - `audit_events` (audit log; a deleted person's events stay with id, email, IP and user agent cleared).
 - `account_deletions` (outbox: deleted accounts whose data other services, and object storage, still have to delete).
 - Flyway migrations in `auth-service/db/migrations/`.

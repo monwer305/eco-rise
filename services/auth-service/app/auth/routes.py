@@ -12,7 +12,7 @@ from app.config_utils import Settings, get_settings
 from app.db import get_db_session
 from app.enums import AuditEventType, UserRole
 from app.logging_config import get_logger
-from app.models import RefreshToken, User
+from app.models import RefreshToken, User, utcnow
 from app.schemas import (
     AuthLoginRequest,
     AuthRegisterRequest,
@@ -27,7 +27,13 @@ from app.schemas import (
     UserOut,
     VerifyEmailRequest,
 )
-from app.services.refresh_tokens import find_refresh_token, lock_user, revoke_refresh_tokens
+from app.services.refresh_tokens import (
+    find_refresh_token,
+    is_reuse,
+    lock_user,
+    revoke_family,
+    revoke_refresh_tokens,
+)
 from app.utils.audit import add_audit_event, record_audit_event
 from app.utils.jwt import (
     create_access_token,
@@ -110,6 +116,7 @@ def _rotate_refresh_token(
     """
 
     old_rt.revoked = True
+    old_rt.rotated_at = utcnow()
 
     refresh_info = create_refresh_token(
         subject=str(user_id), email=email, roles=roles
@@ -120,6 +127,7 @@ def _rotate_refresh_token(
         jti=refresh_info["jti"],
         token_hash=hash_token(new_token),
         user_id=user_id,
+        family_id=old_rt.family_id,
         expires_at=refresh_info["expires_at"],
     )
     db.add(new_rt)
@@ -409,14 +417,37 @@ def verify(current_user: User = Depends(get_current_user)) -> UserOut:
     return UserOut.model_validate(current_user, from_attributes=True)
 
 
+def _end_reused_session(db: Session, user: User, token: RefreshToken, request: Request) -> None:
+    """Revoke the session a reused token came from. Audited only when that ended something, so
+    replaying one old token can't fill the audit log; in the same transaction, under the
+    person's lock, so an account deletion waiting for it clears that event too."""
+    if not revoke_family(db, token):
+        return
+    add_audit_event(
+        db,
+        AuditEventType.AUTH_REFRESH_REUSE,
+        principal_id=user.id,
+        principal_email=user.email,
+        ip_address=request.client.host if request.client else "unknown",
+        user_agent=request.headers.get("user-agent"),
+        success=False,
+        details={"reason": "rotated_token_reused"},
+    )
+    db.commit()
+    log.warning("Refresh token reused; its session was ended", extra={"user_id": str(user.id), "jti": token.jti})
+
+
 @router.post("/refresh", response_model=TokenResponse)
 def refresh(
     payload: RefreshRequest,
+    request: Request,
     db: Session = Depends(get_db_session),
 ) -> TokenResponse:
     """Rotate refresh tokens and issue a new access token.
 
-    One token works once, also for simultaneous requests. Every refusal is the same 401.
+    One token works once, also for simultaneous requests. Presenting it again after the grace
+    period means that someone kept a copy, so the whole session ends (ADR 0008). Every refusal is
+    the same 401.
 
     Args:
         payload (RefreshRequest): Request containing the current refresh token.
@@ -454,6 +485,8 @@ def refresh(
     # Held until the commit: another refresh, a logout or a password change waits for this one.
     user = lock_user(db, user_id)
     old_rt = find_refresh_token(db, user_id, jti, hash_token(payload.refresh_token))
+    if user is not None and old_rt is not None and old_rt.revoked and is_reuse(old_rt):
+        _end_reused_session(db, user, old_rt, request)
     if user is None or not user.is_active or user.disabled or old_rt is None or old_rt.revoked:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -473,7 +506,8 @@ def refresh(
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(payload: LogoutRequest, db: Session = Depends(get_db_session)) -> Response:
-    """Revoke one refresh token (this device's session).
+    """End this device's session: revoke every token of the login this one came from, also when
+    it was just exchanged by a refresh racing this call.
 
     Always 204: an unknown, invalid, expired or already revoked token gets the same answer, so
     the endpoint reveals nothing about tokens. The access token stays valid until it expires.
@@ -489,9 +523,8 @@ def logout(payload: LogoutRequest, db: Session = Depends(get_db_session)) -> Res
 
     lock_user(db, user_id)
     rt = find_refresh_token(db, user_id, token_payload.get("jti"), hash_token(payload.refresh_token))
-    if rt is not None and not rt.revoked:
-        rt.revoked = True
-        log.info("Refresh token revoked (logout)", extra={"user_id": str(user_id), "jti": rt.jti})
+    if rt is not None and revoke_family(db, rt):
+        log.info("Session ended (logout)", extra={"user_id": str(user_id), "jti": rt.jti})
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

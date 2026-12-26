@@ -17,6 +17,7 @@ ALLOWED_EMAIL_DOMAINS: []
 
 ACCESS_TOKEN_EXPIRES_MIN: 15
 REFRESH_TOKEN_EXPIRES_DAYS: 7
+REFRESH_REUSE_GRACE_SECONDS: 30  # an exchanged token presented later ends its session; 0: no grace
 JWT_PRIVATE_KEY_PATH: "./keys/private.pem"
 JWT_PUBLIC_KEY_PATH: "./keys/public.pem"
 JWT_KEY_ID: "auth-service-key"

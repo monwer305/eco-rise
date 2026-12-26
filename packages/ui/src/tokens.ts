@@ -411,7 +411,15 @@ export const meadowScene = {
  * it, and the least room for the moment's words above it. The moon or sun goes when they need more
  * than `skyWords`: it would stand behind them.
  */
-export const meadowGround = { height: 132, mine: 46, flower: 14, words: 300, skyWords: 228 } as const;
+export const meadowGround = {
+  height: 132,
+  mine: 46,
+  flower: 14,
+  words: 300,
+  skyWords: 228,
+  /** The one under your profile, on Me: always as many plants (never a count), and its sprouts' sizes from far to near. */
+  me: { wide: { height: 120, sprouts: 8, grass: 28, flowers: 8 }, phone: { height: 92, sprouts: 5, grass: 13, flowers: 4 }, sizes: [20, 34] },
+} as const;
 
 /** Motion: eases in and settles. Everything here turns off with the system's reduce motion. */
 export const motion = {

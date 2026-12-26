@@ -39,7 +39,7 @@ export function circle(name: string, people: number, change: Partial<Circle> = {
 
 const AT = "2026-12-22T10:00:00Z";
 const notifications = { cheers: true, milestones: true, weekly_story: true, product_email: false };
-const profile = {
+export const profile = {
   ...{ id: "8c0c1d55-7d7b-4c2c-8bde-2a8f2c1f3c11", email: "ada@example.org", display_name: "Ada", visibility: "anonymous" },
   ...{ email_verified: true, roles: ["user"], avatar_url: null, is_active: true, created_at: AT, updated_at: AT },
   settings: { units: "metric", time_zone: "UTC", language: "en", notifications },

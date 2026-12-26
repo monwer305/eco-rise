@@ -190,7 +190,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   morning scene for welcome, onboarding and Circles.
 - **The meadow under the log form** (`MeadowGround`): one low hill, always with the same plants, and a
   count of nothing. In the moment after logging, your own sprout stands in its middle (a seed while
-  the log waits to be sent); the others go when you're the first today.
+  the log waits to be sent); the others go when you're the first today. Me
+  has a lower one under your profile, always with as many plants.
 - **Selection:** a segmented switch is a full-width pill track (`surfaceSunken`, on the band
   `bandTrack`) with equal segments, one line each in small 13 semibold: visible labels are short
   ("Today", "Week", "Month", "All time") and the full name ("This week") is the accessible label,

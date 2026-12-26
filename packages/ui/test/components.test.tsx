@@ -23,6 +23,7 @@ import {
   type MeadowGroundProps,
   MeadowScene,
   type MeadowSceneProps,
+  meadowGround,
   meadowScene,
   motion,
   sceneSpot,
@@ -635,6 +636,39 @@ describe("MeadowScene in motion", () => {
     expect(targets()).toEqual([]);
     const { transform } = StyleSheet.flatten(screen.getAllByTestId("scene-sprout", hidden)[0]?.props.style as object) as { transform: object[] };
     expect(transform.at(-1)).toEqual({ scale: 1 });
+  });
+});
+
+describe("MeadowGround on Me", () => {
+  const hidden = { includeHiddenElements: true };
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([true, false])("wide %s: a fixed few sprouts that grow in, low on the hill, none of them yours", async (wide) => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const grows = jest.spyOn(Animated, "stagger");
+    await render(withTheme(<MeadowGround me wide={wide} />));
+    const { sprouts, height } = meadowGround.me[wide ? "wide" : "phone"];
+    const standing = screen.getAllByTestId("ground-neighbour", hidden).map((node) => StyleSheet.flatten(node.props.style as object) as { top: string; width?: number; marginTop: number });
+    expect(standing).toHaveLength(sprouts);
+    for (const { top, marginTop } of standing) {
+      expect(parseFloat(top)).toBeLessThanOrEqual(100);
+      expect(-marginTop).toBeGreaterThanOrEqual(20);
+      expect(-marginTop).toBeLessThanOrEqual(34);
+      expect(height).toBeGreaterThan(-marginTop * 2);
+    }
+    expect(screen.queryByTestId("ground-mine-sprout", hidden)).toBeNull();
+    expect(grows).toHaveBeenCalled();
+  });
+
+  it("reduce motion: grown already", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    const timing = jest.spyOn(Animated, "timing");
+    await render(withTheme(<MeadowGround me wide />));
+    const { transform } = StyleSheet.flatten(screen.getAllByTestId("ground-neighbour", hidden)[0]?.props.style as object) as { transform: object[] };
+    expect(transform.at(-1)).toEqual({ scale: 1 });
+    expect(timing).not.toHaveBeenCalled();
   });
 });
 

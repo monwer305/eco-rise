@@ -126,6 +126,12 @@ test("the meadow: hills without a count at first, then sprouts, and again for an
   const scales = (start: string) => frames.filter(([label]) => label.startsWith(start)).map(([, scale]) => scale);
   expect(Math.min(...scales("209")), "today's sprouts stay grown").toBe(1);
   expect(scales("612")[0], "the week's grow from the ground").toBeLessThan(0.1);
+  // Quick taps: off to another period and back before its sprouts have grown.
+  for (const name of ["Today", "This week", "Today", "This week"]) {
+    await page.getByRole("radio", { name }).click();
+    await page.waitForTimeout(150);
+  }
+  await expect.poll(smallest).toBe(1);
   await check(page, "together-scene");
 });
 

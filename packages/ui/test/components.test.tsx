@@ -576,6 +576,49 @@ describe("MeadowScene in motion", () => {
     expect(blows()).toBe(6);
   });
 
+  it("back to a period before the next one has grown in: its sprouts grow again, never left half-grown", async () => {
+    // Runs that end only when told to (Jest's own Animated never moves).
+    const runs: { state: string; finish: () => void }[] = [];
+    jest.spyOn(Animated, "stagger").mockImplementation(() => {
+      let done: ((result: { finished: boolean }) => void) | undefined;
+      const run = { state: "made", finish: () => done?.({ finished: true }) };
+      runs.push(run);
+      return {
+        start: (callback?: typeof done) => {
+          done = callback;
+          run.state = "growing";
+        },
+        stop: () => {
+          run.state = "stopped";
+        },
+        reset: jest.fn(),
+      };
+    });
+    const states = () => runs.map(({ state }) => state);
+    const week = { phrase: "took part this week" };
+    const view = await render(scene());
+    runs[0]?.finish();
+    // Nobody in between: today is still full-grown.
+    await view.rerender(scene({ people: 0 }));
+    await view.rerender(scene());
+    expect(runs).toHaveLength(1);
+    await view.rerender(scene(week));
+    await view.rerender(scene());
+    expect(states()).toEqual(["stopped", "stopped", "growing"]);
+    // The same with nobody in between, while it's growing.
+    await view.rerender(scene({ people: 0 }));
+    await view.rerender(scene());
+    expect(states().slice(2)).toEqual(["stopped", "growing"]);
+  });
+
+  it("nobody yet: still hears a finger, still hidden from screen readers", async () => {
+    await open({ people: 0 });
+    expect(screen.getByTestId("scene", hidden).props).toMatchObject({ pointerEvents: "box-none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" });
+    await touch(480, 190);
+    await frame();
+    expect(targets().length).toBeGreaterThan(0);
+  });
+
   it.each([
     ["hidden", { active: false }, false],
     ["with reduce motion", {}, true],

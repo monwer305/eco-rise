@@ -18,6 +18,9 @@ class AuditEventType(StrEnum):
 
     AUTH_LOGIN_FAILURE = "auth.login.failure"
     AUTH_REFRESH_REUSE = "auth.refresh.reuse"
+    AUTH_ACCOUNT_DELETION_FAILURE = "auth.account.deletion.failure"
+    AUTH_PASSWORD_CHANGE_SUCCESS = "auth.password.change.success"
+    AUTH_PASSWORD_CHANGE_FAILURE = "auth.password.change.failure"
     AUTH_PASSWORD_RESET_REQUEST = "auth.password.reset.request"
     AUTH_PASSWORD_RESET_SUCCESS = "auth.password.reset.success"
     AUTH_PASSWORD_RESET_FAILURE = "auth.password.reset.failure"

@@ -42,7 +42,7 @@
 - Email verification: a link at registration, `users.email_verified_at`; login can require it (`REQUIRE_VERIFIED_EMAIL`).
 - Token types (claim `type`): `access`, `refresh`, `reset`, `verify_email`, all signed with the same key. Only `access` authenticates a request: auth-service and community-service both check it. Reset and verification tokens travel in email links.
 - Password policy enforcement, bcrypt hashing, configurable token lifetimes.
-- Audit trail (`audit_events`) for failed logins and reset attempts.
+- Audit trail (`audit_events`) for failed logins, password resets and changes, and refresh-token reuse.
 - Internal provenance tracking via `created_by` / `updated_by` columns on `users`.
 - Data export and account deletion ([ADR 0007](adr/0007-account-deletion.md)): `GET /users/me/export`
   (profile and the person's own audit events); `DELETE /users/me` (password again) deletes the account
@@ -67,7 +67,7 @@
 | POST | `/auth/verify-email/resend` | Send the link again (generic response) | Public |
 | GET | `/auth/verify` | Resolve current user from access token | Bearer |
 | GET | `/users/me` | Fetch profile | Bearer |
-| PATCH | `/users/me` | Update display name/password | Bearer |
+| PATCH | `/users/me` | Update display name, visibility, password (needs `current_password`) | Bearer |
 | DELETE | `/users/me` | Delete the account (`{password}`), 202 | Bearer |
 | GET | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) | Bearer |
 | GET, PATCH | `/users/me/settings` | App settings (PATCH merges) | Bearer |

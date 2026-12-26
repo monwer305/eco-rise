@@ -310,7 +310,9 @@ def login(
     canonical_email = payload.email.strip().lower()
 
     user = db.query(User).filter(User.email == canonical_email).first()
-    if not user or not verify_password(payload.password, user.password_hash):
+    # Always, also for an unknown email: the answer must not come faster when there's no account.
+    password_ok = verify_password(payload.password, user.password_hash if user else None)
+    if not user or not password_ok:
         log.warning(
             "Login failed",
             # Never the address (#14): the id when the account exists, else a keyed hash.

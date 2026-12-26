@@ -94,7 +94,13 @@ class ProfileUpdate(BaseModel):
         default=None, description="`anonymous`: counted, never named (default); `public`: may be shown by name"
     )
     password: str | None = Field(
-        default=None, description="A new password, checked by the password policy: 400 `weak_password`"
+        default=None,
+        description="A new password, checked by the password policy: 400 `weak_password`. Needs `current_password`",
+    )
+    current_password: str | None = Field(
+        default=None,
+        description="The password as it is now; needed with `password` (400 `current_password_required`, "
+        "403 `current_password_wrong`), ignored without it",
     )
 
 

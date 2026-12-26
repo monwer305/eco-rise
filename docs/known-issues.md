@@ -245,13 +245,6 @@ With `RATE_LIMIT_REDIS_URL` set, a dead Redis makes `POST` of a submission fail,
 after the person got an error, so a retry without the same `Idempotency-Key` counts twice. Without Redis, the in-process limiter never forgets
 its keys, so memory slowly grows. Fix: as in auth-service (`app/utils/rate_limiter.py`).
 
-### 64. The time a login takes tells whether an account exists
-`POST /auth/login` skips bcrypt for an unknown email, so it answers faster. Fix: verify against a dummy hash.
-
-### 65. Changing the password doesn't ask for the current one
-`PATCH /users/me` needs only an access token, so whoever steals one (15 minutes) can take the account over.
-Fix: require the current password, as deleting the account does.
-
 ### 66. A session can be renewed for ever
 A refresh-token family has no maximum age: someone who refreshes in time stays signed in until a
 logout or a password change, a thief that reuse detection missed too (ADR 0008).
@@ -273,6 +266,11 @@ or an id nobody knows: which amounts are hidden depends on all of them ([ADR 001
 They need no login and nothing is cached. With a million rows, `period=all` took 1.5 s; fine at beta size. Fix idea: keep the answer
 without the viewer's part for a few seconds.
 
+### 74. Registering tells whether an email has an account
+`POST /auth/register` answers 409 for an email that has an account and 201 otherwise, and has no rate limit, so anyone
+can test who is here. Fix: the same answer for both, with a mail to the owner of an existing account, and a limit per
+address. Do it before the first invitation, with #67.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -285,6 +283,13 @@ without the viewer's part for a few seconds.
 
 ## Fixed
 
+- **A stolen access token was enough to change the password** (was #65): `PATCH /users/me` now needs
+  `current_password` with a new `password` (400 `current_password_required`, 403 `current_password_wrong`).
+- **A login told whether an account exists** (was #64): by its time (no bcrypt for an unknown email), and by a 500
+  instead of the 401 for a password with a NUL character. Both now get the same work and the same answer.
+  Registering still tells (#74).
+- **A new password with a NUL character was a 500** (was #73), and one with half a surrogate pair: bcrypt takes neither.
+  Register, reset and `PATCH /users/me` now answer 400 `weak_password`.
 - **The goal card said "0 t CO₂ saved together" at the start of a big goal** (was #72): an amount that rounds to 0 in the
   target's unit now shows in its own ("42 kg CO₂ saved together"), or as "less than 0.1 kg".
 - **auth-service had no rate limits without Redis** (was #8): with `REDIS_URL` unset, or Redis down or slow, the same

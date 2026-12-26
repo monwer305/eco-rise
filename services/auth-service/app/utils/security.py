@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import secrets
 from hashlib import sha256
 
 from fastapi import HTTPException, status
@@ -13,6 +14,9 @@ from app.config_utils import ConfigMapper
 
 # Use bcrypt for password hashing to align with broad ecosystem support.
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Nobody's password, made once at start: verified when there is no real hash, so that an unknown
+# email costs a login as much time as a wrong password (known issue #64).
+_NO_ACCOUNT_HASH = pwd_ctx.hash(secrets.token_urlsafe(32))
 
 
 # bcrypt uses only the first 72 bytes of a password: the policy refuses longer new passwords
@@ -21,6 +25,15 @@ PASSWORD_MAX_BYTES = 72
 # Hard cap on any password value before hashing or verifying (passlib raises past 4096 bytes,
 # and bcrypt is slow): 1024 characters are at most 4096 UTF-8 bytes. Longer: refused as wrong.
 PASSWORD_MAX_CHARS = 1024
+
+
+def _bcrypt_can_take(password: str) -> bool:
+    """False with a NUL or half a surrogate pair (JSON allows both): hashing those raises."""
+    try:
+        password.encode()
+    except UnicodeEncodeError:
+        return False
+    return "\0" not in password
 
 
 def hash_password(password: str) -> str:
@@ -38,12 +51,13 @@ def hash_password(password: str) -> str:
     return pwd_ctx.hash(password)
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
+def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     """Validate that a plaintext password matches its stored hash.
 
     Args:
         plain_password (str): Password supplied by the user.
-        hashed_password (str): Persisted bcrypt hash retrieved from storage.
+        hashed_password (str | None): Persisted bcrypt hash retrieved from storage. None (no such
+            account) or not a bcrypt hash: always False, after the same work.
 
     Returns:
         bool: ``True`` when the password matches, otherwise ``False``.
@@ -51,6 +65,11 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     if len(plain_password) > PASSWORD_MAX_CHARS:
         # Never hand passlib an unbounded value (it raises past 4096 bytes); nobody's password
         # is that long, so it's simply wrong: the caller answers with its usual generic error.
+        return False
+    if not _bcrypt_can_take(plain_password):
+        return False  # so it's nobody's password
+    if not hashed_password or not pwd_ctx.identify(hashed_password):
+        pwd_ctx.verify(plain_password, _NO_ACCOUNT_HASH)
         return False
     return pwd_ctx.verify(plain_password, hashed_password)
 
@@ -115,7 +134,7 @@ _RULE_CHECKS = {
 
 class WeakPassword(ValueError):
     """The password misses some rules of the policy: ``unmet`` names them (``min_length``,
-    ``max_bytes`` and ``PASSWORD_RULES``), the message lists them in words. Never contains the
+    ``max_bytes``, ``characters`` and ``PASSWORD_RULES``), the message lists them in words. Never contains the
     password."""
 
     def __init__(self, unmet: list[str], min_length: int) -> None:
@@ -123,6 +142,8 @@ class WeakPassword(ValueError):
         parts = [f"at least {min_length} characters"] if "min_length" in unmet else []
         if "max_bytes" in unmet:
             parts.append(f"at most {PASSWORD_MAX_BYTES} bytes (72 letters or digits; fewer with accents or emoji)")
+        if "characters" in unmet:
+            parts.append("different characters (one of them can't be used in a password)")
         parts += [_RULE_WORDS[rule] for rule in PASSWORD_RULES if rule in unmet]
         super().__init__("The password needs " + ", ".join(parts) + ".")
 
@@ -141,10 +162,13 @@ def required_password_rules() -> list[str]:
 
 def unmet_password_rules(password: str) -> list[str]:
     """Which rules ``password`` misses: ``min_length``, ``max_bytes`` and/or names from
-    ``PASSWORD_RULES``. A value over PASSWORD_MAX_CHARS is only ever ``max_bytes``."""
+    ``PASSWORD_RULES``. A value over PASSWORD_MAX_CHARS is only ever ``max_bytes``, and one that
+    bcrypt can't take only ``characters``."""
     settings = ConfigMapper.get()
     if len(password) > PASSWORD_MAX_CHARS:
         return ["max_bytes"]  # don't scan a huge value; it fails anyway
+    if not _bcrypt_can_take(password):
+        return ["characters"]
     unmet = ["min_length"] if len(password) < settings.PASSWORD_MIN_LENGTH else []
     if len(password.encode()) > PASSWORD_MAX_BYTES:
         unmet.append("max_bytes")

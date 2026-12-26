@@ -293,10 +293,17 @@ async def get_me(request: Request, auth: AuthClient = Depends(get_auth_client)) 
         200,
         Message,
         "`Profile updated` (read the profile again for the new values)",
-        {**UNAUTHORIZED, 400: error(WEAK_PASSWORD), **VALIDATION},
+        {
+            **UNAUTHORIZED,
+            400: error(f"{WEAK_PASSWORD}; or `current_password_required`: `password` without `current_password`"),
+            403: error("`current_password_wrong`: `current_password` isn't the account's password"),
+            **VALIDATION,
+            **RATE_LIMITED,
+        },
     ),
     summary="Update profile or password",
-    description="A password change revokes every refresh token of the account, the caller's too: "
+    description="A new `password` needs `current_password`; if that is refused, nothing in the request "
+    "is changed. A password change revokes every refresh token of the account, the caller's too: "
     "each device logs in again. Access tokens stay valid until they expire.",
 )
 async def update_me(request: Request, auth: AuthClient = Depends(get_auth_client)) -> Response:

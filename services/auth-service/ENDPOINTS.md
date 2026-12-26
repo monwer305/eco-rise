@@ -49,7 +49,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   (never below 8: a lower value stops startup) and `PASSWORD_REQUIRE_UPPER|LOWER|NUMBER|SYMBOL`
   (`config.yml`: 12 and all four; the code's defaults: 8 and all four). `max_bytes` is bcrypt's
   fixed limit: a new password over 72 UTF-8 bytes is refused rather than silently cut (72
-  letters or digits; fewer with accents or emoji). Letters and numbers are Unicode-aware; a
+  letters or digits; fewer with accents or emoji). So is one with a NUL or half a surrogate pair, which bcrypt can't take. Letters and numbers are Unicode-aware; a
   symbol is any other character, a space included.
 - Every password value is bounded before hashing or verifying: over 1024 characters, a login is
   the usual generic 401 and the account-deletion confirmation a 422; nothing that long reaches
@@ -71,7 +71,8 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
     "token_type": "bearer"
   }
   ```
-- Errors: `401` with detail `"Authentication failed"` for invalid credentials/disabled accounts.
+- Errors: `401` with detail `"Authentication failed"` for invalid credentials/disabled accounts,
+  after the same bcrypt work whether or not the email has an account.
 
 ### `POST /auth/refresh`
 ```json
@@ -154,7 +155,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
 | --- | --- | --- |
 | `GET` | `/auth/verify` | Resolve access token to current user (used by other services) |
 | `GET` | `/users/me` | Return authenticated user profile (with `settings` and `avatar_url`) |
-| `PATCH` | `/users/me` | Update display name and/or password |
+| `PATCH` | `/users/me` | Update display name, visibility and/or password (needs the current one) |
 | `DELETE` | `/users/me` | Delete the account (password again) |
 | `GET` | `/users/me/export` | Profile, settings, picture URL and own audit events (data export) |
 | `GET` | `/users/me/settings` | App settings, defaults filled in |
@@ -215,11 +216,21 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
 {
   "display_name": "Updated Sample",
   "password": "Sup3rS3cret!2",
+  "current_password": "Sup3rS3cret!1",
   "visibility": "public"
 }
 ```
-- **200 OK** – `{ "message": "Profile updated" }`. **400** `weak_password` for a password the
-  policy refuses.
+- **200 OK** – `{ "message": "Profile updated" }`.
+- `password` needs `current_password`, so a stolen access token can't take the account over (alone,
+  `current_password` is ignored). Checked in this order; if one fails, nothing in the request is applied:
+  1. **400** `current_password_required` when it's missing;
+  2. **400** `weak_password` when the policy refuses the new one (before the current one is tried:
+     the rules are public, and it uses up no try);
+  3. **429** past the login rate limit, counted per account for this and account deletion together;
+  4. **403** `current_password_wrong` (not 401, which the apps answer by refreshing the session), also
+     when the password was changed or reset meanwhile.
+- A change and a wrong current password are audited (`auth.password.change.success` / `.failure`,
+  the latter also when the password changed meanwhile, with its own reason).
 - Changing `password` revokes all of the person's refresh tokens, the caller's own too, in the
   same transaction (under the user row lock, like a reset): every device has to log in again.
   Access tokens already issued, this one included, stay valid until they expire
@@ -248,7 +259,8 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
 - Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **409**
   `last_super_admin` when the caller is the only active super admin (see below); **422**
-  without `password`; **429** with `Retry-After` past the login rate limit (per account).
+  without `password`; **429** with `Retry-After` past the login rate limit (per
+  account, together with password changes). A wrong password is audited (`auth.account.deletion.failure`).
 
 ### `GET /users/me/export` (data export)
 - **200 OK** – everything this service keeps about the caller; never password or token hashes:
@@ -353,5 +365,5 @@ super admins don't count.
   until their window ends. After a failure, Redis is tried again every 5 s.
 - Error responses deliberately generic to avoid leaking sensitive state (`"Authentication failed"`, `"Access denied"`, `"Unable to process request"`).
 - Password resets require SMTP configuration; response stays generic even when email absent.
-- Audit events are recorded for failed login and reset attempts and refresh-token reuse; a person sees their own in
+- Audit events are recorded for failed logins, password resets and changes, refused account deletions, and refresh-token reuse; a person sees their own in
   `GET /users/me/export`, nobody else's.

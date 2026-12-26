@@ -15,7 +15,7 @@ from eco_common.pagination import Page, PageParams
 from app.auth.deps import GENERIC_AUTH_ERROR, get_current_user, require_role
 from app.config_utils import Settings, get_settings
 from app.db import get_db_session
-from app.enums import UserRole, Visibility
+from app.enums import AuditEventType, UserRole, Visibility
 from app.logging_config import get_logger
 from app.models import AuditEvent, User
 from app.schemas import (
@@ -33,6 +33,7 @@ from app.services.account_deletion import delete_account, process_deletion_now
 from app.services.refresh_tokens import lock_user, revoke_refresh_tokens
 from app.services.super_admins import ensure_not_last_super_admin
 from app.user_settings import UserSettings, UserSettingsPatch, effective_settings, merge_settings
+from app.utils.audit import add_audit_event
 from app.utils.rate_limiter import check_rate_limit
 from app.utils.security import (
     WeakPassword,
@@ -275,13 +276,50 @@ def delete_my_avatar(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _limit_password_tries(user_id: UUID, settings: Settings) -> None:
+    """429 past the login limit. One count per person for every route that asks a logged-in person
+    for the password again, so a stolen access token gets one set of guesses, not one per route."""
+    ttl = check_rate_limit(
+        bucket="confirm_password",
+        identifier=str(user_id),
+        limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
+        window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+    )
+    if ttl is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many attempts. Please try again later.",
+            headers={"Retry-After": str(ttl)},
+        )
+
+
+def _check_current_password(user_id: UUID, checked_hash: str, payload: UserProfileUpdate, settings: Settings) -> bool:
+    """Whether ``current_password`` is right (slow: before the row lock); raises for anything that
+    can be refused without trying it. The new password's rules come first: they are public, say
+    nothing about the current one, and breaking them doesn't use up a try."""
+    if payload.current_password is None:
+        raise api_error(400, "current_password_required", "Enter your current password to change it")
+    try:
+        enforce_password_policy(payload.password)
+    except WeakPassword as exc:
+        raise weak_password_error(exc) from None
+    _limit_password_tries(user_id, settings)
+    return verify_password(payload.current_password, checked_hash)
+
+
 @router.patch("/me", response_model=MessageResponse)
 def update_me(
     payload: UserProfileUpdate,
+    request: Request,
     current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db_session),
 ) -> MessageResponse:
     """Allow users to update their own profile details.
+
+    A new ``password`` needs ``current_password``, so a stolen access token can't take the account
+    over. When it's refused, nothing else in the request is applied. A wrong one is 403, not
+    401: the apps answer a 401 by refreshing the session.
 
     Args:
         payload (UserProfileUpdate): Desired profile changes.
@@ -291,13 +329,11 @@ def update_me(
         MessageResponse: Confirmation that the update was applied.
     """
 
-    password_hash = None
+    password_hash = checked_hash = None
     if payload.password is not None:  # "" is refused by the policy, not ignored
-        try:
-            enforce_password_policy(payload.password)
-        except WeakPassword as exc:
-            raise weak_password_error(exc) from None
-        password_hash = hash_password(payload.password)  # slow: before taking the lock
+        checked_hash = current_user.password_hash
+        if _check_current_password(current_user.id, checked_hash, payload, settings):
+            password_hash = hash_password(payload.password)  # slow: before taking the lock
         # The same row lock as /auth/reset-password, login and refresh: none can interleave.
         user = lock_user(db, current_user.id)
     else:
@@ -306,6 +342,28 @@ def update_me(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
+
+    if payload.password is not None:
+        # Refused too if the password changed since it was checked (a reset, another change).
+        problem = None
+        if password_hash is None:
+            problem = "wrong_current_password"
+        elif user.password_hash != checked_hash:
+            problem = "password_changed_meanwhile"
+        add_audit_event(
+            db,
+            AuditEventType.AUTH_PASSWORD_CHANGE_FAILURE if problem else AuditEventType.AUTH_PASSWORD_CHANGE_SUCCESS,
+            principal_id=user.id,
+            principal_email=user.email,
+            ip_address=request.client.host if request.client else "unknown",
+            user_agent=request.headers.get("user-agent"),
+            success=problem is None,
+            details={"reason": problem} if problem else None,
+        )
+        if problem:
+            db.commit()
+            log.warning("Password change refused", extra={"user_id": str(user.id)})
+            raise api_error(403, "current_password_wrong", "That isn't your current password")
 
     if payload.display_name is not None:
         user.display_name = payload.display_name or None
@@ -364,6 +422,7 @@ def export_me(
 @router.delete("/me", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)
 def delete_me(
     payload: AccountDeletionRequest,
+    request: Request,
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
@@ -377,19 +436,20 @@ def delete_me(
     active super admin gets 409 ``last_super_admin``.
     """
 
-    ttl = check_rate_limit(
-        bucket="delete_account",
-        identifier=str(current_user.id),
-        limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
-        window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
-    )
-    if ttl is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many attempts. Please try again later.",
-            headers={"Retry-After": str(ttl)},
-        )
+    _limit_password_tries(current_user.id, settings)
     if not verify_password(payload.password, current_user.password_hash):
+        user = _lock_user(db, current_user.id)  # gone meanwhile: the same 401, nothing recorded
+        add_audit_event(
+            db,
+            AuditEventType.AUTH_ACCOUNT_DELETION_FAILURE,
+            principal_id=user.id,
+            principal_email=user.email,
+            ip_address=request.client.host if request.client else "unknown",
+            user_agent=request.headers.get("user-agent"),
+            success=False,
+            details={"reason": "wrong_password"},
+        )
+        db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_AUTH_ERROR)
 
     user_id = current_user.id

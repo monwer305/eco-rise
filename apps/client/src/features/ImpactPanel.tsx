@@ -2,7 +2,7 @@
 // meadow, which only grows. Under it: one tile per metric, always in the same order (never
 // ranked), each with its icon and name in a tinted strip, and one honest comparison (CO₂ as
 // distance not driven, "about", with how we work it out). Old numbers stay while new ones load.
-import { Button, Card, Icon, IconBadge, LoadingRegion, Meadow, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
+import { Button, Card, Icon, IconBadge, LoadingRegion, MeadowScene, Notice, Sheet, Skeleton, sizes, Tally, Text, tintRoles, typeScale, useTheme, type IconName, type Tint } from "@ecorise/ui";
 import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "../api/errors";
@@ -38,13 +38,15 @@ function together(phrase: string): string {
 /** In the band: how many people took part over the period (or a warm "be the first"). */
 export function BandNumbers({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
-  const phrase = PERIOD_PHRASE[period];
   const wide = useWindowDimensions().width >= sizes.wide;
   if (impact.isPending) {
     return (
       <LoadingRegion label="Loading what everyone did">
         <Skeleton height={(wide ? typeScale.hero : typeScale.heroPhone).lineHeight} width="35%" />
-        <Skeleton height={typeScale.title.lineHeight} width="70%" />
+        <View className="gap-1">
+          <Skeleton height={typeScale.subheading.lineHeight} width="60%" />
+          <Skeleton height={typeScale.small.lineHeight} width="75%" />
+        </View>
       </LoadingRegion>
     );
   }
@@ -65,14 +67,16 @@ export function BandNumbers({ period }: { period: Period }) {
     );
   }
   const data = impact.data;
+  // While another period loads, the last numbers stay, with the period they belong to.
+  const phrase = PERIOD_PHRASE[data.period];
   if (data.people === 0) {
     return (
       <View testID="impact-empty" className="gap-2">
         <Text variant="heading" tone="onBand">
-          Be the first {period === "all" ? "to start the count" : phrase}.
+          Be the first {data.period === "all" ? "to start the count" : phrase}.
         </Text>
         <Text variant="body" tone="onBand">
-          {nothingYet("Nothing's been logged", period)}. Whatever anyone does next starts the count.
+          {nothingYet("Nothing's been logged", data.period)}. Whatever anyone does next starts the count.
         </Text>
       </View>
     );
@@ -94,14 +98,14 @@ export function BandNumbers({ period }: { period: Period }) {
   );
 }
 
-/** The band's foot: the meadow, once anyone took part. */
+/** The band's foot: the meadow. Its sprouts and caption come with the count; the hills are always there. */
 export function BandMeadow({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
   const wide = useWindowDimensions().width >= sizes.wide;
   const count = impact.data?.people ?? 0;
-  if (count === 0) return null;
-  // The hill's height: 160 wide; 112 on phones, so with its caption the meadow is 140 at most.
-  return <Meadow testID="meadow" people={count} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} formatCount={formatCount} height={wide ? 160 : 112} />;
+  // The period the count belongs to: while another one loads, its sprouts stay as they are.
+  const phrase = `took part ${PERIOD_PHRASE[impact.data?.period ?? period]}`;
+  return <MeadowScene testID="meadow" people={count} loading={impact.isPending} peopleLabel={people(count)} phrase={phrase} formatCount={formatCount} wide={wide} />;
 }
 
 /** Under the band: a tile per metric and the one comparison. */

@@ -400,19 +400,6 @@ export const meadowScene = {
   skyFrom: 375,
 } as const;
 
-/**
- * The still leaf shapes in the hero band's top-right corner (`bandAccent`, decorative). The box
- * is anchored to the corner and short enough to end above the big number: wide, above it; phones,
- * above the period switch (plus the top safe area). Text that can sit over them (the title and
- * intro, `onBand`) is checked against the wash at both ends of the band (test/tokens.test.ts).
- */
-export const bandLeaves = {
-  /** Every shape's opacity: 10-14% (the spec's range); the shapes never overlap, so it never adds up. */
-  opacity: 0.12,
-  wide: { width: 220, height: 140 },
-  phone: { width: 150, height: 88 },
-} as const;
-
 /** Motion: eases in and settles. Everything here turns off with the system's reduce motion. */
 export const motion = {
   duration: {

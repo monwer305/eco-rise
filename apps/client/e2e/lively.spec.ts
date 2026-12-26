@@ -260,12 +260,13 @@ test("impact tiles: under the band, side by side, filling their rows at every wi
   for (const width of [320, 900, 1100]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByTestId("metric-waste_kg")).toBeVisible();
-    const [band, co2, water, waste, bar] = await Promise.all(["together-band", "metric-co2_kg", "metric-water_l", "metric-waste_kg", "goal-bar"].map(place));
-    if (!band || !co2 || !water || !waste || !bar) throw new Error("missing");
+    const [band, tiles, co2, water, waste, bar] = await Promise.all(["together-band", "impact-tiles", "metric-co2_kg", "metric-water_l", "metric-waste_kg", "goal-bar"].map(place));
+    if (!band || !tiles || !co2 || !water || !waste || !bar) throw new Error("missing");
     expect(co2.y).toBeGreaterThan(band.bottom);
     expect(water).toMatchObject({ y: co2.y, height: co2.height });
     expect(waste.bottom, "the goal comes after").toBeLessThan(bar.y);
-    expect(Math.abs((width === 1100 ? waste : water).right - waste.right)).toBeLessThan(1);
+    expect(Math.abs(waste.right - tiles.right), "the last tile ends where the content does").toBeLessThan(1);
+    if (width !== 1100) expect(Math.abs(water.right - tiles.right)).toBeLessThan(1);
     if (width === 1100) expect(waste.y).toBe(co2.y);
     else expect(waste).toMatchObject({ x: co2.x });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -329,4 +330,64 @@ test("scrolling: a finger on the meadow scrolls the page, and the hills behind s
   }
   // The far hill 12 px, the middle one and what stands on it 6, the near ones not at all.
   await expect.poll(sunk).toEqual([12, 6, 0, 6, 0]);
+});
+
+const titles = ["Cycle instead of driving", "Take the bus or train", "Eat a meat-free meal", "Refill a water bottle", "Line-dry the laundry", "Pick up litter", "Compost food scraps", "Take a shorter shower", "Wash clothes cold", "Plant a tree"];
+const catalogue = Array.from({ length: 30 }, (_, index) => ({ ...ride, id: `c${String(index)}`, title: index === 3 ? long : `${titles[index % 10] ?? ""} ${String(index)}`, category: ["TRANSPORT", "FOOD", "WASTE", "ENERGY", "WATER"][index % 5] }));
+
+test("Log: tiles in columns at every width, and the rest by keyboard", async ({ page }) => {
+  await serveApi(page, { ...routes, "GET /v1/activities/": ok(pageOf(catalogue)), "GET /v1/me/favourites": ok({ items: catalogue.slice(0, 12) }) });
+  await page.goto("/log");
+  const tiles = page.getByTestId("catalogue-activity");
+  const favourites = page.getByTestId("favourite");
+  await expect(tiles).toHaveCount(24);
+  const inFirstRow = (all: Locator) => all.evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().y === nodes[0]?.getBoundingClientRect().y).length);
+  for (const [width, columns, small, shown] of [[320, 1, 1, 4], [390, 2, 2, 4], [900, 3, 4, 8], [1280, 3, 4, 8]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(favourites).toHaveCount(shown);
+    await expect.poll(async () => [await inFirstRow(tiles), await inFirstRow(favourites)], { message: `columns at ${String(width)}` }).toEqual([columns, small]);
+    // Nothing cut off: the longest title is inside its tile, below the picture, and above its category.
+    const [tile, title, category] = await tiles.nth(3).evaluate((node) => [node, ...Array.from(node.querySelectorAll('[dir="auto"]'))].map((part) => part.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+    if (!tile || !title || !category) throw new Error("no tile");
+    expect(title.top).toBeGreaterThan(tile.top + 60);
+    expect(title.bottom).toBeLessThanOrEqual(category.top);
+    expect(category.bottom).toBeLessThan(tile.bottom);
+    await check(page, `log-tiles-${String(width)}`);
+  }
+  await page.getByRole("button", { name: "Show all 12 favourites" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(favourites).toHaveCount(12);
+  await expect(favourites.nth(8)).toBeFocused();
+  await page.getByRole("button", { name: "Show all 30 activities" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(tiles).toHaveCount(30);
+  await expect(tiles.nth(24)).toBeFocused();
+  await check(page, "log-tiles-all");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/log/c24");
+});
+
+test("Log: a tile rises for the keyboard as for a mouse, and stays put with reduce motion", async ({ page, isMobile }) => {
+  await serveApi(page, { ...routes, "GET /v1/activities/": ok(pageOf(catalogue.slice(0, 3))) });
+  await page.goto("/log");
+  const tile = page.getByTestId("catalogue-activity").first();
+  // Its own movement, whatever the page scrolls to show it.
+  const risen = () => tile.evaluate((node) => -new DOMMatrix(getComputedStyle(node.parentElement ?? node).transform).f);
+  await page.getByRole("button", { name: "Choose favourites" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(tile).toBeFocused();
+  await expect.poll(risen).toBe(3);
+  await page.keyboard.press("Tab");
+  await expect.poll(risen).toBeCloseTo(0, 5);
+  if (!isMobile) {
+    await tile.hover();
+    await expect.poll(risen).toBe(3);
+    await page.mouse.move(2, 2);
+    await expect.poll(risen).toBeCloseTo(0, 5);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("Shift+Tab");
+  await expect(tile).toBeFocused();
+  await page.waitForTimeout(250);
+  expect(await risen()).toBeCloseTo(0, 5);
 });

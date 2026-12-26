@@ -267,7 +267,7 @@ test("sign up, onboarding, Together, log, my impact, delete account", async ({ p
 /**
  * What the main test favourites and logs: on a seeded stack (`make seed`) a real activity, so the
  * screenshots look like the app people use; on a fresh one (CI) the test's own. The long-word
- * test activity is still checked at 320 px in Log's list and in the cheer test.
+ * test activity is still checked at 320 px in Log's tiles and in the cheer test.
  */
 async function logTarget(): Promise<{ title: string; kgPerKm: number }> {
   const seeded = "Cycle instead of driving";
@@ -338,9 +338,12 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
   await page.getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(title)}`) }).click();
   await expect(page.getByText("1 of 12 picked.")).toBeVisible();
   await check(page, "onboarding-favourites");
+  // The goal's card moves what's under the band: nothing is measured before it has answered.
+  const goalAnswered = page.waitForResponse((response) => response.url().endsWith("/v1/community/goal"));
   await page.getByRole("button", { name: "Save and start" }).click();
 
   await expect(page.getByTestId("together")).toBeVisible();
+  await goalAnswered;
   await expect(page.getByRole("radio", { name: "Today" })).toBeChecked();
   await expect(page.getByTestId("impact").or(page.getByTestId("impact-empty"))).toBeVisible();
   const before = await allTimePeople(page);
@@ -380,6 +383,11 @@ async function signUpToDeletion(page: Page, target: { title: string; kgPerKm: nu
   await expect(page.getByTestId("log")).toBeVisible();
   await fitsWidth(page);
   await check(page, "log");
+  // On a used stack the long word is past the first tiles: search finds it all the same.
+  const everything = page.getByTestId("catalogue");
+  await search(page, testActivity().title);
+  await expect(everything.getByRole("button", { name: `${testActivity().title}. Transport`, exact: true })).toBeVisible();
+  await fitsWidth(page);
   await page.getByTestId("favourites").getByRole("button", { name: new RegExp(`^${escapeRegExp(title)}`) }).click();
   await expect(page.getByTestId("log-activity")).toBeVisible();
   const distance = page.getByLabel("Distance (km)", { exact: true });

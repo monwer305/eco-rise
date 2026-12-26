@@ -186,6 +186,14 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   (`impactCo2`, `impactWater`, `impactWaste`, `impactTrees`) with `onImpact` text; only metrics with
   something to show. Under the band, two in a row (an odd last one goes across), one row from
   1080 px, plain tiles from 1220 px. They aren't controls: hovering only lifts them.
+- **Activity tiles** (`ActivityTile`), directly on Log's page, no card around them: a picture on its
+  category's tint (chosen by words in the title, else the category's icon; an unknown category gets
+  the sprout on green), a low hill behind the title, and the category under it, never on the hill (too
+  little contrast). Titles are never cut: the tile grows. Descriptions are on the form, and search
+  still matches them. "Your favourites" come first, in smaller tiles without the category's name:
+  four in a row on wide screens, the others three; two on phones; one under 340 px or with text over
+  1.3 times. The first 8 favourites (phones 4) and 24 activities show, then "Show all 60", which
+  moves focus to the first new tile.
 - **Comparisons:** one honest comparison at a time, worded "about", with its source a tap away
   ("How we work this out"). Today only CO₂ as distance not driven by an average car (0.17 kg
   CO₂e per km, UK DESNZ/Defra conversion factors).

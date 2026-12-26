@@ -42,14 +42,6 @@ It doesn't revoke the rest of that token's chain ("family"), so if a stolen toke
 one race, whoever rotated last keeps a valid session. Track a family id per login and revoke the
 whole family when a revoked token is reused (mind web tabs racing legitimately, ADR 0008).
 
-### 16. Concurrent refreshes with one token can both succeed
-`_rotate_refresh_token` reads the token row without a lock (`SELECT ... FOR UPDATE`) or a
-conditional update, so two simultaneous refreshes with the same token can both pass the
-`revoked` check and each get a new refresh token. Lock the row, or `UPDATE ... SET revoked = true
-WHERE id = ... AND NOT revoked` and fail when no row changed. The same gap lets a refresh already in flight
-when the password changes (which revokes every refresh token, #25 fixed) insert its new token
-just after the revocation.
-
 ### 17. minikube overlay: the "never pull" patch misses the Deployments
 `infra/k8s/overlays/minikube/kustomization.yaml` sets `imagePullPolicy: Never` on Deployments
 selected by `app.kubernetes.io/component in (backend,gateway)`, but that label is only on the pod
@@ -263,6 +255,11 @@ then the service's other requests wait or fail too, possibly for a while after t
 from the code, not reproduced. Fix ideas: a limit on abandoned counts, a small pool of their own, or
 database timeouts (`statement_timeout`, TCP keepalives) that free a dead connection.
 
+### 62. Old refresh tokens are never deleted
+`refresh_tokens` gets a row per login and refresh, and nothing removes expired ones until the account is
+deleted. There is also no index on `user_id`, which logout-all, password changes and account
+deletion filter by. Fix: an index, and a periodic delete of rows some days past `expires_at`.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
@@ -275,6 +272,8 @@ database timeouts (`statement_timeout`, TCP keepalives) that free a dead connect
 
 ## Fixed
 
+- **Simultaneous refreshes with one token could all succeed, and a refresh or login in flight could survive a
+  password change** (was #16): everything that issues or revokes refresh tokens now locks the person's row first.
 - **The leaderboard failed if Redis went away after it was connected** (was #59): reading a board was a 500.
   With `REDIS_URL` set, an outage or a timeout (0.5 s) is now a miss, writes and clears are skipped, and nothing is
   kept in the process instead (replicas would disagree). After a missed clear, also that of an account

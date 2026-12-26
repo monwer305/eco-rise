@@ -166,13 +166,13 @@ def test_the_same_link_used_twice_at_once_resets_once(sent_emails, monkeypatch, 
     _, email = _register(client)
     token = _reset_link_token(client, email, sent_emails)
 
-    real_hash = routes.hash_password
+    real_revoke = routes.revoke_refresh_tokens
 
-    def slow_hash(password: str) -> str:
-        time.sleep(0.3)  # widen the window between the check and the commit
-        return real_hash(password)
+    def slow_revoke(db, user_id) -> int:
+        time.sleep(0.5)  # widen the window between the check and the commit
+        return real_revoke(db, user_id)
 
-    monkeypatch.setattr(routes, "hash_password", slow_hash)
+    monkeypatch.setattr(routes, "revoke_refresh_tokens", slow_revoke)
     results: dict[str, int] = {}
 
     def reset(new_password: str) -> None:
@@ -277,14 +277,14 @@ def test_a_profile_password_change_racing_a_reset_leaves_one_consistent_result(
     session = _login(client, email)
     token = _reset_link_token(client, email, sent_emails)
 
-    real_hash = auth_routes.hash_password
+    real_revoke = auth_routes.revoke_refresh_tokens
 
-    def slow_hash(password: str) -> str:
-        time.sleep(0.3)
-        return real_hash(password)
+    def slow_revoke(db, user_id) -> int:
+        time.sleep(0.5)
+        return real_revoke(db, user_id)
 
-    monkeypatch.setattr(auth_routes, "hash_password", slow_hash)
-    monkeypatch.setattr(user_routes, "hash_password", slow_hash)
+    monkeypatch.setattr(auth_routes, "revoke_refresh_tokens", slow_revoke)
+    monkeypatch.setattr(user_routes, "revoke_refresh_tokens", slow_revoke)
     results: dict[str, int] = {}
 
     def reset() -> None:

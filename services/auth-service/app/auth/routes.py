@@ -27,8 +27,8 @@ from app.schemas import (
     UserOut,
     VerifyEmailRequest,
 )
-from app.services.refresh_tokens import revoke_refresh_tokens
-from app.utils.audit import record_audit_event
+from app.services.refresh_tokens import find_refresh_token, lock_user, revoke_refresh_tokens
+from app.utils.audit import add_audit_event, record_audit_event
 from app.utils.jwt import (
     create_access_token,
     create_email_verification_token,
@@ -110,7 +110,6 @@ def _rotate_refresh_token(
     """
 
     old_rt.revoked = True
-    db.add(old_rt)
 
     refresh_info = create_refresh_token(
         subject=str(user_id), email=email, roles=roles
@@ -360,6 +359,28 @@ def login(
             403, "email_not_verified", "Please confirm your email address first; we can send the link again"
         )
 
+    # The password was checked without a lock (bcrypt is slow): if it changed since, or the account
+    # was disabled or deleted, this login must not start a session (known issue #16).
+    user_id, checked_hash = user.id, user.password_hash
+    user = lock_user(db, user_id)
+    if user is None or user.password_hash != checked_hash or user.disabled or not user.is_active:
+        log.warning("Login refused: the account changed meanwhile", extra={"user_id": str(user_id)})
+        # Nothing about a person whose account is gone: its deletion already cleared their events.
+        person = {} if user is None else {
+            "principal_id": user_id,
+            "principal_email": canonical_email,
+            "ip_address": client_host,
+            "user_agent": user_agent,
+        }
+        add_audit_event(
+            db, AuditEventType.AUTH_LOGIN_FAILURE, success=False, details={"reason": "account_changed"}, **person
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_AUTH_ERROR,
+        )
+
     access_token = create_access_token(
         subject=str(user.id), email=user.email, roles=user.roles
     )
@@ -395,6 +416,8 @@ def refresh(
 ) -> TokenResponse:
     """Rotate refresh tokens and issue a new access token.
 
+    One token works once, also for simultaneous requests. Every refusal is the same 401.
+
     Args:
         payload (RefreshRequest): Request containing the current refresh token.
 
@@ -428,28 +451,10 @@ def refresh(
     jti = token_payload.get("jti")
     email = token_payload.get("email")
 
-    old_rt = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.jti == jti, RefreshToken.user_id == user_id)
-        .first()
-    )
-    if not old_rt or old_rt.revoked:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=GENERIC_AUTH_ERROR,
-        )
-
-    if old_rt.token_hash != hash_token(payload.refresh_token):
-        old_rt.revoked = True
-        db.add(old_rt)
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=GENERIC_AUTH_ERROR,
-        )
-
-    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True), User.disabled.is_(False)).first()
-    if not user:
+    # Held until the commit: another refresh, a logout or a password change waits for this one.
+    user = lock_user(db, user_id)
+    old_rt = find_refresh_token(db, user_id, jti, hash_token(payload.refresh_token))
+    if user is None or not user.is_active or user.disabled or old_rt is None or old_rt.revoked:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_AUTH_ERROR,
@@ -482,15 +487,12 @@ def logout(payload: LogoutRequest, db: Session = Depends(get_db_session)) -> Res
     if token_payload.get("type") != "refresh":
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    rt = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.jti == token_payload.get("jti"), RefreshToken.user_id == user_id)
-        .first()
-    )
-    if rt is not None and not rt.revoked and rt.token_hash == hash_token(payload.refresh_token):
+    lock_user(db, user_id)
+    rt = find_refresh_token(db, user_id, token_payload.get("jti"), hash_token(payload.refresh_token))
+    if rt is not None and not rt.revoked:
         rt.revoked = True
-        db.commit()
         log.info("Refresh token revoked (logout)", extra={"user_id": str(user_id), "jti": rt.jti})
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -502,6 +504,7 @@ def logout_all(
     """Revoke every refresh token of the caller (log out on all devices). Needs an access token;
     access tokens already issued stay valid until they expire."""
 
+    lock_user(db, current_user.id)  # a refresh in flight finishes first, then loses its token too
     revoked = revoke_refresh_tokens(db, current_user.id)
     db.commit()
     log.info("All refresh tokens revoked", extra={"user_id": str(current_user.id), "revoked": revoked})
@@ -667,14 +670,10 @@ def reset_password(
 
     token_email = token_payload.get("email")
 
-    # Locked until the commit: two requests with the same link can't both see the old password.
-    user = (
-        db.query(User)
-        .filter(User.id == user_id)
-        .with_for_update()
-        .populate_existing()
-        .first()
-    )
+    password_hash = hash_password(payload.new_password)  # slow: before taking the lock
+    # Locked until the commit: two requests with the same link can't both see the old password,
+    # and a refresh or login in flight can't add a token after the revocation below.
+    user = lock_user(db, user_id)
     if not user:
         record_audit_event(
             AuditEventType.AUTH_PASSWORD_RESET_FAILURE,
@@ -729,7 +728,7 @@ def reset_password(
             detail=GENERIC_AUTH_ERROR,
         )
 
-    user.password_hash = hash_password(payload.new_password)
+    user.password_hash = password_hash
     user.updated_by = user.id
     db.add(user)
     # Whoever had a session (often the reason for the reset) loses it; same transaction.

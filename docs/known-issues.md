@@ -271,9 +271,10 @@ without the viewer's part for a few seconds.
 Progress is shown in the target's unit (`goalWords` in `apps/client/src/features/CommunityGoal.tsx`), so 42 kg of a
 10 t goal rounds to 0 t. A small community sees this for days. Fix: use the amount's own unit while it rounds to 0.
 
-### 73. A new password with a NUL character is a 500
-`passlib` refuses it, and register, reset-password and `PATCH /users/me` don't expect that. Nothing is saved. Fix: refuse it in
-the password policy (`enforce_password_policy`).
+### 74. Registering tells whether an email has an account
+`POST /auth/register` answers 409 for an email that has an account and 201 otherwise, and has no rate limit, so anyone
+can test who is here. Fix: the same answer for both, with a mail to the owner of an existing account, and a limit per
+address. Do it before the first invitation, with #67.
 
 ## Tech debt
 
@@ -291,6 +292,9 @@ the password policy (`enforce_password_policy`).
   `current_password` with a new `password` (400 `current_password_required`, 403 `current_password_wrong`).
 - **A login told whether an account exists** (was #64): by its time (no bcrypt for an unknown email), and by a 500
   instead of the 401 for a password with a NUL character. Both now get the same work and the same answer.
+  Registering still tells (#74).
+- **A new password with a NUL character was a 500** (was #73), and one with half a surrogate pair: bcrypt takes neither.
+  Register, reset and `PATCH /users/me` now answer 400 `weak_password`.
 - **auth-service had no rate limits without Redis** (was #8): with `REDIS_URL` unset, or Redis down or slow, the same
   limits now count in each process. What remains then: N replicas allow up to N times the limit, a
   restart forgets the counts, and a flood of 10,000 made-up identifiers per action can push out counters.

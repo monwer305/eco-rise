@@ -3,12 +3,16 @@ whether or not the account exists (#64)."""
 
 from __future__ import annotations
 
+import json
+import uuid
+
 import pytest
 
 from app.enums import AuditEventType
-from app.models import AuditEvent
+from app.models import AuditEvent, User
 from app.users import routes as user_routes
 from app.utils import security
+from app.utils.jwt import create_reset_token
 from tests.test_refresh_races import NEW_PASSWORD, PASSWORD, REFUSED, _client, _during, _ending, _live, _login, _register
 
 
@@ -96,8 +100,55 @@ def test_a_password_that_changed_meanwhile_is_no_longer_the_current_one(db_sessi
     assert refused.status_code == (404 if other == "delete" else 403)
     assert _login(email, "Too!Late3").status_code == 401
     assert _login(email, NEW_PASSWORD).status_code == (401 if other == "delete" else 200)
+    late_events = [e for e in _events(db_session) if e[0] == "failure"]
     if other == "delete":  # nothing about someone who is gone
-        assert _events(db_session) == []
+        assert late_events == []
+    else:  # not "wrong": the person sees this in their export
+        assert late_events == [("failure", False, email, {"reason": "password_changed_meanwhile"})]
+
+
+def test_password_tries_on_change_and_deletion_share_one_limit(db_session, person, test_settings):
+    email, auth = person
+
+    def delete(password: str):
+        return _client().request("DELETE", "/users/me", headers=auth, json={"password": password})
+
+    limit = test_settings.RATE_LIMIT_LOGIN_REQUESTS
+    assert delete("Wrong!Pass1").status_code == 401
+    assert {_change(auth, current_password="Wrong!Pass1").status_code for _ in range(limit - 1)} == {403}
+    assert delete(PASSWORD).status_code == 429
+    assert _change(auth, current_password=PASSWORD).status_code == 429
+    kind = AuditEventType.AUTH_ACCOUNT_DELETION_FAILURE.value
+    (event,) = db_session.query(AuditEvent).filter(AuditEvent.event_type == kind)
+    assert (event.principal_email, event.success, event.details) == (email, False, {"reason": "wrong_password"})
+
+
+# --- passwords bcrypt can't take (#73) ---
+
+UNUSABLE = ["Aa1!nul\0nul", "Aa1!half\ud800pair"]
+
+
+def _send(method: str, path: str, body: dict, headers: dict[str, str] | None = None):
+    # As ASCII JSON escapes: httpx's own encoding can't send half a surrogate pair.
+    headers = {"content-type": "application/json", **(headers or {})}
+    return _client().request(method, path, content=json.dumps(body), headers=headers)
+
+
+@pytest.mark.parametrize("password", UNUSABLE)
+def test_a_new_password_bcrypt_cannot_take_is_weak_password(db_session, person, password):
+    email, auth = person
+    user_id = db_session.query(User.id).filter(User.email == email).scalar()
+    hashed = db_session.query(User.password_hash).filter(User.email == email).scalar()
+    db_session.rollback()
+    answers = [
+        _send("POST", "/auth/register", {"email": f"{uuid.uuid4().hex}@example.com", "password": password}),
+        _send("POST", "/auth/reset-password",
+              {"token": create_reset_token(str(user_id), email, hashed), "new_password": password}),
+        _send("PATCH", "/users/me", {"password": password, "current_password": PASSWORD}, auth),
+    ]
+    assert [(a.status_code, a.json()["error"]["code"]) for a in answers] == [(400, "weak_password")] * 3
+    assert "Aa1!" not in "".join(a.text for a in answers)
+    assert _login(email).status_code == 200
 
 
 # --- login (#64) ---
@@ -121,10 +172,10 @@ def test_an_unknown_email_costs_a_login_the_same_bcrypt_work(monkeypatch):
     assert known.split("$")[1:3] == unknown.split("$")[1:3]  # same algorithm and cost
 
 
-@pytest.mark.parametrize("password", ["nul\0", "x" * 5000])
+@pytest.mark.parametrize("password", [*UNUSABLE, "x" * 5000])
 def test_a_password_bcrypt_cannot_take_is_the_same_401(password):
     for who in (_register(), "nobody@example.com"):
-        answer = _login(who, password)
+        answer = _send("POST", "/auth/login", {"email": who, "password": password})
         assert (answer.status_code, answer.json()) == (401, REFUSED)
 
 

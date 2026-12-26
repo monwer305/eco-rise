@@ -49,7 +49,7 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   (never below 8: a lower value stops startup) and `PASSWORD_REQUIRE_UPPER|LOWER|NUMBER|SYMBOL`
   (`config.yml`: 12 and all four; the code's defaults: 8 and all four). `max_bytes` is bcrypt's
   fixed limit: a new password over 72 UTF-8 bytes is refused rather than silently cut (72
-  letters or digits; fewer with accents or emoji). Letters and numbers are Unicode-aware; a
+  letters or digits; fewer with accents or emoji). So is one with a NUL or half a surrogate pair, which bcrypt can't take. Letters and numbers are Unicode-aware; a
   symbol is any other character, a space included.
 - Every password value is bounded before hashing or verifying: over 1024 characters, a login is
   the usual generic 401 and the account-deletion confirmation a 422; nothing that long reaches
@@ -226,10 +226,11 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   1. **400** `current_password_required` when it's missing;
   2. **400** `weak_password` when the policy refuses the new one (before the current one is tried:
      the rules are public, and it uses up no try);
-  3. **429** past the login rate limit, counted per account, apart from logins;
+  3. **429** past the login rate limit, counted per account for this and account deletion together;
   4. **403** `current_password_wrong` (not 401, which the apps answer by refreshing the session), also
      when the password was changed or reset meanwhile.
-- A change and a wrong current password are audited (`auth.password.change.success` / `.failure`).
+- A change and a wrong current password are audited (`auth.password.change.success` / `.failure`,
+  the latter also when the password changed meanwhile, with its own reason).
 - Changing `password` revokes all of the person's refresh tokens, the caller's own too, in the
   same transaction (under the user row lock, like a reset): every device has to log in again.
   Access tokens already issued, this one included, stay valid until they expire
@@ -258,7 +259,8 @@ A request body over `MAX_BODY_BYTES` (1 MiB) is **413** `body_too_large`; profil
   expires (at most `ACCESS_TOKEN_EXPIRES_MIN`); it finds no data.
 - Errors: **401** `"Authentication failed"` for a wrong password (nothing is deleted); **409**
   `last_super_admin` when the caller is the only active super admin (see below); **422**
-  without `password`; **429** with `Retry-After` past the login rate limit (per account).
+  without `password`; **429** with `Retry-After` past the login rate limit (per
+  account, together with password changes). A wrong password is audited (`auth.account.deletion.failure`).
 
 ### `GET /users/me/export` (data export)
 - **200 OK** – everything this service keeps about the caller; never password or token hashes:
@@ -363,5 +365,5 @@ super admins don't count.
   until their window ends. After a failure, Redis is tried again every 5 s.
 - Error responses deliberately generic to avoid leaking sensitive state (`"Authentication failed"`, `"Access denied"`, `"Unable to process request"`).
 - Password resets require SMTP configuration; response stays generic even when email absent.
-- Audit events are recorded for failed logins, password resets and changes, and refresh-token reuse; a person sees their own in
+- Audit events are recorded for failed logins, password resets and changes, refused account deletions, and refresh-token reuse; a person sees their own in
   `GET /users/me/export`, nobody else's.

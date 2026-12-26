@@ -59,7 +59,7 @@ def test_deletion_is_rate_limited(client: TestClient, db_session, monkeypatch):
     refused = _delete(client, auth)  # even with the right password, until the window passes
     assert refused.status_code == 429 and refused.headers["Retry-After"] == "120"
     assert refused.json()["error"]["code"] == "rate_limited"
-    assert calls[0] == ("delete_account", user_id)  # per account
+    assert calls[0] == ("confirm_password", user_id)  # per account
     assert db_session.get(User, uuid.UUID(user_id)) is not None
 
 

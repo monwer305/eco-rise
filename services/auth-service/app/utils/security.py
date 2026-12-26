@@ -27,6 +27,15 @@ PASSWORD_MAX_BYTES = 72
 PASSWORD_MAX_CHARS = 1024
 
 
+def _bcrypt_can_take(password: str) -> bool:
+    """False with a NUL or half a surrogate pair (JSON allows both): hashing those raises."""
+    try:
+        password.encode()
+    except UnicodeEncodeError:
+        return False
+    return "\0" not in password
+
+
 def hash_password(password: str) -> str:
     """Hash a plaintext password with the configured bcrypt context (after the policy, which
     keeps it within PASSWORD_MAX_BYTES; longer values are refused here too, never truncated).
@@ -57,8 +66,8 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
         # Never hand passlib an unbounded value (it raises past 4096 bytes); nobody's password
         # is that long, so it's simply wrong: the caller answers with its usual generic error.
         return False
-    if "\0" in plain_password:
-        return False  # bcrypt can't hash it, so nobody has it; passlib would raise
+    if not _bcrypt_can_take(plain_password):
+        return False  # so it's nobody's password
     if not hashed_password or not pwd_ctx.identify(hashed_password):
         pwd_ctx.verify(plain_password, _NO_ACCOUNT_HASH)
         return False
@@ -125,7 +134,7 @@ _RULE_CHECKS = {
 
 class WeakPassword(ValueError):
     """The password misses some rules of the policy: ``unmet`` names them (``min_length``,
-    ``max_bytes`` and ``PASSWORD_RULES``), the message lists them in words. Never contains the
+    ``max_bytes``, ``characters`` and ``PASSWORD_RULES``), the message lists them in words. Never contains the
     password."""
 
     def __init__(self, unmet: list[str], min_length: int) -> None:
@@ -133,6 +142,8 @@ class WeakPassword(ValueError):
         parts = [f"at least {min_length} characters"] if "min_length" in unmet else []
         if "max_bytes" in unmet:
             parts.append(f"at most {PASSWORD_MAX_BYTES} bytes (72 letters or digits; fewer with accents or emoji)")
+        if "characters" in unmet:
+            parts.append("different characters (one of them can't be used in a password)")
         parts += [_RULE_WORDS[rule] for rule in PASSWORD_RULES if rule in unmet]
         super().__init__("The password needs " + ", ".join(parts) + ".")
 
@@ -151,10 +162,13 @@ def required_password_rules() -> list[str]:
 
 def unmet_password_rules(password: str) -> list[str]:
     """Which rules ``password`` misses: ``min_length``, ``max_bytes`` and/or names from
-    ``PASSWORD_RULES``. A value over PASSWORD_MAX_CHARS is only ever ``max_bytes``."""
+    ``PASSWORD_RULES``. A value over PASSWORD_MAX_CHARS is only ever ``max_bytes``, and one that
+    bcrypt can't take only ``characters``."""
     settings = ConfigMapper.get()
     if len(password) > PASSWORD_MAX_CHARS:
         return ["max_bytes"]  # don't scan a huge value; it fails anyway
+    if not _bcrypt_can_take(password):
+        return ["characters"]
     unmet = ["min_length"] if len(password) < settings.PASSWORD_MIN_LENGTH else []
     if len(password.encode()) > PASSWORD_MAX_BYTES:
         unmet.append("max_bytes")

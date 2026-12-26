@@ -56,6 +56,23 @@ describe("the goal's words", () => {
     expect(goalWords(goal({ metric: "waste_kg", target: 50, progress: 4 }), "metric").lead).toBe("4 kg of waste kept out together");
   });
 
+  it("a small start on a big goal is never 0: its own unit, or 'less than'", () => {
+    const words = (extra: Partial<Goal>, units: "metric" | "imperial" = "metric") => goalWords(goal(extra), units);
+    expect(words({ progress: 42 })).toEqual({ valueText: "42 kg of 10 t CO₂", lead: "42 kg CO₂ saved together", detail: "of our 10 t goal" });
+    expect(words({ progress: 49.9 }).lead).toBe("49.9 kg CO₂ saved together");
+    // From 0.1 t on, the target's unit, as before.
+    expect(words({ progress: 50 })).toMatchObject({ valueText: "0.1 of 10 t CO₂", lead: "0.1 t CO₂ saved together" });
+    expect(words({ progress: 0.02 })).toMatchObject({ valueText: "less than 0.1 kg of 10 t CO₂", lead: "Less than 0.1 kg CO₂ saved together" });
+    expect(words({ progress: 0.02 }, "imperial")).toMatchObject({ valueText: "less than 0.1 of 22K lb CO₂", lead: "Less than 0.1 lb CO₂ saved together" });
+    expect(words({ metric: "water_l", target: 2000, progress: 0.1 }, "imperial").lead).toBe("Less than 0.1 gal of water saved together");
+    expect(words({ metric: "waste_kg", target: 50, progress: 0.04 }).valueText).toBe("less than 0.1 of 50 kg of waste");
+    expect(words({ metric: "trees", target: 10, progress: 0.9 })).toMatchObject({ valueText: "less than 1 of 10 trees", lead: "Less than 1 tree planted together" });
+    expect(words({ state: "ended", progress: 0.02 }).lead).toBe("Together we saved less than 0.1 kg CO₂");
+    // A real 0 (or no number) stays one.
+    expect(words({ progress: 0 })).toMatchObject({ valueText: "0 of 10 t CO₂", lead: "0 t CO₂ saved together" });
+    expect(words({ progress: Number.NaN }).valueText).toBe("0 of 10 t CO₂");
+  });
+
   it("celebrates together, past the target too; a missed goal leads with what we did, never 100%", () => {
     expect(goalWords(goal({ state: "reached", progress: 10400 }), "metric").lead).toBe("We did it: 10.4 t CO₂ together");
     expect(goalWords(goal({ state: "ended", progress: 8200 }), "metric")).toMatchObject({

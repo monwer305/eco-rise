@@ -155,7 +155,8 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   Together, under the band (on wide screens, at the top of the numbers' column; hidden when there's
   no goal): one flat `goalFill` bar in a `goalTrack` well (`ProgressBar`: a progressbar with min,
   max, now and the amounts as its value text). What we did leads ("6.4 t CO₂ saved together",
-  subheading, accent), then "of our 10 t goal · 12 days to go" (small, muted; days left in gentle
+  subheading, accent; "42 kg CO₂ saved together" while it's under 0.1 t, never a rounded 0), then
+  "of our 10 t goal · 12 days to go" (small, muted; days left in gentle
   words, "Ends tomorrow", "Last day", never a countdown), all in the person's units. Reached: "We
   did it: 10.4 t CO₂ together" in a band strip; ended short: "Together we saved 8.2 t CO₂", then
   "82% of our 10 t goal. Thank you, everyone who joined in.", never shame. Aggregates only: no

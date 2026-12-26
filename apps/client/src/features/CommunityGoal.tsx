@@ -49,7 +49,7 @@ function share(goal: Goal): number {
 const THANKS = "Thank you, everyone who joined in.";
 
 export interface GoalWords {
-  /** The bar's value in words: "6.4 of 10 t CO₂". Null: the progress isn't shown, so no bar. */
+  /** The bar's value in words: "6.4 of 10 t CO₂", "42 kg of 10 t CO₂". Null: the progress isn't shown, so no bar. */
   valueText: string | null;
   /** What we did, first and large: "6.4 t CO₂ saved together", "We did it: …", "Together we saved …". */
   lead: string;
@@ -68,7 +68,8 @@ export function goalWords(goal: Goal, units: Units): GoalWords {
   }
   const progress = goalAmount(goal.metric, goal.progress, units, goal.target);
   const total = goalAmount(goal.metric, goal.progress, units);
-  const valueText = `${progress.amount} of ${target.amount} ${target.unit}`;
+  const inItsUnit = progress.short === target.short ? progress.amount : `${progress.amount} ${progress.short}`;
+  const valueText = `${inItsUnit} of ${target.amount} ${target.unit}`;
   if (goal.state === "reached") return { valueText, lead: `We did it: ${total.amount} ${total.unit} together`, detail: THANKS };
   if (goal.state === "ended") {
     // With nothing to show, just thanks; otherwise how far, never 100% (it fell short).
@@ -76,7 +77,8 @@ export function goalWords(goal: Goal, units: Units): GoalWords {
     const percent = Math.min(progressPercent(share(goal)), 99);
     return { valueText, lead: `Together we ${total.done} ${total.amount} ${total.unit}`, detail: `${String(percent)}% of ${ourGoal}. ${THANKS}` };
   }
-  return { valueText, lead: `${progress.amount} ${progress.unit} ${progress.done} together`, detail: `of ${ourGoal}` };
+  const lead = `${progress.amount} ${progress.unit} ${progress.done} together`;
+  return { valueText, lead: lead.charAt(0).toUpperCase() + lead.slice(1), detail: `of ${ourGoal}` };
 }
 
 function GoalBar({ goal, valueText }: { goal: Goal; valueText: string | null }) {

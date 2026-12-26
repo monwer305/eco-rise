@@ -20,6 +20,7 @@ import {
   Screen,
   MEADOW_MAX,
   MeadowScene,
+  type MeadowSceneProps,
   meadowScene,
   sceneSpot,
   sproutSpot,
@@ -34,6 +35,7 @@ import {
   useFeedback,
   shadows,
 } from "../src";
+import { leanAway } from "../src/components/sceneMotion";
 
 function withTheme(children: React.ReactNode) {
   return <ThemeProvider scheme="light">{children}</ThemeProvider>;
@@ -442,7 +444,7 @@ describe("MeadowScene", () => {
     const view = await render(scene(12));
     const before = places();
     await view.rerender(scene(15));
-    expect(places().slice(0, 12)).toEqual(before);
+    expect(places()).toEqual(expect.arrayContaining(before));
     expect(run).toHaveBeenCalledTimes(1);
     // Another period is another picture: it grows in.
     await view.rerender(scene(15, "took part this week"));
@@ -491,6 +493,128 @@ describe("MeadowScene", () => {
     });
     await view.rerender(scene(12));
     expect([run.mock.calls.length, scale()]).toEqual([0, 1]);
+  });
+});
+
+describe("MeadowScene in motion", () => {
+  const hidden = { includeHiddenElements: true };
+  let timing: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    timing = jest.spyOn(Animated, "timing");
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+  const scene = (props: Partial<MeadowSceneProps> = {}) => withTheme(<MeadowScene wide people={209} peopleLabel="209 people" phrase="took part today" testID="scene" {...props} />);
+  const box = () => screen.getByTestId("scene-box", hidden);
+  const settle = () =>
+    act(() => {
+      jest.advanceTimersByTime(6000);
+    });
+  const open = async (props?: Partial<MeadowSceneProps>) => {
+    const view = await render(scene(props));
+    await fireEvent(box(), "layout", { nativeEvent: { layout: { width: 960, height: 240 } } });
+    await settle();
+    timing.mockClear();
+    return view;
+  };
+  const touch = async (locationX: number, locationY: number) => {
+    await fireEvent(box(), "touchMove", { nativeEvent: { locationX, locationY } });
+  };
+  const frame = () =>
+    act(() => {
+      jest.advanceTimersByTime(20);
+    });
+  const targets = () => timing.mock.calls.map(([, config]) => (config as { toValue: number }).toValue);
+
+  it("plants lean away from the pointer, most when it's near, not at all 80 px off", () => {
+    expect(leanAway(-1, 0)).toBeLessThan(-0.9);
+    expect(leanAway(40, 0)).toBeGreaterThan(0.5);
+    expect(leanAway(40, 0)).toBeLessThan(leanAway(10, 0));
+    expect([leanAway(80, 0), leanAway(-60, 60)]).toEqual([0, 0]);
+  });
+
+  it("a finger: only the plants near it move, once a frame, and stand up again when it lifts", async () => {
+    await open();
+    await touch(300, 190);
+    await touch(480, 190);
+    expect(targets()).toEqual([]);
+    await frame();
+    const leaning = targets().length;
+    expect(leaning).toBeGreaterThan(2);
+    expect(leaning).toBeLessThan(30); // of 66
+    timing.mockClear();
+    await touch(480, 190);
+    await frame();
+    expect(targets()).toEqual([]);
+    await fireEvent(box(), "touchCancel", { nativeEvent: {} });
+    expect(targets()).toEqual(Array.from({ length: leaning }, () => 0));
+  });
+
+  it("only watches: it never claims a touch, so the page can always scroll", async () => {
+    await open();
+    for (const claim of ["onStartShouldSetResponder", "onMoveShouldSetResponder", "onStartShouldSetResponderCapture", "onMoveShouldSetResponderCapture"]) {
+      expect(box().props[claim]).toBeUndefined();
+    }
+  });
+
+  it("back to a period before the next one has grown in: its sprouts grow again, never left half-grown", async () => {
+    // Runs that end only when told to (Jest's own Animated never moves).
+    const runs: { state: string; finish: () => void }[] = [];
+    jest.spyOn(Animated, "stagger").mockImplementation(() => {
+      let done: ((result: { finished: boolean }) => void) | undefined;
+      const run = { state: "made", finish: () => done?.({ finished: true }) };
+      runs.push(run);
+      return {
+        start: (callback?: typeof done) => {
+          done = callback;
+          run.state = "growing";
+        },
+        stop: () => {
+          run.state = "stopped";
+        },
+        reset: jest.fn(),
+      };
+    });
+    const states = () => runs.map(({ state }) => state);
+    const week = { phrase: "took part this week" };
+    const view = await render(scene());
+    runs[0]?.finish();
+    // Nobody in between: today is still full-grown.
+    await view.rerender(scene({ people: 0 }));
+    await view.rerender(scene());
+    expect(runs).toHaveLength(1);
+    await view.rerender(scene(week));
+    await view.rerender(scene());
+    expect(states()).toEqual(["stopped", "stopped", "growing"]);
+    // The same with nobody in between, while it's growing.
+    await view.rerender(scene({ people: 0 }));
+    await view.rerender(scene());
+    expect(states().slice(2)).toEqual(["stopped", "growing"]);
+  });
+
+  it("nobody yet: still hears a finger, still hidden from screen readers", async () => {
+    await open({ people: 0 });
+    expect(screen.getByTestId("scene", hidden).props).toMatchObject({ pointerEvents: "box-none", accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" });
+    await touch(480, 190);
+    await frame();
+    expect(targets().length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["hidden", { active: false }, false],
+    ["with reduce motion", {}, true],
+  ])("%s: grown, and nothing answers", async (_, props, reduce) => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(reduce);
+    const view = await render(scene({ ...props, people: null }));
+    await view.rerender(scene(props));
+    await touch(480, 190);
+    await frame();
+    expect(targets()).toEqual([]);
+    const { transform } = StyleSheet.flatten(screen.getAllByTestId("scene-sprout", hidden)[0]?.props.style as object) as { transform: object[] };
+    expect(transform.at(-1)).toEqual({ scale: 1 });
   });
 });
 

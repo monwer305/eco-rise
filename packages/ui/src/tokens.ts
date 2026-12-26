@@ -396,6 +396,8 @@ export const meadowScene = {
   far: 24,
   /** Sprouts and grass on the middle hill are a little fainter: they're farther away. */
   opacity: { farSprout: 0.86, grass: 0.42, farGrass: 0.34 },
+  /** Plants within `reach` px of a pointer or finger lean up to `degrees` away, in `near` ms, and back up in `back`. */
+  lean: { reach: 80, degrees: 8, near: 140, back: 600 },
   /** On phones narrower than this the moon would touch the intro. */
   skyFrom: 375,
 } as const;

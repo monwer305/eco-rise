@@ -36,7 +36,7 @@ export function MemberRow({ member, name, onPress }: { member: Member; name: str
         onFocus={ring.onFocus}
         onBlur={ring.onBlur}
         onPress={onPress}
-        className="min-h-touch flex-row items-center gap-3 rounded-lg px-2 py-2 active:bg-surface-sunken web:transition-colors web:duration-150"
+        className="min-h-touch flex-row items-center gap-3 rounded-lg px-2 py-2 active:bg-surface-sunken"
       >
         {text}
         <Icon name="chevron" size={16} color={colors.textMuted} />

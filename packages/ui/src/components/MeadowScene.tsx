@@ -2,7 +2,7 @@
 // sprouts are the only count. Grass and flowers are the same whatever the numbers say, so they never
 // look like a score or a reward. A sprout keeps the place its index gives it: when more people join,
 // new ones grow between the others and nothing moves. Circles keep the plainer `Meadow`.
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 import { useReducedMotionSetting } from "../motion";
@@ -11,6 +11,7 @@ import { meadowScene, motion } from "../tokens";
 import { MEADOW_MAX, random } from "./Band";
 import { SeedMark, SproutMark, TuftMark } from "./Icons";
 import { fieldUnit } from "./Illustrations";
+import { leanStyle, useSceneMotion, type SceneMotion } from "./sceneMotion";
 import { decorative } from "./SoftField";
 import { Text } from "./Text";
 
@@ -114,32 +115,58 @@ const stand = (spot: Spot, width: number, height: number, opacity: number) => ({
   opacity,
 });
 
+/** A plant's turns, all around its base: its own tilt, and away from a pointer. */
+const turns = (moves: SceneMotion, key: string, spot: Spot, height: number, sceneHeight: number) => [
+  { rotate: `${String(spot.tilt)}deg` },
+  leanStyle(moves.field.plant(key, spot.x, spot.y * sceneHeight - height / 2)),
+];
+
+interface Layer {
+  moves: SceneMotion;
+  height: number;
+  /** The plants on the middle hill, or the ones in front of it. */
+  far: boolean;
+}
+
 /** The sprouts grow in from the left, in this many steps. */
 const COLUMNS = 8;
 
-/** The count, growing in once when it appears; `key` it by what it counts to see that again. */
-function Sprouts({ whole, rest, near, reduced }: { whole: number; rest: boolean; near: number; reduced: boolean | null }) {
-  const { colors } = useTheme();
-  const [columns] = useState(() => Array.from({ length: COLUMNS }, () => new Animated.Value(reduced ? 1 : 0)));
-  useEffect(() => {
-    // Not known yet: still in the ground, rather than growing and then jumping.
-    if (reduced === null) return undefined;
-    if (reduced) {
-      for (const column of columns) column.setValue(1);
-      return undefined;
-    }
+/**
+ * The sprouts growing in, a value per column; again when `picture` (what they count) changes. Not
+ * `known` yet whether motion is welcome: still in the ground, rather than growing and then jumping.
+ */
+function useGrowth(picture: string | null, known: boolean, moving: boolean): Animated.Value[] {
+  const [columns] = useState(() => Array.from({ length: COLUMNS }, () => new Animated.Value(0)));
+  const grown = useRef<string | null>(null);
+  // Before the frame is drawn: a new picture never shows full-grown and then starts over.
+  useLayoutEffect(() => {
+    if (picture === null || grown.current === picture) return undefined;
+    const still = known && !moving;
+    for (const column of columns) column.setValue(still ? 1 : 0);
+    if (still) grown.current = picture;
+    if (still || !known) return undefined;
+    // From here nothing is full-grown: if this is cut short, whichever picture comes next starts over.
+    grown.current = null;
     const easing = Easing.bezier(...motion.easeOut);
     const run = Animated.stagger(
       motion.duration.growSpread / (COLUMNS - 1),
       columns.map((column) => Animated.timing(column, { toValue: 1, duration: motion.duration.grow, easing, useNativeDriver: true })),
     );
-    run.start();
+    run.start(({ finished }) => {
+      if (finished) grown.current = picture;
+    });
     return () => {
       run.stop();
     };
-  }, [columns, reduced]);
+  }, [columns, picture, known, moving]);
+  return columns;
+}
+
+function Sprouts({ whole, rest, near, columns, moves, height, far }: Layer & { whole: number; rest: boolean; near: number; columns: Animated.Value[] }) {
+  const { colors } = useTheme();
   return Array.from({ length: whole + (rest ? 1 : 0) }, (_, index) => {
     const spot = sceneSpot(index);
+    if (spot.far !== far) return null;
     const seed = index === whole;
     const size = seed ? 20 : Math.round(meadowScene.far + (near - meadowScene.far) * spot.depth);
     const scale = columns[Math.min(COLUMNS - 1, Math.floor(spot.x * COLUMNS))] ?? 1;
@@ -147,12 +174,42 @@ function Sprouts({ whole, rest, near, reduced }: { whole: number; rest: boolean;
       <Animated.View
         key={index}
         testID={seed ? "scene-seed" : "scene-sprout"}
-        style={[stand(spot, size, size, spot.far ? meadowScene.opacity.farSprout : 1), { transformOrigin: "bottom", transform: [{ rotate: `${String(spot.tilt)}deg` }, { scale }] }]}
+        style={[
+          stand(spot, size, size, far ? meadowScene.opacity.farSprout : 1),
+          { transformOrigin: "bottom", transform: [...turns(moves, `sprout-${String(index)}`, spot, size, height), { scale }] },
+        ]}
       >
         {seed ? <SeedMark size={size} color={colors.bandAccent} /> : <SproutMark size={size} leaf={colors.bandAccent} />}
       </Animated.View>
     );
   });
+}
+
+function Greenery({ plants, moves, height, far }: Layer & { plants: ReturnType<typeof decorate> }) {
+  const { colors } = useTheme();
+  return (
+    <>
+      {plants.grass.map((spot, index) => {
+        if (spot.far !== far) return null;
+        const key = `grass-${String(index)}`;
+        const place = stand(spot, spot.size, spot.size, far ? meadowScene.opacity.farGrass : meadowScene.opacity.grass);
+        return (
+          <Animated.View key={key} testID={far ? "scene-grass-mid" : "scene-grass-near"} style={[place, { transformOrigin: "bottom", transform: turns(moves, key, spot, spot.size, height) }]}>
+            <TuftMark size={spot.size} color={colors.bandAccent} />
+          </Animated.View>
+        );
+      })}
+      {(far ? [] : plants.flowers).map((spot, index) => {
+        const key = `flower-${String(index)}`;
+        const tall = spot.size * 1.4;
+        return (
+          <Animated.View key={key} style={[stand(spot, spot.size, tall, 1), { transformOrigin: "bottom", transform: turns(moves, key, spot, tall, height) }]}>
+            <FlowerMark size={spot.size} sky={spot.sky} />
+          </Animated.View>
+        );
+      })}
+    </>
+  );
 }
 
 export interface MeadowSceneProps {
@@ -165,6 +222,8 @@ export interface MeadowSceneProps {
   /** "took part today"; the sprouts grow in again when it changes. */
   phrase: string;
   wide: boolean;
+  /** Off while the screen is hidden: whatever moves is at its end. */
+  active?: boolean;
   /** Formats the people per sprout like the count above it ("50M"). */
   formatCount?: (value: number) => string;
   testID?: string;
@@ -173,7 +232,7 @@ export interface MeadowSceneProps {
 const grouped = (value: number) => new Intl.NumberFormat("en").format(value);
 
 /** For a Band's `foot`: it reaches up a little behind the band's content. */
-export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide, formatCount = grouped, testID }: MeadowSceneProps) {
+export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide, active = true, formatCount = grouped, testID }: MeadowSceneProps) {
   const { colors } = useTheme();
   // Asked for here, before there is a count: the answer takes a moment.
   const reduced = useReducedMotionSetting();
@@ -182,15 +241,30 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
   const count = people !== null && Number.isFinite(people) && people > 0 ? Math.floor(people) : 0;
   const unit = fieldUnit(count, MEADOW_MAX);
   const whole = Math.min(Math.floor(count / unit), MEADOW_MAX);
+  const moving = active && reduced === false;
+  const moves = useSceneMotion(moving);
+  const columns = useGrowth(count > 0 ? phrase : null, reduced !== null, moving);
+  const layer = { moves, height: measures.height };
+  const sprouts = { ...layer, whole, rest: count > whole * unit, near: measures.near, columns };
   const each = (format: (value: number) => string) => (unit === 1 ? "Each sprout is one person" : `Each sprout is ${format(unit)} people`);
   return (
     <View
       testID={testID}
-      {...(count === 0 ? decorative : { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: `${peopleLabel} ${phrase}, shown as a meadow. ${each(grouped)}.` })}
+      {...(count === 0 ? { ...decorative, pointerEvents: "box-none" as const } : { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: `${peopleLabel} ${phrase}, shown as a meadow. ${each(grouped)}.` })}
       className="w-full"
       style={{ marginTop: -measures.overlap }}
     >
-      <View {...decorative} style={{ height: measures.height }}>
+      {/* The box hears pointers and touches; the plants in it don't. */}
+      <View
+        {...decorative}
+        pointerEvents="box-only"
+        testID="scene-box"
+        style={{ height: measures.height }}
+        onLayout={(event) => {
+          moves.field.resize(event.nativeEvent.layout.width);
+        }}
+        {...moves.handlers}
+      >
         {(["far", "mid", "near"] as const).map((hill) => (
           <View key={hill} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: -HILL_FOOT }}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -198,17 +272,13 @@ export function MeadowScene({ people, loading = false, peopleLabel, phrase, wide
             </Svg>
           </View>
         ))}
-        {plants.grass.map((spot, index) => (
-          <View key={`grass-${String(index)}`} testID={spot.far ? "scene-grass-mid" : "scene-grass-near"} style={[stand(spot, spot.size, spot.size, spot.far ? meadowScene.opacity.farGrass : meadowScene.opacity.grass), { transform: [{ rotate: `${String(spot.tilt)}deg` }] }]}>
-            <TuftMark size={spot.size} color={colors.bandAccent} />
+        {/* What stands on the middle hill, then what stands in front of it. */}
+        {[true, false].map((far) => (
+          <View key={String(far)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+            <Greenery {...layer} far={far} plants={plants} />
+            {count > 0 ? <Sprouts {...sprouts} far={far} /> : null}
           </View>
         ))}
-        {plants.flowers.map((spot, index) => (
-          <View key={`flower-${String(index)}`} style={[stand(spot, spot.size, spot.size * 1.4, 1), { transform: [{ rotate: `${String(spot.tilt)}deg` }] }]}>
-            <FlowerMark size={spot.size} sky={spot.sky} />
-          </View>
-        ))}
-        {count > 0 ? <Sprouts key={phrase} whole={whole} rest={count > whole * unit} near={measures.near} reduced={reduced} /> : null}
       </View>
       {count > 0 || loading ? (
         <View {...decorative} className="items-center bg-meadow px-4 pb-3">

@@ -665,6 +665,42 @@ describe("ImpactTile", () => {
   });
 });
 
+describe("ProgressBar arriving", () => {
+  const bar = (props: object = {}) => withTheme(<ProgressBar arrives value={0.6} accessibilityLabel="Progress" valueText="6 of 10 t" testID="bar" {...props} />);
+  const at = () => {
+    const { transform, width } = StyleSheet.flatten(screen.getByTestId("bar-fill").props.style as object) as { transform: { translateX: number }[]; width: string };
+    return { x: transform[0]?.translateX, width };
+  };
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("starts out of sight and ends at its value, which is said at once", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const timing = jest.spyOn(Animated, "timing").mockReturnValue({ start: jest.fn(), stop: jest.fn(), reset: jest.fn() });
+    const view = await render(bar());
+    expect(at().x).toBeLessThan(-100);
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("progressbar")).toHaveProp("aria-valuenow", 60);
+    // The screen is left: at its value.
+    await view.rerender(bar({ active: false }));
+    expect(at()).toEqual({ x: 0, width: "60%" });
+  });
+
+  it("reduce motion: at its value", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    await render(bar());
+    expect(at()).toEqual({ x: 0, width: "60%" });
+  });
+
+  it("unless asked for, nothing moves (a circle's challenge)", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    await render(bar({ arrives: false }));
+    expect(StyleSheet.flatten(screen.getByTestId("bar-fill").props.style as object)).toEqual({ width: "60%" });
+    expect(timing).not.toHaveBeenCalled();
+  });
+});
+
 describe("MeadowGround on Me", () => {
   const hidden = { includeHiddenElements: true };
   afterEach(() => {

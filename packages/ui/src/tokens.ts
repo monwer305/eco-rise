@@ -459,6 +459,8 @@ export const motion = {
     /** Each sprout growing in, and how long after the first one the last starts. */
     grow: 500,
     growSpread: 400,
+    /** The community goal's bar, sliding in to its value. */
+    bar: 900,
   },
   /**
    * After logging, in ms from the answer: the button fades, a seed (`size` px) falls from its place

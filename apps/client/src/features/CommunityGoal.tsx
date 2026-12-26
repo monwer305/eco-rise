@@ -7,6 +7,7 @@ import { Band, Card, Notice, ProgressBar, progressPercent, Text } from "@ecorise
 import { View } from "react-native";
 import { messageFor } from "../api/errors";
 import { useCommunityGoal } from "../api/queries";
+import { useScreenActive } from "../components/useScreenActive";
 import { formatCount, goalAmount, hasImpact, type Units } from "../format";
 
 type Goal = Schemas["CommunityGoal"];
@@ -73,7 +74,8 @@ export function goalWords(goal: Goal, units: Units): GoalWords {
 }
 
 function GoalBar({ goal, valueText }: { goal: Goal; valueText: string }) {
-  return <ProgressBar testID="goal-bar" value={share(goal)} accessibilityLabel={`Progress towards ${goal.title}`} valueText={valueText} />;
+  const active = useScreenActive();
+  return <ProgressBar arrives active={active} testID="goal-bar" value={share(goal)} accessibilityLabel={`Progress towards ${goal.title}`} valueText={valueText} />;
 }
 
 /** On Together, under the band; nothing at all when there's no goal. */

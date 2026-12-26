@@ -217,11 +217,16 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   EcoRise mark and Log as a filled pill. The order is Together, Circles (only while circles are
   switched on), Log, Me. Pages go up to 1080 px with two columns where it helps. Never a
   phone column in the middle of a desktop screen.
-- **Motion:** eases in and settles, never bounces, shakes or sparkles. A slight scale on press,
-  smooth colour transitions on toggles (never on a fill whose text changes colour with it),
-  sheets that slide in (fade on wide screens), a gentle count-up for shared numbers, and a
-  sprout that grows and settles once after logging. Respect "reduce motion" (system setting) by
-  turning these off.
+- **Motion:** answers a person (touch, pointer, keyboard focus, scroll) or marks an arrival (a
+  screen opening, a period changing, a log counted). It eases in and settles; it never bounces,
+  shakes, sparkles or loops, and it ends within 5 seconds. Allowed: a slight scale on press; a lift
+  of up to 3 px and a small icon movement on hover or focus; sheets that slide in (fade on wide
+  screens); count-ups for shared numbers; the community goal's bar easing to its value; and in the
+  meadow, sprouts growing in, leaning from a pointer or finger, one breeze on first opening, hills
+  shifting up to 12 px with scroll, and a seed that falls and grows after logging. Animate only
+  transform and opacity; colours switch at once. Loading skeletons may pulse while they wait. Motion
+  stops off screen and never delays words or controls. With "reduce motion", show the finished state
+  at once. Nothing depends on hover.
 - Haptics on mobile for key moments: logging an activity, sending a cheer.
 
 ## 5. States every screen, list and form must handle

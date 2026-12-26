@@ -27,8 +27,10 @@ for the system's light or dark scheme. Components that need a raw value use `use
 | `textMuted` | `text-ink-muted` | `#45573A` (6.74:1) | `#B1C3A3` (7.44:1) | worst surface |
 | `accent` | `text-accent` | `#2A6410` (6.16:1) | `#AEEB85` (9.98:1) | worst surface |
 | `accentSoft` | `bg-accent-soft` | `#E8F7CF` (13.67:1) | `#26401A` (10.41:1) | text on it |
+| `softHover` | `bg-soft-hover` | `#BED7A5` (9.86:1) | `#446632` (5.97:1) | text on it, under a pointer |
 | `primary` | `bg-primary` | `#163300` (9.45:1) | `#9FE870` (9.45:1) | onPrimary on it |
 | `onPrimary` | `text-on-primary` | `#9FE870` (9.45:1) | `#163300` (9.45:1) | on primary |
+| `primaryHover` | `bg-primary-hover` | `#354F20` (6.22:1) | `#ABEB81` (9.90:1) | onPrimary on it, under a pointer |
 | `success` | `text-success` | `#2A6410` (6.16:1) | `#AEEB85` (9.98:1) | worst surface |
 | `warning` | `text-warning` | `#7F4E00` (6.03:1) | `#F2C266` (8.43:1) | worst surface |
 | `danger` | `text-danger` | `#B3261E` (5.62:1) | `#FF9C8F` (6.91:1) | worst surface |
@@ -73,7 +75,8 @@ cards stand out by their fill (`layerPairs`, 1.2:1).
   1080 (wide pages), `wide` 900 (from here: side navigation and two columns), `sideNav` 256,
   `tile` 150.
 - **Motion:** 120 / 200 / 320 ms, the tally's count-up 900 ms, the sprout's settle 700 ms
-  (ease-out, no overshoot), press scale 0.97, a critically damped spring for sheets. All of it
+  (ease-out, no overshoot), press scale 0.97 (rows
+  0.985), hover 150 ms (`useFeedback`: press, hover, colours at once), a critically damped spring for sheets. All of it
   stops with the system's reduce-motion setting (`useReducedMotion`).
 
 ## Components

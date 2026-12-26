@@ -310,7 +310,7 @@ def test_update_profile_changes_display_name_and_password(client: TestClient):
     update_resp = client.patch(
         "/users/me",
         headers={"Authorization": f"Bearer {token}"},
-        json={"display_name": "Updated", "password": new_password},
+        json={"display_name": "Updated", "password": new_password, "current_password": password},
     )
     assert update_resp.status_code == 200
     assert update_resp.json()["message"] == "Profile updated"

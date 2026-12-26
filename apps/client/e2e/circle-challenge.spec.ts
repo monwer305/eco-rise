@@ -24,6 +24,7 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
 }
 
 test("the owner sets a challenge and calls it off, by keyboard", async ({ page }) => {
+  test.setTimeout(120_000); // 11 screens checked in both themes: 30 s alone, over 60 s on a busy machine
   await page.clock.setFixedTime(new Date("2026-12-25T10:00:00Z"));
   const routes = await serveApi(page, {
     "GET /v1/circles": ok(pageOf([mine])),

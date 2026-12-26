@@ -83,6 +83,7 @@ class UserProfileUpdate(BaseModel):
     # anonymous: counted, never named (default); public: may be shown by display name
     visibility: Visibility | None = None
     password: str | None = None
+    current_password: str | None = None  # needed with ``password``; ignored without it
 
 
 class UserOut(BaseModel):

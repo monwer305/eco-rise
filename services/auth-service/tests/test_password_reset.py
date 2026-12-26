@@ -102,7 +102,7 @@ def test_a_password_change_in_the_profile_cancels_open_links(client: TestClient,
     token = _reset_link_token(client, email, sent_emails)
     access = client.post("/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
     changed = client.patch(
-        "/users/me", headers={"Authorization": f"Bearer {access}"}, json={"password": "Changed!10"}
+        "/users/me", headers={"Authorization": f"Bearer {access}"}, json={"password": "Changed!10", "current_password": PASSWORD}
     )
     assert changed.status_code == 200, changed.text
 
@@ -238,7 +238,7 @@ def test_a_password_change_in_the_profile_revokes_every_refresh_token(client: Te
     changed = client.patch(
         "/users/me",
         headers={"Authorization": f"Bearer {this_one['access_token']}"},
-        json={"password": "Changed!10"},
+        json={"password": "Changed!10", "current_password": PASSWORD},
     )
     assert changed.status_code == 200, changed.text
 
@@ -264,10 +264,7 @@ def test_a_profile_password_change_racing_a_reset_leaves_one_consistent_result(
 ):
     """A reset and a profile password change at once end in one consistent password.
 
-    Both take the user row lock. This passes without the profile lock too (Postgres already
-    serialises the two UPDATEs and the reset re-reads the hash under its own lock), so it guards
-    the outcome, not that lock: the lock is there so the profile change reads the row it
-    changes, as the reset does."""
+    Both take the user row lock, and check under it that the password is still the one they knew."""
     from app.auth import routes as auth_routes
     from app.main import app
     from app.users import routes as user_routes
@@ -292,7 +289,9 @@ def test_a_profile_password_change_racing_a_reset_leaves_one_consistent_result(
 
     def change() -> None:
         results["change"] = TestClient(app).patch(
-            "/users/me", headers={"Authorization": f"Bearer {session['access_token']}"}, json={"password": "Changed!10"}
+            "/users/me",
+            headers={"Authorization": f"Bearer {session['access_token']}"},
+            json={"password": "Changed!10", "current_password": PASSWORD},
         ).status_code
 
     threads = [threading.Thread(target=reset), threading.Thread(target=change)]
@@ -301,13 +300,12 @@ def test_a_profile_password_change_racing_a_reset_leaves_one_consistent_result(
     for thread in threads:
         thread.join(30)
 
-    assert results["change"] == 200, results
-    assert results["reset"] in (200, 400), results
+    # Whoever is second finds the password changed: the reset link or the current password is stale.
+    assert (results["change"], results["reset"]) in ((200, 400), (403, 200)), results
     # Whatever the order, the last committed password is the one that works, and only one does.
     works = [p for p in ("NewPass!7", "Changed!10") if _can_log_in(client, email, p)]
     assert len(works) == 1, (results, works)
-    if results["reset"] == 400:
-        assert works == ["Changed!10"]
+    assert works == (["Changed!10"] if results["change"] == 200 else ["NewPass!7"])
 
 
 def test_a_link_stops_working_once_the_email_changed(client: TestClient, db_session, sent_emails):

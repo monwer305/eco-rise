@@ -80,7 +80,7 @@ def _ending(name: str, db_session, email: str, session: dict[str, str]):
     db_session.rollback()
     calls = {
         "reset": ("POST", "/auth/reset-password", {"token": reset, "new_password": NEW_PASSWORD}),
-        "change": ("PATCH", "/users/me", {"password": NEW_PASSWORD}),
+        "change": ("PATCH", "/users/me", {"password": NEW_PASSWORD, "current_password": PASSWORD}),
         "logout": ("POST", "/auth/logout", {"refresh_token": session["refresh_token"]}),
         "logout-all": ("POST", "/auth/logout-all", None),
         "delete": ("DELETE", "/users/me", {"password": PASSWORD}),

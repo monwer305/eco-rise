@@ -11,3 +11,6 @@ fail on a migration it doesn't know. From the branch's worktree: `make keys`, th
 with an override that sets `ports: !reset []` for `rabbitmq` and `smtp`. Then `BBT_BASE_URL=http://localhost:18080 make blackbox`.
 Give SeaweedFS its own port rather than none: picture URLs otherwise point at the owner's stack and that suite fails.
 Afterwards: the same command with `down -v --rmi local`.
+Never run the suites from a worktree where an agent is still working: a branch switch removed a suite file mid-run and the whole
+run was lost (2026-12-25). Give the agent its own worktree. Try an outage on this stack's own containers, and check that the
+healthy case answers 200 first: a wrong path gave 404 before and after and looked like "no difference".

@@ -1,9 +1,10 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated } from "react-native";
+import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   Avatar,
   Band,
+  bandLeaves,
   Button,
   Card,
   Checkbox,
@@ -19,6 +20,8 @@ import {
   progressPercent,
   Screen,
   MEADOW_MAX,
+  MeadowScene,
+  sceneSpot,
   sproutSpot,
   tuftSpots,
   SegmentedControl,
@@ -29,7 +32,6 @@ import {
   TextField,
   ThemeProvider,
   useFeedback,
-  bandLeaves,
   shadows,
 } from "../src";
 
@@ -391,6 +393,96 @@ describe("Band", () => {
     expect(leaves.props.accessibilityElementsHidden).toBe(true);
     expect(leaves.props.pointerEvents).toBe("none");
     expect(leaves).toHaveStyle({ position: "absolute", top: 0, right: 0, width: bandLeaves.phone.width, height: bandLeaves.phone.height + 47 });
+  });
+});
+
+describe("MeadowScene", () => {
+  const hidden = { includeHiddenElements: true };
+  const scene = (people: number | null, phrase = "took part today") => withTheme(<MeadowScene wide people={people} peopleLabel={`${String(people)} people`} phrase={phrase} testID="scene" />);
+  const growth = () => jest.spyOn(Animated, "stagger");
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("is read as one sentence: a sprout per so many people, a seed for the rest", async () => {
+    await render(scene(209));
+    expect(screen.getByLabelText("209 people took part today, shown as a meadow. Each sprout is 10 people.")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("scene-sprout", hidden)).toHaveLength(20);
+    expect(screen.getAllByTestId("scene-seed", hidden)).toHaveLength(1);
+  });
+
+  it.each([null, 0, Number.NaN])("no count (%s): the hills alone, nothing read out, no caption", async (people) => {
+    await render(scene(people));
+    expect(screen.queryAllByTestId("scene-sprout", hidden)).toHaveLength(0);
+    expect(screen.queryByText(/sprout/, hidden)).toBeNull();
+    expect(screen.queryByLabelText(/meadow/)).toBeNull();
+  });
+
+  it("loading: keeps the caption's room", async () => {
+    const boxes = async (loading: boolean) => {
+      const view = await render(withTheme(<MeadowScene wide loading={loading} people={null} peopleLabel="" phrase="today" testID="scene" />));
+      const { length } = screen.getByTestId("scene", hidden).children;
+      await view.unmount();
+      return length;
+    };
+    expect([await boxes(false), await boxes(true)]).toEqual([1, 2]);
+  });
+
+  it("keeps every sprout where it is when more people join, without growing them in again", async () => {
+    const run = growth();
+    const places = () => screen.getAllByTestId("scene-sprout", hidden).map((sprout) => StyleSheet.flatten(sprout.props.style as object) as { left: string; top: string }).map(({ left, top }) => `${left} ${top}`);
+    const view = await render(scene(12));
+    const before = places();
+    await view.rerender(scene(15));
+    expect(places().slice(0, 12)).toEqual(before);
+    expect(run).toHaveBeenCalledTimes(1);
+    // Another period is another picture: it grows in.
+    await view.rerender(scene(15, "took part this week"));
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["wide", true, 240],
+    ["phone", false, 140],
+  ])("stands every plant on the edge of its hill, in px (%s)", async (_, wide, height) => {
+    await render(withTheme(<MeadowScene wide={wide} people={MEADOW_MAX} peopleLabel="40 people" phrase="today" testID="scene" />));
+    // The hill as drawn: its path is in hundredths of a box 14 px taller than the scene.
+    const edge = (hill: string) => {
+      const d = String(screen.getByTestId(`scene-hill-${hill}`, hidden).props.d);
+      const points = [...d.matchAll(/L([\d.]+) ([\d.]+)/g)].map((match) => [Number(match[1]), (Number(match[2]) * (height + 14)) / 100] as const);
+      return (x: number) => {
+        const at = Math.min(39, Math.floor(x / 2.5));
+        const [[from = 0, top = 0] = [], [, next = 0] = []] = [points[at], points[at + 1]];
+        return top + ((next - top) * (x - from)) / 2.5;
+      };
+    };
+    const tops = { mid: edge("mid"), near: edge("near") };
+    /** How far below the edge its base is, in px. */
+    const depths = (testID: string, hill?: "mid" | "near") =>
+      screen.getAllByTestId(testID, hidden).map((plant) => {
+        const { left, top, opacity } = StyleSheet.flatten(plant.props.style as object) as { left: string; top: string; opacity: number };
+        return (parseFloat(top) * height) / 100 - tops[hill ?? (opacity === 1 ? "near" : "mid")](parseFloat(left));
+      });
+    const sprouts = depths("scene-sprout");
+    expect(sprouts).toHaveLength(MEADOW_MAX);
+    for (const depth of [...sprouts, ...depths("scene-grass-mid", "mid"), ...depths("scene-grass-near", "near")]) expect(depth).toBeGreaterThan(1);
+    expect(Array.from({ length: MEADOW_MAX }, (__, index) => sceneSpot(index)).filter((spot) => spot.far)).toHaveLength(12);
+  });
+
+  it("waits to hear about reduce motion before anything grows", async () => {
+    let answer: (value: boolean) => void = () => undefined;
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const run = growth();
+    const scale = () => (StyleSheet.flatten(screen.getAllByTestId("scene-sprout", hidden)[0]?.props.style as object) as { transform: { scale?: number }[] }).transform.at(-1)?.scale;
+    // The count is there at once, from the cache.
+    const view = await render(scene(12));
+    expect([run.mock.calls.length, scale()]).toEqual([0, 0]);
+    await act(async () => {
+      answer(true);
+      await Promise.resolve();
+    });
+    await view.rerender(scene(12));
+    expect([run.mock.calls.length, scale()]).toEqual([0, 1]);
   });
 });
 

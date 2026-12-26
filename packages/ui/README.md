@@ -49,6 +49,9 @@ for the system's light or dark scheme. Components that need a raw value use `use
 | `onBand` | `text-on-band` | `#F3FBE8` (9.68:1) | `#F3FBE8` (7.73:1) | on the band (worst end) |
 | `bandAccent` | `text-band-accent` | `#9FE870` (6.98:1) | `#9FE870` (5.57:1) | on the band (worst end) |
 | `meadow` | `bg-meadow` | `#2B5A14` (5.53:1) | `#163300` (9.45:1) | bandAccent sprouts on it |
+| `meadowFar` | `bg-meadow-far` | `#234F0F` (6.48:1) | `#386E21` (4.16:1) | bandAccent sprouts on it |
+| `meadowMid` | `bg-meadow-mid` | `#255210` (6.21:1) | `#1E460A` (7.36:1) | bandAccent sprouts on it |
+| `flowerSky` / `flowerSun` | `MeadowScene` | `#D9EAF8` / `#FFE6A6` | `#93C6F2` / `#F2C870` | decorative |
 | `shadow` | `bg-shadow` | `#132A0B` | `#000000` | decorative |
 
 The ratio is the one that matters for the role: text on a surface or tint, a colour on the page,

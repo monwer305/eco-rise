@@ -1,6 +1,6 @@
 import { blend, contrastRatio, relativeLuminance } from "../src/contrast";
 import { ecoRisePreset, colorClassNames } from "../src/tailwind";
-import { bandLeaves, colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, shadows, spacing, typeScale, type ColorScheme } from "../src/tokens";
+import { bandLeaves, colorVariables, colors, contrastPairs, hexToRgbChannels, layerPairs, meadowScene, shadows, spacing, typeScale, type ColorScheme } from "../src/tokens";
 
 const schemes: ColorScheme[] = ["light", "dark"];
 
@@ -62,6 +62,13 @@ describe.each(schemes)("%s theme", (scheme) => {
     for (const background of [theme.band, theme.bandTo]) {
       const wash = blend(theme.bandAccent, background, bandLeaves.opacity);
       expect(contrastRatio(theme.onBand, wash)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps the fainter sprouts on the middle hill at 3:1, also where the far hill shows through", () => {
+    const { bandAccent, meadowMid, meadowFar } = colors[scheme];
+    for (const behind of [meadowMid, meadowFar]) {
+      expect(contrastRatio(blend(bandAccent, behind, meadowScene.opacity.farSprout), meadowMid)).toBeGreaterThanOrEqual(3);
     }
   });
 

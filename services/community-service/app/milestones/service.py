@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-import json
 import uuid
 
+from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import ImpactMetric
@@ -33,6 +33,7 @@ CACHE_SECONDS = 60
 REDIS_TIMEOUT_SECONDS = 0.5
 
 Shared = dict[str, tuple[float, dict[int, dt.date]]]  # metric -> everyone's total, threshold -> day
+SHARED = TypeAdapter(Shared)
 
 
 async def _cached() -> Shared | None:
@@ -43,22 +44,21 @@ async def _cached() -> Shared | None:
             payload = await client.get(CACHE_KEY) if client else None
         if not payload:
             return None
-        return {
-            metric: (total, {int(threshold): dt.date.fromisoformat(day) for threshold, day in days.items()})
-            for metric, (total, days) in json.loads(payload).items()
-        }
+        shared = SHARED.validate_json(payload)
+        # Kept by a version with other thresholds? All of today's up to the total must have a day, no others.
+        fits = all(set(shared[m][1]) == {t for t in THRESHOLDS[m] if t <= shared[m][0]} for m in THRESHOLDS)
+        return shared if fits else None
     except Exception as exc:
         log.warning("Shared milestones not read from Redis", extra={"error": type(exc).__name__})
         return None
 
 
 async def _keep(shared: Shared) -> None:
-    payload = {m: (total, {t: day.isoformat() for t, day in days.items()}) for m, (total, days) in shared.items()}
     try:
         async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
             client = await get_cache_client()
             if client:
-                await client.set(CACHE_KEY, json.dumps(payload), ex=CACHE_SECONDS)
+                await client.set(CACHE_KEY, SHARED.dump_json(shared).decode(), ex=CACHE_SECONDS)
     except Exception as exc:
         log.warning("Shared milestones not kept in Redis", extra={"error": type(exc).__name__})
 

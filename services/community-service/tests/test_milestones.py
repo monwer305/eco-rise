@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import json
+import socket
 import uuid
 
 import pytest
@@ -10,6 +13,7 @@ from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisDown
 
 from app import cache
+from app.config_utils import ConfigMapper
 from app.milestones import service
 from tests.test_community import _event
 from tests.test_user_data import _delete, _login
@@ -167,6 +171,34 @@ def test_without_redis_nothing_is_kept_in_the_process(add, get, redis, broken):
     assert seen(get()) == [] and service.CACHE_KEY not in cache._memory_cache
     add(OTHER, 0, trees=1)
     assert seen(get()) == [("trees", 100, "2026-12-01", False)]
+
+
+@pytest.mark.parametrize("kept", [{}, [], {"trees": 5}, {"trees": [100, {"100": "2026-12-01"}]}, "older thresholds"])
+def test_a_copy_that_does_not_fit_is_computed_again(add, get, redis, monkeypatch, kept):
+    fake = FakeRedis()
+    redis(fake)
+    add(OTHER, 0, trees=1500)
+    with monkeypatch.context() as older:
+        older.setitem(service.THRESHOLDS, "trees", (100, 10_000))
+        assert [m[:2] for m in seen(get())] == [("trees", 100)]
+    if kept != "older thresholds":
+        fake.kept[service.CACHE_KEY] = json.dumps(kept)
+    body = get()
+    assert [m[:2] for m in seen(body)] == [("trees", 1000), ("trees", 100)]
+    assert body["next"] == [{"metric": "trees", "threshold": 10_000, "total": 1500.0}]
+
+
+def test_a_redis_that_never_answers_leaves_no_client_behind(add, get, monkeypatch):
+    add(OTHER, 0, trees=100)
+    monkeypatch.setattr(cache, "_redis_client", None)
+    monkeypatch.setattr(service, "REDIS_TIMEOUT_SECONDS", 0.05)  # before the client's own: cancels its ping
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # connects, says nothing
+        monkeypatch.setattr(ConfigMapper.get(), "REDIS_URL", f"redis://127.0.0.1:{silent.getsockname()[1]}")
+        assert seen(get()) == [("trees", 100, "2026-12-01", False)]
+        assert cache._redis_client is None
+        monkeypatch.setattr(cache, "_memory_cache", {})
+        asyncio.run(cache.cache_set("board", [1], 60))
+        assert asyncio.run(cache.cache_get("board")) == [1]
 
 
 def test_it_needs_a_login(client: TestClient):

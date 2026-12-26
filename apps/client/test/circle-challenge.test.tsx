@@ -79,6 +79,7 @@ it.each<[string, Partial<Challenge>, (string | null)[]]>([
 
 it("says so without a noun too", () => {
   expect(words({}, null)[1]).toBe("38 of 100 times");
+  expect(words({ target: 1, logs: 1, reached: true }, null).slice(0, 2)).toEqual(["1 of 1 time", "We did it: once"]);
   expect(words({ state: "finished", logs: 82 }, null)[1]).toBe(`Together we did it 82 times. ${THANKS}`);
 });
 
@@ -103,6 +104,9 @@ it("says when the activity has been retired, but not because the catalogue didn'
   await show(circle("member", challenge), { [CATALOGUE]: listed() });
   expect(await screen.findByText("This activity can't be logged any more. What's counted stays.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+  await screen.unmount();
+  await show(circle("owner", challenge), { [CATALOGUE]: listed() });
+  expect(await screen.findByText(/stays\. You can cancel the challenge on the People page, under "Our challenge"\.$/)).toBeOnTheScreen();
 });
 
 it.each(["upcoming", "closing", "finished"] as const)("can't be logged while it's %s", async (state) => {
@@ -146,13 +150,23 @@ it("cancels it for its owner, only after asking", async () => {
 });
 
 it.each([
-  ["it's over or gone", () => apiError(404, "challenge_not_found", "x"), "This challenge is already over or cancelled."],
-  ["they don't own the circle any more", () => apiError(403, "owner_only", "x"), "Only the circle's owner can cancel it."],
-])("says when %s", async (_name, refuse, message) => {
-  await show(circle("owner", challenge), { [CANCEL]: refuse }, <CirclePeople />);
+  ["it's over or gone", () => apiError(404, "challenge_not_found", "x"), "This challenge is already over or cancelled.", circle("owner", null)],
+  ["they don't own the circle any more", () => apiError(403, "owner_only", "x"), "Only the circle's owner can cancel it.", circle("member", challenge)],
+])("says when %s, until it's closed", async (_name, refuse, message, now) => {
+  const gateway = await show(circle("owner", challenge), {}, <CirclePeople />);
+  gateway.routes[CANCEL] = () => {
+    gateway.routes[ONE] = now;
+    return refuse();
+  };
   await fireEvent.press(await screen.findByRole("button", { name: "Cancel the challenge" }));
   await fireEvent.press(within(screen.getByTestId("cancel-challenge")).getByRole("button", { name: "Cancel the challenge" }));
-  expect(await screen.findByText(message)).toBeOnTheScreen();
+  // The page catches up behind the sheet, which stays with its message.
+  await waitFor(() => {
+    expect(screen.queryByTestId("owner-challenge", { includeHiddenElements: true })).toBeNull();
+  });
+  expect(screen.getByText(message)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
+  expect(screen.queryByTestId("cancel-challenge")).toBeNull();
 });
 
 it("says when the challenge can't be checked, and tries again", async () => {

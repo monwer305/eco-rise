@@ -30,3 +30,4 @@
 - [Git profile before commit or push](project_push_needs_owner_key.md) — switch to `personal` in every Bash call that commits, pushes or uses `gh`
 - [Phase 4 plan](project_phase4_plan.md) — circles first (ADR 0013); open owner decisions; review privacy designs before coding
 - [Isolated stack](reference_isolated_stack.md) — test a branch with a migration on :18080 without touching the owner's stack
+- [Dark mode and lively](feedback_dark_mode_and_lively.md) — owner tests in dark mode, keep it; wants a livelier, more interactive UI; show both themes

@@ -21,7 +21,7 @@ export interface BandProps {
   foot?: ReactNode;
   /** `strip`: a smaller band across the top of a card (no bleeding, no rounding of its own). */
   variant?: "hero" | "strip";
-  /** The moon or sun in the top-right corner (hero only). */
+  /** The moon or sun in the top-right corner. */
   sky?: boolean;
   testID?: string;
 }
@@ -83,7 +83,7 @@ export function Band({ children, foot, variant = "hero", sky = false, testID }: 
           <Rect width="100" height="100" fill={`url(#${id})`} />
         </Svg>
       </View>
-      {sky && !strip ? <BandSky wide={wide} top={wide ? 0 : insets.top} testID={testID ? `${testID}-sky` : undefined} /> : null}
+      {sky ? <BandSky wide={wide} top={wide || strip ? 0 : insets.top} testID={testID ? `${testID}-sky` : undefined} /> : null}
       {/* Above the foot: a scene may reach up behind the words, and still hears a pointer between them. */}
       <View pointerEvents="box-none" className={`gap-4 ${padding}`} style={{ zIndex: 1 }}>{children}</View>
       {foot}

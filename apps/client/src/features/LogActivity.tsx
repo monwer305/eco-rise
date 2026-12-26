@@ -5,15 +5,16 @@
 // queue with its key and sent when the device is back online (src/offline); on web, or when the
 // queue is full, everything entered stays on screen instead. A failed submit moves focus to the
 // first problem; a logged or saved one, to the moment's heading.
-import { Button, Card, Notice, Text, TextField } from "@ecorise/ui";
+import { Button, Card, MeadowGround, Notice, sizes, Text, TextField } from "@ecorise/ui";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useWindowDimensions, View } from "react-native";
 import { AppError, fromThrown, messageFor } from "../api/errors";
 import { useOnline } from "../api/queryClient";
 import { QUEUE_FULL_CODE, QUEUE_UNSAVED_CODE, useLogActivity, type Activity } from "../api/queries";
 import { moveFocus, type FocusTarget } from "../components/focus";
+import { useScreenActive } from "../components/useScreenActive";
 import { useUnsavedChangesWarning } from "../components/useUnsavedChangesWarning";
 import { impactLines, type Units } from "../format";
 import { celebrateHaptic } from "./haptics";
@@ -85,15 +86,31 @@ export function logProblem(error: AppError): string {
 }
 
 
+/** The form's card, on its strip of meadow. */
+function FormCard({ children }: { children: ReactNode }) {
+  const wide = useWindowDimensions().width >= sizes.wide;
+  const active = useScreenActive();
+  return (
+    <Card testID="log-form" padded={false}>
+      <View className={`gap-4 ${wide ? "px-6 pt-6" : "px-5 pt-5"}`}>{children}</View>
+      <View className="mt-2">
+        <MeadowGround wide={wide} active={active} />
+      </View>
+    </Card>
+  );
+}
 
 export function LogActivity({
   activity,
+  header,
   units,
   onLogged,
   logged,
   onAnother,
 }: {
   activity: Activity;
+  /** What's being logged, at the top of the form; the moment after says it in its own words. */
+  header: ReactNode;
   units: Units;
   logged: Schemas["LoggedSubmission"] | null;
   onLogged: (logged: Schemas["LoggedSubmission"]) => void;
@@ -199,15 +216,14 @@ export function LogActivity({
       <View className="gap-4">
         <TogetherMoment logged={logged} title={activity.title} units={units} headingRef={momentHeading} />
         <View className="gap-3">
-          <Button block label="Log another" onPress={onAnother} />
           <Button
             block
-            variant="secondary"
             label="See everyone together"
             onPress={() => {
               router.dismissTo("/together");
             }}
           />
+          <Button block variant="secondary" label="Log another" onPress={onAnother} />
         </View>
       </View>
     );
@@ -215,11 +231,14 @@ export function LogActivity({
 
   if (spec.unsupported.length > 0) {
     return (
-      <Notice
-        tone="info"
-        title="This one can't be logged from the app yet"
-        message={`It asks for something the app can't fill in yet (${spec.unsupported.join(", ")}).`}
-      />
+      <FormCard>
+        {header}
+        <Notice
+          tone="info"
+          title="This one can't be logged from the app yet"
+          message={`It asks for something the app can't fill in yet (${spec.unsupported.join(", ")}).`}
+        />
+      </FormCard>
     );
   }
 
@@ -227,7 +246,8 @@ export function LogActivity({
   const error = log.isError ? fromThrown(log.error) : null;
   const gone = error !== null && isGone(error);
   return (
-    <View className="gap-4">
+    <FormCard>
+      {header}
       {limits ? (
         <Text variant="small" tone="muted">
           {limits}
@@ -245,7 +265,7 @@ export function LogActivity({
         maxLength={NOTES_MAX}
       />
       {preview.length > 0 ? (
-        <Card className="bg-accent-soft" testID="impact-preview">
+        <Card tone="soft" testID="impact-preview">
           <Text variant="small">That's about {preview.join(" · ")}.</Text>
         </Card>
       ) : null}
@@ -267,6 +287,6 @@ export function LogActivity({
         />
       ) : null}
       {gone ? null : <Button block label="Log it" loading={log.isPending} onPress={submit} />}
-    </View>
+    </FormCard>
   );
 }

@@ -23,17 +23,17 @@ const hills = {
 };
 
 /** The hills run on this far under the caption, so no edge shows where they meet. */
-const HILL_FOOT = 14;
+export const HILL_FOOT = 14;
 
 /** Drawn in a box HILL_FOOT taller than the scene, so scaled back: plants stand on the edge that's drawn. */
-function hillPath(top: (x: number) => number, height: number) {
+export function hillPath(top: (x: number) => number, height: number) {
   const scale = (100 * height) / (height + HILL_FOOT);
   return `M0 100${Array.from({ length: 41 }, (_, step) => `L${String(step * 2.5)} ${(top(step / 40) * scale).toFixed(2)}`).join("")}L100 100Z`;
 }
 const hillPaths = (height: number) => ({ far: hillPath(hills.far, height), mid: hillPath(hills.mid, height), near: hillPath(hills.near, height) });
 const paths = { wide: hillPaths(meadowScene.wide.height), phone: hillPaths(meadowScene.phone.height) };
 
-interface Spot {
+export interface Spot {
   /** Across, and down to the plant's base: 0 to 1 of the scene. */
   x: number;
   y: number;
@@ -84,7 +84,7 @@ function decorate(grass: number, flowers: number) {
 }
 const decoration = { wide: decorate(meadowScene.wide.grass, meadowScene.wide.flowers), phone: decorate(meadowScene.phone.grass, meadowScene.phone.flowers) };
 
-function FlowerMark({ size, sky }: { size: number; sky: boolean }) {
+export function FlowerMark({ size, sky }: { size: number; sky: boolean }) {
   const { colors } = useTheme();
   return (
     <Svg width={size} height={size * 1.4} viewBox="0 0 20 28">
@@ -105,7 +105,7 @@ function FlowerMark({ size, sky }: { size: number; sky: boolean }) {
 }
 
 /** Where a plant `width` by `height` px stands: its base on the spot, nearer ones in front. */
-const stand = (spot: Spot, width: number, height: number, opacity: number) => ({
+export const stand = (spot: Spot, width: number, height: number, opacity: number) => ({
   position: "absolute" as const,
   left: `${String(spot.x * 100)}%` as const,
   top: `${String(spot.y * 100)}%` as const,
@@ -116,7 +116,7 @@ const stand = (spot: Spot, width: number, height: number, opacity: number) => ({
 });
 
 /** A plant's turns, all around its base: its own tilt, away from a pointer, in the breeze. */
-const turns = (moves: SceneMotion, key: string, spot: Spot, height: number, sceneHeight: number) => [
+export const turns = (moves: SceneMotion, key: string, spot: Spot, height: number, sceneHeight: number) => [
   { rotate: `${String(spot.tilt)}deg` },
   leanStyle(moves.field.plant(key, spot.x, spot.y * sceneHeight - height / 2)),
   moves.swayStyle(spot.x),

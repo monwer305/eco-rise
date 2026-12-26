@@ -70,7 +70,7 @@ export interface paths {
         put?: never;
         /**
          * Log an activity
-         * @description The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "you and 213 others did this today". When `together.includes_this_log` is true (normally), `people`, `logs` and `impact` include this log and your earlier ones today, however soon you ask; `others`, `others_logs` and `others_impact` are everyone but you. `today` is your own day for this activity (this log included). `together` is null when the counters are unavailable; the log itself has still succeeded.
+         * @description The logged submission, plus `together`: today's counters for the same activity (`people`, `others` = everyone but you, `logs`, `impact`), so the app can say "you and 213 others did this today". When `together.includes_this_log` is true (normally), `people`, `logs` and `impact` include this log and your earlier ones today, however soon you ask; `others`, `others_logs` and `others_impact` are everyone but you. With too few people today `together.amounts_shown` is false: `people` and `others` are right, `logs` and `impact` aren't the real figures. `today` is your own day for this activity (this log included). `together` is null when the counters are unavailable; the log itself has still succeeded.
          *
          *     `goal_contribution` is what this log adds to the community goal covering its day (`amount` in the goal's metric, 0 when the log has none in it); null without such a goal or when the goal is unavailable.
          *
@@ -886,7 +886,7 @@ export interface paths {
         };
         /**
          * The community goal: today's, else one that ended in the last 3 days
-         * @description One shared target for everyone over a period, in one impact metric. `progress` is everyone's impact in that metric over the period (it may exceed `target`); `state` is `reached` once progress >= target, else `ended` after `ends_on`, else `in_progress`. Kept by the gateway for about 30 seconds, so a new log shows up in `progress` a little later.
+         * @description One shared target for everyone over a period, in one impact metric. `progress` is everyone's impact in that metric over the period (it may exceed `target`), once enough people contributed: see `progress_shown`; `state` is `reached` once progress >= target, else `ended` after `ends_on`, else `in_progress`. Kept by the gateway for about 30 seconds, so a new log shows up in `progress` a little later.
          */
         get: operations["goal_v1_community_goal_get"];
         put?: never;
@@ -1378,6 +1378,11 @@ export interface components {
              */
             activity_id: string;
             /**
+             * Amounts Shown
+             * @description Check it before using `logs` or `impact`. False when fewer than three people (by default) are behind them, or when they would give away another activity's: say how many people, not how much
+             */
+            amounts_shown?: boolean;
+            /**
              * Cheered
              * @description Whether the caller cheered this activity today; null without a token
              */
@@ -1389,7 +1394,7 @@ export interface components {
             cheers: number;
             /**
              * Impact
-             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`
+             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`. A metric fewer than three people contributed to is left out; empty when `amounts_shown` is false
              */
             impact: {
                 [key: string]: number;
@@ -1399,7 +1404,10 @@ export interface components {
              * @description Only in a new log's `together` (POST /v1/activities/log). True (normally): `people`, `logs` and `impact` include this log and your earlier ones today, however soon after logging. False when they couldn't be combined (e.g. around UTC midnight): the counters are then as the community counters had them and may not include it yet
              */
             includes_this_log?: boolean | null;
-            /** Logs */
+            /**
+             * Logs
+             * @description Not the real figure when `amounts_shown` is false: then the number of people
+             */
             logs: number;
             /**
              * Others
@@ -1408,14 +1416,14 @@ export interface components {
             others: number | null;
             /**
              * Others Impact
-             * @description What everyone but the caller added up to over the period; null without a token
+             * @description What everyone but the caller added up to over the period; null without a token or when `amounts_shown` is false
              */
             others_impact?: {
                 [key: string]: number;
             } | null;
             /**
              * Others Logs
-             * @description Logs by everyone but the caller over the period; null without a token
+             * @description Logs by everyone but the caller over the period; null without a token or when `amounts_shown` is false
              */
             others_logs?: number | null;
             /**
@@ -2241,6 +2249,11 @@ export interface components {
              */
             activity_id: string;
             /**
+             * Amounts Shown
+             * @description Check it before using `logs` or `impact`. False when fewer than three people (by default) are behind them, or when they would give away another activity's: say how many people, not how much
+             */
+            amounts_shown?: boolean;
+            /**
              * Category
              * @description Its category; null when it's no longer listed
              */
@@ -2257,7 +2270,7 @@ export interface components {
             cheers: number;
             /**
              * Impact
-             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`
+             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`. A metric fewer than three people contributed to is left out; empty when `amounts_shown` is false
              */
             impact: {
                 [key: string]: number;
@@ -2267,7 +2280,10 @@ export interface components {
              * @description Only in a new log's `together` (POST /v1/activities/log). True (normally): `people`, `logs` and `impact` include this log and your earlier ones today, however soon after logging. False when they couldn't be combined (e.g. around UTC midnight): the counters are then as the community counters had them and may not include it yet
              */
             includes_this_log?: boolean | null;
-            /** Logs */
+            /**
+             * Logs
+             * @description Not the real figure when `amounts_shown` is false: then the number of people
+             */
             logs: number;
             /**
              * Others
@@ -2276,14 +2292,14 @@ export interface components {
             others: number | null;
             /**
              * Others Impact
-             * @description What everyone but the caller added up to over the period; null without a token
+             * @description What everyone but the caller added up to over the period; null without a token or when `amounts_shown` is false
              */
             others_impact?: {
                 [key: string]: number;
             } | null;
             /**
              * Others Logs
-             * @description Logs by everyone but the caller over the period; null without a token
+             * @description Logs by everyone but the caller over the period; null without a token or when `amounts_shown` is false
              */
             others_logs?: number | null;
             /**
@@ -2351,9 +2367,14 @@ export interface components {
             metric: components["schemas"]["ImpactMetric"];
             /**
              * Progress
-             * @description Everyone's impact in the metric over the period; may exceed target
+             * @description Everyone's impact in the metric over the period; may exceed target. Not the real figure when `progress_shown` is false: then 0, or the target once `reached`
              */
             progress: number;
+            /**
+             * Progress Shown
+             * @description Check it before using `progress`. False when fewer than three people (by default) contributed; `state` is true either way
+             */
+            progress_shown?: boolean;
             /**
              * Starts On
              * Format: date
@@ -3711,18 +3732,26 @@ export interface components {
          */
         Together: {
             /**
+             * Amounts Shown
+             * @description Check it before using `logs` or `impact`. False when fewer than three people (by default) are behind them, or when they would give away another activity's: say how many people, not how much
+             */
+            amounts_shown?: boolean;
+            /**
              * Cheers
              * @description Cheers given to the people who did it, over the period
              */
             cheers: number;
             /**
              * Impact
-             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`
+             * @description Sum per metric: `co2_kg`, `water_l`, `waste_kg`, `trees`. A metric fewer than three people contributed to is left out; empty when `amounts_shown` is false
              */
             impact: {
                 [key: string]: number;
             };
-            /** Logs */
+            /**
+             * Logs
+             * @description Not the real figure when `amounts_shown` is false: then the number of people
+             */
             logs: number;
             /**
              * People

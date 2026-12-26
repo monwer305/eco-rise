@@ -83,6 +83,8 @@ async def list_activities(request: Request, svc: ActivityClient = Depends(get_ac
         "\"you and 213 others did this today\". When `together.includes_this_log` is true "
         "(normally), `people`, `logs` and `impact` include this log and your earlier ones today, "
         "however soon you ask; `others`, `others_logs` and `others_impact` are everyone but you. "
+        "With too few people today `together.amounts_shown` is false: `people` and `others` are right, `logs` and "
+        "`impact` aren't the real figures. "
         "`today` is your own day for this activity (this log included). `together` is null when "
         "the counters are unavailable; the log itself has still succeeded.\n\n"
         "`goal_contribution` is what this log adds to the community goal covering its day "

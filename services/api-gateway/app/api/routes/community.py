@@ -76,7 +76,8 @@ async def impact(request: Request, svc: LeaderboardClient = Depends(get_leaderbo
     summary="The community goal: today's, else one that ended in the last 3 days",
     description=(
         "One shared target for everyone over a period, in one impact metric. `progress` is everyone's "
-        "impact in that metric over the period (it may exceed `target`); `state` is `reached` once "
+        "impact in that metric over the period (it may exceed `target`), once enough people contributed: see "
+        "`progress_shown`; `state` is `reached` once "
         "progress >= target, else `ended` after `ends_on`, else `in_progress`. Kept by the gateway for "
         "about 30 seconds, so a new log shows up in `progress` a little later."
     ),

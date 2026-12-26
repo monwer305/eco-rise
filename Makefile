@@ -178,23 +178,31 @@ app-web: ## Run the app on web with live reload, http://localhost:8081 (gateway:
 _app-web:
 	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; CI=1 pnpm web)
 
-# Fast click-through: the web export from app-build's path, served by nginx (no Metro, no file
-# watching, so no slow reloads over the /mnt/c mount). Code changes need another `make app-preview`.
+# Fast click-through: a web export served by nginx (no Metro, no file watching, so no slow reloads
+# over the /mnt/c mount). Code changes need another `make app-preview`: it exports to
+# dist-preview/next while the old version keeps being served from dist-preview/current, and swaps
+# only after a good build. The container is replaced because a bind mount follows the old folder.
 APP_PREVIEW_IMAGE ?= nginx:1.27-alpine
 # The gateway's dev CORS allows only :8081; change the port only for a quick look.
 APP_PREVIEW_PORT  ?= 8081
+# Another name (and port) runs a second preview from another checkout, without replacing this one.
+APP_PREVIEW_NAME  ?= ecorise-app-preview
+APP_PREVIEW_DIR    = $(CURDIR)/apps/client/dist-preview
 
 app-preview: ## Build the web export, serve it on http://localhost:8081 (detached; stop: make app-preview-down)
-	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; export CI=1 $(APP_LOCAL_BUILD); pnpm build)
-	-@docker rm -f ecorise-app-preview >/dev/null 2>&1
-	docker run -d --rm --name ecorise-app-preview -p 127.0.0.1:$(APP_PREVIEW_PORT):8081 --user 101:101 --read-only \
+	$(call pnpm_run,$(PNPM_INSTALL); cd apps/client; rm -rf dist-preview/next dist-preview/old; \
+	  export CI=1 $(APP_LOCAL_BUILD); pnpm build:preview)
+	-@docker rm -f $(APP_PREVIEW_NAME) >/dev/null 2>&1
+	@cd "$(APP_PREVIEW_DIR)" && if [ -d current ]; then mv current old; fi && mv next current
+	docker run -d --rm --name $(APP_PREVIEW_NAME) -p 127.0.0.1:$(APP_PREVIEW_PORT):8081 --user 101:101 --read-only \
 	  --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-	  -v "$(CURDIR)/apps/client/dist":/usr/share/nginx/html:ro \
+	  -v "$(APP_PREVIEW_DIR)/current":/usr/share/nginx/html:ro \
 	  -v "$(CURDIR)/apps/client/preview/nginx.conf":/etc/nginx/nginx.conf:ro $(APP_PREVIEW_IMAGE)
+	@rm -rf "$(APP_PREVIEW_DIR)/old"
 	@echo "App on http://localhost:$(APP_PREVIEW_PORT) (gateway :8080 must be up: make stack-up). Stop: make app-preview-down"
 
 app-preview-down: ## Stop the app preview container
-	-docker rm -f ecorise-app-preview
+	-docker rm -f $(APP_PREVIEW_NAME)
 
 # The stack's gateway allows the web origin (http://localhost:8081) by default (docker-compose.yml).
 app-e2e: ## Web end-to-end smoke test (Playwright) against the stack on :8080; E2E_SCREENSHOTS=<dir> keeps screenshots

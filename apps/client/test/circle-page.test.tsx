@@ -29,6 +29,12 @@ it("says from when for someone who joined this week, without a week they can't s
   expect(weekRows(circle({ numbers: { ...shown, this_week: week(11, "2026-12-22"), last_week: null } }))).toEqual([{ label: "This week, from Tuesday", logs: "11 logs" }]);
 });
 
+it("says only once when today's logs join", async () => {
+  await show(circle({}, { logs: 0 }));
+  expect(await screen.findByText(/^Today's logs join at/)).toBeOnTheScreen();
+  expect(screen.getByText("Updated once a day.")).toBeOnTheScreen();
+});
+
 it("shows no weeks while numbers are hidden, and says to invite someone when I'm alone", async () => {
   await show(circle({ numbers: { state: "too_few_members", ...none }, member_count: 1 }, null));
   expect(await screen.findByText("Good things are better together. Invite someone.")).toBeOnTheScreen();

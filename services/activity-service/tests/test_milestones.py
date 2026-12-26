@@ -144,6 +144,19 @@ async def test_a_late_log_adds_but_moves_no_date(get, add):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("swapped", [False, True])
+async def test_logs_accepted_at_the_same_moment_count_in_id_order(get, db_session, bike, swapped):
+    first, second = uuid.UUID(int=1), uuid.UUID(int=2)
+    rows = [(first, START - days(1)), (second, START - days(2))]
+    for log_id, done in reversed(rows) if swapped else rows:  # whichever was written first
+        db_session.add(UserActivity(
+            id=log_id, user_id=ME, activity_id=bike.id, earned_points=1, created_at=START, done_at=done, impact={"trees": 1}))
+        await db_session.commit()
+    body = await get()
+    assert dates(body, "logs") == dates(body, "impact", "trees") == {1: "2026-03-01"}
+
+
+@pytest.mark.asyncio
 async def test_quiet_time_and_catalogue_changes_change_nothing(get, add, db_session, session_factory, client):
     await add(*((START + days(n), None, {"trees": 1}) for n in range(10)))  # months ago
     before = await get()

@@ -335,6 +335,10 @@ jobs:
       - run: pnpm --filter @ecorise/ui --filter @ecorise/client typecheck
       - run: pnpm --filter @ecorise/ui --filter @ecorise/client lint
       - run: pnpm --filter @ecorise/ui --filter @ecorise/client test
+      - name: The local preview's nginx serves the app, and a 503 page without one (make app-preview)
+        run: |
+          .github/scripts/pull_image.sh "$(sed -n 's/^APP_PREVIEW_IMAGE ?= //p' Makefile)"
+          .github/scripts/test_preview_nginx.sh
       - name: Export the native bundles (iOS, Android)
         run: pnpm --filter @ecorise/client build:native
       - name: A release web export works (https gateway, nothing local in the bundle)

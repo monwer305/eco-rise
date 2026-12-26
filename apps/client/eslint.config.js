@@ -4,7 +4,7 @@ const tseslint = require("typescript-eslint");
 const reactHooks = require("eslint-plugin-react-hooks");
 
 module.exports = tseslint.config(
-  { ignores: ["node_modules/", "coverage/", "dist/", "dist-native/", ".expo/", "expo-env.d.ts", "playwright-report/", "test-results/"] },
+  { ignores: ["node_modules/", "coverage/", "dist/", "dist-native/", "dist-preview/", ".expo/", "expo-env.d.ts", "playwright-report/", "test-results/"] },
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

@@ -53,7 +53,8 @@ meadow and the feed look like a used app (`docs/development.md`, "Fake data for 
 stack"); `make seed-clean` removes them again. Add `ARGS=--purge-test-data` to either to also
 retire activities left by e2e, QA and black-box runs (titles starting "QA ", "E2E" and the like).
 
-`app-preview` has fast page loads but no live code changes (rerun it to rebuild); `app-web` reloads
+`app-preview` has fast page loads but no live code changes (rerun it to rebuild: the old version
+is served until the new build is ready, and stays if the build fails); `app-web` reloads
 live but is slow on the /mnt/c mount. Moving the repo into the WSL filesystem speeds up both. Both use :8081, so run one at a time.
 
 Without Make, from the repo root:

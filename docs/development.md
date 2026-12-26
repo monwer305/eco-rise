@@ -176,6 +176,7 @@ pnpm --filter @ecorise/api-client generate   # after `make openapi`: regenerate,
 make app-check                   # the apps: typecheck, lint, unit tests (in Docker without Node)
 make app-web                     # the app on web with live reload, http://localhost:8081 (slow on /mnt/c)
 make app-preview                 # same port, built export in nginx: fast, no live code changes; make app-preview-down stops it
+                                 # (a rebuild serves the old version until the new one is ready)
 ```
 
 Without Node on the host, run the same commands in the Node image (as your user, so files

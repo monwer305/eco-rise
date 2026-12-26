@@ -13,6 +13,7 @@
     "lint": "eslint --max-warnings 0 .",
     "test": "jest",
     "build": "expo export --platform web --output-dir dist",
+    "build:preview": "expo export --platform web --output-dir dist-preview/next",
     "build:native": "expo export --platform ios --platform android --output-dir dist-native",
     "e2e": "playwright test",
     "serve:web": "node e2e/serve.mjs"

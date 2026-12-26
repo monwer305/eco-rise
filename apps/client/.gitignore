@@ -2,6 +2,7 @@
 .expo/
 dist/
 dist-native/
+dist-preview/
 web-build/
 expo-env.d.ts
 # Local settings (copy .env.example)

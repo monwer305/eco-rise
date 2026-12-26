@@ -123,7 +123,7 @@ def test_cheers_by_others_that_week(client, add, get, session_factory):
                 for who, activity, day in ((0, BIKE, 14), (2, BIKE, 14), (3, BIKE, 14), (2, WALK, 14), (2, BIKE, 21)))
 
     client.portal.call(cheer)
-    # Not my own, not those for a walk I didn't log, not the next week's
+    # Not my own, for a walk I didn't log, or the next week's
     assert get()["your_part"] == {"logs": 1, "activities": 1, "impact": {}, "cheers_received": 2}
 
 
@@ -150,10 +150,9 @@ async def test_requests_during_a_count_share_it(monkeypatch, session_factory, fa
     monkeypatch.setattr(service, "_count_together", count)
     asked = [asyncio.create_task(ask()) for _ in range(20)]
     await asyncio.sleep(0.05)
-    assert len(counts) == 1 and counts[0] not in sessions
-    assert not any(session.in_transaction() for session in sessions)  # none holds a connection while it waits
-    asked[0].cancel()  # the one that started it
-    release.set()
+    # None of theirs is used for the count, or holds a connection while it waits
+    assert len(counts) == 1 and not any(s is counts[0] or s.in_transaction() for s in sessions)
+    release.set(), asked[0].cancel()  # the one that started it
     first, *others = await asyncio.gather(*asked, return_exceptions=True)
     assert isinstance(first, asyncio.CancelledError) and service._counting == {}
     assert all(isinstance(other, RuntimeError if fails else service.Story) for other in others)

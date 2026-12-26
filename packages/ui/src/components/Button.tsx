@@ -5,8 +5,9 @@
 import { ActivityIndicator, Animated, Platform, Pressable, View, type PressableProps } from "react-native";
 import { useFeedback } from "../feedback";
 import { useTheme } from "../theme";
-import { motion } from "../tokens";
+import { motion, sizes } from "../tokens";
 import { useFocusRing } from "./FocusRing";
+import { Icon } from "./Icons";
 import { Text, type TextTone } from "./Text";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
@@ -48,6 +49,8 @@ export interface ButtonProps extends Omit<PressableProps, "children" | "style"> 
   inline?: boolean;
   /** An `inline` link on the hero band: its words and focus ring in the band's ink. */
   onBand?: boolean;
+  /** An arrow pointing back before the words; decorative, the label says it. */
+  backArrow?: boolean;
   className?: string;
 }
 
@@ -59,6 +62,7 @@ export function Button({
   pressed,
   inline = false,
   onBand = false,
+  backArrow = false,
   disabled,
   className,
   onFocus,
@@ -115,6 +119,11 @@ export function Button({
           {/* Hidden from assistive tech everywhere (web too: aria-hidden); the button says busy. */}
           {loading ? (
             <ActivityIndicator size="small" color={spinnerColour} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+          ) : null}
+          {backArrow ? (
+            <View style={{ transform: [{ scaleX: -1 }] }}>
+              <Icon name="chevron" size={sizes.icon} color={off ? colors.textMuted : onBand ? colors.onBand : colors.accent} />
+            </View>
           ) : null}
           <Text variant="label" tone={off ? "muted" : onBand ? "onBand" : labelTone[variant]} className="text-center">
             {label}

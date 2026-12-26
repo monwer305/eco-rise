@@ -65,6 +65,15 @@ describe("Button", () => {
     expect(String(button.props.className)).toContain("px-0");
   });
 
+  it("an arrow back is for the eye only, and only when asked for", async () => {
+    const arrows = () => screen.root?.queryAll((node) => node.props.d === "M9.5 6l6 6-6 6") ?? [];
+    const view = await render(withTheme(<Button variant="quiet" inline label="Back" onPress={jest.fn()} />));
+    expect(arrows()).toHaveLength(0);
+    await view.rerender(withTheme(<Button variant="quiet" inline backArrow label="Back" onPress={jest.fn()} />));
+    expect(arrows()).toHaveLength(1);
+    expect(screen.getByRole("button")).toHaveAccessibleName("Back");
+  });
+
   it("is a labelled button that calls onPress", async () => {
     const onPress = jest.fn();
     await render(withTheme(<Button label="Log in" onPress={onPress} />));

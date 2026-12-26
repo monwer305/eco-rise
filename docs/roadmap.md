@@ -98,6 +98,39 @@ Companies, schools and cities get their own circles, challenges and an impact re
 ("our school saved 2 tonnes of CO₂ this term"). `org_admin` manages only its own organisation.
 This is the part people would pay for.
 
+A vision, not scheduled: nothing here is built before the first beta, and only after a school or a
+company says they'd use it.
+
+An organisation has groups, and the same foundation serves every kind:
+
+| | School | Company |
+| --- | --- | --- |
+| Group | A class | A team or office |
+| Who logs | Students, on a shared class screen, without accounts | Employees, with their own accounts |
+| Who runs it | A teacher or school admin | An office or sustainability lead |
+
+Choices to start from (an ADR settles them when the work starts):
+
+- **One shared system,** each organisation's data marked and kept apart; not a copy per customer.
+- **People join an organisation, they don't belong to it.** An account stays the person's own: they can
+  also be in a family circle, and keep it when they leave the school or job.
+- **Admin rights are per organisation.** Today `org_admin` is a global role that can still manage the
+  activity catalogue everyone shares: give it to nobody until it is scoped.
+- **Admins see group totals, never what one person did,** and totals of very small groups are left out.
+
+The class screen (an idea to show teachers first):
+
+- The teacher sets up the class once, picks a goal and gets a class code or QR code. The students do the
+  logging, so the teacher has almost nothing to do.
+- Students tap what they did on a shared tablet or screen, and the class meadow grows in front of
+  everyone. No child accounts, names or emails: only class totals.
+- A short pause between taps, a daily limit per class and an undo for the teacher keep totals believable.
+  They stay out of the public counters.
+- Classes fill one school goal together. If a school wants a competition, compare how many classes took
+  part, never points per child. Logged amounts are not for grading.
+- Before any pilot: check the children's privacy rules for the place and age, and what the school must
+  approve.
+
 ## Phase 6: AI (later)
 
 - [ ] Logging assistant: type, say or photograph what you did; the AI fills in the activity

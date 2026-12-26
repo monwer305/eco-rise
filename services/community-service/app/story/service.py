@@ -13,18 +13,24 @@ from sqlalchemy import Numeric, and_, cast, desc, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eco_common.enums import IMPACT_METRICS
+from eco_common.errors import api_error
 
 from app.cache import cache_get, cache_set
 from app.db import get_session_factory
+from app.logging_config import get_logger
 from app.milestones.service import shared_milestones
 from app.models import ScoreEvent, utcnow
 from app.services.community import _impact, cheers_received_between
 from app.story.schemas import MIN_PEOPLE, Story, StoryActivity, StoryMilestone, StoryPart, StoryTogether, StoryWeek
 
+log = get_logger(__name__)
+
 SETTLE = dt.timedelta(hours=1)  # events come through an outbox: the week switches on Monday at 01:00 UTC
 TOP_ACTIVITIES = 3
 CACHE_KEY = "story:together:v1:{}"  # and the week's Monday; a new version for another shape or floor
 CACHE_SECONDS = 300
+# A count takes well under a second; one that takes this long hangs, and mustn't hold up later requests
+COUNT_TIMEOUT_SECONDS = 10.0
 _counting: dict[str, asyncio.Task[StoryTogether | None]] = {}  # by cache key, only while it runs
 
 
@@ -93,8 +99,20 @@ async def _together(week: StoryWeek) -> StoryTogether | None:
             pass  # another shape: count again
     if (task := _counting.get(key)) is None:
         task = _counting[key] = asyncio.create_task(_count_and_keep(key, week))
-        task.add_done_callback(lambda done: (_counting.pop(key), done.cancelled() or done.exception()))
-    return await asyncio.shield(task)  # a request that is cancelled doesn't stop it for the others
+        task.add_done_callback(lambda done: (_forget(key, done), done.cancelled() or done.exception()))
+    await asyncio.wait({task}, timeout=COUNT_TIMEOUT_SECONDS)  # cancelling this request doesn't stop the count
+    if task.done() and not task.cancelled():
+        return task.result()
+    # Forgotten without waiting for it to stop: on a dead connection psycopg hangs even when cancelled
+    _forget(key, task)
+    task.cancel()
+    log.warning("The story's count took too long")
+    raise api_error(503, "service_unavailable", "We couldn't load the story just now. Please try again")
+
+
+def _forget(key: str, task: asyncio.Task[StoryTogether | None]) -> None:
+    if _counting.get(key) is task:  # not a newer one
+        del _counting[key]
 
 
 async def _your_part(session: AsyncSession, week: StoryWeek, user_id: UUID) -> StoryPart | None:

@@ -161,6 +161,25 @@ async def test_requests_during_a_count_share_it(monkeypatch, session_factory, fa
     assert len(counts) == 2  # one for all of them, and the next one counts again
 
 
+def test_a_count_that_hangs_is_given_up(client, add, get, monkeypatch):
+    async def hang(*_) -> None:
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            await asyncio.sleep(3600)  # as psycopg does on a dead connection
+
+    add(PEOPLE)
+    with monkeypatch.context() as hung:
+        hung.setattr(service, "_count_together", hang)
+        hung.setattr(service, "COUNT_TIMEOUT_SECONDS", 0.05)
+        _login(client, ME)
+        for _ in range(2):  # the second doesn't wait for the first one's count
+            response = client.get("/community/me/story")
+            assert (response.status_code, response.json()["error"]["code"]) == (503, "service_unavailable")
+            assert service._counting == {}
+    assert get()["together"]["people"] == 12
+
+
 def test_a_deleted_person_still_counts(client, add, get):
     add(PEOPLE[:10], trees=1)
     before = get()

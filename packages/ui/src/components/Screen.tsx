@@ -2,7 +2,7 @@
 // way of inputs, a readable column on wide screens, and optional scrolling with pull to refresh.
 // Behind it all, the page canvas: fixed to the screen while the content scrolls over it.
 import type { ReactElement, ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, useWindowDimensions, View, type RefreshControlProps } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, useWindowDimensions, View, type Animated, type RefreshControlProps } from "react-native";
 import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 import { sizes } from "../tokens";
 import { Canvas } from "./Canvas";
@@ -17,12 +17,14 @@ export interface ScreenProps {
   edges?: readonly Edge[];
   /** How wide the content gets on large screens: a reading column (default) or a page. */
   width?: "content" | "page";
+  /** Told how far the content is scrolled, for a scene that follows it. */
+  scrollY?: Animated.Value;
   testID?: string;
 }
 
 const allEdges: readonly Edge[] = ["top", "right", "bottom", "left"];
 
-export function Screen({ children, scroll = true, refreshControl, edges = allEdges, width = "content", testID }: ScreenProps) {
+export function Screen({ children, scroll = true, refreshControl, edges = allEdges, width = "content", scrollY, testID }: ScreenProps) {
   const window = useWindowDimensions();
   const wide = window.width >= sizes.wide;
   const insets = useSafeAreaInsets();
@@ -45,6 +47,14 @@ export function Screen({ children, scroll = true, refreshControl, edges = allEdg
             contentContainerClassName="grow"
             keyboardShouldPersistTaps="handled"
             refreshControl={refreshControl}
+            scrollEventThrottle={16}
+            onScroll={
+              scrollY
+                ? (event) => {
+                    scrollY.setValue(event.nativeEvent.contentOffset.y);
+                  }
+                : undefined
+            }
           >
             {column}
           </ScrollView>

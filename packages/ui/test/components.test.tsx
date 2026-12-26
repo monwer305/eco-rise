@@ -35,7 +35,7 @@ import {
   useFeedback,
   shadows,
 } from "../src";
-import { leanAway } from "../src/components/sceneMotion";
+import { breeze, leanAway } from "../src/components/sceneMotion";
 
 function withTheme(children: React.ReactNode) {
   return <ThemeProvider scheme="light">{children}</ThemeProvider>;
@@ -410,6 +410,9 @@ describe("MeadowScene", () => {
   const hidden = { includeHiddenElements: true };
   const scene = (people: number | null, phrase = "took part today") => withTheme(<MeadowScene wide people={people} peopleLabel={`${String(people)} people`} phrase={phrase} testID="scene" />);
   const growth = () => jest.spyOn(Animated, "stagger");
+  beforeEach(() => {
+    breeze.blown = true;
+  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -502,6 +505,7 @@ describe("MeadowScene in motion", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     timing = jest.spyOn(Animated, "timing");
+    breeze.blown = true;
   });
   afterEach(() => {
     jest.useRealTimers();
@@ -560,10 +564,23 @@ describe("MeadowScene in motion", () => {
     }
   });
 
+  it("one breeze per launch, six groups of plants, once there's a count", async () => {
+    breeze.blown = false;
+    const blows = () => timing.mock.calls.filter(([, config]) => (config as { duration: number }).duration === meadowScene.breeze.duration).length;
+    const view = await render(scene({ loading: true, people: null }));
+    expect(blows()).toBe(0);
+    await view.rerender(scene());
+    expect(blows()).toBe(6);
+    await view.unmount();
+    await render(scene());
+    expect(blows()).toBe(6);
+  });
+
   it.each([
     ["hidden", { active: false }, false],
     ["with reduce motion", {}, true],
   ])("%s: grown, and nothing answers", async (_, props, reduce) => {
+    breeze.blown = false;
     jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(reduce);
     const view = await render(scene({ ...props, people: null }));
     await view.rerender(scene(props));

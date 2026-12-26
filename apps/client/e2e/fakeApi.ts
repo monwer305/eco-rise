@@ -9,7 +9,8 @@ export interface Answer {
   status: number;
   body?: object;
 }
-type Routes = Record<string, Answer>;
+/** What a route answers; a function when it depends on the query. */
+type Routes = Record<string, Answer | ((query: URLSearchParams) => Answer | Promise<Answer>)>;
 
 export const page = (items: object[]) => ({ items, total: items.length, limit: 200, offset: 0 });
 export const ok = (body: object): Answer => ({ status: 200, body });
@@ -59,7 +60,9 @@ export async function serveApi(target: Page, given: Routes): Promise<Routes> {
   };
   await target.route(/\/v1\//, async (route: Route) => {
     const request = route.request();
-    const answer = routes[`${request.method()} ${new URL(request.url()).pathname}`] ?? refused(503, "unavailable");
+    const url = new URL(request.url());
+    const found = routes[`${request.method()} ${url.pathname}`] ?? refused(503, "unavailable");
+    const answer = typeof found === "function" ? await found(url.searchParams) : found;
     const headers = { "Access-Control-Allow-Origin": new URL(target.url()).origin, "Access-Control-Allow-Credentials": "true" };
     if (answer.body) await route.fulfill({ status: answer.status, headers, json: answer.body });
     else await route.fulfill({ status: answer.status, headers });

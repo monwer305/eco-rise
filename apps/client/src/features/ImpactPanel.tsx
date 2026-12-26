@@ -38,7 +38,6 @@ function together(phrase: string): string {
 /** In the band: how many people took part over the period (or a warm "be the first"). */
 export function BandNumbers({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
-  const phrase = PERIOD_PHRASE[period];
   const wide = useWindowDimensions().width >= sizes.wide;
   if (impact.isPending) {
     return (
@@ -68,14 +67,16 @@ export function BandNumbers({ period }: { period: Period }) {
     );
   }
   const data = impact.data;
+  // While another period loads, the last numbers stay, with the period they belong to.
+  const phrase = PERIOD_PHRASE[data.period];
   if (data.people === 0) {
     return (
       <View testID="impact-empty" className="gap-2">
         <Text variant="heading" tone="onBand">
-          Be the first {period === "all" ? "to start the count" : phrase}.
+          Be the first {data.period === "all" ? "to start the count" : phrase}.
         </Text>
         <Text variant="body" tone="onBand">
-          {nothingYet("Nothing's been logged", period)}. Whatever anyone does next starts the count.
+          {nothingYet("Nothing's been logged", data.period)}. Whatever anyone does next starts the count.
         </Text>
       </View>
     );
@@ -102,7 +103,9 @@ export function BandMeadow({ period }: { period: Period }) {
   const impact = useCommunityImpact(period);
   const wide = useWindowDimensions().width >= sizes.wide;
   const count = impact.data?.people ?? 0;
-  return <MeadowScene testID="meadow" people={count} loading={impact.isPending} peopleLabel={people(count)} phrase={`took part ${PERIOD_PHRASE[period]}`} formatCount={formatCount} wide={wide} />;
+  // The period the count belongs to: while another one loads, its sprouts stay as they are.
+  const phrase = `took part ${PERIOD_PHRASE[impact.data?.period ?? period]}`;
+  return <MeadowScene testID="meadow" people={count} loading={impact.isPending} peopleLabel={people(count)} phrase={phrase} formatCount={formatCount} wide={wide} />;
 }
 
 /** Under the band: a tile per metric and the one comparison. */

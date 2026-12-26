@@ -3,7 +3,7 @@ import { Button, Card, CategoryBadge, ProgressBar, sizes, Text } from "@ecorise/
 import { router } from "expo-router";
 import { useWindowDimensions, View } from "react-native";
 import { useCatalogue } from "../api/queries";
-import { challengeWords, counted, isOver } from "./challengeWords";
+import { challengeWords, counted, isOver, TIMES } from "./challengeWords";
 import { atMidnight, circleDay, type CircleDetail } from "./circleWords";
 
 export function ChallengeCard({ circle }: { circle: CircleDetail }) {
@@ -36,7 +36,10 @@ export function ChallengeCard({ circle }: { circle: CircleDetail }) {
   let action = start;
   if (challenge.state === "running") {
     action = retired ? (
-      <Text variant="body">This activity can't be logged any more. What's counted stays.</Text>
+      <Text variant="body">
+        This activity can't be logged any more. What's counted stays.
+        {circle.my_role === "owner" ? " You can cancel the challenge on the People page, under \"Our challenge\"." : ""}
+      </Text>
     ) : (
       <Button
         className="mt-1"
@@ -61,7 +64,7 @@ export function ChallengeCard({ circle }: { circle: CircleDetail }) {
         <ProgressBar
           testID="challenge-bar"
           value={words.bar.value}
-          accessibilityLabel={`Progress towards ${counted(challenge.target, challenge.activity_noun)}`}
+          accessibilityLabel={`Progress towards ${counted(challenge.target, challenge.activity_noun ?? TIMES)}`}
           valueText={words.bar.text}
         />
       ) : null}

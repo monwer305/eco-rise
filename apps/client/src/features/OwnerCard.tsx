@@ -7,7 +7,6 @@ import { circleKeys, useRemovals, type Circle, type Member } from "../api/circle
 import { unwrap } from "../api/errors";
 import { useSheet } from "../components/useSheet";
 import { useApi } from "../session/SessionProvider";
-import { CancelChallenge } from "./CancelChallenge";
 import { type Challenge, isOver } from "./challengeWords";
 import { LeaveSheet } from "./LeaveSheet";
 import { PastPeople } from "./PastPeople";
@@ -43,11 +42,13 @@ interface OwnerCardProps {
   /** When the challenge couldn't be loaded: loads it again. */
   retry?: { label: string; loading: boolean; onPress: () => void } | undefined;
   members: Member[] | undefined;
+  /** Asks whether to cancel it. The page holds that sheet: this card may go while it is open. */
+  onCancel: (challenge: Challenge) => void;
 }
 
-export function OwnerCard({ circle, challenge, retry, members }: OwnerCardProps) {
-  const sheet = useSheet<"cancel" | "rename" | "removed" | "close">();
-  const show = (which: "cancel" | "rename" | "removed" | "close") => () => {
+export function OwnerCard({ circle, challenge, retry, members, onCancel }: OwnerCardProps) {
+  const sheet = useSheet<"rename" | "removed" | "close">();
+  const show = (which: "rename" | "removed" | "close") => () => {
     sheet.show(which);
   };
   const current = challenge && !isOver(challenge) ? challenge : null;
@@ -63,11 +64,16 @@ export function OwnerCard({ circle, challenge, retry, members }: OwnerCardProps)
             <Text variant="heading">Our challenge</Text>
             <Text variant="body">{current.activity_title}</Text>
           </View>
-          <Button variant="secondary" label="Cancel the challenge" onPress={show("cancel")} />
+          <Button
+            variant="secondary"
+            label="Cancel the challenge"
+            onPress={() => {
+              onCancel(current);
+            }}
+          />
         </View>
       ) : null}
       {challenge === undefined && retry ? <Notice message="We couldn't check for a challenge." action={retry} /> : null}
-      {sheet.open === "cancel" && current ? <CancelChallenge circleId={circle.id} challenge={current} onClose={sheet.close} /> : null}
       {sheet.open === "rename" ? (
         <Sheet visible title="Rename the circle" onClose={sheet.close} testID="rename-sheet">
           <RenameForm circle={circle} onDone={sheet.close} />

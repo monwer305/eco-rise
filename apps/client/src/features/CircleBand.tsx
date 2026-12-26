@@ -27,7 +27,7 @@ export function CircleBand({ name, detail, loading }: CircleBandProps) {
         noun={meadow?.noun}
         unit={meadow ? fieldUnit(meadow.target, MEADOW_MAX) : 1}
         peopleLabel={meadow && count !== null ? `${exact(count)} ${nounFor(count, meadow.noun)}` : ""}
-        phrase="so far"
+        phrase={detail?.challenge?.counted_from ? "since you joined" : "so far"}
         height={wide ? 160 : 112}
       />
     ) : null;

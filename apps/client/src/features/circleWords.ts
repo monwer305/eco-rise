@@ -1,13 +1,13 @@
 // What a circle's page says: what we did, from when, and why there's no number yet. A number the
-// API leaves out is never shown or worked out here, and weeks are never compared.
+// API leaves out is never shown or worked out here, and weeks are never compared. The API counts
+// whole days, so 0 means nothing counted up to yesterday: never that nobody did anything.
 import type { Schemas } from "@ecorise/api-client";
-import { type Challenge, dayIn, daysAfter, nearDay } from "./challengeWords";
+import { type Challenge, dayIn, daysAfter, nearDay, TIMES } from "./challengeWords";
 
 export type CircleDetail = Schemas["CircleDetail"];
 type Noun = Schemas["ActivityNoun"];
 
 const DAY_MS = 86_400_000;
-const TIMES: Noun = { one: "time", many: "times" };
 const LOGS: Noun = { one: "log", many: "logs" };
 
 /** In full: people compare it with a goal that is exact. */
@@ -37,6 +37,8 @@ export interface HeroWords {
   /** Under the number, or in its place. */
   lead: string;
   detail?: string;
+  /** Whether `detail` says when today's logs join: the page needn't say it again. */
+  saysWhen?: boolean;
   /** The challenge whose meadow grows; null: only grass. Undefined: no meadow (this week's logs). */
   meadow?: { target: number; noun: Noun } | null;
 }
@@ -51,15 +53,19 @@ function starting(circle: CircleDetail, first: string | null): HeroWords {
   return { count: null, lead, detail: first ? `First numbers on ${weekday(first)}` : undefined, meadow: null };
 }
 
-function forChallenge({ logs, activity_noun: noun, counted_from: from, target, state }: Challenge, today: string): HeroWords | null {
+function forChallenge({ logs, activity_noun: noun, counted_from: from, target, state }: Challenge, today: string, joins: string): HeroWords | null {
   if (logs === null) return null;
   const said = noun ?? TIMES;
   // "Each sprout is 5 times" says nothing.
   const meadow = { target, noun: noun ?? LOGS };
   const none = noun ? noun.many : "logs";
   if (logs > 0) return { count: logs, lead: `${nounFor(logs, said)} ${from ? `since you joined, from\u00A0${sinceDay(from, today)}` : "together"}`, meadow };
-  if (from) return { count: null, lead: `No ${none} since you joined`, detail: `You see them from ${sinceDay(from, today)}.`, meadow: null };
-  return state === "running" ? { count: null, lead: `No ${none} yet`, detail: "The first one starts it.", meadow: null } : null;
+  const running = state === "running";
+  if (from) {
+    const seen = `You see them from ${sinceDay(from, today)}.`;
+    return { count: null, lead: `No ${none} counted since you joined`, detail: running ? `${seen} ${joins}` : seen, saysWhen: running, meadow: null };
+  }
+  return running ? { count: null, lead: `No ${none} counted yet`, detail: joins, saysWhen: true, meadow: null } : null;
 }
 
 export function heroWords(circle: CircleDetail): HeroWords | null {
@@ -69,19 +75,23 @@ export function heroWords(circle: CircleDetail): HeroWords | null {
     return { count: null, lead: "Numbers are hidden for now", detail: "They need three people, or two who both agree.", meadow: null };
   }
   const today = circleDay(circle);
-  const done = challenge && forChallenge(challenge, today);
+  const joins = `Today's logs join ${atMidnight(circle.time_zone)}.`;
+  const done = challenge && forChallenge(challenge, today, joins);
   if (done) return done;
   const week = numbers.this_week;
   if (!week) return null;
   const from = week.counted_from ? `, from\u00A0${weekday(week.counted_from)}` : "";
-  if (week.logs === 0) return { count: null, lead: `No logs yet this week${from}` };
+  if (week.logs === 0) return { count: null, lead: `No logs counted yet this week${from}`, detail: joins, saysWhen: true };
   return { count: week.logs, lead: `${nounFor(week.logs, LOGS)} this week${from || " so far"}` };
 }
 
-/** The weeks I can see, this one first: "This week so far", "Last week". */
+/**
+ * The weeks I can see, this one first: "This week so far", "Last week". Last week's 0 may be from
+ * before the circle counted, and late logs can still join it: it's no number of what was done either.
+ */
 export function weekRows({ numbers }: CircleDetail): { label: string; logs: string }[] {
   const { this_week: now, last_week: last } = numbers;
-  const row = (name: string, week: typeof now, whole: string) =>
-    week ? [{ label: week.counted_from ? `${name}, from ${weekday(week.counted_from)}` : whole, logs: `${exact(week.logs)} ${nounFor(week.logs, LOGS)}` }] : [];
-  return [...row("This week", now, "This week so far"), ...row("Last week", last, "Last week")];
+  const row = (name: string, week: typeof now, whole: string, zero: string) =>
+    week ? [{ label: week.counted_from ? `${name}, from ${weekday(week.counted_from)}` : whole, logs: week.logs === 0 ? zero : `${exact(week.logs)} ${nounFor(week.logs, LOGS)}` }] : [];
+  return [...row("This week", now, "This week so far", "None counted yet"), ...row("Last week", last, "Last week", "None counted")];
 }

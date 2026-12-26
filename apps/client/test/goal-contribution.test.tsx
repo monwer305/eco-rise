@@ -9,7 +9,7 @@ import { makeSession, memoryStore, mockGateway, profile, renderWithApp, tokens }
 type Goal = Schemas["CommunityGoal"];
 
 function goal(extra: Partial<Goal> = {}): Goal {
-  return { id: "g-1", title: "A tonne together", metric: "co2_kg", target: 10000, progress: 6400, starts_on: "2026-12-01", ends_on: "2026-12-31", state: "in_progress", ...extra };
+  return { id: "g-1", title: "A tonne together", metric: "co2_kg", target: 10000, progress: 6400, progress_shown: true, starts_on: "2026-12-01", ends_on: "2026-12-31", state: "in_progress", ...extra };
 }
 
 const co2 = (amount: number) => ({ goal_id: "g-1", metric: "co2_kg" as const, amount });

@@ -87,6 +87,17 @@ export function impactLines(impact: Partial<Record<string, number>>, units: Unit
   return IMPACT_METRICS.filter((metric) => hasImpact(metric, impact[metric])).map((metric) => formatImpact(metric, impact[metric] ?? 0, units));
 }
 
+/** Amounts (logs, impact, the goal's progress) are shown once this many people are behind them; the server decides (ADR 0016). */
+export const MIN_PEOPLE = 3;
+
+/**
+ * A shared impact, or null when the server says its amounts aren't shown: `logs` and `impact` are
+ * then stand-ins, never to be shown, added up or compared. No flag (an older answer) means hidden.
+ */
+export function shownImpact(counters: { amounts_shown?: boolean; impact: Record<string, number> } | null | undefined): Record<string, number> | null {
+  return counters?.amounts_shown === true ? counters.impact : null;
+}
+
 export function people(count: number): string {
   return count === 1 ? "1 person" : `${formatCount(count)} people`;
 }

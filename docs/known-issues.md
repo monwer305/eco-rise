@@ -241,7 +241,8 @@ deletion filter by. Fix: an index, and a periodic delete of rows some days past 
 
 ### 63. Logging an activity fails when activity-service's Redis is away
 With `RATE_LIMIT_REDIS_URL` set, a dead Redis makes `POST` of a submission fail, and a hanging one holds the request
-(`app/api/routes/submissions.py`: no fallback, no socket timeout). Without Redis, the in-process limiter never forgets
+(`app/api/routes/submissions.py`: no fallback, no socket timeout). The one that hangs may still be saved
+after the person got an error, so a retry without the same `Idempotency-Key` counts twice. Without Redis, the in-process limiter never forgets
 its keys, so memory slowly grows. Fix: as in auth-service (`app/utils/rate_limiter.py`).
 
 ### 64. The time a login takes tells whether an account exists
@@ -271,6 +272,11 @@ so the milestones give it away. Fix idea: leave a metric out of `next` until thr
 or an id nobody knows: which amounts are hidden depends on all of them ([ADR 0016](adr/0016-amounts-need-three-people.md)).
 They need no login and nothing is cached. With a million rows, `period=all` took 1.5 s; fine at beta size. Fix idea: keep the answer
 without the viewer's part for a few seconds.
+
+### 72. The goal card says "0 t CO₂ saved together" at the start of a big goal
+
+Progress is shown in the target's unit (`goalWords` in `apps/client/src/features/CommunityGoal.tsx`), so 42 kg of a
+10 t goal rounds to 0 t. A small community sees this for days. Fix: use the amount's own unit while it rounds to 0.
 
 ## Tech debt
 

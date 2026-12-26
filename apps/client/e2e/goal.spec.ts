@@ -68,7 +68,7 @@ async function check(page: Page, device: string, name: string, shot = true) {
   await page.emulateMedia({ colorScheme: null });
 }
 
-const FIXTURE = { id: "00000000-0000-4000-8000-000000000001", title: "Ten tonnes of CO₂ together", metric: "co2_kg", target: 10_000 };
+const FIXTURE = { id: "00000000-0000-4000-8000-000000000001", title: "Ten tonnes of CO₂ together", metric: "co2_kg", target: 10_000, progress_shown: true };
 
 /** Together with the goal served as `goal` (the real response's headers, a fixture body), checked and kept. */
 async function shotOf(page: Page, device: string, name: string, testId: string, goal: object | "error") {
@@ -131,9 +131,13 @@ test("a community goal: in progress on Together, what a log added, then reached"
     for (const [device, page] of Object.entries(pages)) {
       const card = page.getByTestId("goal-in-progress");
       await expect(card.getByRole("heading", { name: `Test goal: a tonne together ${tag}` })).toBeVisible();
-      await expect(card.getByRole("progressbar", { name: `Progress towards Test goal: a tonne together ${tag}` })).toHaveAttribute("aria-valuetext", / of 1,000 t CO₂$/);
+      // The bar needs three people (ADR 0016): there on a used stack, not yet on a fresh one.
+      const bar = card.getByRole("progressbar", { name: `Progress towards Test goal: a tonne together ${tag}` });
+      const words = card.getByText("The total shows once three people have added to it.");
+      await expect(bar.or(words)).toBeVisible();
+      if (await bar.isVisible()) await expect(bar).toHaveAttribute("aria-valuetext", / of 1,000 t CO₂$/);
       // Tomorrow is its last day (or today, once the run crosses midnight UTC).
-      await expect(card.getByText(/^of our 1,000 t goal · (Ends tomorrow|Last day)$/)).toBeVisible();
+      await expect(card.getByText(/^(of our 1,000 t goal|The total shows once three people have added to it\.) · (Ends tomorrow|Last day)$/)).toBeVisible();
       await check(page, device, "together-goal-live", false);
 
       // The same person logs on each page: the second time, "Your part today (2 times)".

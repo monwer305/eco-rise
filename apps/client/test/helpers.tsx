@@ -126,7 +126,7 @@ export const profile = {
 };
 
 export function together(period: string, people: number, extra: Record<string, unknown> = {}) {
-  return { period, since: null, people, logs: people * 2, impact: { co2_kg: people * 1.5 }, cheers: 0, ...extra };
+  return { period, since: null, people, amounts_shown: people >= 3, logs: people * 2, impact: { co2_kg: people * 1.5 }, cheers: 0, ...extra };
 }
 
 /** Renders inside the app's providers. With `signedIn`, the session is restored first. */

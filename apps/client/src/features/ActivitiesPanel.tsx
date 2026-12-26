@@ -7,42 +7,53 @@ import { Button, Card, CategoryBadge, IconBadge, LoadingRegion, Notice, Skeleton
 import { View } from "react-native";
 import { AppError, messageFor } from "../api/errors";
 import { useCheer, useCommunityActivities } from "../api/queries";
-import { formatCount, impactLines, nothingYet, people, times, type Period, type Units } from "../format";
+import { formatCount, impactLines, nothingYet, people, shownImpact, times, type Period, type Units } from "../format";
 import { cheerHaptic } from "./haptics";
 
 type Item = Schemas["CommunityActivity"];
+interface Unlisted {
+  unlisted: true;
+  amounts: { logs: number; impact: Record<string, number> } | null;
+}
 
 /**
  * Activities that are no longer listed all look the same, so they're one line: their logs and
- * impact added up (not their people: one person may have done several of them).
+ * impact added up (not their people: one person may have done several of them). Null amounts: one
+ * of them isn't shown, so there's no sum.
  */
-export function collapseUnlisted(items: readonly Item[]): (Item | { unlisted: true; logs: number; impact: Record<string, number> })[] {
-  const rows: (Item | { unlisted: true; logs: number; impact: Record<string, number> })[] = [];
-  let unlisted: { unlisted: true; logs: number; impact: Record<string, number> } | null = null;
+export function collapseUnlisted(items: readonly Item[]): (Item | Unlisted)[] {
+  const rows: (Item | Unlisted)[] = [];
+  let unlisted: Unlisted | null = null;
   for (const item of items) {
     if (item.title !== null) {
       rows.push(item);
       continue;
     }
     if (!unlisted) {
-      unlisted = { unlisted: true, logs: 0, impact: {} };
+      unlisted = { unlisted: true, amounts: { logs: 0, impact: {} } };
       rows.push(unlisted);
     }
-    unlisted.logs += item.logs;
-    for (const [metric, value] of Object.entries(item.impact)) unlisted.impact[metric] = (unlisted.impact[metric] ?? 0) + value;
+    const impact = shownImpact(item);
+    if (!impact || !unlisted.amounts) {
+      unlisted.amounts = null;
+      continue;
+    }
+    unlisted.amounts.logs += item.logs;
+    const sum = unlisted.amounts.impact;
+    for (const [metric, value] of Object.entries(impact)) sum[metric] = (sum[metric] ?? 0) + value;
   }
   return rows;
 }
 
-function UnlistedRow({ logs, impact, units }: { logs: number; impact: Record<string, number>; units: Units }) {
-  const lines = impactLines(impact, units);
+function UnlistedRow({ amounts, units }: { amounts: Unlisted["amounts"]; units: Units }) {
+  const lines = amounts ? impactLines(amounts.impact, units) : [];
   return (
     <View testID="community-activity-unlisted" className="flex-row gap-3 border-t border-border-subtle py-4">
       <IconBadge icon="sprout" tint="neutral" />
       <View className="min-w-0 flex-1 gap-1">
         <Text variant="subheading">Activities that are no longer listed</Text>
         <Text variant="small" tone="muted" numeric>
-          Logged {times(logs)}
+          {amounts ? `Logged ${times(amounts.logs)}` : "Still part of what people did."}
         </Text>
         {lines.length > 0 ? (
           <Text variant="small" numeric>
@@ -110,14 +121,16 @@ function CheerButton({ item, title }: { item: Item; title: string }) {
 
 function ActivityRow({ item, units, canCheer }: { item: Item; units: Units; canCheer: boolean }) {
   const title = item.title ?? "An activity that's no longer listed";
-  const lines = impactLines(item.impact, units);
+  const impact = shownImpact(item);
+  const lines = impact ? impactLines(impact, units) : [];
   return (
     <View testID="community-activity" className="flex-row gap-3 border-t border-border-subtle py-4">
       <CategoryBadge category={item.category ?? ""} />
       <View className="min-w-0 flex-1 gap-1">
         <Text variant="subheading">{title}</Text>
         <Text variant="small" tone="muted" numeric>
-          {people(item.people)}, {times(item.logs)}
+          {people(item.people)}
+          {impact ? `, ${times(item.logs)}` : ""}
           {item.cheers > 0 ? `, ${formatCount(item.cheers)} ${item.cheers === 1 ? "cheer" : "cheers"}` : ""}
         </Text>
         {lines.length > 0 ? (
@@ -174,7 +187,7 @@ export function ActivitiesPanel({ period, units, onSeeAllTime }: { period: Perio
         <View>
           {collapseUnlisted(items).map((row) =>
             "unlisted" in row ? (
-              <UnlistedRow key="unlisted" logs={row.logs} impact={row.impact} units={units} />
+              <UnlistedRow key="unlisted" amounts={row.amounts} units={units} />
             ) : (
               <ActivityRow key={row.activity_id} item={row} units={units} canCheer={period === "today"} />
             ),

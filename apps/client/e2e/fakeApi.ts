@@ -53,7 +53,7 @@ export async function serveApi(target: Page, given: Routes): Promise<Routes> {
     "POST /v1/auth/refresh": tokens,
     "POST /v1/auth/login": tokens,
     "GET /v1/users/me": ok(profile),
-    "GET /v1/community/impact": ok({ period: "today", since: null, people: 209, logs: 464, impact: { co2_kg: 359 }, cheers: 49 }),
+    "GET /v1/community/impact": ok({ period: "today", since: null, people: 209, amounts_shown: true, logs: 464, impact: { co2_kg: 359 }, cheers: 49 }),
     "GET /v1/community/goal": ok({ goal: null }),
     ...Object.fromEntries(["community/recent", "community/activities", "activities/", "me/favourites", "circles/reportable"].map((path) => [`GET /v1/${path}`, empty])),
     ...given,

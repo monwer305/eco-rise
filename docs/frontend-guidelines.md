@@ -181,6 +181,11 @@ meets WCAG AA. Celebration is communal ("you and 214 others"), never "you beat X
   with system font size up to 1.3x and, on iOS/Android, shrinks to fit its line), 12 px, then
   "people took part …" at subheading 17 semibold and one small line; 16 px (phones) or 24 px (wide) before the meadow. On a phone the band takes about 60% of the
   screen at most, so the hill and the top of the first metric card show above the tab bar.
+- **Small numbers** (ADR 0016): people, others and cheers always show. While `amounts_shown` or
+  `progress_shown` isn't true (missing counts as not), `logs`, `impact` and `progress` are stand-ins:
+  never show, add up or compare them (`shownImpact` in `src/format.ts`). Say why only when fewer
+  than three people are there ("Totals show once three people have joined in."): amounts can be
+  hidden with more. No empty tile, bar or 0 in their place.
 - **Whole trees:** trees are whole things: shown floored to an integer ("2 trees planted", never
   "2.5"), and a total under one tree shows nothing for that metric (like a metric at 0), in every
   list, tile, the moment after logging and any goal amount (`shownAmount`, `hasImpact`).

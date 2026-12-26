@@ -165,6 +165,7 @@
 | GET | `/leaderboard/me/export` | Their score, score events, days counted, cheers, circles (data export) | Bearer |
 | GET | `/community/me/cheers` | Cheers their logs received, per day and activity (counts only) | Bearer |
 | GET | `/community/me/milestones` | What everyone reached together and when, whether the caller was part of it, and what is next ([ADR 0014](adr/0014-milestones-derived-on-read.md)) | Bearer |
+| GET | `/community/me/story` | The last full week: what everyone did together (numbers of 10 people or more only), shared milestones, the caller's part ([ADR 0015](adr/0015-weekly-story.md)) | Bearer |
 | POST, GET | `/circles`, `/circles/{id}` | Create a circle (retries are safe with an `Idempotency-Key`); the caller's circles; one with its logs this week and last and its last two challenges (`CIRCLES_ENABLED`, off by default) | Bearer |
 | GET | `/circles/reportable` | Circles the caller was removed from in the last 30 days and can still report | Bearer |
 | PATCH, DELETE | `/circles/{id}` | The owner renames or closes it | Bearer |
@@ -229,6 +230,8 @@ authorization decisions; each backend service verifies the token and role itself
 - `GET /me/milestones` calls activity-service (the caller's milestones) and community-service (the
   shared ones) concurrently; either part is `null` and listed in `unavailable` when it fails.
   Nothing is stored for them: both are derived on read ([ADR 0014](adr/0014-milestones-derived-on-read.md)).
+- `GET /me/story` returns community-service's story of the last full week and adds the activities'
+  titles and categories. Derived on read as well ([ADR 0015](adr/0015-weekly-story.md)).
 - `GET /me/export` calls the export of each entry in the personal-data registry
   (`eco_common.personal_data`, [ADR 0012](adr/0012-personal-data-service-registry.md)) with the
   caller's token and returns one JSON
@@ -346,6 +349,7 @@ the `audit_events` fields, and its seed test searches for the email, IP and user
 | leaderboard | `activity_daily_totals` | none (aggregates) | `/community/*` | n/a | untouched |
 | leaderboard | `deleted_users` | bare id of a deleted account (tombstone) | none | n/a | written by the deletion; kept |
 | leaderboard | Redis board cache | top-page ranks with ids | `/leaderboard/*` | n/a | cleared by the deletion; if Redis is away then, gone after `CACHE_TTL_SECONDS` (60 s) |
+| leaderboard | Redis `story:together:*` (or in-process) | none: a week's sums and counts, of 10 people or more only | `/community/me/story` | n/a | expires in 5 min; never held ids of people |
 | leaderboard | in-process recent-groups cache | counts per (activity, window), groups of 3+ only | `/community/recent` | n/a | expires in 60 s; never held ids |
 | leaderboard | in-process profile cache | public people's names and pictures | none | n/a | expires in `PROFILE_CACHE_SECONDS` |
 | leaderboard | in-process circle names cache | names of people in circles, whatever their visibility | none | n/a | expires in 30 s |

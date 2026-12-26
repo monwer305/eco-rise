@@ -243,6 +243,15 @@ The app sends `display_name: null` (`apps/client/src/features/MeSections.tsx`, `
 `PATCH /users/me` takes for "not changed"; only `""` clears it. The name comes back after a moment.
 Fix: send `""`, or let an explicit null clear it.
 
+### 60. The public community counters have no floor for small numbers
+
+`GET /v1/community/impact` and `/v1/community/activities` publish exact, live numbers without a login,
+also when only one or two people are behind them. Whoever knows that someone was the only one to log an
+activity can read off how often they did and the impact; polling shows when. Nobody is named. The weekly
+story leaves out numbers of fewer than 10 people (ADR 0015), but the same can be worked out from these
+counters, so its floor is no guarantee. Decide for all of them together: a floor would also hide the "you
+and 2 others" a small community starts with.
+
 ## Tech debt
 
 - Each service duplicates `config_utils.py` and `logging_config.py` wrappers around `eco_common`.
